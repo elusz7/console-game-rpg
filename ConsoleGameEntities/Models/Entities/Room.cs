@@ -1,5 +1,4 @@
-﻿using System.Text;
-using ConsoleGameEntities.Interfaces;
+﻿using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGameEntities.Models.Entities;
@@ -34,27 +33,10 @@ public class Room : IRoom
     {
         return new Room
         {
-            Id = this.Id,
-            Name = this.Name,
-            Description = this.Description
-        };
-    }
-
-    public Room DeepClone()
-    {
-        return new Room
-        {
-            Id = this.Id,
-            Name = this.Name,
-            Description = this.Description,
-            NorthId = this.NorthId,
-            North = this.North,
-            SouthId = this.SouthId,
-            South = this.South,
-            WestId = this.WestId,
-            West = this.West,
-            EastId = this.EastId,
-            East = this.East
+            Id = Id,
+            Name = Name,
+            Description = Description,
+            IsCore = IsCore
         };
     }
 

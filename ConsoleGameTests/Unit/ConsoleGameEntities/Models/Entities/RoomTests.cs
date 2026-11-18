@@ -29,4 +29,58 @@ public class RoomTests
         Assert.IsTrue(connections.ContainsKey("North"));
         Assert.AreSame(northRoom, connections["North"]);
     }
+    
+    [TestMethod]
+    public void Clone_CopiesCoreStatusWithoutConnections()
+    {
+        var northRoom = new Room("North", "Northern room");
+
+        var original = new Room("Hall", "Hallway")
+        {
+            Id = 1,
+            IsCore = true,
+            NorthId = 2,
+            North = northRoom
+        };
+
+        var clone = original.Clone();
+
+        Assert.AreNotSame(original, clone);
+        Assert.IsTrue(clone.IsCore);
+        Assert.IsNull(clone.NorthId);
+        Assert.IsNull(clone.North);
+        Assert.AreEqual(0, clone.Monsters.Count);
+    }
+    
+    [TestMethod]
+    public void GetConnections_AllDirections_ReturnsFourConnections()
+    {
+        var room = new Room("Center", "Center room")
+        {
+            North = new Room("North", ""),
+            South = new Room("South", ""),
+            East = new Room("East", ""),
+            West = new Room("West", "")
+        };
+
+        var connections = room.GetConnections();
+
+        Assert.AreEqual(4, connections.Count);
+        Assert.AreSame(room.North, connections["North"]);
+        Assert.AreSame(room.South, connections["South"]);
+        Assert.AreSame(room.East, connections["East"]);
+        Assert.AreSame(room.West, connections["West"]);
+    }
+    
+    [TestMethod]
+    public void GetConnections_NoConnections_ReturnsEmptyDictionary()
+    {
+        var room = new Room("Isolated", "No exits");
+
+        var connections = room.GetConnections();
+
+        Assert.IsNotNull(connections);
+        Assert.AreEqual(0, connections.Count);
+    }
+    
 }

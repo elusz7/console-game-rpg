@@ -9,8 +9,11 @@ namespace ConsoleGame.Models;
 
 public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
 {
-    private readonly IItemFactory _itemFactory = itemFactory;
-    private readonly IRandomProvider _randomProvider = randomProvider;
+    private readonly IItemFactory _itemFactory =
+        itemFactory ?? throw new ArgumentNullException(nameof(itemFactory));
+
+    private readonly IRandomProvider _randomProvider =
+        randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
     public int Level { get; init; }
     public List<Monster> Monsters { get; init; } = [];

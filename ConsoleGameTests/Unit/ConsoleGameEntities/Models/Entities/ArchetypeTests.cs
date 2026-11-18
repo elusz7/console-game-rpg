@@ -1,4 +1,6 @@
-﻿using ConsoleGameEntities.Models.Entities;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Entities;
+using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Entities;
@@ -419,5 +421,40 @@ public class ArchetypeTests
 
         Assert.AreEqual(22, archetype.MaxResource);
         Assert.AreEqual(7, archetype.RecoveryRate);
+    }
+    
+    [TestMethod]
+    public void LevelUp_RandomProviderFailure_DoesNotModifyStats()
+    {
+        var randomMock = new Mock<IRandomProvider>();
+
+        randomMock
+            .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
+            .Throws(new InvalidOperationException("Random failure"));
+
+        var archetype = new Archetype(randomMock.Object)
+        {
+            ArchetypeType = ArchetypeType.Martial,
+            HealthBase = 10,
+            AttackBonus = 5,
+            DefenseBonus = 3,
+            AttackMultiplier = 1.5m,
+            DefenseMultiplier = 1.0m,
+            ResourceMultiplier = 3.0m
+        };
+
+        archetype.SetMaxResource(10);
+        archetype.SetRecoveryRate(2);
+        archetype.InitializeResource();
+        archetype.UseResource(5);
+
+        Assert.ThrowsException<InvalidOperationException>(
+            () => archetype.LevelUp(4));
+
+        Assert.AreEqual(5, archetype.AttackBonus);
+        Assert.AreEqual(3, archetype.DefenseBonus);
+        Assert.AreEqual(10, archetype.MaxResource);
+        Assert.AreEqual(5, archetype.CurrentResource);
+        Assert.AreEqual(2, archetype.RecoveryRate);
     }
 }

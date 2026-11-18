@@ -331,7 +331,7 @@ public class CombatHelperTests
     public void CombatRunner_PlayerLacksSkillResources_CanChooseAnotherAction()
     {
         // Arrange
-        var player = CreateTestPlayer(5);
+        var player = CreateTestPlayer(5, 5);
         var monster = CreateTestMonster();
 
         var skill = CreateTestMagicSkill();

@@ -130,6 +130,84 @@ public class GameSessionTests
         // Act and Assert
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.Running));
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.NotStarted));
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End((AdventureStatus)999));
+        
+        Assert.AreEqual(AdventureStatus.Running, session.Status);
+    }
+    
+    [TestMethod]
+    public void Constructor_NullPlayer_ThrowsArgumentNullException()
+    {
+        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => new GameSession(null!, floor, false));
+    }
+
+    [TestMethod]
+    public void Constructor_NullFloor_ThrowsArgumentNullException()
+    {
+        Assert.ThrowsException<ArgumentNullException>(
+            () => new GameSession(CreatePlayer(), null!, false));
+    }
+
+    [TestMethod]
+    public void SetCurrentFloor_NullFloor_ThrowsWithoutModification()
+    {
+        var originalFloor = new Floor(
+            _itemFactory.Object, _randomProvider.Object);
+
+        var session = new GameSession(
+            CreatePlayer(), originalFloor, false);
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => session.SetCurrentFloor(null!));
+
+        Assert.AreSame(originalFloor, session.CurrentFloor);
+    }
+
+    [TestMethod]
+    public void SetCurrentFloor_ValidFloor_UpdatesCurrentFloor()
+    {
+        var originalFloor = new Floor(
+            _itemFactory.Object, _randomProvider.Object);
+
+        var newFloor = new Floor(
+            _itemFactory.Object, _randomProvider.Object);
+
+        var session = new GameSession(
+            CreatePlayer(), originalFloor, false);
+
+        session.SetCurrentFloor(newFloor);
+
+        Assert.AreSame(newFloor, session.CurrentFloor);
+    }
+
+    [TestMethod]
+    public void End_InvalidStatus_DoesNotModifyStatus()
+    {
+        var floor = new Floor(
+            _itemFactory.Object, _randomProvider.Object);
+
+        var session = new GameSession(
+            CreatePlayer(), floor, false);
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => session.End((AdventureStatus)999));
+
+        Assert.AreEqual(AdventureStatus.Running, session.Status);
+    }
+    
+    [TestMethod]
+    public void End_CompletedStatus_ModifiesStatus()
+    {
+        var floor = new Floor(
+            _itemFactory.Object, _randomProvider.Object);
+
+        var session = new GameSession(
+            CreatePlayer(), floor, false);
+
+        session.End(AdventureStatus.Completed);
+
+        Assert.AreEqual(AdventureStatus.Completed, session.Status);
     }
 }

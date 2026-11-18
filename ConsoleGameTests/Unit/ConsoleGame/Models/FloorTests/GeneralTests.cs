@@ -36,6 +36,19 @@ public class GeneralTests
     {
         return new Room { Name = name };
     }
+    
+    // valid params
+    [TestMethod]
+    public void InstantiateFloor_NullItemFactory_ThrowsArgumentNullException()
+    {
+        Assert.ThrowsException<ArgumentNullException>(() => new Floor(null!, _randomProviderMock.Object));
+    }
+    
+    [TestMethod]
+    public void InstantiateFloor_NullRandomProvider_ThrowsArgumentNullException()
+    {
+        Assert.ThrowsException<ArgumentNullException>(() => new Floor(_itemFactoryMock.Object, null!));
+    }
 
     // Entrance retrieval
 
