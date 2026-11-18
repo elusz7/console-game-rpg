@@ -9,6 +9,7 @@ using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Items;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;

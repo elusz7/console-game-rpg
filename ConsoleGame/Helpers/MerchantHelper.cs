@@ -2,6 +2,8 @@
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Inventory;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;

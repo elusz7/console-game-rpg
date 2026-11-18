@@ -54,6 +54,25 @@ public class PlayerHealTests
             power: power,
             duration: 3);
     }
+    
+    [TestMethod]
+    public void Heal_HealthAboveMaximum_DoesNotReduceHealth()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        player.CurrentHealth = 120;
+        player.MaxHealth = 100;
+
+        // Act
+        player.Heal(30);
+
+        // Assert
+        Assert.AreEqual(120, player.CurrentHealth);
+
+        Assert.IsTrue(player.ActionItems.Values.Any(
+            action => action.Contains(
+                "You healed for 0 health! [120 / 100]")));
+    }
 
     [TestMethod]
     public void Heal_HealthRestored()

@@ -72,6 +72,32 @@ public class PlayerTakeDamageTests
     }
     
     [TestMethod]
+    public void TakeDamage_ActionLogShowsRemainingHealth()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        player.Archetype.Speed = 0;
+        player.Archetype.DefenseBonus = 0;
+
+        var attack = new AttackDamage(
+            10,
+            DamageType.Martial,
+            0,
+            null);
+
+        // Act
+        var result = player.TakeDamage(attack);
+
+        // Assert
+        Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(90, player.CurrentHealth);
+
+        Assert.IsTrue(player.ActionItems.Values.Any(
+            action => action.Contains(
+                "You've taken 10 damage! [90 / 100]")));
+    }
+    
+    [TestMethod]
     public void TakeDamage_MartialDamage_ReducesHealth()
     {
         var player = CreatePlayer();

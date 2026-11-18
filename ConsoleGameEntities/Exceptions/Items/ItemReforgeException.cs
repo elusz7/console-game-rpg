@@ -1,6 +1,6 @@
-﻿namespace ConsoleGameEntities.Exceptions;
+﻿namespace ConsoleGameEntities.Exceptions.Items;
 
-public class ItemReforgeException : InventoryException
+public class ItemReforgeException : ItemException
 {
     public ItemReforgeException() : base()
     {

@@ -1,6 +1,9 @@
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Inventory;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Entities;
 
@@ -174,17 +177,6 @@ public class InventoryTests
     }
 
     [TestMethod]
-    public void RemoveItem_ThrowsException_IfItemNotPresent()
-    {
-        // Arrange
-        var inventory = CreateInventory();
-        var item = CreateItem();
-
-        // Act / Assert
-        Assert.ThrowsException<ItemNotFoundException>(() => inventory.RemoveItem(item));
-    }
-
-    [TestMethod]
     public void AddConsumable()
     {
         //arrange
@@ -234,18 +226,7 @@ public class InventoryTests
         Assert.AreEqual(expectedGold, inventory.Gold);
         Assert.IsTrue(inventory.Items.Contains(item));
     }
-
-    [TestMethod]
-    public void Buy_ThrowsException_NotEnoughGold()
-    {
-        var inventory = CreateInventory(gold: 10);
-        var item = CreateItem(value: 63.0M);
-
-        var ex = Assert.ThrowsException<ItemPurchaseException>(() => inventory.Buy(item));
-
-        StringAssert.Contains(ex.Message, "short by");
-    }
-
+    
     [TestMethod]
     public void Buy_ThrowsException_NotEnoughCapacity()
     {
@@ -284,11 +265,214 @@ public class InventoryTests
 
         inventory.AddItem(item);
 
-        var expectedGold = inventory.Gold + item.Value;
+        var expectedGold =
+            inventory.Gold + (int)Math.Round(item.GetSellPrice());
 
         inventory.Sell(item);
 
         Assert.AreEqual(expectedGold, inventory.Gold);
         Assert.IsFalse(inventory.Items.Contains(item));
+    }
+    
+    [TestMethod]
+    public void AddItem_NullItem_ThrowsArgumentNullException()
+    {
+        var inventory = CreateInventory();
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => inventory.AddItem(null!));
+    }
+
+    [TestMethod]
+    public void RemoveItem_NullItem_ThrowsArgumentNullException()
+    {
+        var inventory = CreateInventory();
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => inventory.RemoveItem(null!));
+    }
+
+    [TestMethod]
+    public void Buy_NullItem_ThrowsArgumentNullException()
+    {
+        var inventory = CreateInventory();
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => inventory.Buy(null!));
+    }
+
+    [TestMethod]
+    public void Sell_NullItem_ThrowsArgumentNullException()
+    {
+        var inventory = CreateInventory();
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => inventory.Sell(null!));
+    }
+
+    [TestMethod]
+    public void AddItem_NegativeWeight_ThrowsWithoutAddingItem()
+    {
+        var inventory = CreateInventory();
+        var item = CreateItem(weight: -5M);
+
+        Assert.ThrowsException<InventoryException>(
+            () => inventory.AddItem(item));
+
+        Assert.IsFalse(inventory.Items.Contains(item));
+        Assert.IsNull(item.Inventory);
+    }
+
+    [TestMethod]
+    public void AddItem_NegativeCapacity_ThrowsWithoutAddingItem()
+    {
+        var inventory = CreateInventory(capacity: -1M);
+        var item = CreateItem();
+
+        Assert.ThrowsException<InventoryException>(
+            () => inventory.AddItem(item));
+
+        Assert.IsFalse(inventory.Items.Contains(item));
+    }
+
+    [TestMethod]
+    public void Sell_GoldOverflow_DoesNotRemoveItem()
+    {
+        var inventory = CreateInventory(gold: int.MaxValue);
+        var item = CreateValuable();
+
+        inventory.AddItem(item);
+
+        Assert.ThrowsException<OverflowException>(
+            () => inventory.Sell(item));
+
+        Assert.AreEqual(int.MaxValue, inventory.Gold);
+        Assert.IsTrue(inventory.Items.Contains(item));
+        Assert.AreSame(inventory, item.Inventory);
+    }
+    
+    [TestMethod]
+    public void AddItem_ItemOwnedByMonster_ThrowsInventoryException()
+    {
+        // Arrange
+        var inventory = CreateInventory();
+        var monster = new Monster();
+        var item = CreateItem();
+
+        item.Monster = monster;
+
+        // Act
+        Assert.ThrowsException<InventoryException>(
+            () => inventory.AddItem(item));
+
+        // Assert
+        Assert.IsFalse(inventory.Items.Contains(item));
+        Assert.IsNull(item.Inventory);
+        Assert.AreSame(monster, item.Monster);
+    }
+    
+    [TestMethod]
+    public void AddItem_ConsumableLimitReached_ThrowsInventoryException()
+    {
+        // Arrange
+        var inventory = CreateInventory(capacity: 20M);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var consumable = CreateConsumable();
+            consumable.ConsumableType = ModelEnums.ConsumableType.Health;
+
+            inventory.AddItem(consumable);
+        }
+
+        var extraConsumable = CreateConsumable();
+        extraConsumable.ConsumableType = ModelEnums.ConsumableType.Health;
+
+        // Act
+        Assert.ThrowsException<InventoryException>(
+            () => inventory.AddItem(extraConsumable));
+
+        // Assert
+        Assert.AreEqual(3, inventory.Items.Count);
+        Assert.IsFalse(inventory.Items.Contains(extraConsumable));
+        Assert.IsNull(extraConsumable.Inventory);
+        Assert.IsNull(extraConsumable.InventoryId);
+    }
+    
+    [TestMethod]
+    public void Buy_DuplicateItem_DoesNotDeductGold()
+    {
+        // Arrange
+        var inventory = CreateInventory(gold: 100);
+        var item = CreateItem(value: 20M);
+
+        inventory.AddItem(item);
+
+        var originalGold = inventory.Gold;
+
+        // Act
+        Assert.ThrowsException<ItemPurchaseException>(
+            () => inventory.Buy(item));
+
+        // Assert
+        Assert.AreEqual(originalGold, inventory.Gold);
+        Assert.AreEqual(1, inventory.Items.Count);
+        Assert.AreSame(inventory, item.Inventory);
+        Assert.AreEqual(inventory.Id, item.InventoryId);
+    }
+    
+    [TestMethod]
+    public void Buy_InsufficientGold_DoesNotAddItem()
+    {
+        // Arrange
+        var inventory = CreateInventory(gold: 10);
+        var item = CreateItem(value: 63M);
+
+        var originalGold = inventory.Gold;
+
+        // Act
+        Assert.ThrowsException<ItemPurchaseException>(
+            () => inventory.Buy(item));
+
+        // Assert
+        Assert.AreEqual(originalGold, inventory.Gold);
+        Assert.IsFalse(inventory.Items.Contains(item));
+        Assert.AreEqual(0, inventory.Items.Count);
+
+        Assert.IsNull(item.Inventory);
+        Assert.IsNull(item.InventoryId);
+    }
+    
+    [TestMethod]
+    public void RemoveItem_MissingItem_DoesNotModifyOwnership()
+    {
+        // Arrange
+        var ownerInventory = CreateInventory();
+
+        var otherInventory = new Inventory
+        {
+            Id = 2,
+            Gold = 100,
+            Capacity = 100M,
+            Items = []
+        };
+
+        var item = CreateItem();
+
+        ownerInventory.AddItem(item);
+
+        // Act
+        Assert.ThrowsException<ItemNotFoundException>(
+            () => otherInventory.RemoveItem(item));
+
+        // Assert
+        Assert.IsTrue(ownerInventory.Items.Contains(item));
+        Assert.IsFalse(otherInventory.Items.Contains(item));
+
+        Assert.AreEqual(1, ownerInventory.Items.Count);
+        Assert.AreEqual(0, otherInventory.Items.Count);
+
+        Assert.AreSame(ownerInventory, item.Inventory);
+        Assert.AreEqual(ownerInventory.Id, item.InventoryId);
     }
 }

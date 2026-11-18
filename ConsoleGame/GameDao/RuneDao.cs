@@ -4,6 +4,7 @@ using ConsoleGameEntities.Models.Runes;
 using Microsoft.EntityFrameworkCore;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Inventory;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.GameDao;

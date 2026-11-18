@@ -5,20 +5,26 @@ using ConsoleGameEntities.Models.Skills;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics;
+using ConsoleGameEntities.Exceptions.Inventory;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
-using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGameEntities.Models.Entities;
 
-public class Player : IPlayer
+public class Player(IRandomProvider randomProvider) : IPlayer
 {
+    private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+
+    public Player() : this(new RandomProvider())
+    {
+    }
+
     [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
     [NotMapped] public Dictionary<long, string> ActionItems { get; } = new();
-    [NotMapped] private static readonly Random Random = Random.Shared;
     [NotMapped] private static readonly DamageResolver DamageResolver = new();
     public int Level { get; set; }
     public int Id { get; set; }
@@ -35,6 +41,8 @@ public class Player : IPlayer
     
     public AttackResolutionResult Attack(ITargetable target)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        
         var damage = CalculatePlayerDamage();
         var weapon = damage.weapon;
 
@@ -145,8 +153,8 @@ public class Player : IPlayer
 
         var blindedBonus = CalculateBlindedBonus(attack.StandardDamage, attack.ElementalDamage);
 
-        var updatedAttack = new AttackDamage(attack.StandardDamage + blindedBonus.StandardBonus, attack.DamageType,
-            attack.ElementalDamage + blindedBonus.ElementalBonus, attack.Element);
+        var updatedAttack = attack with { StandardDamage = checked(attack.StandardDamage + blindedBonus.StandardBonus), 
+            ElementalDamage = checked(attack.ElementalDamage + blindedBonus.ElementalBonus) };
         
         var result = DamageResolver.ResolvePlayerDamage(updatedAttack, modifiers, DodgeChance + (GetStat(StatType.Speed) * 0.01));
 
@@ -155,6 +163,14 @@ public class Player : IPlayer
             AddActionItem("You dodged the attack and took no damage!");
             return result;
         }
+        
+        var totalDamage =
+            (long)result.FinalStandardDamage + result.FinalElementalDamage;
+
+        CurrentHealth = (int)Math.Max(
+            int.MinValue,
+            (long)CurrentHealth - totalDamage);
+        
         AddActionItem($"You've taken {result.FinalStandardDamage} damage! [{CurrentHealth} / {MaxHealth}]");
 
         if (result.FinalElementalDamage != 0)
@@ -166,8 +182,6 @@ public class Player : IPlayer
         {
             AddActionItem($"You shrug off the {result.Element} damage! [{CurrentHealth} / {MaxHealth}]");
         }
-        
-        CurrentHealth -= (result.FinalStandardDamage + result.FinalElementalDamage);
         
         CheckArmorDurability(result.StandardDamageType);
         
@@ -210,7 +224,9 @@ public class Player : IPlayer
         
         var actualDamage = Math.Max(0, damage - resilience);
         
-        CurrentHealth -= actualDamage;
+        CurrentHealth = (int)Math.Max(
+            int.MinValue,
+            (long)CurrentHealth - actualDamage);
         bool dead = CurrentHealth <= 0;
 
         if (actualDamage > 0)
@@ -232,9 +248,17 @@ public class Player : IPlayer
         Debug.WriteLine($"Frozen healing reduction: {frozenReduction}");
         Debug.WriteLine($"Player health before healing: {CurrentHealth}");
         
-        var actualHealing = Math.Max(0, regainedHealth - frozenReduction);
+        var actualHealing = Math.Max(
+            0L,
+            (long)regainedHealth - frozenReduction);
 
-        var healedAmount = Math.Min(actualHealing, MaxHealth - CurrentHealth);
+        var availableHealth = Math.Max(
+            0L,
+            (long)MaxHealth - CurrentHealth);
+
+        var healedAmount = (int)Math.Min(
+            actualHealing,
+            availableHealth);
 
         CurrentHealth += healedAmount;
         
@@ -246,14 +270,36 @@ public class Player : IPlayer
 
     public void LevelUp()
     {
-        Level++;
+        var newLevel = checked(Level + 1);
+        var goldReward = _random.Next(8, 13);
 
-        var boost = Archetype.LevelUp(Level);
-        MaxHealth += boost;
+        var newGold = checked(
+            Inventory.Gold + checked(newLevel * goldReward));
+
+        // Maximum possible health increase.
+        var maxPossibleBoost = Archetype.HealthBase;
+
+        // Validate health and capacity before leveling the archetype.
+        _ = checked(MaxHealth + maxPossibleBoost);
+
+        var maxCapacityIncrease =
+            Math.Round(maxPossibleBoost * 0.8M, 2);
+
+        _ = checked(Inventory.Capacity + maxCapacityIncrease);
+
+        // Archetype.LevelUp() handles its own exception safety.
+        var boost = Archetype.LevelUp(newLevel);
+
+        // Apply the level-up.
+        Level = newLevel;
+
+        MaxHealth = checked(MaxHealth + boost);
         CurrentHealth = MaxHealth;
 
-        Inventory.Gold += (Level * Random.Next(8, 13));
-        Inventory.Capacity += Math.Round(boost * 0.8M, 2);
+        Inventory.Gold = newGold;
+        Inventory.Capacity = checked(
+            Inventory.Capacity + Math.Round(boost * 0.8M, 2));
+
         DodgeChance += 0.003;
 
         ActiveEffectManager.ClearAll();
@@ -282,6 +328,8 @@ public class Player : IPlayer
 
     public void Equip(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
         if (item.Inventory?.Player != this)
             throw new ItemNotFoundException("This item is not in your inventory.");
 
@@ -414,6 +462,8 @@ public class Player : IPlayer
 
     public void Loot(IMonster monster)
     {
+        ArgumentNullException.ThrowIfNull(monster);
+        
         if (monster.CurrentHealth >= 1)
         {
             throw new TreasureException(
@@ -426,17 +476,19 @@ public class Player : IPlayer
         {
             Inventory.AddItem(loot);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is ItemException or InventoryException)
         {
-            monster.SetLoot(loot); //return loot to monster
-            throw new TreasureException(ex.Message);
+            monster.SetLoot(loot);
+            throw new TreasureException(ex.Message, ex);
         }
-
+        
         AddActionItem($"You found {loot.Name} on {monster.Name}!");
     }
 
     public void Unequip(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
         if (item is IEquippable equippableItem && Equipment.Contains(equippableItem))
         {
             Equipment.Remove(equippableItem);
@@ -453,12 +505,12 @@ public class Player : IPlayer
         {
             DamageType.Martial => armor
                 .Where(a => a.DefensePower > 0)
-                .OrderBy(_ => Random.Next())
+                .OrderBy(_ => _random.Next())
                 .FirstOrDefault(),
 
             DamageType.Magical => armor
                 .Where(a => a.Resistance > 0)
-                .OrderBy(_ => Random.Next())
+                .OrderBy(_ => _random.Next())
                 .FirstOrDefault(),
 
             DamageType.Hybrid => GetHybridDamageArmor(armor),
@@ -493,7 +545,7 @@ public class Player : IPlayer
                 : armor.Where(a => a.DefensePower > 0 || a.Resistance > 0);
 
         return relevantArmor
-            .OrderBy(_ => Random.Next())
+            .OrderBy(_ => _random.Next())
             .FirstOrDefault();
     }
 
@@ -538,6 +590,8 @@ public class Player : IPlayer
 
     public void Sell(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
         if (item is IEquippable e && e.IsEquipped())
             throw new InvalidOperationException("Cannot sell an equipped item.");
 
@@ -546,6 +600,8 @@ public class Player : IPlayer
 
     public void Buy(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
         Inventory.Buy(item);
     }
 
@@ -556,8 +612,8 @@ public class Player : IPlayer
 
         Inventory = new Inventory
         {
-            Gold = Random.Next(15, 24),
-            Capacity = (decimal)Math.Round((Random.NextDouble() * 10 + 15), 2),
+            Gold = _random.Next(15, 24),
+            Capacity = (decimal)Math.Round((_random.NextDouble() * 10 + 15), 2),
             Items = [],
             Runes = [],
             Ingredients = [],
@@ -571,6 +627,16 @@ public class Player : IPlayer
 
         CurrentHealth = MaxHealth;
         Archetype.InitializeResource();
+    }
+    
+    public void UseResource(int cost)
+    {
+        Archetype.UseResource(cost);
+    }
+
+    public void RefundResource(int cost)
+    {
+        Archetype.RefundResource(cost);
     }
 
     public virtual void RecoverResource(int recoveryPower)

@@ -111,7 +111,7 @@ public abstract class Skill : ISkill
     {
         try
         {
-            player.Archetype.UseResource(Cost);
+            player.UseResource(Cost);
         }
         catch (InvalidOperationException ex)
         {
@@ -121,7 +121,7 @@ public abstract class Skill : ISkill
     
     protected void RefundPlayerResources(Player player)
     {
-        player.Archetype.RefundResource(Cost);
+        player.RefundResource(Cost);
     }
 
     public virtual void UpdateElapsedTime()

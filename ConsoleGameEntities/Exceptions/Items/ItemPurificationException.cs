@@ -1,6 +1,6 @@
-﻿namespace ConsoleGameEntities.Exceptions;
+﻿namespace ConsoleGameEntities.Exceptions.Items;
 
-public class ItemPurificationException : Exception
+public class ItemPurificationException : ItemException
 {
     public ItemPurificationException() : base()
     {

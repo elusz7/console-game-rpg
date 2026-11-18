@@ -1,6 +1,6 @@
-﻿namespace ConsoleGameEntities.Exceptions;
+﻿namespace ConsoleGameEntities.Exceptions.Items;
 
-public class ItemDurabilityException : InventoryException
+public class ItemDurabilityException : ItemException
 {
     public ItemDurabilityException() : base()
     {

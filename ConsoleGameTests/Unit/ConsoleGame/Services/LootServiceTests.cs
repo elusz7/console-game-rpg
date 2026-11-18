@@ -7,6 +7,7 @@ using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Moq;

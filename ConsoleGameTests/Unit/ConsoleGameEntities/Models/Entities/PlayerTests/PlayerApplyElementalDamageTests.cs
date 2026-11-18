@@ -95,6 +95,51 @@ public class PlayerApplyElementalDamageTests
 
         return armor;
     }
+    
+    [TestMethod]
+    public void ApplyElementalDamage_LargeDamage_DoesNotOverflowHealth()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        player.CurrentHealth = 1;
+    
+        // Act
+        var result = player.ApplyElementalDamage(
+            int.MaxValue,
+            ElementType.Fire);
+    
+        // Assert
+        Assert.AreEqual(
+            (long)1 - int.MaxValue,
+            player.CurrentHealth);
+    
+        Assert.AreEqual(int.MaxValue, result.InitialDamage);
+        Assert.AreEqual(int.MaxValue, result.FinalDamage);
+        Assert.AreEqual(ElementType.Fire, result.Element);
+        Assert.IsTrue(result.TargetDied);
+    
+        Assert.IsTrue(player.ActionItems.Values.Any(
+            action => action.Contains(
+                $"[{player.CurrentHealth} / {player.MaxHealth}]")));
+    }
+    
+    [TestMethod]
+    public void ApplyElementalDamage_HealthUnderflow_ClampsToIntMinValue()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        player.CurrentHealth = -100;
+
+        // Act
+        var result = player.ApplyElementalDamage(
+            int.MaxValue,
+            ElementType.Fire);
+
+        // Assert
+        Assert.AreEqual(int.MinValue, player.CurrentHealth);
+        Assert.AreEqual(int.MaxValue, result.FinalDamage);
+        Assert.IsTrue(result.TargetDied);
+    }
         
     // ---------------------------------------------------------------------------
     // ApplyElementalDamage — basic damage without resilience

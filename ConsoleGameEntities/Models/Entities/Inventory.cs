@@ -1,4 +1,6 @@
 ﻿using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Inventory;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
@@ -18,6 +20,14 @@ public class Inventory : IInventory
 
     public virtual void AddItem(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
+        if (Capacity < 0)
+            throw new InventoryException("Inventory capacity cannot be negative.");
+
+        if (item.Weight < 0)
+            throw new InventoryException("Item weight cannot be negative.");
+        
         // Check for the same item reference already in this inventory first.
         if (Items.Contains(item))
         {
@@ -71,6 +81,8 @@ public class Inventory : IInventory
     /// </summary>
     public virtual void RemoveItem(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
         if (!Items.Contains(item))
         {
             throw new ItemNotFoundException(
@@ -88,7 +100,6 @@ public class Inventory : IInventory
     {
         var cap = Math.Max(3m, Capacity * 0.10m);
         int consumableCap = (int)Math.Floor(cap);
-
 
         if (item is Consumable consumable)
         {
@@ -128,16 +139,31 @@ public class Inventory : IInventory
     /// </summary>
     public void Sell(Item item)
     {
-        // RemoveItem validates ownership and clears the item's inventory references.
-        RemoveItem(item);
+        ArgumentNullException.ThrowIfNull(item);
 
-        // Only credit gold after the item has been successfully removed.
-        Gold += (int)Math.Round(item.GetSellPrice());
+        if (!Items.Contains(item))
+            throw new ItemNotFoundException(
+                $"You do not have {item.Name} in your inventory.");
+
+        var price = checked((int)Math.Round(item.GetSellPrice()));
+
+        if (price < 0)
+            throw new InventoryException("Item sale price cannot be negative.");
+
+        var newGold = checked(Gold + price);
+
+        RemoveItem(item);
+        Gold = newGold;
     }
 
     public void Buy(Item item)
     {
-        var price = (int)Math.Round(item.GetBuyPrice());
+        ArgumentNullException.ThrowIfNull(item);
+        
+        var price = checked((int)Math.Round(item.GetBuyPrice()));
+
+        if (price < 0)
+            throw new ItemPurchaseException("Item purchase price cannot be negative.");
 
         if (Gold < price)
             throw new ItemPurchaseException($"You are short by {price - Gold} gold.");

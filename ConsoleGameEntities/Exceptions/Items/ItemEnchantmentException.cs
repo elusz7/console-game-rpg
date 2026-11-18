@@ -1,6 +1,6 @@
-﻿namespace ConsoleGameEntities.Exceptions;
+﻿namespace ConsoleGameEntities.Exceptions.Items;
 
-public class ItemEnchantmentException : Exception
+public class ItemEnchantmentException : ItemException
 {
     public ItemEnchantmentException() : base()
     {

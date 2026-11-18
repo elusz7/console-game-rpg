@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using Microsoft.Data.Sqlite;

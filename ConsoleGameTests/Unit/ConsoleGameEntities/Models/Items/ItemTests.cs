@@ -1,4 +1,5 @@
 ﻿using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Models.Items;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Items;

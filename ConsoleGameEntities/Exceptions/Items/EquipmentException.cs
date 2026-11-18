@@ -1,6 +1,6 @@
-﻿namespace ConsoleGameEntities.Exceptions;
+﻿namespace ConsoleGameEntities.Exceptions.Items;
 
-public class EquipmentException : Exception
+public class EquipmentException : ItemException
 {
     public EquipmentException() : base()
     {

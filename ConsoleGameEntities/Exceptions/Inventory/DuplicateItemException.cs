@@ -1,4 +1,4 @@
-﻿namespace ConsoleGameEntities.Exceptions;
+﻿namespace ConsoleGameEntities.Exceptions.Inventory;
 
 public class DuplicateItemException : InventoryException
 {

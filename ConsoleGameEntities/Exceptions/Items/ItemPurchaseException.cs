@@ -1,6 +1,6 @@
-﻿namespace ConsoleGameEntities.Exceptions;
+﻿namespace ConsoleGameEntities.Exceptions.Items;
 
-public class ItemPurchaseException : Exception
+public class ItemPurchaseException : ItemException
 {
     public ItemPurchaseException() : base()
     {

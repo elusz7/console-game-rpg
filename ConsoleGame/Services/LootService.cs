@@ -3,6 +3,7 @@ using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 

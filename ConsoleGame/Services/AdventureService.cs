@@ -6,6 +6,7 @@ using static ConsoleGame.Helpers.AdventureEnums;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Menus;
+using ConsoleGameEntities.Exceptions.Items;
 
 namespace ConsoleGame.Services;
 

@@ -1,4 +1,5 @@
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
@@ -154,6 +155,30 @@ public class PlayerAttackTests
         player.Equip(weapon);
 
         return (player, weapon);
+    }
+    
+    [TestMethod]
+    public void Attack_NullTarget_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var weapon = CreateWeapon();
+        weapon.RequiredLevel = player.Level;
+
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+
+        var originalDurability = weapon.Durability;
+        var originalActionCount = player.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<ArgumentNullException>(
+            () => player.Attack(null!));
+
+        // Assert
+        Assert.AreEqual(originalDurability, weapon.Durability);
+        Assert.AreEqual(originalActionCount, player.ActionItems.Count);
+        Assert.IsTrue(weapon.IsEquipped());
     }
 
     // ── Basic Attack Tests ──

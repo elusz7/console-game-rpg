@@ -1,4 +1,6 @@
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Inventory;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
@@ -654,4 +656,186 @@ public class PlayerTests
         Assert.AreEqual(0, skill.ElapsedTime);
         Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
     }
+    
+    [TestMethod]
+public void LevelUp_GoldOverflow_DoesNotModifyPlayer()
+{
+    var player = CreatePlayer();
+    player.Level = 1;
+    player.Inventory.Gold = int.MaxValue;
+
+    var originalLevel = player.Level;
+    var originalMaxHealth = player.MaxHealth;
+    var originalCurrentHealth = player.CurrentHealth;
+    var originalGold = player.Inventory.Gold;
+    var originalCapacity = player.Inventory.Capacity;
+    var originalAttackBonus = player.Archetype.AttackBonus;
+
+    Assert.ThrowsException<OverflowException>(
+        () => player.LevelUp());
+
+    Assert.AreEqual(originalLevel, player.Level);
+    Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+    Assert.AreEqual(originalCurrentHealth, player.CurrentHealth);
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+    Assert.AreEqual(originalAttackBonus, player.Archetype.AttackBonus);
+}
+
+[TestMethod]
+public void LevelUp_HealthOverflow_DoesNotModifyPlayer()
+{
+    var player = CreatePlayer();
+    player.Level = 1;
+    player.MaxHealth = int.MaxValue;
+    player.CurrentHealth = 100;
+
+    var originalLevel = player.Level;
+    var originalMaxHealth = player.MaxHealth;
+    var originalCurrentHealth = player.CurrentHealth;
+    var originalGold = player.Inventory.Gold;
+    var originalCapacity = player.Inventory.Capacity;
+    var originalAttackBonus = player.Archetype.AttackBonus;
+
+    Assert.ThrowsException<OverflowException>(
+        () => player.LevelUp());
+
+    Assert.AreEqual(originalLevel, player.Level);
+    Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+    Assert.AreEqual(originalCurrentHealth, player.CurrentHealth);
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+    Assert.AreEqual(originalAttackBonus, player.Archetype.AttackBonus);
+}
+
+[TestMethod]
+public void LevelUp_CapacityOverflow_DoesNotModifyPlayer()
+{
+    var player = CreatePlayer();
+    player.Level = 1;
+    player.Inventory.Capacity = decimal.MaxValue;
+
+    var originalLevel = player.Level;
+    var originalMaxHealth = player.MaxHealth;
+    var originalCurrentHealth = player.CurrentHealth;
+    var originalGold = player.Inventory.Gold;
+    var originalCapacity = player.Inventory.Capacity;
+    var originalAttackBonus = player.Archetype.AttackBonus;
+
+    Assert.ThrowsException<OverflowException>(
+        () => player.LevelUp());
+
+    Assert.AreEqual(originalLevel, player.Level);
+    Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+    Assert.AreEqual(originalCurrentHealth, player.CurrentHealth);
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+    Assert.AreEqual(originalAttackBonus, player.Archetype.AttackBonus);
+}
+
+[TestMethod]
+public void Loot_InventoryFailure_RestoresLootAndPreservesInnerException()
+{
+    var player = CreatePlayer();
+    player.Inventory.Capacity = 5M;
+
+    var monster = CreateMonster();
+    monster.CurrentHealth = 0;
+
+    var weapon = CreateWeapon();
+    weapon.Weight = 10M;
+
+    monster.SetLoot(weapon);
+
+    var originalActionCount = player.ActionItems.Count;
+
+    var exception = Assert.ThrowsException<TreasureException>(
+        () => player.Loot(monster));
+
+    Assert.IsNotNull(exception.InnerException);
+    Assert.IsInstanceOfType<OverweightException>(
+        exception.InnerException);
+
+    StringAssert.Contains(
+        exception.Message,
+        "Will exceed carrying capacity");
+
+    Assert.AreSame(weapon, monster.Treasure);
+    Assert.AreSame(monster, weapon.Monster);
+    Assert.AreEqual(monster.Id, weapon.MonsterId);
+
+    Assert.IsFalse(player.Inventory.Items.Contains(weapon));
+    Assert.IsNull(weapon.Inventory);
+    Assert.IsNull(weapon.InventoryId);
+
+    Assert.AreEqual(
+        originalActionCount,
+        player.ActionItems.Count);
+}
+
+[TestMethod]
+public void Equip_NullItem_ThrowsArgumentNullException()
+{
+    var player = CreatePlayer();
+
+    Assert.ThrowsException<ArgumentNullException>(
+        () => player.Equip(null!));
+
+    Assert.AreEqual(0, player.Equipment.Count);
+    Assert.AreEqual(0, player.ActionItems.Count);
+}
+
+[TestMethod]
+public void Loot_NullMonster_ThrowsArgumentNullException()
+{
+    var player = CreatePlayer();
+
+    Assert.ThrowsException<ArgumentNullException>(
+        () => player.Loot(null!));
+
+    Assert.AreEqual(0, player.Inventory.Items.Count);
+    Assert.AreEqual(0, player.ActionItems.Count);
+}
+
+[TestMethod]
+public void Buy_NullItem_ThrowsArgumentNullException()
+{
+    var player = CreatePlayer();
+
+    var originalGold = player.Inventory.Gold;
+
+    Assert.ThrowsException<ArgumentNullException>(
+        () => player.Buy(null!));
+
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(0, player.Inventory.Items.Count);
+}
+
+[TestMethod]
+public void Sell_NullItem_ThrowsArgumentNullException()
+{
+    var player = CreatePlayer();
+
+    var originalGold = player.Inventory.Gold;
+
+    Assert.ThrowsException<ArgumentNullException>(
+        () => player.Sell(null!));
+
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(0, player.Inventory.Items.Count);
+}
+
+[TestMethod]
+public void Unequip_NullItem_ThrowsArgumentNullException()
+{
+    var player = CreatePlayer();
+
+    Assert.ThrowsException<ArgumentNullException>(
+        () => player.Unequip(null!));
+
+    Assert.AreEqual(0, player.Equipment.Count);
+    Assert.AreEqual(0, player.ActionItems.Count);
+}
+
+
 }
