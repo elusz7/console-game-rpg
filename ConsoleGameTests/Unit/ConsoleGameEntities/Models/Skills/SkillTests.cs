@@ -5,11 +5,12 @@ using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Skills;
 
-using static global::ConsoleGameEntities.Models.Entities.ModelEnums;
+
 
 [TestClass]
 public class SkillTests
@@ -64,16 +65,17 @@ public class SkillTests
 
         var skill = new MartialSkill { RequiredLevel = 1, TargetType = TargetType.SingleEnemy, ElapsedTime = 10 };
 
-        var ex = Assert.ThrowsException<InvalidTargetException>(() => skill.Activate(player, null, null));
+        var ex = Assert.ThrowsException<InvalidTargetException>(() => skill.Activate(player));
         StringAssert.Contains(ex.Message, "Single enemy target not provided");
     }
 
     [TestMethod]
     public void Activate_ConsumesResources_AndAddsActionItem_ForPlayer()
     {
-        var archetype = new Archetype() { CurrentResource = 10, MaxResource = 12 };
+        var archetype = new Archetype(12);
+        archetype.UseResource(2);
 
-        var player = new Player() { Level = 3, Archetype = archetype };
+        var player = new Player { Level = 3, Archetype = archetype };
 
         var skill = new MartialSkill { Power = 5, RequiredLevel = 1, Cost = 5, ElapsedTime = 10, TargetType = TargetType.SingleEnemy};
 
@@ -88,24 +90,24 @@ public class SkillTests
     [TestMethod]
     public void Activate_Throws_SkillResourceException_WhenUseResourceThrows()
     {
-        var archetypeMock = new Mock<Archetype>();
-        archetypeMock.Setup(a => a.UseResource(It.IsAny<int>()))
-            .Throws(new InvalidOperationException("Not enough resource"));
-
-        var player = new Player() { Level = 3, Archetype = archetypeMock.Object };
-
-        var skill = new MartialSkill { Power = 5, TargetType = TargetType.SingleEnemy, RequiredLevel = 1, Cost = 5, ElapsedTime = 10 };
+        var skill = new MartialSkill { Power = 5, TargetType = TargetType.SingleEnemy, RequiredLevel = 1, Cost = 10, ElapsedTime = 10 };
+        var caster = new Player
+        {
+            Level = 3,
+            Archetype = new Archetype(5)
+        };
         
         var monster = new Monster {CurrentHealth = 10, MaxHealth = 10};
 
-        var ex = Assert.ThrowsException<SkillResourceException>(() => skill.Activate(player, monster));
+        var ex = Assert.ThrowsException<SkillResourceException>(() => skill.Activate(caster, monster));
         StringAssert.Contains(ex.Message, "Not enough resource");
     }
 
     [TestMethod]
     public void Activate_ResetsElapsedTime_AfterActivation()
     {
-        var archetype = new Archetype() { CurrentResource = 10, MaxResource = 12 };
+        var archetype = new Archetype(12);
+        archetype.UseResource(2);
         var player = new Player() { Level = 3, Archetype = archetype };
         var skill = new TestSkill { RequiredLevel = 1, ElapsedTime = 10 };
 

@@ -28,18 +28,18 @@ public class CombatRoundCoordinatorTests
         int maxResource = 10,
         int recoveryRate = 2)
     {
-        return new Player
+        var player = new Player
         {
             MaxHealth = 100,
             CurrentHealth = 100,
-            Archetype = new Archetype
+            Archetype = new Archetype(maxResource, recoveryRate)
             {
                 Speed = speed,
-                CurrentResource = currentResource,
-                MaxResource = maxResource,
-                RecoveryRate = recoveryRate
             }
         };
+        player.Archetype.UseResource(maxResource - currentResource);
+
+        return player;
     }
 
     // Creates a monster with predictable Speed and health.
@@ -326,7 +326,7 @@ public class CombatRoundCoordinatorTests
             player,
             [monster],
             playerTurn: () => { },
-            beforeMonsterTurn: m =>
+            beforeMonsterTurn: _ =>
             {
                 // The effect hasn't decremented before the monster acts.
                 Assert.AreEqual(3, effect.RemainingDuration);

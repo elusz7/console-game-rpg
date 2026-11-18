@@ -56,8 +56,17 @@ public class CombatHelperTests
     /// <summary>
     /// Creates a player with the minimum state required for combat.
     /// </summary>
-    private static Player CreateTestPlayer()
+    private static Player CreateTestPlayer(
+        int maxResource = 100,
+        int currentResource = 100)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxResource);
+
+        if (currentResource < 0 || currentResource > maxResource)
+            throw new ArgumentOutOfRangeException(
+                nameof(currentResource),
+                "Current resource must be between zero and max resource.");
+
         var player = new Player
         {
             Name = "Test Player",
@@ -65,14 +74,11 @@ public class CombatHelperTests
             CurrentHealth = 100,
             MaxHealth = 100,
             DodgeChance = 0,
-            Archetype = new Archetype
+            Archetype = new Archetype(maxResource)
             {
                 Name = "Test Archetype",
                 ArchetypeType = ArchetypeType.Martial,
-                Skills = new List<Skill>(),
-                CurrentResource = 100,
-                MaxResource = 100,
-                RecoveryRate = 0
+                Skills = new List<Skill>()
             }
         };
 
@@ -81,6 +87,8 @@ public class CombatHelperTests
             Player = player,
             Items = new List<Item>()
         };
+
+        player.Archetype.UseResource(maxResource - currentResource);
 
         return player;
     }
@@ -285,17 +293,20 @@ public class CombatHelperTests
         Assert.IsTrue(monster.CurrentHealth <= 0,
             "The magic skill should defeat the monster.");
 
-        Assert.AreEqual(90, player.Archetype.CurrentResource);
+        var expectedResource =
+            player.Archetype.MaxResource
+            - skill.Cost
+            + player.Archetype.RecoveryRate;
+
+        Assert.AreEqual(expectedResource, player.Archetype.CurrentResource);
     }
     
     [TestMethod]
     public void CombatRunner_EncounterStartsWithFullResources()
     {
         // Arrange
-        var player = CreateTestPlayer();
+        var player = CreateTestPlayer(100, 25);
         var monster = CreateTestMonster();
-
-        player.Archetype.CurrentResource = 25;
 
         _inputManagerMock
             .Setup(x => x.ReadInt(
@@ -320,15 +331,11 @@ public class CombatHelperTests
     public void CombatRunner_PlayerLacksSkillResources_CanChooseAnotherAction()
     {
         // Arrange
-        var player = CreateTestPlayer();
+        var player = CreateTestPlayer(5);
         var monster = CreateTestMonster();
 
         var skill = CreateTestMagicSkill();
         player.Archetype.Skills.Add(skill);
-
-        // Not enough resources to use the skill.
-        player.Archetype.MaxResource = 5;
-        player.Archetype.CurrentResource = 5;
 
         // Select Use Skill (2), select the skill (1), then Skip Turn (3).
         var choices = new Queue<int>([2, 1, 3]);

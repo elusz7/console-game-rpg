@@ -12,6 +12,7 @@ using ConsoleGameEntities.Models.Monsters.Strategies;
 using ConsoleGameEntities.Models.Skills;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Models.Entities.Inventories;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.Combat;
 
@@ -28,21 +29,17 @@ public class IntegratedCombatTests
     // Concrete (non-mocked) IInputManager implementation
     // ---------------------------------------------------------------------------
 
-    private sealed class QueueInputManager : IInputManager
+    private sealed class QueueInputManager(
+        IEnumerable<int>? intQueue = null,
+        IEnumerable<string>? stringQueue = null,
+        IEnumerable<Item?>? itemQueue = null,
+        IEnumerable<object>? selectorQueue = null)
+        : IInputManager
     {
-        private readonly Queue<int> _intQueue;
-        private readonly Queue<string> _stringQueue;
-        private readonly Queue<Item?> _itemQueue;
-        private readonly Queue<object> _selectorQueue;
-
-        public QueueInputManager(IEnumerable<int>? intQueue = null, IEnumerable<string>? stringQueue = null,
-            IEnumerable<Item?>? itemQueue = null, IEnumerable<object>? selectorQueue = null)
-        {
-            _intQueue = new Queue<int>(intQueue ?? Array.Empty<int>());
-            _stringQueue = new Queue<string>(stringQueue ?? Array.Empty<string>());
-            _itemQueue = new Queue<Item?>(itemQueue ?? Array.Empty<Item?>());
-            _selectorQueue = new Queue<object>(selectorQueue ?? Array.Empty<object>());
-        }
+        private readonly Queue<int> _intQueue = new(intQueue ?? Array.Empty<int>());
+        private readonly Queue<string> _stringQueue = new(stringQueue ?? Array.Empty<string>());
+        private readonly Queue<Item?> _itemQueue = new(itemQueue ?? Array.Empty<Item?>());
+        private readonly Queue<object> _selectorQueue = new(selectorQueue ?? Array.Empty<object>());
 
         public ConsoleKeyInfo ReadKey() => default;
         public int ReadMenuKey(int maxValue) => DequeueInt();
@@ -50,7 +47,7 @@ public class IntegratedCombatTests
         public decimal ReadDecimal(string prompt) => 0m;
         public string ReadString(string prompt, string[]? validation = null) => _stringQueue.Dequeue();
 
-        public Action<int>? OnIntDequeued { get; set; }
+        public Action<int>? OnIntDequeued { get; init; }
 
         public T? Selector<T>(List<T> items, Func<T, string> displayTextSelector, string prompt,
             Func<T, ConsoleColor>? colorSelector = null)
@@ -159,7 +156,7 @@ public class IntegratedCombatTests
         public Action<Player>? OnAttack { get; set; }
 
         // Keep this monster alive until the specified attack.
-        public int KillAfterAttack { get; set; } = 1;
+        public int KillAfterAttack { get; init; } = 1;
 
         public override AttackResolutionResult Attack(IPlayer target)
         {
@@ -176,18 +173,13 @@ public class IntegratedCombatTests
         }
     }
 
-    private sealed class ObservingBossMonster : BossMonster
+    private sealed class ObservingBossMonster(IMonsterSkillSelector skillSelector) : BossMonster(skillSelector)
     {
         public Action? OnPhaseTransition { get; set; }
 
         public List<int> MaxHealthAtAttack { get; } = [];
 
         public List<AttackResolutionResult> AttackResults { get; } = [];
-
-        public ObservingBossMonster(IMonsterSkillSelector skillSelector)
-            : base(skillSelector)
-        {
-        }
 
         public override AttackResolutionResult TakeDamage(AttackDamage attack)
         {
@@ -364,9 +356,7 @@ public class IntegratedCombatTests
     private static Player CreatePlayer(
         int speed = 10,
         int health = 100,
-        int currentResource = 100,
         int maxResource = 100,
-        int recoveryRate = 0,
         ArchetypeType archetypeType = ArchetypeType.Martial)
     {
         var player = new Player
@@ -376,14 +366,11 @@ public class IntegratedCombatTests
             CurrentHealth = health,
             MaxHealth = health,
             DodgeChance = 0,
-            Archetype = new Archetype
+            Archetype = new Archetype(maxResource)
             {
                 Name = "Test Archetype",
                 ArchetypeType = archetypeType,
                 Skills = new List<Skill>(),
-                CurrentResource = currentResource,
-                MaxResource = maxResource,
-                RecoveryRate = recoveryRate,
                 Speed = speed
             }
         };
@@ -392,8 +379,8 @@ public class IntegratedCombatTests
         {
             Player = player,
             Items = new List<Item>(),
-            Runes = new List<ConsoleGameEntities.Models.Entities.Inventories.InventoryRune>(),
-            Ingredients = new List<ConsoleGameEntities.Models.Entities.Inventories.InventoryIngredient>()
+            Runes = new List<InventoryRune>(),
+            Ingredients = new List<InventoryIngredient>()
         };
 
         return player;
@@ -530,10 +517,10 @@ public class IntegratedCombatTests
         var monster = CreateTestMonster("Test Monster", 100);
 
         player.ActiveEffectManager.Register(
-            CreateDoT(ElementType.Fire, 10, 3, null));
+            CreateDoT(ElementType.Fire, 10, 3));
 
         monster.ActiveEffectManager.Register(
-            CreateDoT(ElementType.Ice, 10, 3, null));
+            CreateDoT(ElementType.Ice, 10, 3));
 
         var expectedException = new InvalidOperationException(
             "Simulated input failure.");
@@ -594,7 +581,8 @@ public class IntegratedCombatTests
     public void CombatRunner_EncounterStartsWithFullResources()
     {
         // Arrange
-        var player = CreatePlayer(currentResource: 25, maxResource: 100);
+        var player = CreatePlayer(maxResource: 100);
+        player.Archetype.UseResource(75);
         var monster = CreateTestMonster();
 
         var output = new CaptureOutputManager();
@@ -759,7 +747,7 @@ public class IntegratedCombatTests
         var player = CreatePlayer();
         EquipTestWeapon(player);
 
-        var deadMonster = CreateTestMonster("Dead Monster", 1);
+        var deadMonster = CreateTestMonster("Dead Monster");
         deadMonster.CurrentHealth = 1;
 
         var observer = CreateEffectObservingMonster("Observer");
@@ -798,7 +786,7 @@ public class IntegratedCombatTests
         var player = CreatePlayer();
         EquipTestWeapon(player);
 
-        var deadMonster = CreateTestMonster("Dead Monster", 1);
+        var deadMonster = CreateTestMonster("Dead Monster");
         deadMonster.CurrentHealth = 1;
 
         var observer = CreateEffectObservingMonster("Observer");
@@ -837,7 +825,7 @@ public class IntegratedCombatTests
         var player = CreatePlayer();
         EquipTestWeapon(player);
 
-        var deadMonster = CreateTestMonster("Dead Monster", 1);
+        var deadMonster = CreateTestMonster("Dead Monster");
         deadMonster.CurrentHealth = 1;
 
         var observer = CreateEffectObservingMonster("Observer");
@@ -2111,7 +2099,7 @@ public class IntegratedCombatTests
                 ElementalStatusEffectType.Corrupted =>
                     player.ActiveEffectManager.GetOutgoingDamageDecrease(),
 
-                _ => throw new ArgumentOutOfRangeException(nameof(statusType))
+                _ => throw new ArgumentOutOfRangeException(nameof(statusType), statusType, null)
             };
         };
 
@@ -2581,22 +2569,19 @@ public class IntegratedCombatTests
             Level = 1,
             CurrentHealth = 100,
             MaxHealth = 100,
-            Archetype = new Archetype
+            Archetype = new Archetype(10)
             {
                 Name = "Source Archetype",
                 ArchetypeType = ArchetypeType.Martial,
-                Skills = new List<Skill>(),
-                CurrentResource = 100,
-                MaxResource = 100,
-                RecoveryRate = 0
+                Skills = new List<Skill>()
             }
         };
         sourceCaster.Inventory = new Inventory
         {
             Player = sourceCaster,
             Items = new List<Item>(),
-            Runes = new List<ConsoleGameEntities.Models.Entities.Inventories.InventoryRune>(),
-            Ingredients = new List<ConsoleGameEntities.Models.Entities.Inventories.InventoryIngredient>()
+            Runes = new List<InventoryRune>(),
+            Ingredients = new List<InventoryIngredient>()
         };
 
         // Source A applies the original DoT.
@@ -2684,9 +2669,9 @@ public class IntegratedCombatTests
 
     private sealed class LethalMonster : Monster
     {
-        public int AttackCount { get; private set; }
+        private int AttackCount { get; set; }
 
-        public Action? OnAttack { get; set; }
+        public Action? OnAttack { get; init; }
 
         public override AttackResolutionResult Attack(IPlayer target)
         {
@@ -2851,10 +2836,9 @@ public class IntegratedCombatTests
             MaxHealth = 100,
             AggressionLevel = 10,
             AttackPower = 100,
-            DamageType = DamageType.Martial
+            DamageType = DamageType.Martial,
+            OnAttack = () => order.Add("Lethal Monster")
         };
-
-        lethalMonster.OnAttack = () => order.Add("Lethal Monster");
 
         var remainingMonster = CreateEffectObservingMonster(
             "Remaining Monster",
@@ -2942,9 +2926,8 @@ public class IntegratedCombatTests
     {
         // Arrange
         var player = CreatePlayer(
-            currentResource: 25,
-            maxResource: 100,
-            recoveryRate: 10);
+            maxResource: 100);
+        player.Archetype.UseResource(75);
 
         var firstDeadMonster = CreateEffectObservingMonster(
             "First Dead Monster");

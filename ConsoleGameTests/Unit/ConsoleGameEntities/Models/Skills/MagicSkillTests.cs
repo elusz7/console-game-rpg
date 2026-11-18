@@ -52,20 +52,18 @@ public class MagicSkillTests
         var skill = GetBasicMagicSkill(TargetType.AllEnemies);
         var caster = new Player { Level = 5 };
 
-        Assert.ThrowsException<InvalidTargetException>(() => skill.Activate(caster, null, null));
+        Assert.ThrowsException<InvalidTargetException>(() => skill.Activate(caster));
     }
 
     [TestMethod]
     public void Activate_Throws_WhenNotEnoughResource()
     {
-        var archetypeMock = new Mock<Archetype>();
-        archetypeMock.Setup(a => a.UseResource(It.IsAny<int>())).Throws(new InvalidOperationException());
-
         var skill = GetBasicMagicSkill();
+        skill.Cost = 10;
         var caster = new Player
         {
             Level = 5,
-            Archetype = archetypeMock.Object
+            Archetype = new Archetype(5)
         };
 
         Assert.ThrowsException<SkillResourceException>(() => skill.Activate(caster, new Monster()));
@@ -79,7 +77,7 @@ public class MagicSkillTests
         var caster = new Player
         {
             Level = 5,
-            Archetype = new Archetype { CurrentResource = 10, MaxResource = 10 }
+            Archetype = new Archetype(10)
         };
         
         skill.Activate(caster, monster);
@@ -99,7 +97,7 @@ public class MagicSkillTests
         var caster = new Player
         {
             Level = 5,
-            Archetype = new Archetype { CurrentResource = 10, MaxResource = 10 }
+            Archetype = new Archetype(10)
         };
 
         skill.Activate(caster, null, monsters);
@@ -120,7 +118,7 @@ public class MagicSkillTests
         var caster = new Player
         {
             Level = 5,
-            Archetype = new Archetype { CurrentResource = 10, MaxResource = 10 }
+            Archetype = new Archetype(10)
         };
 
         var results = skill.Activate(caster, null, monsters);
@@ -136,7 +134,7 @@ public class MagicSkillTests
         var caster = new Player
         {
             Level = 5,
-            Archetype = new Archetype { CurrentResource = 10, MaxResource = 10 }
+            Archetype = new Archetype(10)
         };
 
         skill.Activate(caster, monster);

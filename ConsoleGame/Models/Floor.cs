@@ -28,10 +28,12 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
         var eliteMonsters = Monsters.Where(m => m is EliteMonster).ToList();
         var monsters = Monsters.Where(m => m is not BossMonster && m is not EliteMonster).ToList();
         
+        if (Rooms.All(r => r.Name != "Entrance"))
+            throw new InvalidOperationException("Floor must have an Entrance room");
+        
         ValidateMonsterRoomAssignment(
             bossMonsters.Count, eliteMonsters.Count, monsters.Count,
-            allAvailableRooms.Count,
-            Rooms.Any(r => r.Name == "Entrance"));
+            allAvailableRooms.Count);
         
         if (bossMonsters is [BossMonster boss])
         {
@@ -74,11 +76,8 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
         }
     }
 
-    private void ValidateMonsterRoomAssignment(int bossCount, int eliteCount, int monsterCount, int roomCount, bool hasEntrance)
+    private static void ValidateMonsterRoomAssignment(int bossCount, int eliteCount, int monsterCount, int roomCount)
     {
-        if (!hasEntrance)
-            throw new InvalidOperationException("Floor must have an Entrance room");
-        
         if (roomCount < 1)
             throw new InvalidOperationException("At least one valid room is required for monster assignment");
         
@@ -114,7 +113,8 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
 
     public Room GetEntrance()
     {
-        return Rooms.First(r => r.Name == "Entrance");
+        return Rooms.FirstOrDefault(r => r.Name == "Entrance") ??
+               throw new InvalidOperationException("Floor is missing an entrance!");
     }
 
     public string GetMerchantName()

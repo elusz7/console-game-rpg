@@ -1,10 +1,8 @@
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Skills;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Entities.PlayerTests;
@@ -21,7 +19,7 @@ public class PlayerGetStatTests
             DodgeChance = 0
         };
 
-        var archetype = new Archetype
+        var archetype = new Archetype(10)
         {
             Name = "Test",
             ArchetypeType = ArchetypeType.Martial,
@@ -32,11 +30,8 @@ public class PlayerGetStatTests
             SpeedMultiplier = 2.0m,
             ResourceMultiplier = 3.0m,
             ResourceName = "Energy",
-            RecoveryRate = 2,
             RecoveryGrowth = 1,
-            HealthBase = 10,
-            MaxResource = 10,
-            CurrentResource = 10
+            HealthBase = 10
         };
 
         var inventory = new Inventory

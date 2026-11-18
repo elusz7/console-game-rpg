@@ -25,7 +25,7 @@ public class UltimateSkillTests
         };
     }
     
-    private UltimateSkill getMultipleEnemyUltimateSkill(int power = 40, int cooldown = 3)
+    private UltimateSkill GetMultipleEnemyUltimateSkill(int power = 40, int cooldown = 3)
     {
         return new UltimateSkill
         {
@@ -38,14 +38,11 @@ public class UltimateSkillTests
             Cost = 10
         };
     }
-    
-    
 
     private Player GetPlayerCaster(int level = 5, int resource = 50)
     {
-        var archetype = new Archetype
+        var archetype = new Archetype(resource)
         {
-            CurrentResource = resource, MaxResource = resource,
             DefenseBonus = 0, ResistanceBonus = 0
         };
         return new Player
@@ -115,7 +112,7 @@ public class UltimateSkillTests
         var skill = GetSingleEnemyUltimateSkill();
         skill.ElapsedTime = 3;
         var player = GetPlayerCaster(level: 5);
-        var target = GetMonsterTarget(100);
+        var target = GetMonsterTarget();
 
         skill.InitializeSkill(player.Level);
         skill.ElapsedTime = skill.Cooldown;
@@ -138,7 +135,7 @@ public class UltimateSkillTests
         var skill = GetSingleEnemyUltimateSkill();
         skill.ElapsedTime = 3;
         var monster = GetMonsterCaster(level: 5);
-        var target = GetPlayerTarget(100);
+        var target = GetPlayerTarget();
         
         skill.InitializeSkill(monster.Level);
         skill.ElapsedTime = skill.Cooldown;
@@ -151,12 +148,12 @@ public class UltimateSkillTests
     [TestMethod]
     public void Activate_PlayerAllEnemies_DealsDamageToAll()
     {
-        var skill = getMultipleEnemyUltimateSkill();
+        var skill = GetMultipleEnemyUltimateSkill();
         skill.TargetType = TargetType.AllEnemies;
         skill.ElapsedTime = 3;
 
         var player = GetPlayerCaster(level: 5);
-        var enemies = GetMonsterTargets(3, 100);
+        var enemies = GetMonsterTargets(3);
         
         skill.InitializeSkill(player.Level);
         skill.ElapsedTime = skill.Cooldown;
@@ -226,7 +223,7 @@ public class UltimateSkillTests
     [TestMethod]
     public void Activate_AllEnemies_ThrowsMonsterDeathIfAnyDie()
     {
-        var skill = getMultipleEnemyUltimateSkill(power: 200); // guaranteed kill
+        var skill = GetMultipleEnemyUltimateSkill(power: 200); // guaranteed kill
         skill.TargetType = TargetType.AllEnemies;
         skill.ElapsedTime = 3;
 

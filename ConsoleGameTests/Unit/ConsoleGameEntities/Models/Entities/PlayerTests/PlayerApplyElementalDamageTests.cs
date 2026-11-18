@@ -18,7 +18,7 @@ public class PlayerApplyElementalDamageTests
             DodgeChance = 0
         };
 
-        var archetype = new Archetype
+        var archetype = new Archetype(10)
         {
             Name = "Test",
             ArchetypeType = ArchetypeType.Martial,
@@ -29,11 +29,8 @@ public class PlayerApplyElementalDamageTests
             SpeedMultiplier = 2.0m,
             ResourceMultiplier = 3.0m,
             ResourceName = "Energy",
-            RecoveryRate = 2,
             RecoveryGrowth = 1,
-            HealthBase = 10,
-            MaxResource = 10,
-            CurrentResource = 10
+            HealthBase = 10
         };
 
         var inventory = new Inventory

@@ -494,15 +494,13 @@ public class RuneDaoTests
     
     private Player CreateAndSavePlayer(string name)
     {
-        var archetype = new Archetype
+        var archetype = new Archetype(10)
         {
             Name = "Warrior",
             Description = "A strong melee fighter.",
             HealthBase = 10,
             ArchetypeType = ArchetypeType.Martial,
             ResourceName = "Stamina",
-            MaxResource = 20,
-            RecoveryRate = 5,
             RecoveryGrowth = 1,
             AttackMultiplier = 1.0M,
             MagicMultiplier = 0.5M,

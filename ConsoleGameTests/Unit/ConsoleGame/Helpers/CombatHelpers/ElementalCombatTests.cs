@@ -214,14 +214,11 @@ public class CombatRunnerElementalEffectTests
             CurrentHealth = 1,
             MaxHealth = 100,
             DodgeChance = 0,
-            Archetype = new Archetype
+            Archetype = new Archetype(10)
             {
                 Name = "Cleanup Archetype",
                 ArchetypeType = ArchetypeType.Martial,
-                Skills = [],
-                CurrentResource = 10,
-                MaxResource = 10,
-                RecoveryRate = 0
+                Skills = []
             },
             Inventory = new Inventory { Items = [] }
         };

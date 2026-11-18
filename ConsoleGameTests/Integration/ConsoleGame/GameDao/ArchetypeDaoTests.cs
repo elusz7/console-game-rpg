@@ -125,6 +125,8 @@ public class ArchetypeDaoTests
         var archetype = CreateArchetype("Test Warrior", ArchetypeType.Martial);
         _archetypeDao.AddArchetype(archetype);
 
+        archetype.LevelUp(5);
+        
         archetype.Name = "Updated Warrior";
         archetype.Description = "An updated warrior archetype.";
         archetype.IsCore = true;
@@ -136,8 +138,6 @@ public class ArchetypeDaoTests
         archetype.Speed = 30;
         archetype.ArchetypeType = ArchetypeType.Magical;
         archetype.ResourceName = "Mana";
-        archetype.MaxResource = 120;
-        archetype.RecoveryRate = 10;
         archetype.RecoveryGrowth = 4;
         archetype.AttackMultiplier = 1.75M;
         archetype.MagicMultiplier = 1.5M;
@@ -357,12 +357,12 @@ public class ArchetypeDaoTests
         archetype.ResistanceBonus = 7;
         archetype.Speed = 6;
         archetype.ResourceName = "Mana";
-        archetype.MaxResource = 30;
-        archetype.RecoveryRate = 8;
         archetype.RecoveryGrowth = 2;
         archetype.MagicMultiplier = 1.5M;
         archetype.ResourceMultiplier = 2.0M;
-
+        archetype.SetMaxResource(30);
+        archetype.SetRecoveryRate(8);
+        
         _context.Archetypes.Add(archetype);
         _context.SaveChanges();
 

@@ -25,14 +25,17 @@ public interface IArchetype
     ArchetypeType ArchetypeType { get; set; }
 
     string ResourceName { get; set; }
-    int CurrentResource { get; set; }
-    int MaxResource { get; set; }
+    int CurrentResource { get; }
+    int MaxResource { get; }
     decimal ResourceMultiplier { get; set; }
-    int RecoveryRate { get; set; }
+    int RecoveryRate { get; }
     int RecoveryGrowth { get; set; }
 
     ICollection<Skill> Skills { get; set; }
 
+    void InitializeResource();
+    void SetMaxResource(int maxResource);
+    void SetRecoveryRate(int recoveryRate);
     void UseResource(int cost);
     void RecoverResource();
     int LevelUp(int newLevel);

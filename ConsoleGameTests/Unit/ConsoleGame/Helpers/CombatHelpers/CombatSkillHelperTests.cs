@@ -64,8 +64,7 @@ public class CombatSkillHelperTests
     [TestMethod]
     public void GetAvailableSkills_InsufficientCurrentResource_ReturnsWaitingSkill()
     {
-        var player = CreateTestPlayer();
-        player.Archetype.CurrentResource = 5;
+        var player = CreateTestPlayer(10, 5);
 
         var skill = CreateTestSkill(cost: 10);
         player.Archetype.Skills.Add(skill);
@@ -80,9 +79,7 @@ public class CombatSkillHelperTests
     [TestMethod]
     public void GetAvailableSkills_CostExceedsMaximumResource_ExcludesWaitingSkill()
     {
-        var player = CreateTestPlayer();
-        player.Archetype.MaxResource = 20;
-        player.Archetype.CurrentResource = 10;
+        var player = CreateTestPlayer(20, 10);
 
         var skill = CreateTestSkill(cost: 30);
         player.Archetype.Skills.Add(skill);
@@ -130,8 +127,7 @@ public class CombatSkillHelperTests
     [TestMethod]
     public void GetAvailableSkills_UltimateReadyButUnaffordable_ExcludesFromUsableSkills()
     {
-        var player = CreateTestPlayer();
-        player.Archetype.CurrentResource = 5;
+        var player = CreateTestPlayer(25, 5);
 
         var ultimate = CreateTestUltimateSkill(cost: 20);
         ultimate.ElapsedTime = ultimate.Cooldown;
@@ -144,24 +140,26 @@ public class CombatSkillHelperTests
         Assert.AreEqual(0, result.WaitingSkills.Count);
     }
 
-    private static Player CreateTestPlayer()
+    private static Player CreateTestPlayer(int maxResource = 100, int currentResource = 100)
     {
-        return new Player
+        var player = new Player
         {
             Name = "Test Player",
             Level = 1,
             CurrentHealth = 100,
             MaxHealth = 100,
-            Archetype = new Archetype
+            Archetype = new Archetype(maxResource)
             {
                 Name = "Test Archetype",
                 ArchetypeType = ArchetypeType.Martial,
-                Skills = new List<Skill>(),
-                CurrentResource = 100,
-                MaxResource = 100,
-                RecoveryRate = 0
+                Skills = new List<Skill>()
             }
         };
+        
+        if (currentResource < maxResource)
+            player.Archetype.UseResource(maxResource - currentResource);
+
+        return player;
     }
 
     private static Skill CreateTestSkill(

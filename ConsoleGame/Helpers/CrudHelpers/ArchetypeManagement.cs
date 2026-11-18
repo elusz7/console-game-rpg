@@ -59,6 +59,7 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
 
         var damage = archetypeType == ArchetypeType.Martial ? "Attack" : "Magic";
         var resourceName = archetypeType == ArchetypeType.Martial ? "Stamina" : "Mana";
+        var maxResource = _inputManager.ReadInt("Enter Max Resource Capacity: ");
 
         int[] statOrderArray = GetStatPriorities();
 
@@ -88,7 +89,8 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
             }
         }
 
-        var archetype = new Archetype
+        
+        var archetype = new Archetype(maxResource, recovery)
         {
             Name = _inputManager.ReadString("Enter Archetype Name: "),
             Description = _inputManager.ReadString("Enter Archetype Description: "),
@@ -100,8 +102,6 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
             Speed = _inputManager.ReadInt("Enter Speed: "),
             ArchetypeType = archetypeType,
             ResourceName = resourceName,
-            MaxResource = _inputManager.ReadInt("Enter Max Resource: "),
-            RecoveryRate = recovery,
             AttackMultiplier = archetypeType == ArchetypeType.Martial ? damageMultiplier : 0,
             MagicMultiplier = archetypeType == ArchetypeType.Magical ? damageMultiplier : 0,
             DefenseMultiplier = defenseMultiplier,
@@ -127,9 +127,9 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
 
         var archetype = _inputManager.Selector(
             archetypes,
-            a => ColorfulToStringHelper.ArchetypeToString(a),
+            ColorfulToStringHelper.ArchetypeToString,
             "Select an archetype to edit",
-            b => ColorfulToStringHelper.GetArchetypeColor(b)
+            ColorfulToStringHelper.GetArchetypeColor
         );
 
         if (archetype == null)
@@ -166,11 +166,11 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
             },
             {
                 "Max Resource",
-                () => archetype.MaxResource = _inputManager.ReadInt("\nEnter new value for max resource: ")
+                () => archetype.SetMaxResource(_inputManager.ReadInt("\nEnter new value for max resource: "))
             },
             {
                 "Resource Recovery",
-                () => archetype.RecoveryRate = _inputManager.ReadInt("\nEnter new value for resource recovery: ")
+                () => archetype.SetRecoveryRate(_inputManager.ReadInt("\nEnter new value for resource recovery: "))
             },
             {
                 "Stat Growth Priorities", () =>
@@ -191,7 +191,7 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
                             case 2: archetype.DefenseMultiplier = i / 10M; break;
                             case 3: archetype.ResistanceMultiplier = i / 10M; break;
                             case 4: archetype.SpeedMultiplier = i / 10M; break;
-                            case 5: archetype.RecoveryRate = (int)Math.Round(i / 2.0); break;
+                            case 5: archetype.SetRecoveryRate((int)Math.Round(i / 2.0)); break;
                             case 6:
                                 archetype.ResourceMultiplier = i / 10M;
                                 archetype.RecoveryGrowth = (int)Math.Round(i / 4.0);
@@ -236,9 +236,9 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
         var archetypeToDelete =
             _inputManager.Selector(
                 archetypes,
-                a => ColorfulToStringHelper.ArchetypeToString(a),
+                ColorfulToStringHelper.ArchetypeToString,
                 "Select an archetype to delete",
-                b => ColorfulToStringHelper.GetArchetypeColor(b)
+                ColorfulToStringHelper.GetArchetypeColor
             );
 
         if (archetypeToDelete == null)

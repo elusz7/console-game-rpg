@@ -68,15 +68,13 @@ public class PlayerHelperTestsWithDao
     public void SavePlayer_WhenNewPlayerIsSaved_PersistsPlayerInventoryAndItems()
     {
         // Arrange: create a valid archetype.
-        var archetype = new Archetype
+        var archetype = new Archetype(20, 5)
         {
             Name = "Warrior",
             Description = "A strong melee fighter.",
             HealthBase = 10,
             ArchetypeType = ModelEnums.ArchetypeType.Martial,
             ResourceName = "Stamina",
-            MaxResource = 20,
-            RecoveryRate = 5,
             RecoveryGrowth = 1,
             AttackMultiplier = 1.0M,
             MagicMultiplier = 0.5M,
@@ -119,7 +117,7 @@ public class PlayerHelperTestsWithDao
         _context.ChangeTracker.Clear();
 
         // Assert: reload the complete player graph from the database.
-        var savedPlayer = _context.Players!
+        var savedPlayer = _context.Players
             .Include(p => p.Archetype)
             .Include(p => p.Inventory)
             .ThenInclude(i => i.Items)
@@ -148,15 +146,13 @@ public class PlayerHelperTestsWithDao
     public void SavePlayer_WhenPlayerAlreadyExists_UpdatesProgressionAndPreservesInventory()
     {
         // Arrange: create and save a new player with a weapon.
-        var archetype = new Archetype
+        var archetype = new Archetype(20, 5)
         {
             Name = "Warrior",
             Description = "A strong melee fighter.",
             HealthBase = 10,
             ArchetypeType = ModelEnums.ArchetypeType.Martial,
             ResourceName = "Stamina",
-            MaxResource = 20,
-            RecoveryRate = 5,
             RecoveryGrowth = 1,
             AttackMultiplier = 1.0M,
             MagicMultiplier = 0.5M,
@@ -207,7 +203,7 @@ public class PlayerHelperTestsWithDao
         // Clear tracking so assertions read the persisted database state.
         _context.ChangeTracker.Clear();
 
-        var savedPlayer = _context.Players!
+        var savedPlayer = _context.Players
             .Include(p => p.Inventory)
             .ThenInclude(i => i.Items)
             .Single(p => p.Name == "Existing Player");
@@ -228,23 +224,21 @@ public class PlayerHelperTestsWithDao
         Assert.AreEqual(6, savedWeapon.Durability);
 
         // Assert: saving did not create duplicate players or inventories.
-        Assert.AreEqual(1, _context.Players!.Count());
-        Assert.AreEqual(1, _context.Inventories!.Count());
+        Assert.AreEqual(1, _context.Players.Count());
+        Assert.AreEqual(1, _context.Inventories.Count());
     }
 
     [TestMethod]
     public void SavePlayer_WhenInventoryChanges_PreservesAddsAndUnlinksRemovedItems()
     {
         // Arrange: create and save a player with two weapons.
-        var archetype = new Archetype
+        var archetype = new Archetype(20, 5)
         {
             Name = "Warrior",
             Description = "A strong melee fighter.",
             HealthBase = 10,
             ArchetypeType = ModelEnums.ArchetypeType.Martial,
             ResourceName = "Stamina",
-            MaxResource = 20,
-            RecoveryRate = 5,
             RecoveryGrowth = 1,
             AttackMultiplier = 1.0M,
             MagicMultiplier = 0.5M,
@@ -324,12 +318,12 @@ public class PlayerHelperTestsWithDao
         _context.ChangeTracker.Clear();
 
         // Reload inventory and all items from SQLite.
-        var savedPlayer = _context.Players!
+        var savedPlayer = _context.Players
             .Include(p => p.Inventory)
             .ThenInclude(i => i.Items)
             .Single(p => p.Name == "Inventory Test Player");
 
-        var allItems = _context.Items!.ToList();
+        var allItems = _context.Items.ToList();
 
         // Assert: the retained and newly acquired weapons are in inventory.
         Assert.AreEqual(2, savedPlayer.Inventory.Items.Count);

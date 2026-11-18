@@ -1,9 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
-using ConsoleGame.Models;
 using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Items;
 
 namespace ConsoleGame.Helpers;
 
@@ -39,9 +37,9 @@ public class PlayerHelper(
 
         var archetype = _inputManager.Selector(
             archetypes,
-            a => ColorfulToStringHelper.ArchetypeToString(a),
+            ColorfulToStringHelper.ArchetypeToString,
             $"Select the archetype of {name}",
-            a => ColorfulToStringHelper.GetArchetypeColor(a));
+            ColorfulToStringHelper.GetArchetypeColor);
 
         if (archetype == null)
         {
@@ -88,21 +86,13 @@ public class PlayerHelper(
         LevelUpPlayer(player);
 
         return player;
-
-        // var dbPlayer = _playerDao.GetPlayerByName("Kaenji Stormleaf") ??
-        //                throw new InvalidDataException("No player found");
-        // var player = _playerDao.GetPlayerByIdNoTracking(dbPlayer.Id);
-        //
-        // LevelUpPlayer(player);
-        //
-        // return player;
     }
 
     private Player? SelectPlayer(string prompt, List<Player> players)
     {
         return _inputManager.Selector(
             players,
-            p => ColorfulToStringHelper.PlayerToString(p),
+            ColorfulToStringHelper.PlayerToString,
             prompt,
             i => ColorfulToStringHelper.GetArchetypeColor(i.Archetype)
         );
@@ -121,7 +111,7 @@ public class PlayerHelper(
         }
 
         player.CurrentHealth = player.MaxHealth;
-        player.Archetype.CurrentResource = player.Archetype.MaxResource;
+        player.Archetype.InitializeResource();
     }
 
     public void SavePlayer(Player player)
@@ -146,7 +136,7 @@ public class PlayerHelper(
 
         // Remove saved items that are no longer in the current inventory.
         var itemsToRemove = dbPlayer.Inventory.Items
-            .Where(savedItem => !player.Inventory.Items.Any(currentItem => currentItem.Id == savedItem.Id))
+            .Where(savedItem => player.Inventory.Items.All(currentItem => currentItem.Id != savedItem.Id))
             .ToList();
 
         foreach (var item in itemsToRemove)

@@ -8,55 +8,54 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Items;
 [TestClass]
 public class ConsumableTests
 {
-    public class MockPlayer : Player
+    private sealed class MockPlayer : Player
     {
-        public int HealedAmount { get; private set; }
+        private int HealedAmount { get; set; }
 
-        public MockPlayer()
+        public MockPlayer(int maxResource = 10)
         {
             MaxHealth = 50;
             CurrentHealth = 50;
-            Archetype = new Archetype { CurrentResource = 10 };
+            Archetype = new Archetype(maxResource);
         }
 
-        public override void Heal(int amount)
+        public override void Heal(int regainedHealth)
         {
-            HealedAmount += amount;
-            CurrentHealth += amount; // simulate increase for test
+            HealedAmount += regainedHealth;
+            CurrentHealth += regainedHealth; // simulate increase for test
         }
 
-        public override void RecoverResource(int x)
+        public override void RecoverResource(int recoveryPower)
         {
-            Archetype.CurrentResource += x;
+            Archetype.RecoverResource(recoveryPower);
         }
 
         public List<string> Actions { get; } = new();
-        public override void AddActionItem(string message) => Actions.Add(message);
+        public override void AddActionItem(string action) => Actions.Add(action);
     }
 
-    public class MockInventory : Inventory
+    private class MockInventory : Inventory
     {
         public override void RemoveItem(Item item) => Items.Remove(item);
     }
 
-    public class MockItem : Item
+    private class MockItem : Item
     {
-        public int RecoveredDurability { get; private set; }
+        private int RecoveredDurability { get; set; }
 
-        public override void RecoverDurability(int amount)
+        public override void RecoverDurability(int power)
         {
-            RecoveredDurability += amount;
-            Durability += amount; // to make assertion pass
+            RecoveredDurability += power;
+            Durability += power; // to make assertion pass
         }
     }
 
 
     [TestMethod]
-    [ExpectedException(typeof(InvalidTargetException))]
     public void Use_ThrowsInvalidTargetException()
     {
         var consumable = new Consumable();
-        consumable.Use();
+        Assert.ThrowsException<InvalidTargetException>(consumable.Use);
     }
 
     [TestMethod]
@@ -85,7 +84,6 @@ public class ConsumableTests
     }
 
     [TestMethod]
-    [ExpectedException(typeof(InvalidTargetException))]
     public void UseOn_Item_WithWrongType_Throws()
     {
         var item = new MockItem();
@@ -96,7 +94,7 @@ public class ConsumableTests
             ConsumableType = ConsumableType.Health
         };
 
-        consumable.UseOn(item);
+        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(item));
     }
 
     [TestMethod]
@@ -124,7 +122,8 @@ public class ConsumableTests
     [TestMethod]
     public void UseOn_Player_ResourceRecovery_Works()
     {
-        var player = new MockPlayer();
+        var player = new MockPlayer(50);
+        player.Archetype.UseResource(40);
         var inventory = new MockInventory { Player = player };
         var consumable = new Consumable
         {
@@ -144,7 +143,6 @@ public class ConsumableTests
     }
 
     [TestMethod]
-    [ExpectedException(typeof(InvalidTargetException))]
     public void UseOn_Player_WithWrongType_Throws()
     {
         var player = new MockPlayer();
@@ -155,7 +153,7 @@ public class ConsumableTests
             ConsumableType = ConsumableType.Durability
         };
 
-        consumable.UseOn(player);
+        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(player));
     }
 
     [TestMethod]
@@ -170,7 +168,7 @@ public class ConsumableTests
 
         consumable.CalculateValue();
 
-        Assert.IsTrue(consumable.Value >= 28 && consumable.Value <= 37); // Approximate range
+        Assert.IsTrue(consumable.Value is >= 28 and <= 37); // Approximate range
     }
 
     [TestMethod]
@@ -185,7 +183,7 @@ public class ConsumableTests
         consumable.CalculateStatsByLevel();
 
         Assert.AreEqual(3, consumable.Durability);
-        Assert.IsTrue(consumable.Power >= 10 && consumable.Power <= 20);
+        Assert.IsTrue(consumable.Power is >= 10 and <= 20);
     }
 
     [DataTestMethod]

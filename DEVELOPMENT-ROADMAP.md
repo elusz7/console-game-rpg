@@ -1194,3 +1194,5 @@ For the later support-skill work, I'd keep the initial concept broad:
 - Specific counters: skills that remove particular categories, such as elemental status effects, rather than every negative effect.
 - Cleanse limitations: decide whether powerful effects, boss-applied effects, or damage-over-time effects require special treatment.
   One important design consideration: distinguish removing an active debuff from healing damage already suffered. A cleanse should stop future effects; it shouldn't automatically undo damage already taken.
+
+ROOM CHANGE - make entrance a type of room to make calls easier. ie if Room is Entrance, instead of if Room.Name == "Entrance"

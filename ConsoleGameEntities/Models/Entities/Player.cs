@@ -570,13 +570,13 @@ public class Player : IPlayer
         }
 
         CurrentHealth = MaxHealth;
-        Archetype.CurrentResource = Archetype.MaxResource;
+        Archetype.InitializeResource();
     }
 
     public virtual void RecoverResource(int recoveryPower)
     {
         Archetype.RecoverResource(recoveryPower);
     }
-    
-    public void RecoverAllResourcePower() => Archetype.CurrentResource = Archetype.MaxResource;
+
+    public void RecoverAllResourcePower() => Archetype.InitializeResource();
 }

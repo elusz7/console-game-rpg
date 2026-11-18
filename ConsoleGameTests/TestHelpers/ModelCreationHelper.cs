@@ -99,9 +99,9 @@ public static class ModelCreationHelper
         };
     }
 
-    public static Archetype CreateArchetype(string name, ArchetypeType type)
+    public static Archetype CreateArchetype(string name, ArchetypeType type, int maxResource = 10)
     {
-        return new Archetype
+        return new Archetype(maxResource)
         {
             Name = name,
             Description = "A strong fighter.",
@@ -109,8 +109,6 @@ public static class ModelCreationHelper
             HealthBase = 10,
             ArchetypeType = type,
             ResourceName = "Gemstones",
-            MaxResource = 20,
-            RecoveryRate = 5,
             RecoveryGrowth = 1,
             AttackMultiplier = 1.0M,
             MagicMultiplier = 0.5M,

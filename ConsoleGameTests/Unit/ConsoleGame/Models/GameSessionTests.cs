@@ -121,16 +121,15 @@ public class GameSessionTests
     }
 
     [TestMethod]
-    public void End_WithRunningOrNotStarted_ThrowsArgumentException(
-    )
+    public void End_WithRunningOrNotStartedOrInvalidEnum_ThrowsArgumentOutOfRangeException()
     {
         // Arrange
         var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
         var session = new GameSession(CreatePlayer(), floor, false);
 
         // Act and Assert
-        Assert.ThrowsException<ArgumentException>(() => session.End(AdventureStatus.Running));
-
-        Assert.ThrowsException<ArgumentException>(() => session.End(AdventureStatus.NotStarted));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.Running));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.NotStarted));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End((AdventureStatus)999));
     }
 }
