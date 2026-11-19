@@ -1,4 +1,5 @@
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -87,14 +88,19 @@ public class ConsumableTests
     public void UseOn_Item_WithWrongType_Throws()
     {
         var item = new MockItem();
+
         var consumable = new Consumable
         {
             Name = "Potion",
             Power = 10,
+            Durability = 1,
             ConsumableType = ConsumableType.Health
         };
 
-        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(item));
+        Assert.ThrowsException<InvalidTargetException>(
+            () => consumable.UseOn(item));
+
+        Assert.AreEqual(1, consumable.Durability);
     }
 
     [TestMethod]
@@ -146,14 +152,19 @@ public class ConsumableTests
     public void UseOn_Player_WithWrongType_Throws()
     {
         var player = new MockPlayer();
+
         var consumable = new Consumable
         {
             Name = "Wrench",
             Power = 5,
+            Durability = 1,
             ConsumableType = ConsumableType.Durability
         };
 
-        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(player));
+        Assert.ThrowsException<InvalidTargetException>(
+            () => consumable.UseOn(player));
+
+        Assert.AreEqual(1, consumable.Durability);
     }
 
     [TestMethod]
@@ -168,7 +179,9 @@ public class ConsumableTests
 
         consumable.CalculateValue();
 
-        Assert.IsTrue(consumable.Value is >= 28 and <= 37); // Approximate range
+        Assert.IsTrue(
+            consumable.Value is >= 36.9M and <= 43.4M,
+            $"Unexpected consumable value: {consumable.Value}");
     }
 
     [TestMethod]
@@ -202,7 +215,7 @@ public class ConsumableTests
 
         Assert.AreEqual(expectedLevel, consumable.RequiredLevel);
     }
-    
+
     [TestMethod]
     public void UseOn_Item_AtMaximumDurability_DoesNotExceedMaximum()
     {
@@ -220,7 +233,7 @@ public class ConsumableTests
         Assert.AreEqual(100, item.Durability);
         Assert.AreEqual(1, consumable.Durability);
     }
-    
+
     [TestMethod]
     public void UseOn_Item_WithWrongType_DoesNotConsumeConsumable()
     {
@@ -232,9 +245,109 @@ public class ConsumableTests
             ConsumableType = ConsumableType.Health
         };
 
-        Assert.ThrowsException<InvalidTargetException>(
-            () => consumable.UseOn(item));
+        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(item));
 
         Assert.AreEqual(2, consumable.Durability);
-    }   
+    }
+
+    [TestMethod]
+    public void UseOn_Item_ExhaustedConsumable_ThrowsWithoutRepairing()
+    {
+        var item = new Item
+        {
+            Name = "Sword",
+            Durability = 50
+        };
+
+        var consumable = new Consumable
+        {
+            Power = 10,
+            Durability = 0,
+            ConsumableType = ConsumableType.Durability
+        };
+
+        Assert.ThrowsException<ItemDurabilityException>(() => consumable.UseOn(item));
+
+        Assert.AreEqual(50, item.Durability);
+        Assert.AreEqual(0, consumable.Durability);
+    }
+
+    [TestMethod]
+    public void UseOn_Player_ExhaustedConsumable_ThrowsWithoutHealing()
+    {
+        var player = new MockPlayer();
+
+        var consumable = new Consumable
+        {
+            Power = 20,
+            Durability = 0,
+            ConsumableType = ConsumableType.Health
+        };
+
+        var originalHealth = player.CurrentHealth;
+
+        Assert.ThrowsException<ItemDurabilityException>(() => consumable.UseOn(player));
+
+        Assert.AreEqual(originalHealth, player.CurrentHealth);
+        Assert.AreEqual(0, consumable.Durability);
+    }
+
+    [TestMethod]
+    public void UseOn_Item_NegativePower_ThrowsWithoutConsuming()
+    {
+        var item = new Item { Durability = 50 };
+
+        var consumable = new Consumable
+        {
+            Power = -5,
+            Durability = 2,
+            ConsumableType = ConsumableType.Durability
+        };
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => consumable.UseOn(item));
+
+        Assert.AreEqual(50, item.Durability);
+        Assert.AreEqual(2, consumable.Durability);
+    }
+
+    [TestMethod]
+    public void UseOn_Player_NegativePower_ThrowsWithoutConsuming()
+    {
+        var player = new MockPlayer();
+
+        var consumable = new Consumable
+        {
+            Power = -10,
+            Durability = 2,
+            ConsumableType = ConsumableType.Health
+        };
+
+        var originalHealth = player.CurrentHealth;
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => consumable.UseOn(player));
+
+        Assert.AreEqual(originalHealth, player.CurrentHealth);
+        Assert.AreEqual(2, consumable.Durability);
+    }
+
+    [TestMethod]
+    public void UseOn_Item_RepairFailure_DoesNotConsumeConsumable()
+    {
+        var item = new Item
+        {
+            Durability = 50
+        };
+
+        var consumable = new Consumable
+        {
+            Power = -5,
+            Durability = 2,
+            ConsumableType = ConsumableType.Durability
+        };
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => consumable.UseOn(item));
+
+        Assert.AreEqual(50, item.Durability);
+        Assert.AreEqual(2, consumable.Durability);
+    }
 }

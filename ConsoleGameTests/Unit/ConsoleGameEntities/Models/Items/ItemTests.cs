@@ -45,4 +45,91 @@ public class ItemTests
 
         Assert.AreEqual(100, item.Durability);
     }
+    
+    [TestMethod]
+    public void Use_LastDurabilityPoint_ThrowsAndSetsDurabilityToZero()
+    {
+        var item = new Item { Durability = 1 };
+
+        Assert.ThrowsException<ItemDurabilityException>(
+            () => item.Use());
+
+        Assert.AreEqual(0, item.Durability);
+    }
+
+    [TestMethod]
+    public void Use_BrokenItem_DoesNotDecreaseDurability()
+    {
+        var item = new Item { Durability = 0 };
+
+        Assert.ThrowsException<ItemDurabilityException>(
+            () => item.Use());
+
+        Assert.AreEqual(0, item.Durability);
+    }
+
+    [TestMethod]
+    public void RecoverDurability_NegativePower_ThrowsWithoutChangingDurability()
+    {
+        var item = new Item { Durability = 50 };
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => item.RecoverDurability(-5));
+
+        Assert.AreEqual(50, item.Durability);
+    }
+
+    [TestMethod]
+    public void RecoverDurability_IntMaxValue_ClampsTo100()
+    {
+        var item = new Item { Durability = 50 };
+
+        item.RecoverDurability(int.MaxValue);
+
+        Assert.AreEqual(100, item.Durability);
+    }
+
+    [TestMethod]
+    public void CalculateValue_ProducesExpectedRange()
+    {
+        var item = new Item
+        {
+            RequiredLevel = 5,
+            Durability = 10
+        };
+
+        item.CalculateValue();
+
+        // Base value ≈ 9.54, durability value = 15.
+        // Variance is between 0.9 and 1.1.
+        Assert.IsTrue(
+            item.Value is >= 22M and <= 27M,
+            $"Unexpected item value: {item.Value}");
+    }
+
+    [TestMethod]
+    public void CalculateStatsByLevel_SetsDurabilityWithinRange()
+    {
+        var item = new Item { RequiredLevel = 5 };
+
+        item.CalculateStatsByLevel();
+
+        Assert.IsTrue(item.Durability is >= 3 and <= 8);
+    }
+
+    [TestMethod]
+    public void GetBuyPrice_ReturnsItemValue()
+    {
+        var item = new Item { Value = 125.50M };
+
+        Assert.AreEqual(125.50M, item.GetBuyPrice());
+    }
+
+    [TestMethod]
+    public void GetSellPrice_Returns75PercentRounded()
+    {
+        var item = new Item { Value = 13.35M };
+
+        Assert.AreEqual(10.01M, item.GetSellPrice());
+    }
 }

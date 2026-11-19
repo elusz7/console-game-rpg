@@ -121,9 +121,13 @@ public static class ColorfulToStringHelper
         {
             case Weapon weapon:
                 sb.Append($"\n\tATK: {weapon.AttackPower}, DMG: {weapon.DamageType}");
+                if (weapon.RuneEquipped())
+                    sb.AppendLine($" [{weapon.EquippedRune!.InventoryRune.Rune.Name}]");
                 break;
             case Armor armor:
                 sb.Append($"\n\tDEF: {armor.DefensePower}, RES: {armor.Resistance}");
+                if (armor.RuneEquipped())
+                    sb.AppendLine($" [{armor.EquippedRune!.InventoryRune.Rune.Name}]");
                 break;
             case Consumable consumable:
                 sb.Append($"\n\tPWR: {consumable.Power}, TYPE: {consumable.ConsumableType}");
@@ -227,10 +231,12 @@ public static class ColorfulToStringHelper
         };
     }
     
-    public static string RuneToString(InventoryRune ir)
+    public static string RuneToString(InventoryRune ir, int availableQty = 0)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"[{ir.Rune.Name}] - {ir.Rune.RuneType.Split("Rune")[0]}");
+        if (availableQty > 0)
+            sb.AppendLine($"({availableQty})");
         sb.AppendLine($"\tRarity: {ir.Rune.Rarity} | Element: {ir.Rune.Element} | Tier: {ir.Tier} | Power: {ir.Rune.Power}");
         return sb.ToString();
     }

@@ -11,19 +11,14 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Items;
 
-public class Item : IItem
+public class Item(IRandomProvider random) : IItem
 {
-    private readonly IRandomProvider _random;
+    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
 
     public Item() : this(new RandomProvider())
     {
     }
 
-    public Item(IRandomProvider random)
-    {
-        _random = random ?? throw new ArgumentNullException(nameof(random));
-    }
-    
     public int Id { get; set; }
     public string Name { get; set; }
     public decimal Value { get; set; }
@@ -41,17 +36,21 @@ public class Item : IItem
 
     public virtual void Use()
     {
+        if (Durability <= 0)
+            throw new ItemDurabilityException("This item is broken and can't be used");
+
         Durability--;
-        if (Durability < 1)
+
+        if (Durability == 0)
             throw new ItemDurabilityException("This item is broken and can't be used");
     }
 
     public virtual void RecoverDurability(int power)
     {
-        if (Durability + power > 100)
-            Durability = 100;
-        else
-            Durability += power;
+        if (power < 0)
+            throw new ArgumentOutOfRangeException(nameof(power));
+    
+        Durability = (int)Math.Min(100L, (long)Durability + power);
     }
 
     public virtual void CalculateValue()

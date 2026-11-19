@@ -1,4 +1,5 @@
 ﻿using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -6,19 +7,14 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Items;
 
-public class Consumable : Item
+public class Consumable(IRandomProvider random) : Item(random)
 {
-    private readonly IRandomProvider _random;
+    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
 
     public Consumable() : this(new RandomProvider())
     {
     }
 
-    public Consumable(IRandomProvider random)
-    {
-        _random = random ?? throw new ArgumentNullException(nameof(random));
-    }
-    
     public int Power { get; set; }
     public ConsumableType ConsumableType { get; set; }
 
@@ -29,6 +25,14 @@ public class Consumable : Item
 
     public void UseOn(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
+        if (Durability <= 0)
+            throw new ItemDurabilityException("This consumable has been used up.");
+        
+        if (Power < 0)
+            throw new ArgumentOutOfRangeException(nameof(Power), "Consumable power cannot be negative.");
+        
         if (ConsumableType != ConsumableType.Durability)
             throw new InvalidTargetException($"{Name} cannot be used on {item.GetType().Name}.");
 
@@ -45,6 +49,14 @@ public class Consumable : Item
 
     public void UseOn(Player player)
     {
+        ArgumentNullException.ThrowIfNull(player);
+        
+        if (Durability <= 0)
+            throw new ItemDurabilityException("This consumable has been used up.");
+        
+        if (Power < 0)
+            throw new ArgumentOutOfRangeException(nameof(Power), "Consumable power cannot be negative.");
+        
         switch (ConsumableType)
         {
             case ConsumableType.Health:
@@ -62,10 +74,10 @@ public class Consumable : Item
 
         Durability--;
 
-        if (Durability < 1)
+        if (Durability == 0)
         {
-            player.AddActionItem($"{Name} has been used up.");
             Inventory?.RemoveItem(this);
+            player.AddActionItem($"{Name} has been used up.");
         }
     }
 
@@ -79,7 +91,9 @@ public class Consumable : Item
 
         var calculation = (baseValue + durabilityValue + powerValue) * variance;
 
-        Value = Math.Round(calculation, 2);
+        var bonus = Power * 0.5M + Durability * 0.2M + RequiredLevel * 0.5M;
+
+        Value = Math.Round(calculation, 2) + bonus;
     }
 
     public override void CalculateStatsByLevel()

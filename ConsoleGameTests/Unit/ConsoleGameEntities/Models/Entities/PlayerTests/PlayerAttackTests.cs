@@ -137,7 +137,7 @@ public class PlayerAttackTests
         inventoryRune.EquippedRunes.Add(equippedRune);
 
         var weapon = CreateWeapon(statusEffectSucceeds);
-        weapon.EquippedRune = equippedRune;
+        weapon.EquipRune(equippedRune);
 
         return weapon;
     }

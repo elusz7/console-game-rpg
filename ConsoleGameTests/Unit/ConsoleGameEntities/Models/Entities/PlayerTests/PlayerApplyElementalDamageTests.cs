@@ -91,7 +91,7 @@ public class PlayerApplyElementalDamageTests
         inventoryRune.EquippedRunes.Add(equippedRune);
 
         var armor = CreateArmor();
-        armor.EquippedRune = equippedRune;
+        armor.EquipRune(equippedRune);
 
         return armor;
     }

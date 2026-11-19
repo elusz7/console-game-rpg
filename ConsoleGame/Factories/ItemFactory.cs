@@ -21,7 +21,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level)
             .Select(CreateItem)
-            .Where(i => CalculateItemTrueValue(i) < lootMaxValue / 2.0M)
+            .Where(i => i.Value < lootMaxValue / 2.0M)
             .ToList();
 
         if (availableItems.Count == 0)
@@ -29,7 +29,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         
         var loot = GatherTribute(lootMaxValue, availableItems, numMonsters);
 
-        if (loot.Sum(CalculateItemTrueValue) < lootMaxValue * 0.75M && loot.Count == numMonsters)
+        if (loot.Sum(item => item.Value) < lootMaxValue * 0.75M && loot.Count == numMonsters)
         {
             TryReplaceLowestValueValuableWithJackpot(loot, [.. availableItems.OfType<Valuable>()], lootMaxValue);
         }
@@ -50,7 +50,8 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
             var testItems = _itemDao
                 .GetItemsAvailableAtLevel(i)
-                .Where(item => CalculateItemTrueValue(CreateItem(item)) < targetValue / 2.0M)
+                .Select(CreateItem)
+                .Where(item => item.Value < targetValue / 2.0M)
                 .ToList();
 
             var tempLoot = GatherTribute(
@@ -58,7 +59,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
                 testItems,
                 testNumMonsters);
 
-            if (tempLoot.Sum(CalculateItemTrueValue) < targetValue * 0.75M &&
+            if (tempLoot.Sum(item => item.Value) < targetValue * 0.75M &&
                 tempLoot.Count == testNumMonsters)
             {
                 TryReplaceLowestValueValuableWithJackpot(
@@ -70,7 +71,6 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             ApplyRandomCurses(tempLoot, false);
 
             var actualValue = tempLoot.Sum(item => item.Value);
-            var actualTrueValue = tempLoot.Sum(CalculateItemTrueValue);
 
             var valuables = tempLoot.OfType<Valuable>().Count();
             var weapons = tempLoot.OfType<Weapon>().Count();
@@ -82,7 +82,6 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
                 $"Level {i} ({testNumMonsters} monsters) | " +
                 $"Target: {targetValue:F2} | " +
                 $"Actual: {actualValue:F2} | " +
-                $"True Value: {actualTrueValue:F2} | " +
                 $"Loot: {tempLoot.Count} " +
                 $"(Valuables: {valuables}, Weapons: {weapons}, " +
                 $"Armor: {armor}, Consumables: {consumables}) | " +
@@ -156,19 +155,19 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         if (itemToRemove != null)
         {
             loot.Remove(itemToRemove);
-            var newValue = loot.Sum(CalculateItemTrueValue);
+            var newValue = loot.Sum(v => v.Value);
 
             //Try to find a random valuable in the ideal range
             var jackpot = valuables
-                .Where(v => CalculateItemTrueValue(v) > CalculateItemTrueValue(itemToRemove) &&
-                            CalculateItemTrueValue(v) <= lootMaxValue - newValue)
+                .Where(v => v.Value > itemToRemove.Value &&
+                            v.Value <= lootMaxValue - newValue)
                 .OrderBy(_ => _randomProvider.Next())
                 .FirstOrDefault();
 
             jackpot ??= valuables
-                .Where(v => CalculateItemTrueValue(v) > CalculateItemTrueValue(itemToRemove) &&
-                            CalculateItemTrueValue(v) <= lootMaxValue - newValue)
-                .OrderByDescending(CalculateItemTrueValue)
+                .Where(v => v.Value > itemToRemove.Value &&
+                            v.Value <= lootMaxValue - newValue)
+                .OrderByDescending(v => v.Value)
                 .FirstOrDefault();
 
             loot.Add(jackpot ?? itemToRemove); // If no better item found — restore the original
@@ -195,10 +194,8 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
             var item = CreateItem(itemBase);
 
-            var itemTrueValue = CalculateItemTrueValue(item);
-
             loot.Add(item);
-            currentValue += itemTrueValue;
+            currentValue += item.Value;
         }
 
         return loot;
@@ -279,18 +276,6 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
                 cursedCount++;
             }
         }
-    }
-
-    private static decimal CalculateItemTrueValue(Item item)
-    {
-        decimal value = item.Value;
-        if (item is Weapon w)
-            value += (w.AttackPower * 0.5M) + (w.Durability * 0.2M) + (w.RequiredLevel * 0.5M);
-        else if (item is Armor a)
-            value += (a.DefensePower * 0.3M) + (a.Resistance * 0.3M) + (a.Durability * 0.2M) + (a.RequiredLevel * 0.5M);
-        else if (item is Consumable c)
-            value += (c.Power * 0.5M) + (c.Durability * 0.2M) + (c.RequiredLevel * 0.5M);
-        return value;
     }
 
     public List<Item> CreateMerchantItems(int level)

@@ -1,6 +1,5 @@
-﻿using System.Text;
-using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Exceptions.Items;
+﻿using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
@@ -9,17 +8,12 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Items;
 
-public class Weapon : Item, IEquippable, IEnchantable, ICursable
+public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchantable, ICursable
 {
-    private readonly IRandomProvider _random;
+    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
 
     public Weapon() : this(new RandomProvider())
     {
-    }
-
-    public Weapon(IRandomProvider random)
-    {
-        _random = random ?? throw new ArgumentNullException(nameof(random));
     }
 
     private bool Cursed { get; set; }
@@ -36,7 +30,7 @@ public class Weapon : Item, IEquippable, IEnchantable, ICursable
     public virtual void Unequip() => Equipped = false;
     public virtual bool IsEquipped() => Equipped;
     
-    public virtual EquippedRune? EquippedRune { get; set; }
+    public virtual EquippedRune? EquippedRune { get; private set; }
 
     public virtual void Enchant()
     {
@@ -46,26 +40,42 @@ public class Weapon : Item, IEquippable, IEnchantable, ICursable
         var price = (int)Math.Floor(Value * 1.5M);
 
         if (Inventory.Gold < price)
-            throw new ItemEnchantmentException($"You are short by {price - Inventory.Gold} gold.");
+            throw new ItemEnchantmentException(
+                $"You are short by {price - Inventory.Gold} gold.");
+
+        var newGold = checked(Inventory.Gold - price);
 
         double failureChance = Math.Min(0.02 * RequiredLevel, 0.6);
+
         if (_random.NextDouble() < failureChance)
         {
-            Inventory.Gold -= price;
+            Inventory.Gold = newGold;
             throw new ItemEnchantmentException("Enchantment attempt failed.");
         }
 
-        RequiredLevel++;
+        // Calculate the new stats without changing the weapon.
+        var newLevel = checked(RequiredLevel + 1);
 
-        var newStatMax = _random.Next(RequiredLevel * 3, RequiredLevel * 6 + 1);
-        var newStatMin = (int)Math.Max(1, Math.Floor(newStatMax * 0.33));
-        var newAttackPower = _random.Next(newStatMin, newStatMax);
+        var newStatMax = _random.Next(
+            checked(newLevel * 3),
+            checked(newLevel * 6 + 1));
 
-        AttackPower += newAttackPower;
+        var newStatMin = (int)Math.Max(
+            1,
+            Math.Floor(newStatMax * 0.33));
 
-        CalculateValue();
+        var attackIncrease = _random.Next(newStatMin, newStatMax);
 
-        Inventory.Gold -= price;
+        var newAttackPower = checked(AttackPower + attackIncrease);
+
+        // Calculate the new value without changing the weapon.
+        var newValue = CalculateWeaponValue(newLevel, newAttackPower);
+
+        // All calculations succeeded. Apply the changes.
+        RequiredLevel = newLevel;
+        AttackPower = newAttackPower;
+        Value = newValue;
+        Inventory.Gold = newGold;
     }
 
     public virtual void Purify()
@@ -87,22 +97,34 @@ public class Weapon : Item, IEquippable, IEnchantable, ICursable
 
     public override void CalculateValue()
     {
-        var baseValue = (decimal)Math.Pow(RequiredLevel, 1.15) * 1.5M;
+        Value = CalculateWeaponValue(RequiredLevel, AttackPower);
+    }
+
+    private decimal CalculateWeaponValue(int requiredLevel, int attackPower)
+    {
+        var baseValue = (decimal)Math.Pow(requiredLevel, 1.15) * 1.5M;
         var durabilityValue = Durability * 1.5M;
-        var attackValue = AttackPower * 1.2M;
+        var attackValue = attackPower * 1.2M;
 
         var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue + attackValue) * variance;
 
-        Value = Math.Round(calculation, 2);
+        var bonus = attackPower * 0.5M + Durability * 0.2M + requiredLevel * 0.5M;
+
+        return Math.Round(calculation, 2) + bonus;
     }
 
     public override void CalculateStatsByLevel()
     {
-        Durability = _random.Next(3, 9);
+        var minimum = checked(RequiredLevel * 6);
+        var maximum = checked(RequiredLevel * 9);
 
-        AttackPower = _random.Next(RequiredLevel * 6, RequiredLevel * 9);
+        var attackPower = _random.Next(minimum, maximum);
+        var durability = _random.Next(3, 9);
+
+        AttackPower = attackPower;
+        Durability = durability;
     }
 
     public override void CalculateLevelByStats()
@@ -159,4 +181,44 @@ public class Weapon : Item, IEquippable, IEnchantable, ICursable
 
         return EquippedRune.GetDoTDamage();
     }
+
+    public void EquipRune(EquippedRune rune)
+    {
+        ArgumentNullException.ThrowIfNull(rune);
+
+        if (EquippedRune != null)
+            throw new EquippedRuneException("You can only equip one rune on a weapon!");
+        
+        if (rune.InventoryRune.Rune is not WeaponRune)
+            throw new EquippedRuneException("You can only equip a weapon rune on a weapon!");
+        
+        EquippedRune = rune;
+    }
+
+    public EquippedRune? RemoveRune()
+    {
+        var returnRune = EquippedRune;
+
+        EquippedRune = null;
+
+        return returnRune;
+    }
+
+    public EquippedRune ReplaceRune(EquippedRune rune)
+    {
+        ArgumentNullException.ThrowIfNull(rune);
+
+        if (rune.InventoryRune.Rune is not WeaponRune)
+            throw new EquippedRuneException("You can only equip a weapon rune on a weapon!");
+
+        if (EquippedRune is null)
+            throw new EquippedRuneException("There is no rune to replace!");
+
+        var previousRune = EquippedRune;
+        EquippedRune = rune;
+
+        return previousRune;
+    }
+    
+    public bool RuneEquipped() => EquippedRune is not null;
 }

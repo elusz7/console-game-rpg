@@ -2,6 +2,7 @@ using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 
@@ -474,5 +475,29 @@ public class InventoryTests
 
         Assert.AreSame(ownerInventory, item.Inventory);
         Assert.AreEqual(ownerInventory.Id, item.InventoryId);
+    }
+    
+    [TestMethod]
+    public void EquipRune_ValidInventoryRune_CreatesEquippedRuneWithCorrectProperties()
+    {
+        // Arrange
+        var inventory = new Inventory { Id = 1 };
+    
+        var inventoryRune = new InventoryRune
+        {
+            RuneId = 5,
+            Tier = 3,
+            Quantity = 2
+        };
+    
+        // Act
+        var equippedRune = inventory.CreateEquippedRune(inventoryRune);
+    
+        // Assert
+        Assert.IsNotNull(equippedRune);
+        Assert.AreEqual(inventory.Id, equippedRune.InventoryId);
+        Assert.AreSame(inventoryRune, equippedRune.InventoryRune);
+        Assert.AreEqual(inventoryRune.RuneId, equippedRune.RuneId);
+        Assert.AreEqual(inventoryRune.Tier, equippedRune.Tier);
     }
 }

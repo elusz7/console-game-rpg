@@ -359,7 +359,7 @@ understand their requirements, and receive clear feedback when performing crafti
 
 # Step 11 — Complete and Improve Elemental Damage and Status Effects
 
-**Status:** In Progress
+**Status:** Mostly complete - final steps deferred
 **Design baseline:** `Elemental Mechanics Specification` and `C0.2.2 — Active Effect Architecture Design (Final)`
 **Current branch:** `elemental-refactor`
 
@@ -501,7 +501,7 @@ The implementation must preserve the existing shared damage architecture. Do not
 
 # C. Integrate Elemental Equipment and Status Effects
 
-**Status:** In Progress
+**Status:** Complete
 
 **Objective:** Integrate elemental equipment effects and status effects through a unified active-effect architecture.
 
@@ -972,7 +972,7 @@ When an earlier implementation detail or design description conflicts with these
 
 ## Step 12 --- Implement Additional Combat Features -- DEFERRED! Move to new feature for post refactor work
 
-**Status: Not Started**
+**Status: Not Started** [Deferred! This is a new feature/implementation. Let's fix up the old stuff first]
 
 **Goal:** Extend combat after the foundational damage and elemental
 systems are stable.
@@ -994,7 +994,7 @@ calculations.
 
 ## Step 13 --- Improve Error Handling and Dependency Injection
 
-**Status: Not started**
+**Status: In progress**
 
 **Goal:** Make failures easier to diagnose and prevent silent
 application errors.

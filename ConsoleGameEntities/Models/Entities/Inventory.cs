@@ -4,6 +4,7 @@ using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
 
 namespace ConsoleGameEntities.Models.Entities;
 
@@ -178,5 +179,16 @@ public class Inventory : IInventory
         }
 
         Gold -= price;
+    }
+
+    public EquippedRune CreateEquippedRune(InventoryRune inventoryRune)
+    {
+        return new EquippedRune
+        {
+            InventoryId = Id,
+            InventoryRune = inventoryRune,
+            RuneId = inventoryRune.RuneId,
+            Tier = inventoryRune.Tier
+        };
     }
 }

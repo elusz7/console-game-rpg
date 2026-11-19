@@ -99,7 +99,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
             return;
         }
 
-        var rune = _inputManager.Selector(fuseableRunes, ColorfulToStringHelper.RuneToString,
+        var rune = _inputManager.Selector(fuseableRunes, r => ColorfulToStringHelper.RuneToString(r),
             "Select a rune to fuse:", r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
 
         if (rune == null)
@@ -131,7 +131,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
 
         var rune = _inputManager.Selector(
             destroyableRunes,
-            ColorfulToStringHelper.RuneToString,
+            r => ColorfulToStringHelper.RuneToString(r),
             "Select a rune to destroy:",
             r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
 

@@ -7,11 +7,14 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
+using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.Runes;
 
 namespace ConsoleGameEntities.Models.Entities;
 
@@ -645,4 +648,64 @@ public class Player(IRandomProvider randomProvider) : IPlayer
     }
 
     public void RecoverAllResourcePower() => Archetype.InitializeResource();
+    
+    public void EquipRune(IEquippable item, InventoryRune rune)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(rune);
+
+        if (item is not Item equipment ||
+            !Inventory.Items.Contains(equipment))
+        {
+            throw new EquipmentException(
+                "You don't have that equipment in your inventory!");
+        }
+
+        if (!Inventory.Runes.Contains(rune))
+            throw new InventoryException(
+                "You don't have the rune in your inventory!");
+
+        var newEquippedRune = Inventory.CreateEquippedRune(rune);
+
+        switch (item)
+        {
+            case Weapon w:
+                newEquippedRune.Weapon = w;
+                break;
+
+            case Armor a:
+                newEquippedRune.Armor = a;
+                break;
+
+            default:
+                throw new EquipmentException(
+                    "Only weapons and armor can have runes!");
+        }
+
+        // Validate rune availability and ownership
+        // before modifying equipment.
+        rune.ValidateEquippedRune(newEquippedRune);
+
+        // Validate the existing rune relationship before replacement.
+        var oldEquippedRune = item.EquippedRune;
+
+        if (oldEquippedRune != null &&
+            !oldEquippedRune.InventoryRune.EquippedRunes.Contains(oldEquippedRune))
+        {
+            throw new RuneNotFoundException(
+                "The equipped rune was not found in its inventory!");
+        }
+
+        // Equip or replace the rune.
+        if (oldEquippedRune != null)
+            item.ReplaceRune(newEquippedRune);
+        else
+            item.EquipRune(newEquippedRune);
+
+        // Update inventory relationships.
+        rune.AddEquippedRune(newEquippedRune);
+
+        if (oldEquippedRune != null)
+            oldEquippedRune.InventoryRune.RemoveEquippedRune(oldEquippedRune);
+    }
 }

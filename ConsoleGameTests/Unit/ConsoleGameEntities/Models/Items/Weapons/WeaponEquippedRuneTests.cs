@@ -1,5 +1,5 @@
-﻿using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Exceptions.Items;
+﻿using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
@@ -12,11 +12,37 @@ public class WeaponEquippedRuneTests
 {
     private static Weapon CreateWeapon(EquippedRune? equippedRune = null)
     {
-        return new Weapon
+        var weapon = new Weapon
         {
             Name = "Test Weapon",
-            AttackPower = 10,
-            EquippedRune = equippedRune
+            AttackPower = 10
+        };
+
+        if (equippedRune != null)
+            weapon.EquipRune(equippedRune);
+
+        return weapon;
+    }
+    
+    private static EquippedRune CreateArmorRune()
+    {
+        var rune = new ArmorRune
+        {
+            Name = "Test Armor Rune",
+            Element = ElementType.Fire,
+            Rarity = RarityLevel.Rare,
+            Power = 4
+        };
+
+        return new EquippedRune
+        {
+            InventoryRune = new InventoryRune
+            {
+                Rune = rune,
+                Tier = 2,
+                Quantity = 1
+            },
+            Tier = 2
         };
     }
 
@@ -134,7 +160,7 @@ public class WeaponEquippedRuneTests
         var weapon = CreateWeapon();
 
         Assert.ThrowsException<EquipmentException>(
-            () => weapon.GetEquippedRune());
+            weapon.GetEquippedRune);
     }
 
     [TestMethod]
@@ -190,6 +216,128 @@ public class WeaponEquippedRuneTests
 
         Assert.AreEqual(expectedDamageType, result.dotDamageType);
     }
+    
+    
+[TestMethod]
+public void EquipRune_ValidWeaponRune_EquipsRune()
+{
+    var weapon = CreateWeapon();
+    var rune = CreateEquippedRune();
+
+    weapon.EquipRune(rune);
+
+    Assert.AreSame(rune, weapon.EquippedRune);
+}
+
+[TestMethod]
+public void EquipRune_NullRune_ThrowsArgumentNullException()
+{
+    var weapon = CreateWeapon();
+
+    Assert.ThrowsException<ArgumentNullException>(
+        () => weapon.EquipRune(null!));
+
+    Assert.IsNull(weapon.EquippedRune);
+}
+
+[TestMethod]
+public void EquipRune_ArmorRune_ThrowsEquippedRuneException()
+{
+    var weapon = CreateWeapon();
+    var rune = CreateArmorRune();
+
+    Assert.ThrowsException<EquippedRuneException>(
+        () => weapon.EquipRune(rune));
+
+    Assert.IsNull(weapon.EquippedRune);
+}
+
+[TestMethod]
+public void EquipRune_AlreadyHasRune_ThrowsEquippedRuneException()
+{
+    var originalRune = CreateEquippedRune();
+    var weapon = CreateWeapon(originalRune);
+    var newRune = CreateEquippedRune();
+
+    Assert.ThrowsException<EquippedRuneException>(
+        () => weapon.EquipRune(newRune));
+
+    Assert.AreSame(originalRune, weapon.EquippedRune);
+}
+
+[TestMethod]
+public void ReplaceRune_ValidWeaponRune_ReplacesExistingRune()
+{
+    var originalRune = CreateEquippedRune();
+    var newRune = CreateEquippedRune();
+    var weapon = CreateWeapon(originalRune);
+
+    var replacedRune = weapon.ReplaceRune(newRune);
+
+    Assert.AreSame(originalRune, replacedRune);
+    Assert.AreSame(newRune, weapon.EquippedRune);
+}
+
+[TestMethod]
+public void ReplaceRune_NoRuneEquipped_ThrowsEquippedRuneException()
+{
+    var weapon = CreateWeapon();
+    var rune = CreateEquippedRune();
+
+    Assert.ThrowsException<EquippedRuneException>(
+        () => weapon.ReplaceRune(rune));
+
+    Assert.IsNull(weapon.EquippedRune);
+}
+
+[TestMethod]
+public void ReplaceRune_ArmorRune_DoesNotReplaceExistingRune()
+{
+    var originalRune = CreateEquippedRune();
+    var weapon = CreateWeapon(originalRune);
+    var incompatibleRune = CreateArmorRune();
+
+    Assert.ThrowsException<EquippedRuneException>(
+        () => weapon.ReplaceRune(incompatibleRune));
+
+    Assert.AreSame(originalRune, weapon.EquippedRune);
+}
+
+[TestMethod]
+public void ReplaceRune_NullRune_DoesNotReplaceExistingRune()
+{
+    var originalRune = CreateEquippedRune();
+    var weapon = CreateWeapon(originalRune);
+
+    Assert.ThrowsException<ArgumentNullException>(
+        () => weapon.ReplaceRune(null!));
+
+    Assert.AreSame(originalRune, weapon.EquippedRune);
+}
+
+[TestMethod]
+public void RemoveRune_WithRune_ReturnsRuneAndClearsSocket()
+{
+    var originalRune = CreateEquippedRune();
+    var weapon = CreateWeapon(originalRune);
+
+    var removedRune = weapon.RemoveRune();
+
+    Assert.AreSame(originalRune, removedRune);
+    Assert.IsNull(weapon.EquippedRune);
+}
+
+[TestMethod]
+public void RemoveRune_NoRuneEquipped_ReturnsNull()
+{
+    var weapon = CreateWeapon();
+
+    var removedRune = weapon.RemoveRune();
+
+    Assert.IsNull(removedRune);
+    Assert.IsNull(weapon.EquippedRune);
+}
+
     
     
 }

@@ -1,10 +1,13 @@
 ﻿using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Helpers;
@@ -23,9 +26,10 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
             _outputManager.WriteLine("1. Equip an item");
             _outputManager.WriteLine("2. Unequip an item");
             _outputManager.WriteLine("3. Use a consumable");
-            _outputManager.WriteLine("4. Exit");
+            _outputManager.WriteLine("4. Equip a rune");
+            _outputManager.WriteLine("5. Exit");
 
-            var choice = _inputManager.ReadInt("\tChoose an option: ", 4);
+            var choice = _inputManager.ReadInt("\tChoose an option: ", 5);
 
             switch (choice)
             {
@@ -39,6 +43,9 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
                     UseConsumable(player);
                     break;
                 case 4:
+                    EquipRune(player);
+                    break;
+                case 5:
                     _outputManager.WriteLine();
                     return; // Exit the equipment management
             }
@@ -47,7 +54,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
     private void DisplayEquipment(Player player)
     {
-        var equipment = player.Equipment;
+        var equipment = player.Equipment.OfType<Item>().ToList(); //cast to item for easy output/display
 
         if (equipment.Count == 0)
         {
@@ -58,7 +65,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         _outputManager.WriteLine(
             $"\nCurrent Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]",
             ConsoleColor.Yellow);
-        foreach (Item item in equipment)
+        foreach (var item in equipment)
         {
             _outputManager.WriteLine(ColorfulToStringHelper.ItemStatsString(item),
                 ColorfulToStringHelper.GetItemColor(item));
@@ -182,6 +189,72 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
         OutputActionItems(player);
         return true;
+    }
+
+    public void EquipRune(Player player)
+    {
+        var equippableItems = player.Inventory.Items.Where(i => i is IEquippable).ToList();
+
+        if (equippableItems.Count == 0)
+            return;
+        
+        var target = _inputManager.SelectItem("Select an item to give a rune", equippableItems);
+
+        if (target == null)
+            return;
+        
+        var compatibleRunes = player.Inventory.Runes
+            .Where(ir => ir.GetNumberOfUnequippedCopies() > 0)
+            .Where(ir => target switch
+                {
+                    Weapon => ir.Rune is WeaponRune,
+                    Armor => ir.Rune is ArmorRune,
+                    _ => false
+                }).ToList();
+
+        if (compatibleRunes.Count == 0)
+        {
+            _outputManager.WriteLine("You don't own any compatable runes.");
+            return;
+        }
+
+        var runeToEquip = _inputManager.Selector(
+            compatibleRunes,
+            ir => ColorfulToStringHelper.RuneToString(ir, ir.GetNumberOfUnequippedCopies()),
+        $"Select a rune to equip to {target.Name}: ",
+            ir => ColorfulToStringHelper.GetRarityColor(ir.Rune.Rarity));
+
+        if (runeToEquip == null)
+            return;
+        
+        if (target is IEquippable e && e.RuneEquipped())
+        {
+            var confirm = _inputManager.ReadString(
+                $"Replacing {e.EquippedRune!.InventoryRune.Rune.Name} with {runeToEquip.Rune.Name} on {target.Name} will permanently destroy the old rune. Continue? (y/n) ",
+                ["y", "n"]);
+
+            if (confirm.Equals("n", StringComparison.CurrentCultureIgnoreCase))
+                return;
+        }
+
+        try
+        {
+            player.EquipRune((IEquippable)target, runeToEquip);
+
+            _outputManager.WriteLine($"\nSuccessfully equipped {runeToEquip.Rune.Name} on {target.Name}!", ConsoleColor.Green);
+        }
+        catch (Exception ex) when (
+            ex is EquippedRuneException
+                or InventoryException
+                or EquipmentException
+                or RuneNotFoundException)
+        {
+            _outputManager.WriteLine(
+                "\nIt seems there was an issue equipping the rune.",
+                ConsoleColor.Red);
+
+            _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+        }
     }
 
     private void OutputActionItems(Player player)

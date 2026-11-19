@@ -1,7 +1,5 @@
-﻿using System.Text;
-using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Exceptions.Items;
-using ConsoleGameEntities.Interfaces;
+﻿using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
@@ -10,17 +8,12 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Items;
 
-public class Armor : Item, IEquippable, IEnchantable, IReforgable, ICursable
+public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchantable, IReforgable, ICursable
 {
-    private readonly IRandomProvider _random;
+    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
 
     public Armor() : this(new RandomProvider())
     {
-    }
-
-    public Armor(IRandomProvider random)
-    {
-        _random = random ?? throw new ArgumentNullException(nameof(random));
     }
 
     private bool Cursed { get; set; }
@@ -41,7 +34,7 @@ public class Armor : Item, IEquippable, IEnchantable, IReforgable, ICursable
     public void Unequip() => Equipped = false;
     public bool IsEquipped() => Equipped;
     
-    public virtual EquippedRune? EquippedRune { get; set; }
+    public virtual EquippedRune? EquippedRune { get; private set; }
 
     public void Reforge()
     {
@@ -51,16 +44,23 @@ public class Armor : Item, IEquippable, IEnchantable, IReforgable, ICursable
         var price = (int)Math.Floor(Value * 0.33M);
 
         if (Inventory.Gold < price)
-            throw new ItemReforgeException($"You are short by {price - Inventory.Gold} gold.");
+            throw new ItemReforgeException(
+                $"You are short by {price - Inventory.Gold} gold.");
 
-        double failureChance = Math.Min(0.01 * RequiredLevel, 0.6);
+        var totalPower = checked(DefensePower + Resistance);
+
+        if (totalPower <= 0)
+            throw new ItemReforgeException("Reforge failed. No gold taken. No changes made.");
+
+        var newGold = checked(Inventory.Gold - price);
+
+        var failureChance = Math.Min(0.01 * RequiredLevel, 0.6);
+
         if (_random.NextDouble() < failureChance)
         {
-            Inventory.Gold -= price;
+            Inventory.Gold = newGold;
             throw new ItemReforgeException("Reforge attempt failed.");
         }
-
-        var totalPower = DefensePower + Resistance;
 
         var newDefensePower = _random.Next(totalPower);
         var newResistance = totalPower - newDefensePower;
@@ -70,11 +70,7 @@ public class Armor : Item, IEquippable, IEnchantable, IReforgable, ICursable
 
         DefensePower = newDefensePower;
         Resistance = newResistance;
-
-        //Value += Math.Round(totalPower * RequiredLevel * 0.5M, 2);
-        //CalculateValue();
-
-        Inventory.Gold -= price;
+        Inventory.Gold = newGold;
     }
 
     public void Enchant()
@@ -85,28 +81,43 @@ public class Armor : Item, IEquippable, IEnchantable, IReforgable, ICursable
         var price = (int)Math.Floor(Value * 1.5M);
 
         if (Inventory.Gold < price)
-            throw new ItemEnchantmentException($"You are short by {price - Inventory.Gold} gold.");
+            throw new ItemEnchantmentException(
+                $"You are short by {price - Inventory.Gold} gold.");
+
+        var newGold = checked(Inventory.Gold - price);
 
         var failureChance = Math.Min(0.02 * RequiredLevel, 0.6);
+
         if (_random.NextDouble() < failureChance)
         {
-            Inventory.Gold -= price;
+            Inventory.Gold = newGold;
             throw new ItemEnchantmentException("Enchantment attempt failed.");
         }
 
-        RequiredLevel++;
+        // Calculate new stats without modifying the armor.
+        var newLevel = checked(RequiredLevel + 1);
 
-        var newStats = Math.Max(2, _random.Next(RequiredLevel, RequiredLevel * 2 + 1));
+        var newStats = Math.Max(
+            2,
+            _random.Next(
+                newLevel,
+                checked(newLevel * 2 + 1)));
 
-        var newDefensePower = _random.Next(1, newStats);
-        var newResistance = newStats - newDefensePower;
+        var defenseIncrease = _random.Next(1, newStats);
+        var resistanceIncrease = newStats - defenseIncrease;
 
-        DefensePower += newDefensePower;
-        Resistance += newResistance;
+        var newDefensePower = checked(DefensePower + defenseIncrease);
+        var newResistance = checked(Resistance + resistanceIncrease);
 
-        base.CalculateValue();
+        // Preserve the existing base.Item valuation behavior.
+        var newValue = CalculateArmorValue(newLevel, newDefensePower, newResistance);
 
-        Inventory.Gold -= price;
+        // All calculations succeeded. Apply the changes.
+        RequiredLevel = newLevel;
+        DefensePower = newDefensePower;
+        Resistance = newResistance;
+        Value = newValue;
+        Inventory.Gold = newGold;
     }
 
     public void Purify()
@@ -128,32 +139,48 @@ public class Armor : Item, IEquippable, IEnchantable, IReforgable, ICursable
 
     public override void CalculateValue()
     {
-        var baseValue = (decimal)Math.Pow(RequiredLevel, 1.15) * 1.5M;
+        Value = CalculateArmorValue(RequiredLevel, DefensePower, Resistance);
+    }
+
+    private decimal CalculateArmorValue(int requiredLevel, int defensePower, int resistance)
+    {
+        var baseValue = (decimal)Math.Pow(requiredLevel, 1.15) * 1.5M;
         var durabilityValue = Durability * 1.5M;
-        var armorValue = DefensePower * 0.5M + Resistance * 0.5M;
+        var armorValue = defensePower * 0.5M + resistance * 0.5M;
 
         var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue + armorValue) * variance;
 
-        Value = Math.Round(calculation, 2);
+        var bonus = defensePower * 0.3M
+                    + resistance * 0.3M
+                    + Durability * 0.2M
+                    + requiredLevel * 0.5M;
+
+        return Math.Round(calculation, 2) + bonus;
     }
 
     public override void CalculateStatsByLevel()
     {
-        Durability = _random.Next(3, 9);
+        var minimum = checked(RequiredLevel * 5);
+        var maximum = checked(RequiredLevel * 8);
 
-        var total = _random.Next(RequiredLevel * 5, RequiredLevel * 8);
-        DefensePower = _random.Next(0, total + 1);
-        Resistance = total - DefensePower;
+        var total = _random.Next(minimum, maximum);
+        var defense = _random.Next(0, checked(total + 1));
+        var resistance = total - defense;
+
+        Durability = _random.Next(3, 9);
+        DefensePower = defense;
+        Resistance = resistance;
     }
 
     public override void CalculateLevelByStats()
     {
-        var total = DefensePower + Resistance;
+        var total = (long)DefensePower + Resistance;
+
         var estimatedLevel = (int)Math.Round(total / 6.5M);
 
-        RequiredLevel = Math.Max(1, estimatedLevel); // Safety cap
+        RequiredLevel = Math.Max(1, estimatedLevel);
     }
     
     public virtual int GetEquippedRuneElementalPower()
@@ -163,4 +190,44 @@ public class Armor : Item, IEquippable, IEnchantable, IReforgable, ICursable
 
         return EquippedRune.InventoryRune.Tier * EquippedRune.InventoryRune.Rune.Power;
     } 
+    
+    public void EquipRune(EquippedRune rune)
+    {
+        ArgumentNullException.ThrowIfNull(rune);
+
+        if (EquippedRune != null)
+            throw new EquippedRuneException("You can only equip one rune on a piece of armor!");
+        
+        if (rune.InventoryRune.Rune is not ArmorRune)
+            throw new EquippedRuneException("You can only equip an armor rune on a piece of armor!");
+        
+        EquippedRune = rune;
+    }
+
+    public EquippedRune? RemoveRune()
+    {
+        var returnRune = EquippedRune;
+
+        EquippedRune = null;
+
+        return returnRune;
+    }
+    public EquippedRune ReplaceRune(EquippedRune rune)
+    {
+        ArgumentNullException.ThrowIfNull(rune);
+
+        if (rune.InventoryRune.Rune is not ArmorRune)
+            throw new EquippedRuneException("You can only equip an armor rune on a piece of armor!");
+
+        if (EquippedRune is null)
+            throw new EquippedRuneException("There is no rune to replace!");
+
+        var previousRune = EquippedRune;
+        EquippedRune = rune;
+
+        return previousRune;
+    }
+    
+    public bool RuneEquipped() => EquippedRune is not null;
+    
 }
