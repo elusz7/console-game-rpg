@@ -1,13 +1,15 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
-using static ConsoleGame.Helpers.AdventureEnums;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Menus;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Models.Entities;
+using static ConsoleGame.Helpers.AdventureEnums;
 using static ConsoleGame.Models.Results.Crafting.CraftingResults;
 
-namespace ConsoleGame.Menus;
+namespace ConsoleGame.Helpers;
 
 public class CraftMenu(IOutputManager outputManager, IInputManager inputManager, IRecipeDao recipeDao, 
     IRuneDao runeDao, IIngredientDao ingredientDao, ICraftingService craftingService, RecipeMenu recipeMenu)
@@ -15,12 +17,12 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
     private readonly IOutputManager _outputManager = outputManager;
     private readonly IInputManager _inputManager = inputManager;
     private readonly IRecipeDao _recipeDao = recipeDao;
-    private readonly IRuneDao _runeDao = runeDao;
-    private readonly IIngredientDao _ingredientDao = ingredientDao;
+    //private readonly IRuneDao _runeDao = runeDao;
+    //private readonly IIngredientDao _ingredientDao = ingredientDao;
     private readonly ICraftingService _craftingService = craftingService;
     private readonly RecipeMenu _recipeMenu = recipeMenu;
 
-    public void CraftingTable(int playerId)
+    public void CraftingTable(Player player)
     {
         while (true)
         {
@@ -38,19 +40,19 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
             switch (choice.Value)
             {
                 case CraftingOptions.CraftRune:
-                    CraftRune(playerId);
+                    CraftRune(player);
                     break;
                 case CraftingOptions.FuseRunes:
-                    FuseRunes(playerId);
+                    FuseRunes(player);
                     break;
                 case CraftingOptions.DestroyRune:
-                    DestroyRune(playerId);
+                    DestroyRune(player);
                     break;
                 case CraftingOptions.TransmuteEssence:
-                    TransmuteEssence(playerId);
+                    TransmuteEssence(player);
                     break;
                 case CraftingOptions.ViewRecipes:
-                    _recipeMenu.RecipeMainMenu(playerId);
+                    _recipeMenu.RecipeMainMenu(player);
                     break;
                 case CraftingOptions.Exit:
                     _outputManager.WriteLine("Leaving the crafting table.", ConsoleColor.Green);
@@ -59,9 +61,11 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
         }
     }
 
-    private void CraftRune(int playerId)
+    private void CraftRune(Player player)
     {
-        var craftableRecipes = _recipeDao.GetCraftableRecipesByPlayerId(playerId);
+        //var craftableRecipes = _recipeDao.GetCraftableRecipesByPlayerId(playerId);
+        var allRecipes = _recipeDao.GetAllRecipes();
+        var craftableRecipes = player.GetCraftableRecipes(allRecipes);
 
         if (craftableRecipes.Count == 0)
         {
@@ -80,7 +84,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
 
         try
         {
-            var result = _craftingService.CraftRune(playerId, recipe.Id);
+            var result = _craftingService.CraftRune(player, recipe.Id);
             DisplayCraftRuneResult(result);
         }
         catch (RecipeException ex)
@@ -89,9 +93,10 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
         }
     }
 
-    private void FuseRunes(int playerId)
+    private void FuseRunes(Player player)
     {
-        var fuseableRunes = _runeDao.GetFuseableRunesByPlayerId(playerId);
+        //var fuseableRunes = _runeDao.GetFuseableRunesByPlayerId(playerId);
+        var fuseableRunes = player.GetFuseableRunes();
 
         if (fuseableRunes.Count == 0)
         {
@@ -110,7 +115,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
 
         try
         {
-            var result = _craftingService.FuseRune(playerId, rune.RuneId, rune.Tier);
+            var result = _craftingService.FuseRune(player, rune.RuneId, rune.Tier);
             DisplayFuseRuneResult(result);
         }
         catch (RuneException ex)
@@ -119,9 +124,10 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
         }
     }
 
-    private void DestroyRune(int playerId)
+    private void DestroyRune(Player player)
     {
-        var destroyableRunes = _runeDao.GetDestroyableRunesByPlayerId(playerId);
+        //var destroyableRunes = _runeDao.GetDestroyableRunesByPlayerId(playerId);
+        var destroyableRunes = player.GetDestroyableRunes();
 
         if (destroyableRunes.Count == 0)
         {
@@ -153,7 +159,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
 
         try
         {
-            var result = _craftingService.DestroyRune(playerId, rune.RuneId, rune.Tier);
+            var result = _craftingService.DestroyRune(player, rune.RuneId, rune.Tier);
             DisplayDestroyRuneResult(result);
         }
         catch (RuneException ex)
@@ -166,9 +172,10 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
         }
     }
 
-    private void TransmuteEssence(int playerId)
+    private void TransmuteEssence(Player player)
     {
-        var transmutableEssence = _ingredientDao.GetTransmutableEssencesByPlayerId(playerId);
+        //var transmutableEssence = _ingredientDao.GetTransmutableEssencesByPlayerId(playerId);
+        var transmutableEssence = player.GetTransmutableEssence();
 
         if (transmutableEssence.Count == 0)
         {
@@ -189,7 +196,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
 
         try
         {
-            var result = _craftingService.TransmuteEssence(playerId, oldEssence.IngredientId);
+            var result = _craftingService.TransmuteEssence(player, oldEssence.IngredientId);
             DisplayTransmuteEssenceResult(result);
         }
         catch (IngredientException ex)

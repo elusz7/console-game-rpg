@@ -5,13 +5,15 @@ using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes.Recipes;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Services;
 
-public class LootService(IIngredientDao ingredientDao, IMonsterDropDao monsterDropDao, ITransactionManager transactionManager) : ILootService
+public class LootService(IMonsterDropDao monsterDropDao, ITransactionManager transactionManager) : ILootService
 {
-    private readonly IIngredientDao _ingredientDao = ingredientDao;
     private readonly IMonsterDropDao _monsterDropDao = monsterDropDao;
     private readonly ITransactionManager _transactionManager = transactionManager;
     
@@ -31,7 +33,7 @@ public class LootService(IIngredientDao ingredientDao, IMonsterDropDao monsterDr
         {
             if (!monster.IngredientsLooted)
             {
-                LootIngredientsFromMonster(monster, session.Player.Id);
+                LootIngredientsFromMonster(monster, session.Player);
                 monster.IngredientsLooted = true;
             }
 
@@ -61,7 +63,7 @@ public class LootService(IIngredientDao ingredientDao, IMonsterDropDao monsterDr
         }
     }
 
-    private void LootIngredientsFromMonster(IMonster monster, int playerId)
+    private void LootIngredientsFromMonster(IMonster monster, Player player)
     {
         if (monster.AttackElement is not { } element)
             return;
@@ -79,7 +81,7 @@ public class LootService(IIngredientDao ingredientDao, IMonsterDropDao monsterDr
 
                 if (Random.Shared.NextDouble() * 100 < dropChance)
                 {
-                    _ingredientDao.AddIngredientToPlayer(drop.IngredientId, playerId);
+                    player.AddIngredient(drop.Ingredient, 1);
                 }
             }
         });

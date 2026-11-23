@@ -96,10 +96,7 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         var runeRecipe = commonRecipes[
             _randomProvider.Next(commonRecipes.Count)];
 
-        _runeDao.AddRuneToPlayer(
-            runeRecipe.RuneId,
-            _player.Id,
-            tier: 1);
+        _player.AddRune(runeRecipe.Rune, 1);
 
         _outputManager.WriteLine(
             $"{runeRecipe.Rune.Name} (Tier 1) has been gifted to you!",
@@ -126,10 +123,7 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
 
         foreach (var ingredient in ingredients)
         {
-            _ingredientDao.AddIngredientToPlayer(
-                ingredient.Id,
-                _player.Id,
-                quantity: 1);
+            _player.AddIngredient(ingredient, 1);
 
             _outputManager.WriteLine(
                 $"{ingredient.Name} has been gifted to you!",

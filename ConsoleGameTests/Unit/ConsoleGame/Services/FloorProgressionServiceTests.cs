@@ -1,6 +1,8 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
+using ConsoleGame.Services.Interfaces;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -16,6 +18,7 @@ public class FloorProgressionServiceTests
     private readonly Mock<IFloorFactory> _floorFactoryMock = new();
     
     private Mock<IItemFactory> _itemFactory = new();
+    private Mock<ILootService> _lootService = new();
     private Mock<IRandomProvider> _randomProvider = new();
 
     // The service being tested.
@@ -24,7 +27,7 @@ public class FloorProgressionServiceTests
     public FloorProgressionServiceTests()
     {
         // Inject the mocked factory into the service.
-        _service = new FloorProgressionService(_floorFactoryMock.Object);
+        _service = new FloorProgressionService(_floorFactoryMock.Object, _lootService.Object);
     }
 
     // Creates a player with the dependencies required by Player.LevelUp().
@@ -121,28 +124,22 @@ public class FloorProgressionServiceTests
     }
 
     [TestMethod]
-    public void AdvanceToNextFloor_CollectsMonsterTreasure()
+    public void AdvanceToNextFloor_DelegatesMonsterLootToLootService()
     {
         // Arrange
         var player = CreatePlayer();
         var currentFloor = CreateFloor();
         var nextFloor = CreateFloor();
 
-        // Give the player enough capacity to carry the weapon.
-        player.Inventory.Capacity = 100;
-
-        var weapon = new Weapon
-        {
-            Name = "Test Sword",
-            Weight = 5,
-            Value = 10
-        };
-
-        // Place a monster carrying treasure on the current floor.
         var monster = new Monster
         {
             Name = "Goblin",
-            Treasure = weapon
+            Treasure = new Weapon
+            {
+                Name = "Test Sword",
+                Weight = 5,
+                Value = 10
+            }
         };
 
         currentFloor.Monsters.Add(monster);
@@ -157,58 +154,12 @@ public class FloorProgressionServiceTests
             .Returns(nextFloor);
 
         // Act
-        var collectedItems = _service.AdvanceToNextFloor(session, false);
+        _service.AdvanceToNextFloor(session, false);
 
         // Assert
-        Assert.IsTrue(player.Inventory.Items.Contains(weapon));
-        Assert.IsNull(monster.Treasure);
-        Assert.AreEqual(1, collectedItems.Count);
-        Assert.AreSame(weapon, collectedItems[0]);
-    }
-
-    [TestMethod]
-    public void AdvanceToNextFloor_LeavesTreasureOnMonsterWhenInventoryIsFull()
-    {
-        // Arrange
-        var player = CreatePlayer();
-
-        // Set capacity below the weapon's weight.
-        player.Inventory.Capacity = 1;
-
-        var currentFloor = CreateFloor();
-        var nextFloor = CreateFloor();
-
-        var weapon = new Weapon
-        {
-            Name = "Heavy Sword",
-            Weight = 10,
-            Value = 20
-        };
-
-        var monster = new Monster
-        {
-            Name = "Goblin",
-            Treasure = weapon
-        };
-
-        currentFloor.Monsters.Add(monster);
-
-        var session = new GameSession(player, currentFloor, false);
-
-        _floorFactoryMock
-            .Setup(factory => factory.CreateFloor(
-                player.Level + 1,
-                false,
-                false))
-            .Returns(nextFloor);
-
-        // Act
-        var collectedItems = _service.AdvanceToNextFloor(session, false);
-
-        // Assert
-        Assert.IsFalse(player.Inventory.Items.Contains(weapon));
-        Assert.AreSame(weapon, monster.Treasure);
-        Assert.AreEqual(0, collectedItems.Count);
+        _lootService.Verify(
+            service => service.LootMonster(session, monster),
+            Times.Once);
     }
 
     [TestMethod]
@@ -237,10 +188,9 @@ public class FloorProgressionServiceTests
             .Returns(nextFloor);
 
         // Act
-        var collectedItems = _service.AdvanceToNextFloor(session, false);
+        _service.AdvanceToNextFloor(session, false);
 
         // Assert
-        Assert.AreEqual(0, collectedItems.Count);
         Assert.AreSame(nextFloor, session.CurrentFloor);
     }
 
@@ -298,5 +248,54 @@ public class FloorProgressionServiceTests
 
         // Assert
         Assert.IsFalse(nextFloor.HasMetMerchant);
+    }
+    
+    [TestMethod]
+    public void AdvanceToNextFloor_WhenLootRemovesMonsters_DoesNotThrow()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var currentFloor = CreateFloor();
+        var nextFloor = CreateFloor();
+
+        var monsters = new[]
+        {
+            new Monster { Name = "Goblin" },
+            new Monster { Name = "Orc" },
+            new Monster { Name = "Skeleton" }
+        };
+
+        currentFloor.Monsters.AddRange(monsters);
+
+        var session = new GameSession(player, currentFloor, false);
+
+        _floorFactoryMock
+            .Setup(f => f.CreateFloor(
+                player.Level + 1,
+                false,
+                false))
+            .Returns(nextFloor);
+
+        _lootService
+            .Setup(l => l.LootMonster(
+                session,
+                It.IsAny<IMonster>()))
+            .Callback<GameSession, IMonster>((s, monster) =>
+            {
+                s.CurrentFloor.Monsters.RemoveAll(
+                    m => ReferenceEquals(m, monster));
+            });
+
+        // Act
+        _service.AdvanceToNextFloor(session, false);
+
+        // Assert
+        Assert.AreEqual(0, currentFloor.Monsters.Count);
+        Assert.AreSame(nextFloor, session.CurrentFloor);
+
+        _lootService.Verify(l => l.LootMonster(
+                session,
+                It.IsAny<IMonster>()),
+            Times.Exactly(3));
     }
 }

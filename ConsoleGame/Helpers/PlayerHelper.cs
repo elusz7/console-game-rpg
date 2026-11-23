@@ -1,7 +1,10 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
 
 namespace ConsoleGame.Helpers;
 
@@ -116,64 +119,6 @@ public class PlayerHelper(
 
     public void SavePlayer(Player player)
     {
-        // Find the existing player, including their tracked inventory and items.
-        var dbPlayer = _playerDao.GetPlayerByName(player.Name);
-
-        // If this is a new player, insert the complete player graph.
-        if (dbPlayer == null)
-        {
-            _playerDao.AddPlayer(player);
-            return;
-        }
-
-        // Copy the player's current progression and stats.
-        dbPlayer.Level = player.Level;
-        dbPlayer.MaxHealth = player.MaxHealth;
-
-        // Synchronize inventory properties.
-        dbPlayer.Inventory.Capacity = player.Inventory.Capacity;
-        dbPlayer.Inventory.Gold = player.Inventory.Gold;
-
-        // Remove saved items that are no longer in the current inventory.
-        var itemsToRemove = dbPlayer.Inventory.Items
-            .Where(savedItem => player.Inventory.Items.All(currentItem => currentItem.Id != savedItem.Id))
-            .ToList();
-
-        foreach (var item in itemsToRemove)
-        {
-            dbPlayer.Inventory.Items.Remove(item);
-        }
-
-        // Add new items and retain existing items.
-        foreach (var currentItem in player.Inventory.Items)
-        {
-            // Only match items that already have a database ID.
-            // New items have ID 0 until EF Core inserts them.
-            var savedItem = currentItem.Id > 0
-                ? dbPlayer.Inventory.Items
-                    .FirstOrDefault(item => item.Id == currentItem.Id)
-                : null;
-
-            if (savedItem == null)
-            {
-                // New items are added to the existing tracked inventory.
-                currentItem.Inventory = dbPlayer.Inventory;
-                currentItem.InventoryId = dbPlayer.Inventory.Id;
-                dbPlayer.Inventory.Items.Add(currentItem);
-            }
-            else
-            {
-                // Copy gameplay changes to the existing tracked item.
-                savedItem.Name = currentItem.Name;
-                savedItem.Value = currentItem.Value;
-                savedItem.Description = currentItem.Description;
-                savedItem.Durability = currentItem.Durability;
-                savedItem.Weight = currentItem.Weight;
-                savedItem.RequiredLevel = currentItem.RequiredLevel;
-            }
-        }
-
-        // Persist the updated tracked player graph.
-        _playerDao.UpdatePlayer(dbPlayer);
+        _playerDao.SavePlayerState(player);
     }
 }

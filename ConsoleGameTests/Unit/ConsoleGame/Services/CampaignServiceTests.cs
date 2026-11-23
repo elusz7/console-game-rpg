@@ -63,24 +63,14 @@ public class CampaignServiceTests
         var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
         var session = new GameSession(player, floor, true);
 
-        // Indicate that the player chose to quit the campaign.
         session.End(AdventureStatus.Quit);
-
-        // Treat this as a new player who needs to be added.
-        _playerDaoMock
-            .Setup(dao => dao.GetPlayerByName(player.Name))
-            .Returns((Player?)null);
 
         // Act
         _service.SaveIfCampaign(session);
 
         // Assert
         _playerDaoMock.Verify(
-            dao => dao.GetPlayerByName(player.Name),
-            Times.Once);
-
-        _playerDaoMock.Verify(
-            dao => dao.AddPlayer(player),
+            dao => dao.SavePlayerState(player),
             Times.Once);
     }
 
@@ -92,20 +82,14 @@ public class CampaignServiceTests
         var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
         var session = new GameSession(player, floor, true);
 
-        // Indicate that the player died during the campaign.
         session.End(AdventureStatus.PlayerDead);
-
-        // Treat this as a new player who needs to be added.
-        _playerDaoMock
-            .Setup(dao => dao.GetPlayerByName(player.Name))
-            .Returns((Player?)null);
 
         // Act
         _service.SaveIfCampaign(session);
 
         // Assert
         _playerDaoMock.Verify(
-            dao => dao.AddPlayer(player),
+            dao => dao.SavePlayerState(player),
             Times.Once);
     }
 
@@ -126,15 +110,7 @@ public class CampaignServiceTests
         // Assert
         // A regular adventure should not access the persistence layer.
         _playerDaoMock.Verify(
-            dao => dao.GetPlayerByName(It.IsAny<string>()),
-            Times.Never);
-
-        _playerDaoMock.Verify(
-            dao => dao.AddPlayer(It.IsAny<Player>()),
-            Times.Never);
-
-        _playerDaoMock.Verify(
-            dao => dao.UpdatePlayer(It.IsAny<Player>()),
+            dao => dao.SavePlayerState(It.IsAny<Player>()),
             Times.Never);
     }
 
@@ -155,17 +131,10 @@ public class CampaignServiceTests
         // Assert
         // A regular adventure should never trigger a database operation.
         _playerDaoMock.Verify(
-            dao => dao.GetPlayerByName(It.IsAny<string>()),
-            Times.Never);
-
-        _playerDaoMock.Verify(
-            dao => dao.AddPlayer(It.IsAny<Player>()),
-            Times.Never);
-
-        _playerDaoMock.Verify(
-            dao => dao.UpdatePlayer(It.IsAny<Player>()),
+            dao => dao.SavePlayerState(It.IsAny<Player>()),
             Times.Never);
     }
+    
     [TestMethod]
     public void SaveIfCampaign_ActiveCampaign_DoesNotSavePlayer()
     {
@@ -179,15 +148,97 @@ public class CampaignServiceTests
 
         // Assert: no persistence operations should occur.
         _playerDaoMock.Verify(
-            dao => dao.GetPlayerByName(It.IsAny<string>()),
-            Times.Never);
-
-        _playerDaoMock.Verify(
-            dao => dao.AddPlayer(It.IsAny<Player>()),
-            Times.Never);
-
-        _playerDaoMock.Verify(
-            dao => dao.UpdatePlayer(It.IsAny<Player>()),
+            dao => dao.SavePlayerState(It.IsAny<Player>()),
             Times.Never);
     }
+    
+    
+    // --------------------------------------------------
+    // Checkpoint tests
+    // --------------------------------------------------
+
+    [TestMethod]
+    public void Checkpoint_ActiveCampaign_SavesPlayer()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var session = new GameSession(player, floor, true);
+
+        // Act
+        _service.Checkpoint(session);
+
+        // Assert
+        _playerDaoMock.Verify(
+            dao => dao.SavePlayerState(player),
+            Times.Once);
+    }
+
+    [TestMethod]
+    public void Checkpoint_ActiveAdventure_DoesNotSavePlayer()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var session = new GameSession(player, floor, false);
+
+        // Act
+        _service.Checkpoint(session);
+
+        // Assert
+        _playerDaoMock.Verify(
+            dao => dao.SavePlayerState(It.IsAny<Player>()),
+            Times.Never);
+    }
+
+    [TestMethod]
+    public void Checkpoint_QuitCampaign_DoesNotSavePlayer()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var session = new GameSession(player, floor, true);
+
+        session.End(AdventureStatus.Quit);
+
+        // Act
+        _service.Checkpoint(session);
+
+        // Assert
+        _playerDaoMock.Verify(
+            dao => dao.SavePlayerState(It.IsAny<Player>()),
+            Times.Never);
+    }
+
+    [TestMethod]
+    public void Checkpoint_PlayerDead_DoesNotSavePlayer()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var session = new GameSession(player, floor, true);
+
+        session.End(AdventureStatus.PlayerDead);
+
+        // Act
+        _service.Checkpoint(session);
+
+        // Assert
+        _playerDaoMock.Verify(
+            dao => dao.SavePlayerState(It.IsAny<Player>()),
+            Times.Never);
+    }
+
+    [TestMethod]
+    public void Checkpoint_NullSession_ThrowsArgumentNullException()
+    {
+        // Act & Assert
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _service.Checkpoint(null!));
+
+        _playerDaoMock.Verify(
+            dao => dao.SavePlayerState(It.IsAny<Player>()),
+            Times.Never);
+    }
+
 }

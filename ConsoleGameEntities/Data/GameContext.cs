@@ -218,10 +218,9 @@ namespace ConsoleGameEntities.Data
                 .WithMany(ir => ir.EquippedRunes)
                 .HasForeignKey(e => new { e.InventoryId, e.RuneId, e.Tier })
                 .OnDelete(DeleteBehavior.Restrict);
-            
+
             modelBuilder.Entity<EquippedRune>()
-                .HasIndex(e => new { e.InventoryId, e.RuneId, e.Tier })
-                .IsUnique();
+                .HasIndex(e => new { e.InventoryId, e.RuneId, e.Tier });
 
             //configure room relationships
             modelBuilder.Entity<Room>()

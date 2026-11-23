@@ -229,6 +229,8 @@ public class Monster : IMonster
 
     public virtual void SetLevel(int newLevel)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
+        
         if (Level != newLevel)
         {
             Level = newLevel;

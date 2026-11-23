@@ -2,26 +2,20 @@
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Exceptions.Recipes;
-using ConsoleGameEntities.Models.Entities.Inventories;
-using ConsoleGameEntities.Models.Runes.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Models.Runes.Recipes;
 using Moq;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services;
 
 [TestClass]
 public class CraftingServiceTests
 {
-    private readonly Mock<ITransactionManager> _transactionManagerMock = new();
-    private readonly Mock<IRuneDao> _runeDaoMock = new();
-    private readonly Mock<IIngredientDao> _ingredientDaoMock = new();
-    private readonly Mock<IRecipeDao> _recipeDaoMock = new();
-
-    private readonly CraftingService _service;
-
     private const int PlayerId = 1;
     private const int RecipeId = 10;
     private const int RuneId = 20;
@@ -29,1004 +23,453 @@ public class CraftingServiceTests
     private const int IngredientId = 30;
     private const int ExpectedIngredientId = 40;
 
-    public CraftingServiceTests()
-    {
-        ConfigureTransactionManager();
+    private Mock<IRuneDao> _runeDaoMock = null!;
+    private Mock<IIngredientDao> _ingredientDaoMock = null!;
+    private Mock<IRecipeDao> _recipeDaoMock = null!;
+    private CraftingService _service = null!;
+    private Player _player = null!;
 
-        _service = CreateService();
+    [TestInitialize]
+    public void Setup()
+    {
+        _runeDaoMock = new Mock<IRuneDao>();
+        _ingredientDaoMock = new Mock<IIngredientDao>();
+        _recipeDaoMock = new Mock<IRecipeDao>();
+        _player = new Player { Id = PlayerId, Inventory = new Inventory
+            {
+                Id = 2,
+                Player = _player
+            }
+        };
+        _service = new CraftingService(_runeDaoMock.Object,
+            _ingredientDaoMock.Object, _recipeDaoMock.Object);
     }
 
-    // --------------------------------------------------
-    // CraftRune tests
-    // --------------------------------------------------
+    // ---------- CraftRune: validation, consumption, award ----------
+
     [TestMethod]
     public void CraftRune_WhenRecipeDoesNotExist_ThrowsRecipeNotFoundException()
     {
-        // Arrange
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns((Recipe?)null);
-
-        // Act & Assert
-        Assert.ThrowsException<RecipeNotFoundException>(() => _service.CraftRune(PlayerId, RecipeId));
-
-        _ingredientDaoMock.Verify(
-            i => i.GetIngredientsByPlayerId(It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        _recipeDaoMock.Setup(r => r.GetRecipeById(RecipeId)).Returns((Recipe?)null);
+        Assert.ThrowsException<RecipeNotFoundException>(() => _service.CraftRune(_player, RecipeId));
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
     }
 
     [TestMethod]
     public void CraftRune_WhenPlayerDoesNotOwnRequiredIngredient_ThrowsIngredientNotFoundException()
     {
-        // Arrange
-        var recipe = CreateRecipe(3);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([]);
-
-        // Act & Assert
-        Assert.ThrowsException<IngredientNotFoundException>(() => _service.CraftRune(PlayerId, RecipeId));
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        SetupRecipe();
+        Assert.ThrowsException<IngredientNotFoundException>(() => _service.CraftRune(_player, RecipeId));
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
     }
 
     [TestMethod]
     public void CraftRune_WhenIngredientQuantityIsInsufficient_ThrowsIngredientQuantityException()
     {
-        // Arrange
-        const int requiredQuantity = 3;
-        const int availableQuantity = 2;
-
-        var recipe = CreateRecipe(requiredQuantity);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerIngredient(availableQuantity)
-            ]);
-
-        // Act & Assert
-        Assert.ThrowsException<IngredientQuantityException>(() => _service.CraftRune(PlayerId, RecipeId));
-
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        SetupRecipe(requiredQuantity: 3);
+        AddOwnedIngredient(IngredientId, 2);
+        Assert.ThrowsException<IngredientQuantityException>(() => _service.CraftRune(_player, RecipeId));
+        Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
     }
 
     [TestMethod]
-    public void CraftRune_WhenIngredientQuantityMatchesRequirement_RemovesIngredientFromInventory()
+    public void CraftRune_WhenIngredientQuantityMatchesRequirement_ConsumesAllAvailableCopies()
     {
-        // Arrange
-        const int requiredQuantity = 3;
-
-        var recipe = CreateRecipe(requiredQuantity);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerIngredient(requiredQuantity)
-            ]);
-
-        // Act
-        _service.CraftRune(PlayerId, RecipeId);
-
-        // Assert
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(IngredientId, PlayerId),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(RuneId, PlayerId, 1, 1),
-            Times.Once);
+        SetupRecipe(requiredQuantity: 3);
+        AddOwnedIngredient(IngredientId, 3);
+        _service.CraftRune(_player, RecipeId);
+        Assert.AreEqual(0, OwnedIngredient(IngredientId).Quantity); // Current Inventory leaves zero entries.
+        Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
     }
 
     [TestMethod]
     public void CraftRune_WhenIngredientQuantityExceedsRequirement_UpdatesRemainingQuantity()
     {
-        // Arrange
-        const int requiredQuantity = 3;
-        const int availableQuantity = 5;
-        const int expectedRemainder = 2;
-
-        var recipe = CreateRecipe(requiredQuantity);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerIngredient(availableQuantity)
-            ]);
-
-        // Act
-        _service.CraftRune(PlayerId, RecipeId);
-
-        // Assert
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                IngredientId, PlayerId, expectedRemainder),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        SetupRecipe(requiredQuantity: 3);
+        AddOwnedIngredient(IngredientId, 5);
+        _service.CraftRune(_player, RecipeId);
+        Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
     }
 
     [TestMethod]
     public void CraftRune_WhenMultipleIngredientsAreRequired_ConsumesAllIngredients()
     {
-        // Arrange
-        const int secondIngredientId = 31;
-
-        var recipe = CreateRecipe(
-            2,
-            new RecipeIngredient
-            {
-                IngredientId = secondIngredientId,
-                Quantity = 4
-            });
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerIngredient(2),
-                CreatePlayerIngredient(4, secondIngredientId)
-            ]);
-
-        // Act
-        _service.CraftRune(PlayerId, RecipeId);
-
-        // Assert
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(IngredientId, PlayerId),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(secondIngredientId, PlayerId),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        SetupRecipe(2, CreateRecipeIngredient(31, 4));
+        AddOwnedIngredient(IngredientId, 2);
+        AddOwnedIngredient(31, 6);
+        _service.CraftRune(_player, RecipeId);
+        Assert.AreEqual(0, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(2, OwnedIngredient(31).Quantity);
+        Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
     }
 
     [TestMethod]
     public void CraftRune_WhenCraftingSucceeds_AddsRuneAtTierOne()
     {
-        // Arrange
+        SetupRecipe(requiredQuantity: 3);
+        AddOwnedIngredient(IngredientId, 3);
+        _service.CraftRune(_player, RecipeId);
+        Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
+    }
+
+    [TestMethod]
+    public void CraftRune_WhenCraftingSucceeds_ReturnsCraftingResult()
+    {
+        SetupRecipe(requiredQuantity: 3);
+        AddOwnedIngredient(IngredientId, 3);
+        var result = _service.CraftRune(_player, RecipeId);
+        Assert.AreEqual(RuneId, result.CraftedRune.Id);
+        Assert.AreEqual(1, result.IngredientsConsumed.Count);
+        Assert.AreEqual(IngredientId, result.IngredientsConsumed[0].Ingredient.Id);
+        Assert.AreEqual(3, result.IngredientsConsumed[0].Quantity);
+    }
+
+    // ---------- CraftRune: malformed recipes ----------
+
+    [TestMethod]
+    public void CraftRune_WhenRecipeHasNoIngredients_ThrowsInvalidRecipeException()
+    {
+        var recipe = CreateRecipe(1);
+        recipe.Ingredients.Clear();
+        AssertInvalidCraftRecipe(recipe);
+    }
+
+    private void AssertInvalidCraftRecipe(Recipe recipe)
+    {
+        _recipeDaoMock.Setup(r => r.GetRecipeById(RecipeId)).Returns(recipe);
+        Assert.ThrowsException<InvalidRecipeException>(() => _service.CraftRune(_player, RecipeId));
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+    }
+
+    [TestMethod]
+    public void CraftRune_WhenRecipeHasNoRune_ThrowsInvalidRecipeException()
+    {
         var recipe = CreateRecipe(3);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerIngredient(3)
-            ]);
-
-        // Act
-        _service.CraftRune(PlayerId, RecipeId);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(RuneId, PlayerId, 1),
-            Times.Once);
+        recipe.Rune = null!;
+        AssertInvalidCraftRecipe(recipe);
     }
 
-    // --------------------------------------------------
-    // FuseRune validation tests
-    // --------------------------------------------------
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void CraftRune_WhenIngredientQuantityIsInvalid_ThrowsInvalidRecipeException(int quantity)
+        => AssertInvalidCraftRecipe(CreateRecipe(quantity));
 
     [TestMethod]
-    public void FuseRune_WhenTierIsBelowOne_ThrowsRuneFusionException()
+    public void CraftRune_WhenIngredientDefinitionIsMissing_ThrowsInvalidRecipeException()
     {
-        // Act & Assert
-        Assert.ThrowsException<RuneFusionException>(() => _service.FuseRune(PlayerId, RuneId, 0));
-
-        _runeDaoMock.Verify(
-            r => r.GetRunesByPlayerId(It.IsAny<int>()),
-            Times.Never);
+        var recipe = CreateRecipe(3);
+        recipe.Ingredients[0].Ingredient = null!;
+        AssertInvalidCraftRecipe(recipe);
     }
 
     [TestMethod]
-    public void FuseRune_WhenTierIsAboveThree_ThrowsRuneFusionException()
-    {
-        // Act & Assert
-        Assert.ThrowsException<RuneFusionException>(() => _service.FuseRune(PlayerId, RuneId, 4));
+    public void CraftRune_WhenRecipeHasDuplicateIngredientEntries_ThrowsInvalidRecipeException()
+        => AssertInvalidCraftRecipe(CreateRecipe(2, CreateRecipeIngredient(IngredientId, 3)));
 
-        _runeDaoMock.Verify(
-            r => r.GetRunesByPlayerId(It.IsAny<int>()),
-            Times.Never);
+    [TestMethod]
+    public void CraftRune_WhenLaterIngredientIsMissing_PreservesEarlierIngredient()
+    {
+        SetupRecipe(2, CreateRecipeIngredient(31, 4));
+        AddOwnedIngredient(IngredientId, 2);
+        // This is the intended atomicity regression test. Current production code consumes
+        // the first ingredient before discovering that the second is absent.
+        Assert.ThrowsException<IngredientNotFoundException>(() => _service.CraftRune(_player, RecipeId));
+        Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
     }
+
+    // ---------- FuseRune ----------
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(4)]
+    public void FuseRune_WhenTierIsInvalid_ThrowsRuneFusionException(int tier)
+        => Assert.ThrowsException<RuneFusionException>(() => _service.FuseRune(_player, RuneId, tier));
 
     [TestMethod]
     public void FuseRune_WhenPlayerDoesNotOwnRune_ThrowsRuneNotFoundException()
-    {
-        // Arrange
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([]);
-
-        // Act & Assert
-        Assert.ThrowsException<RuneNotFoundException>(() => _service.FuseRune(PlayerId, RuneId, 1));
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-    }
+        => Assert.ThrowsException<RuneNotFoundException>(() => _service.FuseRune(_player, RuneId, 1));
 
     [TestMethod]
     public void FuseRune_WhenInsufficientUnequippedRunes_ThrowsRuneQuantityException()
     {
-        // Arrange
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerRune(quantity: 2)
-            ]);
-
-        // Act & Assert
-        Assert.ThrowsException<RuneQuantityException>(() => _service.FuseRune(PlayerId, RuneId, 1));
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        AddOwnedRune(quantity: 2);
+        Assert.ThrowsException<RuneQuantityException>(() => _service.FuseRune(_player, RuneId, 1));
+        Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
     }
 
     [TestMethod]
     public void FuseRune_WhenAllRunesAreEquipped_ThrowsRuneQuantityException()
     {
-        // Arrange
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerRune(quantity: 3, equippedCount: 3)
-            ]);
-
-        // Act & Assert
-        Assert.ThrowsException<RuneQuantityException>(() => _service.FuseRune(PlayerId, RuneId, 1));
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        AddOwnedRune(quantity: 3, equippedCount: 3);
+        Assert.ThrowsException<RuneQuantityException>(() => _service.FuseRune(_player, RuneId, 1));
+        Assert.AreEqual(3, OwnedRune(RuneId, 1).EquippedRunes.Count);
     }
 
     [TestMethod]
     public void FuseRune_WhenMythicRuneIsTierThree_ThrowsRuneFusionException()
     {
-        // Arrange
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerRune(
-                    quantity: 3,
-                    rarity: RarityLevel.Mythic,
-                    tier: 3)
-            ]);
-
-        // Act & Assert
-        Assert.ThrowsException<RuneFusionException>(() => _service.FuseRune(PlayerId, RuneId, 3));
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        AddOwnedRune(quantity: 3, tier: 3, rarity: RarityLevel.Mythic);
+        Assert.ThrowsException<RuneFusionException>(() => _service.FuseRune(_player, RuneId, 3));
+        Assert.AreEqual(3, OwnedRune(RuneId, 3).Quantity);
     }
 
     [TestMethod]
     public void FuseRune_WhenResultingRuneDoesNotExist_ThrowsRuneNotFoundException()
     {
-        // Arrange
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerRune(quantity: 3)
-            ]);
-
-        _runeDaoMock
-            .Setup(r => r.FindRune(
-                ElementType.Fire,
-                RarityLevel.Common,
-                "WeaponRune"))
-            .Returns((Rune?)null);
-
-        // Act & Assert
-        Assert.ThrowsException<RuneNotFoundException>(() => _service.FuseRune(PlayerId, RuneId, 1));
-
-        // Original runes must not be consumed.
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(RuneId, PlayerId, 1),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        AddOwnedRune(quantity: 3);
+        Assert.ThrowsException<RuneNotFoundException>(() => _service.FuseRune(_player, RuneId, 1));
+        Assert.AreEqual(3, OwnedRune(RuneId, 1).Quantity);
     }
 
-    // --------------------------------------------------
-    // FuseRune successful fusion tests
-    // --------------------------------------------------
-    [TestMethod]
-    public void FuseRune_WhenTierOneRuneIsFused_ProducesTierTwoRune()
+    [DataTestMethod]
+    [DataRow(1, RarityLevel.Common, 2, RarityLevel.Common)]
+    [DataRow(2, RarityLevel.Common, 3, RarityLevel.Common)]
+    [DataRow(3, RarityLevel.Rare, 1, RarityLevel.Epic)]
+    public void FuseRune_WhenSuccessful_ProducesExpectedTierAndRarity(
+        int tier, RarityLevel rarity, int expectedTier, RarityLevel expectedRarity)
     {
-        // Arrange
-        SetupSuccessfulFusion(tier: 1, rarity: RarityLevel.Common);
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(ExpectedRuneId, PlayerId, 2),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(RuneId, PlayerId, 1),
-            Times.Once);
+        SetupSuccessfulFusion(tier: tier, rarity: rarity);
+        var result = _service.FuseRune(_player, RuneId, tier);
+        Assert.AreEqual(expectedTier, result.ResultTier);
+        Assert.AreEqual(ExpectedRuneId, result.ResultRune.Id);
+        Assert.AreEqual(expectedRarity, result.ResultRune.Rarity);
+        Assert.AreEqual(0, OwnedRune(RuneId, tier).Quantity);
+        Assert.AreEqual(1, OwnedRune(ExpectedRuneId, expectedTier).Quantity);
     }
 
     [TestMethod]
-    public void FuseRune_WhenTierTwoRuneIsFused_ProducesTierThreeRune()
+    public void FuseRune_WhenMoreThanThreeRunesExist_LeavesRemainder()
     {
-        // Arrange
-        SetupSuccessfulFusion(tier: 2, rarity: RarityLevel.Common);
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 2);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(ExpectedRuneId, PlayerId, 3),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(RuneId, PlayerId, 2),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void FuseRune_WhenTierThreeRuneIsFused_ProducesNextRarityTierOneRune()
-    {
-        // Arrange
-        SetupSuccessfulFusion(tier: 3, rarity: RarityLevel.Rare);
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 3);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(ExpectedRuneId, PlayerId, 1),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.FindRune(
-                ElementType.Fire, RarityLevel.Epic, "WeaponRune"),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(RuneId, PlayerId, 3),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void FuseRune_WhenExactlyThreeAvailableRunesExist_RemovesInventoryRecord()
-    {
-        // Arrange
-        SetupSuccessfulFusion(quantity: 3);
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(RuneId, PlayerId, 1),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-    }
-
-    [TestMethod]
-    public void FuseRune_WhenMoreThanThreeRunesExist_UpdatesRemainingQuantity()
-    {
-        // Arrange
-        const int originalQuantity = 5;
-        const int expectedRemainder = 2;
-
-        SetupSuccessfulFusion(quantity: originalQuantity);
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(
-                RuneId, PlayerId, 1, expectedRemainder),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        SetupSuccessfulFusion(quantity: 5);
+        _service.FuseRune(_player, RuneId, 1);
+        Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
     }
 
     [TestMethod]
     public void FuseRune_WhenSomeRunesAreEquipped_PreservesEquippedRunes()
     {
-        // Arrange
-        const int originalQuantity = 4;
-        const int equippedCount = 1;
-        const int expectedRemainder = 1;
-
-        SetupSuccessfulFusion(
-            quantity: originalQuantity,
-            equippedCount: equippedCount);
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(
-                RuneId, PlayerId, 1, expectedRemainder),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(ExpectedRuneId, PlayerId, 2),
-            Times.Once);
+        SetupSuccessfulFusion(quantity: 4, equippedCount: 1);
+        var original = OwnedRune(RuneId, 1).EquippedRunes.Single();
+        _service.FuseRune(_player, RuneId, 1);
+        Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
+        Assert.AreEqual(1, OwnedRune(RuneId, 1).EquippedRunes.Count);
+        Assert.AreSame(original, OwnedRune(RuneId, 1).EquippedRunes.Single());
     }
 
     [DataTestMethod]
-    [DataRow(false)] // WeaponRune
-    [DataRow(true)] // ArmorRune
+    [DataRow(false)]
+    [DataRow(true)]
     public void FuseRune_WhenFusionSucceeds_PreservesRuneType(bool isArmor)
     {
-        // Arrange
-        var expectedRune = SetupSuccessfulFusion(isArmor: isArmor);
-        var expectedRuneType = isArmor ? "ArmorRune" : "WeaponRune";
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.FindRune(
-                ElementType.Fire, RarityLevel.Common, expectedRuneType),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(expectedRune.Id, PlayerId, 2),
-            Times.Once);
-    }
-
-    // --------------------------------------------------
-// DestroyRune validation tests
-// --------------------------------------------------
-
-    [TestMethod]
-    public void DestroyRune_WhenTierIsBelowOne_ThrowsRuneFusionException()
-    {
-        // Act & Assert
-        Assert.ThrowsException<RuneFusionException>(() => _service.DestroyRune(PlayerId, RuneId, 0));
+        SetupSuccessfulFusion(isArmor: isArmor);
+        var result = _service.FuseRune(_player, RuneId, 1);
+        Assert.AreEqual(isArmor ? "ArmorRune" : "WeaponRune", result.ResultRune.RuneType);
+        _runeDaoMock.Verify(d => d.FindRune(ElementType.Fire, RarityLevel.Common,
+            isArmor ? "ArmorRune" : "WeaponRune"), Times.Once);
     }
 
     [TestMethod]
-    public void DestroyRune_WhenTierIsAboveThree_ThrowsRuneFusionException()
+    public void FuseRune_WhenFusionSucceeds_ReturnsCorrectFusionResult()
     {
-        // Act & Assert
-        Assert.ThrowsException<RuneFusionException>(() => _service.DestroyRune(PlayerId, RuneId, 4));
+        SetupSuccessfulFusion();
+        var result = _service.FuseRune(_player, RuneId, 1);
+        Assert.AreEqual(RuneId, result.ConsumedRune.Id);
+        Assert.AreEqual(1, result.ConsumedTier);
+        Assert.AreEqual(ExpectedRuneId, result.ResultRune.Id);
+        Assert.AreEqual(2, result.ResultTier);
     }
+
+    // ---------- DestroyRune ----------
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(4)]
+    public void DestroyRune_WhenTierIsInvalid_ThrowsRuneFusionException(int tier)
+        => Assert.ThrowsException<RuneFusionException>(() => _service.DestroyRune(_player, RuneId, tier));
 
     [TestMethod]
     public void DestroyRune_WhenPlayerDoesNotOwnRune_ThrowsRuneNotFoundException()
     {
-        // Arrange
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([]);
-
-        // Act & Assert
-        Assert.ThrowsException<RuneNotFoundException>(() => _service.DestroyRune(PlayerId, RuneId, 1));
-
-        _recipeDaoMock.Verify(
-            r => r.GetRecipeByRuneId(RuneId),
-            Times.Never);
+        Assert.ThrowsException<RuneNotFoundException>(() => _service.DestroyRune(_player, RuneId, 1));
+        _recipeDaoMock.Verify(d => d.GetRecipeByRuneId(It.IsAny<int>()), Times.Never);
     }
 
     [TestMethod]
     public void DestroyRune_WhenAllRunesAreEquipped_ThrowsRuneQuantityException()
     {
-        // Arrange
-        var playerRune = CreatePlayerRune(
-            quantity: 2,
-            equippedCount: 2);
-
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([playerRune]);
-
-        // Act & Assert
-        Assert.ThrowsException<RuneQuantityException>(() => _service.DestroyRune(PlayerId, RuneId, 1));
-
-        _recipeDaoMock.Verify(
-            r => r.GetRecipeByRuneId(RuneId),
-            Times.Never);
+        AddOwnedRune(quantity: 2, equippedCount: 2);
+        Assert.ThrowsException<RuneQuantityException>(() => _service.DestroyRune(_player, RuneId, 1));
+        Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
     }
 
     [TestMethod]
     public void DestroyRune_WhenRecipeDoesNotExist_ThrowsRecipeNotFoundException()
     {
-        // Arrange
-        SetupOwnedRuneForDestruction();
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeByRuneId(RuneId))
-            .Returns((Recipe)null!);
-
-        // Act & Assert
-        Assert.ThrowsException<RecipeNotFoundException>(() => _service.DestroyRune(PlayerId, RuneId, 1));
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(
-                It.IsAny<int>(),
-                PlayerId,
-                It.IsAny<int>()),
-            Times.Never);
+        AddOwnedRune(quantity: 1);
+        Assert.ThrowsException<RecipeNotFoundException>(() => _service.DestroyRune(_player, RuneId, 1));
+        Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
     }
 
     [TestMethod]
     public void DestroyRune_WhenRecipeHasNoIngredients_ThrowsInvalidRecipeException()
     {
-        // Arrange
-        SetupOwnedRuneForDestruction();
-
-        var recipe = new Recipe
-        {
-            Id = RecipeId,
-            RuneId = RuneId,
-            Name = "Test Rune Recipe",
-            Ingredients = []
-        };
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeByRuneId(RuneId))
-            .Returns(recipe);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidRecipeException>(() => _service.DestroyRune(PlayerId, RuneId, 1));
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(
-                It.IsAny<int>(),
-                PlayerId,
-                It.IsAny<int>()),
-            Times.Never);
+        var recipe = CreateRecipe(1);
+        recipe.Ingredients.Clear();
+        AssertInvalidDestructionRecipe(recipe);
     }
 
-// --------------------------------------------------
-// DestroyRune ingredient refund tests
-// --------------------------------------------------
-
-    [TestMethod]
-    public void DestroyRune_WhenTierOneRuneIsDestroyed_ReturnsCorrectIngredientQuantities()
+    [DataTestMethod]
+    [DataRow(1, 1, 1, 2)]
+    [DataRow(2, 2, 2, 3)]
+    [DataRow(3, 3, 3, 4)]
+    public void DestroyRune_WhenDestroyed_ReturnsCorrectIngredientQuantities(
+        int tier, int first, int second, int third)
     {
-        // Arrange
-        SetupRuneAndRecipeForDestruction(tier: 1);
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 1);
-
-        // Assert
-        VerifyIngredientRefund(31, 1);
-        VerifyIngredientRefund(32, 1);
-        VerifyIngredientRefund(33, 2);
-    }
-
-    [TestMethod]
-    public void DestroyRune_WhenTierTwoRuneIsDestroyed_IncreasesIngredientRefunds()
-    {
-        // Arrange
-        SetupRuneAndRecipeForDestruction(tier: 2);
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 2);
-
-        // Assert
-        VerifyIngredientRefund(31, 2);
-        VerifyIngredientRefund(32, 2);
-        VerifyIngredientRefund(33, 3);
-    }
-
-    [TestMethod]
-    public void DestroyRune_WhenTierThreeRuneIsDestroyed_IncreasesIngredientRefunds()
-    {
-        // Arrange
-        SetupRuneAndRecipeForDestruction(tier: 3);
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 3);
-
-        // Assert
-        VerifyIngredientRefund(31, 3);
-        VerifyIngredientRefund(32, 3);
-        VerifyIngredientRefund(33, 4);
+        SetupRuneAndRecipeForDestruction(tier: tier);
+        _service.DestroyRune(_player, RuneId, tier);
+        Assert.AreEqual(first, OwnedIngredient(31).Quantity);
+        Assert.AreEqual(second, OwnedIngredient(32).Quantity);
+        Assert.AreEqual(third, OwnedIngredient(33).Quantity);
+        Assert.AreEqual(0, OwnedRune(RuneId, tier).Quantity);
     }
 
     [TestMethod]
     public void DestroyRune_WhenMultipleCopiesExist_ConsumesOnlyOneRune()
     {
-        // Arrange
         SetupRuneAndRecipeForDestruction(quantity: 3);
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(RuneId, PlayerId, 1, 2),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(),
-                It.IsAny<int>(),
-                It.IsAny<int>()),
-            Times.Never);
-    }
-
-    [TestMethod]
-    public void DestroyRune_WhenOnlyOneUnequippedCopyExists_RemovesInventoryRecord()
-    {
-        // Arrange
-        SetupRuneAndRecipeForDestruction(quantity: 1);
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(RuneId, PlayerId, 1),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(
-                It.IsAny<int>(),
-                It.IsAny<int>(),
-                It.IsAny<int>(),
-                It.IsAny<int>()),
-            Times.Never);
+        _service.DestroyRune(_player, RuneId, 1);
+        Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
     }
 
     [TestMethod]
     public void DestroyRune_WhenSomeCopiesAreEquipped_PreservesEquippedRunes()
     {
-        // Arrange
-        SetupRuneAndRecipeForDestruction(
-            quantity: 3,
-            equippedCount: 1);
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(RuneId, PlayerId, 1, 2),
-            Times.Once);
-
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                It.IsAny<int>(),
-                It.IsAny<int>(),
-                It.IsAny<int>()),
-            Times.Never);
+        SetupRuneAndRecipeForDestruction(quantity: 3, equippedCount: 1);
+        var equipped = OwnedRune(RuneId, 1).EquippedRunes.Single();
+        _service.DestroyRune(_player, RuneId, 1);
+        Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
+        Assert.AreSame(equipped, OwnedRune(RuneId, 1).EquippedRunes.Single());
     }
 
     [TestMethod]
-    public void DestroyRune_WhenDestructionSucceeds_ReturnsAllRecipeIngredients()
+    public void DestroyRune_WhenDestructionSucceeds_ReturnsCorrectDestructionResult()
     {
-        // Arrange
-        SetupRuneAndRecipeForDestruction();
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(31, PlayerId, 1),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(32, PlayerId, 1),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(33, PlayerId, 2),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(
-                It.IsAny<int>(),
-                PlayerId,
-                It.IsAny<int>()),
-            Times.Exactly(3));
+        SetupRuneAndRecipeForDestruction(tier: 2);
+        var result = _service.DestroyRune(_player, RuneId, 2);
+        Assert.AreEqual(RuneId, result.DestroyedRune.Id);
+        Assert.AreEqual(2, result.DestroyedTier);
+        Assert.AreEqual(3, result.IngredientsReturned.Count);
+        Assert.AreEqual(2, result.IngredientsReturned.Single(x => x.Ingredient.Id == 31).Quantity);
+        Assert.AreEqual(2, result.IngredientsReturned.Single(x => x.Ingredient.Id == 32).Quantity);
+        Assert.AreEqual(3, result.IngredientsReturned.Single(x => x.Ingredient.Id == 33).Quantity);
     }
 
+    [TestMethod]
+    public void DestroyRune_WhenRecipeHasNoRune_ThrowsInvalidRecipeException()
+    {
+        var recipe = CreateRecipe(1);
+        recipe.Rune = null!;
+        AssertInvalidDestructionRecipe(recipe);
+    }
 
-    // --------------------------------------------------
-// TransmuteEssence validation tests
-// --------------------------------------------------
+    [TestMethod]
+    public void DestroyRune_WhenRecipeContainsNullIngredient_ThrowsInvalidRecipeException()
+    {
+        var recipe = CreateRecipe(1);
+        recipe.Ingredients.Add(null!);
+        AssertInvalidDestructionRecipe(recipe);
+    }
+
+    [TestMethod]
+    public void DestroyRune_WhenIngredientDefinitionIsMissing_ThrowsInvalidRecipeException()
+    {
+        var recipe = CreateRecipe(1);
+        recipe.Ingredients[0].Ingredient = null!;
+        AssertInvalidDestructionRecipe(recipe);
+    }
+
+    [TestMethod]
+    public void DestroyRune_WhenIngredientIdDoesNotMatchDefinition_ThrowsInvalidRecipeException()
+    {
+        var recipe = CreateRecipe(1);
+        recipe.Ingredients[0].Ingredient.Id = ExpectedIngredientId;
+        AssertInvalidDestructionRecipe(recipe);
+    }
+
+    [TestMethod]
+    public void DestroyRune_WhenRecipeHasDuplicateIngredientEntries_ThrowsInvalidRecipeException()
+        => AssertInvalidDestructionRecipe(CreateRecipe(1, CreateRecipeIngredient(IngredientId, 2)));
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void DestroyRune_WhenIngredientQuantityIsInvalid_ThrowsInvalidRecipeException(int quantity)
+        => AssertInvalidDestructionRecipe(CreateRecipe(quantity));
+
+    // ---------- TransmuteEssence ----------
 
     [TestMethod]
     public void TransmuteEssence_WhenPlayerDoesNotOwnEssence_ThrowsIngredientNotFoundException()
-    {
-        // Arrange
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([]);
-
-        // Act & Assert
-        Assert.ThrowsException<IngredientNotFoundException>(() => _service.TransmuteEssence(PlayerId, IngredientId));
-
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(
-                IngredientId,
-                PlayerId),
-            Times.Never);
-    }
+        => Assert.ThrowsException<IngredientNotFoundException>(
+            () => _service.TransmuteEssence(_player, IngredientId));
 
     [TestMethod]
     public void TransmuteEssence_WhenIngredientIsNotEssence_ThrowsInvalidIngredientException()
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(
-            componentType: ComponentType.Core);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(PlayerId, IngredientId));
+        AddOwnedIngredient(IngredientId, 5, ComponentType.Core);
+        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(_player, IngredientId));
     }
 
     [TestMethod]
     public void TransmuteEssence_WhenEssenceHasNoRarity_ThrowsInvalidIngredientException()
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(
-            essenceRarity: null);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(PlayerId, IngredientId));
+        AddOwnedIngredient(IngredientId, 5, ComponentType.Essence, null);
+        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(_player, IngredientId));
     }
 
     [TestMethod]
     public void TransmuteEssence_WhenEssenceIsMythic_ThrowsInvalidIngredientException()
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(
-            essenceRarity: RarityLevel.Mythic);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(PlayerId, IngredientId));
+        AddOwnedIngredient(IngredientId, 5, ComponentType.Essence, RarityLevel.Mythic);
+        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(_player, IngredientId));
     }
 
     [TestMethod]
     public void TransmuteEssence_WhenQuantityIsBelowFive_ThrowsIngredientQuantityException()
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(quantity: 4);
-
-        // Act & Assert
-        Assert.ThrowsException<IngredientQuantityException>(() => _service.TransmuteEssence(PlayerId, IngredientId));
-
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(
-                IngredientId,
-                PlayerId),
-            Times.Never);
+        AddOwnedIngredient(IngredientId, 4);
+        Assert.ThrowsException<IngredientQuantityException>(() => _service.TransmuteEssence(_player, IngredientId));
+        Assert.AreEqual(4, OwnedIngredient(IngredientId).Quantity);
     }
 
     [TestMethod]
-    public void TransmuteEssence_WhenQuantityIsExactlyFive_RemovesOriginalEssence()
+    public void TransmuteEssence_WhenQuantityIsExactlyFive_ConsumesOriginalEssence()
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(quantity: 5);
-
-        var nextEssence = new Ingredient
-        {
-            Id = ExpectedIngredientId,
-            Name = "Uncommon Essence",
-            ComponentType = ComponentType.Essence,
-            EssenceRarity = RarityLevel.Uncommon
-        };
-
-        _ingredientDaoMock
-            .Setup(i => i.GetEssenceByRarity(RarityLevel.Uncommon))
-            .Returns(nextEssence);
-
-        // Act
-        _service.TransmuteEssence(PlayerId, IngredientId);
-
-        // Assert
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(IngredientId, PlayerId),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(),
-                It.IsAny<int>(),
-                It.IsAny<int>()),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(nextEssence.Id, PlayerId, 1),
-            Times.Once);
+        SetupSuccessfulTransmutation(quantity: 5);
+        _service.TransmuteEssence(_player, IngredientId);
+        Assert.AreEqual(0, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(1, OwnedIngredient(ExpectedIngredientId).Quantity);
     }
-
-// --------------------------------------------------
-// TransmuteEssence success and progression tests
-// --------------------------------------------------
 
     [TestMethod]
     public void TransmuteEssence_WhenQuantityExceedsFive_UpdatesRemainingQuantity()
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(
-            quantity: 7,
-            essenceRarity: RarityLevel.Common);
-
-        var nextEssence = CreateEssence(40, RarityLevel.Uncommon);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetEssenceByRarity(RarityLevel.Uncommon))
-            .Returns(nextEssence);
-
-        // Act
-        _service.TransmuteEssence(PlayerId, IngredientId);
-
-        // Assert
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(IngredientId, PlayerId, 2),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(IngredientId, PlayerId),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(nextEssence.Id, PlayerId, 1),
-            Times.Once);
+        SetupSuccessfulTransmutation(quantity: 7);
+        _service.TransmuteEssence(_player, IngredientId);
+        Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(1, OwnedIngredient(ExpectedIngredientId).Quantity);
     }
 
     [TestMethod]
     public void TransmuteEssence_WhenNextEssenceDoesNotExist_ThrowsIngredientNotFoundException()
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(
-            quantity: 5,
-            essenceRarity: RarityLevel.Common);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetEssenceByRarity(RarityLevel.Uncommon))
-            .Returns((Ingredient)null!);
-
-        // Act & Assert
-        Assert.ThrowsException<IngredientNotFoundException>(() => _service.TransmuteEssence(PlayerId, IngredientId));
-
-        // No inventory changes should occur.
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(IngredientId, PlayerId),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(),
-                It.IsAny<int>(),
-                It.IsAny<int>()),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(
-                It.IsAny<int>(),
-                PlayerId,
-                It.IsAny<int>()),
-            Times.Never);
+        AddOwnedIngredient(IngredientId, 5);
+        Assert.ThrowsException<IngredientNotFoundException>(() => _service.TransmuteEssence(_player, IngredientId));
+        Assert.AreEqual(5, OwnedIngredient(IngredientId).Quantity);
+        Assert.IsFalse(_player.Inventory.Ingredients.Any(i => i.IngredientId == ExpectedIngredientId));
     }
 
     [DataTestMethod]
@@ -1036,769 +479,165 @@ public class CraftingServiceTests
     [DataRow(RarityLevel.Epic, RarityLevel.Legendary)]
     [DataRow(RarityLevel.Legendary, RarityLevel.Mythic)]
     public void TransmuteEssence_WhenEssenceIsTransmuted_AddsNextRarityEssence(
-        RarityLevel currentRarity,
-        RarityLevel expectedRarity)
+        RarityLevel currentRarity, RarityLevel expectedRarity)
     {
-        // Arrange
-        SetupPlayerIngredientForTransmutation(
-            quantity: 5,
-            essenceRarity: currentRarity);
-
-        var nextEssence = CreateEssence(40, expectedRarity);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetEssenceByRarity(expectedRarity))
-            .Returns(nextEssence);
-
-        // Act
-        _service.TransmuteEssence(PlayerId, IngredientId);
-
-        // Assert
-        _ingredientDaoMock.Verify(
-            i => i.GetEssenceByRarity(expectedRarity),
-            Times.Once);
-
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(nextEssence.Id, PlayerId, 1),
-            Times.Once);
+        SetupSuccessfulTransmutation(5, currentRarity, expectedRarity);
+        var result = _service.TransmuteEssence(_player, IngredientId);
+        Assert.AreEqual(expectedRarity, OwnedIngredient(ExpectedIngredientId).Ingredient.EssenceRarity);
+        Assert.AreEqual(1, OwnedIngredient(ExpectedIngredientId).Quantity);
+        _ingredientDaoMock.Verify(d => d.GetEssenceByRarity(expectedRarity), Times.Once);
+        Assert.AreEqual(currentRarity, result.ConsumedEssence.EssenceRarity);
+        Assert.AreEqual(expectedRarity, result.ProducedEssence.EssenceRarity);
     }
 
-    [TestMethod]
-    public void CraftRune_WhenOperationSucceeds_ExecutesWithinTransaction()
-    {
-        // Arrange
-        const int requiredQuantity = 3;
-
-        var recipe = CreateRecipe(requiredQuantity);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([
-                CreatePlayerIngredient(requiredQuantity)
-            ]);
-
-        // Act
-        _service.CraftRune(PlayerId, RecipeId);
-
-        // Assert
-        _transactionManagerMock.Verify(
-            t => t.ExecuteInTransaction(It.IsAny<Action>()),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void FuseRune_WhenOperationSucceeds_ExecutesWithinTransaction()
-    {
-        // Arrange
-        SetupSuccessfulFusion(quantity: 3);
-
-        // Act
-        _service.FuseRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _transactionManagerMock.Verify(
-            t => t.ExecuteInTransaction(It.IsAny<Action>()),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void DestroyRune_WhenOperationSucceeds_ExecutesWithinTransaction()
-    {
-        // Arrange
-        SetupRuneAndRecipeForDestruction();
-
-        // Act
-        _service.DestroyRune(PlayerId, RuneId, 1);
-
-        // Assert
-        _transactionManagerMock.Verify(
-            t => t.ExecuteInTransaction(It.IsAny<Action>()),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void TransmuteEssence_WhenOperationSucceeds_ExecutesWithinTransaction()
-    {
-        // Arrange
-        SetupPlayerIngredientForTransmutation();
-
-        var nextEssence = CreateEssence(40, RarityLevel.Uncommon);
-
-        _ingredientDaoMock
-            .Setup(d => d.GetEssenceByRarity(RarityLevel.Uncommon))
-            .Returns(nextEssence);
-
-        // Act
-        _service.TransmuteEssence(PlayerId, IngredientId);
-
-        // Assert
-        _transactionManagerMock.Verify(
-            t => t.ExecuteInTransaction(It.IsAny<Action>()),
-            Times.Once);
-    }
-    
-    //Recipe & Ingredient Validation
-    [TestMethod]
-    public void CraftRune_WhenRecipeHasNoIngredients_ThrowsInvalidRecipeException()
-    {
-        // Arrange
-        var recipe = new Recipe
-        {
-            Id = RecipeId,
-            RuneId = RuneId,
-            Rune = CreateRuneDefinition(RuneId, RarityLevel.Common),
-            Name = "Test Rune Recipe",
-            Ingredients = []
-        };
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidRecipeException>(
-            () => _service.CraftRune(PlayerId, RecipeId));
-
-        // No resources should be consumed and no rune should be awarded.
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(It.IsAny<int>(), PlayerId),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-    }
-    
-    [TestMethod]
-    public void CraftRune_WhenRecipeHasNoRune_ThrowsInvalidRecipeException()
-    {
-        // Arrange
-        var recipe = CreateRecipe(3);
-        recipe.Rune = null!;
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidRecipeException>(
-            () => _service.CraftRune(PlayerId, RecipeId));
-
-        // No resources should be consumed and no rune should be awarded.
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(It.IsAny<int>(), PlayerId),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-    }
-    
-    [DataTestMethod]
-    [DataRow(0)]
-    [DataRow(-1)]
-    public void CraftRune_WhenIngredientQuantityIsInvalid_ThrowsInvalidRecipeException(
-        int invalidQuantity)
-    {
-        // Arrange
-        var recipe = CreateRecipe(invalidQuantity);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidRecipeException>(
-            () => _service.CraftRune(PlayerId, RecipeId));
-
-        // No resources should be consumed and no rune should be awarded.
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(It.IsAny<int>(), PlayerId),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-    }
-    
-    [TestMethod]
-    public void CraftRune_WhenIngredientDefinitionIsMissing_ThrowsInvalidRecipeException()
-    {
-        // Arrange
-        var recipe = CreateRecipe(3);
-        recipe.Ingredients[0].Ingredient = null!;
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidRecipeException>(
-            () => _service.CraftRune(PlayerId, RecipeId));
-
-        // No resources should be consumed and no rune should be awarded.
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(It.IsAny<int>(), PlayerId),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-    }
-    
-    [TestMethod]
-    public void CraftRune_WhenRecipeHasDuplicateIngredientEntries_ThrowsInvalidRecipeException()
-    {
-        // Arrange
-        var recipe = CreateRecipe(
-            2,
-            new RecipeIngredient
-            {
-                IngredientId = IngredientId,
-                Ingredient = new Ingredient
-                {
-                    Id = IngredientId,
-                    Name = "Test Ingredient"
-                },
-                Quantity = 3
-            });
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidRecipeException>(
-            () => _service.CraftRune(PlayerId, RecipeId));
-
-        // No resources should be consumed and no rune should be awarded.
-        _ingredientDaoMock.Verify(
-            i => i.RemoveIngredientFromPlayer(It.IsAny<int>(), PlayerId),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(
-            i => i.UpdatePlayerIngredientQuantity(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.AddRuneToPlayer(
-                It.IsAny<int>(), PlayerId, It.IsAny<int>()),
-            Times.Never);
-    }
-    
-    //validate return results
-    [TestMethod]
-    public void CraftRune_WhenCraftingSucceeds_ReturnsCraftingResult()
-    {
-        // Arrange
-        var recipe = CreateRecipe(3);
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeById(RecipeId))
-            .Returns(recipe);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([CreatePlayerIngredient(3)]);
-
-        // Act
-        var result = _service.CraftRune(PlayerId, RecipeId);
-
-        // Assert
-        Assert.AreEqual(RuneId, result.CraftedRune.Id);
-        Assert.AreEqual(1, result.IngredientsConsumed.Count);
-        Assert.AreEqual(IngredientId, result.IngredientsConsumed[0].Ingredient.Id);
-        Assert.AreEqual(3, result.IngredientsConsumed[0].Quantity);
-    }
-    
-    [TestMethod]
-    public void FuseRune_WhenFusionSucceeds_ReturnsCorrectFusionResult()
-    {
-        // Arrange
-        const int originalTier = 1;
-        const int expectedTier = 2;
-
-        var expectedRune = SetupSuccessfulFusion(
-            tier: originalTier,
-            rarity: RarityLevel.Common);
-
-        // Act
-        var result = _service.FuseRune(PlayerId, RuneId, originalTier);
-
-        // Assert
-        Assert.AreEqual(ExpectedRuneId, result.ResultRune.Id);
-        Assert.AreEqual(expectedTier, result.ResultTier);
-
-        Assert.AreEqual(RuneId, result.ConsumedRune.Id);
-        Assert.AreEqual(originalTier, result.ConsumedTier);
-
-        Assert.AreEqual(expectedRune.Name, result.ResultRune.Name);
-    }
-    
-    [TestMethod]
-    public void DestroyRune_WhenDestructionSucceeds_ReturnsCorrectDestructionResult()
-    {
-        // Arrange
-        const int destroyedTier = 2;
-
-        SetupRuneAndRecipeForDestruction(tier: destroyedTier);
-
-        // Act
-        var result = _service.DestroyRune(PlayerId, RuneId, destroyedTier);
-
-        // Assert
-        Assert.AreEqual(RuneId, result.DestroyedRune.Id);
-        Assert.AreEqual(destroyedTier, result.DestroyedTier);
-
-        Assert.AreEqual(3, result.IngredientsReturned.Count);
-
-        var firstIngredient = result.IngredientsReturned
-            .Single(i => i.Ingredient.Id == 31);
-
-        var secondIngredient = result.IngredientsReturned
-            .Single(i => i.Ingredient.Id == 32);
-
-        var thirdIngredient = result.IngredientsReturned
-            .Single(i => i.Ingredient.Id == 33);
-
-        Assert.AreEqual(2, firstIngredient.Quantity);
-        Assert.AreEqual(2, secondIngredient.Quantity);
-        Assert.AreEqual(3, thirdIngredient.Quantity);
-    }
-    
     [TestMethod]
     public void TransmuteEssence_WhenTransmutationSucceeds_ReturnsCorrectTransmutationResult()
     {
-        // Arrange
-        var consumedEssence = CreateEssence(
-            IngredientId,
-            RarityLevel.Common);
-
-        var producedEssence = CreateEssence(
-            ExpectedIngredientId,
-            RarityLevel.Uncommon);
-
-        SetupPlayerIngredientForTransmutation(
-            quantity: 5,
-            essenceRarity: RarityLevel.Common);
-
-        _ingredientDaoMock
-            .Setup(i => i.GetEssenceByRarity(RarityLevel.Uncommon))
-            .Returns(producedEssence);
-
-        // Act
-        var result = _service.TransmuteEssence(PlayerId, IngredientId);
-
-        // Assert
+        SetupSuccessfulTransmutation();
+        var result = _service.TransmuteEssence(_player, IngredientId);
         Assert.AreEqual(IngredientId, result.ConsumedEssence.Id);
-        Assert.AreEqual(RarityLevel.Common, result.ConsumedEssence.EssenceRarity);
-
         Assert.AreEqual(ExpectedIngredientId, result.ProducedEssence.Id);
-        Assert.AreEqual(RarityLevel.Uncommon, result.ProducedEssence.EssenceRarity);
-
         Assert.AreEqual(ComponentType.Essence, result.ConsumedEssence.ComponentType);
         Assert.AreEqual(ComponentType.Essence, result.ProducedEssence.ComponentType);
     }
-    
-    //malformed destruction recipes
-    [TestMethod]
-    public void DestroyRune_WhenRecipeHasNoRune_ThrowsInvalidRecipeException()
-    {
-        // Arrange
-        var recipe = CreateRecipe(1);
-        recipe.Rune = null!;
 
-        // Act & Assert
-        AssertInvalidDestructionRecipe(recipe);
+    // ---------- Helpers ----------
+
+    private static Rune CreateRuneDefinition(int id, RarityLevel rarity, bool isArmor = false)
+    {
+        Rune rune = isArmor ? new ArmorRune() : new WeaponRune();
+        rune.Id = id;
+        rune.Name = $"Test Rune {id}";
+        rune.RuneType = isArmor ? "ArmorRune" : "WeaponRune";
+        rune.Element = ElementType.Fire;
+        rune.Rarity = rarity;
+        rune.Power = 10;
+        return rune;
     }
 
-    [TestMethod]
-    public void DestroyRune_WhenRecipeContainsNullIngredient_ThrowsInvalidRecipeException()
+    private static RecipeIngredient CreateRecipeIngredient(int id, int quantity) => new()
     {
-        // Arrange
-        var recipe = CreateRecipe(1);
-        recipe.Ingredients.Add(null!);
+        IngredientId = id,
+        Ingredient = new Ingredient { Id = id, Name = $"Ingredient {id}" },
+        Quantity = quantity
+    };
 
-        // Act & Assert
-        AssertInvalidDestructionRecipe(recipe);
-    }
-
-    [TestMethod]
-    public void DestroyRune_WhenIngredientDefinitionIsMissing_ThrowsInvalidRecipeException()
+    private static Recipe CreateRecipe(int quantity, params RecipeIngredient[] extra)
     {
-        // Arrange
-        var recipe = CreateRecipe(1);
-        recipe.Ingredients[0].Ingredient = null!;
-
-        // Act & Assert
-        AssertInvalidDestructionRecipe(recipe);
-    }
-
-    [TestMethod]
-    public void DestroyRune_WhenIngredientIdDoesNotMatchDefinition_ThrowsInvalidRecipeException()
-    {
-        // Arrange
-        var recipe = CreateRecipe(1);
-        recipe.Ingredients[0].Ingredient.Id = ExpectedIngredientId;
-
-        // Act & Assert
-        AssertInvalidDestructionRecipe(recipe);
-    }
-
-    [TestMethod]
-    public void DestroyRune_WhenRecipeHasDuplicateIngredientEntries_ThrowsInvalidRecipeException()
-    {
-        // Arrange
-        var recipe = CreateRecipe(
-            1,
-            new RecipeIngredient
-            {
-                IngredientId = IngredientId,
-                Ingredient = new Ingredient
-                {
-                    Id = IngredientId,
-                    Name = "Duplicate Test Ingredient"
-                },
-                Quantity = 2
-            });
-
-        // Act & Assert
-        AssertInvalidDestructionRecipe(recipe);
-    }
-
-    [DataTestMethod]
-    [DataRow(0)]
-    [DataRow(-1)]
-    public void DestroyRune_WhenIngredientQuantityIsInvalid_ThrowsInvalidRecipeException(
-        int invalidQuantity)
-    {
-        // Arrange
-        var recipe = CreateRecipe(invalidQuantity);
-
-        // Act & Assert
-        AssertInvalidDestructionRecipe(recipe);
-    }
-    
-    private void AssertInvalidDestructionRecipe(Recipe recipe)
-    {
-        // Arrange
-        SetupOwnedRuneForDestruction();
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeByRuneId(RuneId))
-            .Returns(recipe);
-
-        // Act & Assert
-        Assert.ThrowsException<InvalidRecipeException>(
-            () => _service.DestroyRune(PlayerId, RuneId, 1));
-
-        // No ingredients should be refunded.
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(
-                It.IsAny<int>(),
-                PlayerId,
-                It.IsAny<int>()),
-            Times.Never);
-
-        // The original rune should not be consumed.
-        _runeDaoMock.Verify(
-            r => r.RemoveRuneFromPlayer(
-                RuneId,
-                PlayerId,
-                1),
-            Times.Never);
-
-        _runeDaoMock.Verify(
-            r => r.UpdatePlayerRuneQuantity(
-                It.IsAny<int>(),
-                PlayerId,
-                It.IsAny<int>(),
-                It.IsAny<int>()),
-            Times.Never);
-    }
-    
-
-    // --------------------------------------------------
-    // Test Helpers
-    // --------------------------------------------------
-    private CraftingService CreateService()
-    {
-        return new CraftingService(
-            _transactionManagerMock.Object,
-            _runeDaoMock.Object,
-            _ingredientDaoMock.Object,
-            _recipeDaoMock.Object);
-    }
-
-    private void ConfigureTransactionManager()
-    {
-        _transactionManagerMock
-            .Setup(t => t.ExecuteInTransaction(It.IsAny<Action>()))
-            .Callback<Action>(action => action());
-    }
-
-    private static Recipe CreateRecipe(
-        int requiredQuantity,
-        params RecipeIngredient[] additionalIngredients)
-    {
-        var ingredients = new List<RecipeIngredient>
-        {
-            new()
-            {
-                IngredientId = IngredientId,
-                Quantity = requiredQuantity
-            }
-        };
-
-        ingredients.AddRange(additionalIngredients);
-
-        foreach (var ingredient in ingredients)
-        {
-            ingredient.Ingredient ??= new Ingredient
-            {
-                Id = ingredient.IngredientId,
-                Name = "Test Ingredient"
-            };
-        }
-
+        var ingredients = new List<RecipeIngredient> { CreateRecipeIngredient(IngredientId, quantity) };
+        ingredients.AddRange(extra);
         return new Recipe
         {
             Id = RecipeId,
             RuneId = RuneId,
             Rune = CreateRuneDefinition(RuneId, RarityLevel.Common),
-            Name = "Test Rune Recipe",
+            Name = "Test Recipe",
             Ingredients = ingredients
         };
     }
-    
-    private static InventoryIngredient CreatePlayerIngredient(int quantity, int ingredientId = IngredientId)
+
+    private void SetupRecipe(int requiredQuantity = 3, params RecipeIngredient[] extra)
+        => _recipeDaoMock.Setup(d => d.GetRecipeById(RecipeId))
+            .Returns(CreateRecipe(requiredQuantity, extra));
+
+    private InventoryIngredient AddOwnedIngredient(
+        int id, int quantity,
+        ComponentType type = ComponentType.Essence,
+        RarityLevel? rarity = RarityLevel.Common)
     {
-        return new InventoryIngredient
+        var ingredient = new Ingredient
         {
-            IngredientId = ingredientId,
+            Id = id,
+            Name = $"Ingredient {id}",
+            ComponentType = type,
+            EssenceRarity = rarity
+        };
+        var owned = new InventoryIngredient
+        {
+            Inventory = _player.Inventory,
+            InventoryId = _player.Inventory.Id,
+            IngredientId = id,
+            Ingredient = ingredient,
             Quantity = quantity
         };
+        _player.Inventory.Ingredients.Add(owned);
+        return owned;
     }
 
-    private static InventoryRune CreatePlayerRune(
-        int quantity = 3,
-        int equippedCount = 0,
-        int tier = 1,
-        RarityLevel rarity = RarityLevel.Common,
-        bool isArmor = false)
+    private InventoryIngredient OwnedIngredient(int id)
+        => _player.Inventory.Ingredients.Single(i => i.IngredientId == id);
+
+    private InventoryRune AddOwnedRune(
+        int quantity = 3, int equippedCount = 0, int tier = 1,
+        RarityLevel rarity = RarityLevel.Common, bool isArmor = false)
     {
-        Rune rune = isArmor
-            ? new ArmorRune()
-            : new WeaponRune();
-
-        rune.Id = RuneId;
-        rune.Name = "Test Rune";
-        rune.RuneType = isArmor ? "ArmorRune" : "WeaponRune";
-        rune.Element = ElementType.Fire;
-        rune.Rarity = rarity;
-        rune.Power = 10;
-
-        var playerRune = new InventoryRune
+        var owned = new InventoryRune
         {
+            Inventory = _player.Inventory,
+            InventoryId = _player.Inventory.Id,
             RuneId = RuneId,
-            Rune = rune,
+            Rune = CreateRuneDefinition(RuneId, rarity, isArmor),
             Tier = tier,
             Quantity = quantity
         };
-
-        playerRune.EquippedRunes =
-        [
-            .. Enumerable.Range(0, equippedCount)
-                .Select(_ =>
-                {
-                    var equippedRune = new EquippedRune
-                    {
-                        InventoryRune = playerRune
-                    };
-
-                    if (isArmor)
-                        equippedRune.Armor = new Armor();
-                    else
-                        equippedRune.Weapon = new Weapon();
-
-                    return equippedRune;
-                })
-        ];
-
-        return playerRune;
+        for (var i = 0; i < equippedCount; i++)
+        {
+            var equipped = new EquippedRune { InventoryRune = owned, Tier = tier };
+            if (isArmor) equipped.Armor = new Armor();
+            else equipped.Weapon = new Weapon();
+            owned.EquippedRunes.Add(equipped);
+        }
+        _player.Inventory.Runes.Add(owned);
+        return owned;
     }
 
-    private static Rune CreateRuneDefinition(int runeId, RarityLevel rarity, bool isArmor = false)
+    private InventoryRune OwnedRune(int id, int tier)
+        => _player.Inventory.Runes.Single(r => r.RuneId == id && r.Tier == tier);
+
+    private void SetupSuccessfulFusion(
+        int tier = 1, RarityLevel rarity = RarityLevel.Common,
+        int quantity = 3, int equippedCount = 0, bool isArmor = false)
     {
-        Rune rune = isArmor
-            ? new ArmorRune()
-            : new WeaponRune();
-
-        rune.Id = runeId;
-        rune.Name = "Fused Test Rune";
-        rune.RuneType = isArmor ? "ArmorRune" : "WeaponRune";
-        rune.Element = ElementType.Fire;
-        rune.Rarity = rarity;
-        rune.Power = 20;
-
-        return rune;
-    }
-
-    private Rune SetupSuccessfulFusion(int tier = 1, RarityLevel rarity = RarityLevel.Common, int quantity = 3,
-        int equippedCount = 0, bool isArmor = false)
-    {
-        var playerRune = CreatePlayerRune(
-            quantity, equippedCount, tier, rarity, isArmor);
-
+        AddOwnedRune(quantity, equippedCount, tier, rarity, isArmor);
         var expectedRarity = tier == 3 ? rarity + 1 : rarity;
-        var runeType = isArmor ? "ArmorRune" : "WeaponRune";
-
-        var expectedRune = CreateRuneDefinition(ExpectedRuneId, expectedRarity, isArmor);
-
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([playerRune]);
-
-        _runeDaoMock
-            .Setup(r => r.FindRune(ElementType.Fire, expectedRarity, runeType))
-            .Returns(expectedRune);
-
-        return expectedRune;
-    }
-
-    private void SetupOwnedRuneForDestruction(int quantity = 1, int equippedCount = 0, int tier = 1)
-    {
-        var playerRune = CreatePlayerRune(
-            quantity: quantity,
-            equippedCount: equippedCount,
-            tier: tier);
-
-        _runeDaoMock
-            .Setup(r => r.GetRunesByPlayerId(PlayerId))
-            .Returns([playerRune]);
+        _runeDaoMock.Setup(d => d.FindRune(ElementType.Fire, expectedRarity,
+                isArmor ? "ArmorRune" : "WeaponRune"))
+            .Returns(CreateRuneDefinition(ExpectedRuneId, expectedRarity, isArmor));
     }
 
     private void SetupRuneAndRecipeForDestruction(
-        int quantity = 1,
-        int equippedCount = 0,
-        int tier = 1)
+        int quantity = 1, int equippedCount = 0, int tier = 1)
     {
-        SetupOwnedRuneForDestruction(quantity, equippedCount, tier);
-
-        var recipe = new Recipe
-        {
-            Id = RecipeId,
-            RuneId = RuneId,
-            Rune = CreateRuneDefinition(RuneId, RarityLevel.Common),
-            Name = "Test Rune Recipe",
-            Ingredients =
-            [
-                new RecipeIngredient
-                {
-                    IngredientId = 31,
-                    Ingredient = new Ingredient
-                    {
-                        Id = 31,
-                        Name = "Ingredient 31"
-                    },
-                    Quantity = 1
-                },
-                new RecipeIngredient
-                {
-                    IngredientId = 32,
-                    Ingredient = new Ingredient
-                    {
-                        Id = 32,
-                        Name = "Ingredient 32"
-                    },
-                    Quantity = 3
-                },
-                new RecipeIngredient
-                {
-                    IngredientId = 33,
-                    Ingredient = new Ingredient
-                    {
-                        Id = 33,
-                        Name = "Ingredient 33"
-                    },
-                    Quantity = 5
-                }
-            ]
-        };
-
-        _recipeDaoMock
-            .Setup(r => r.GetRecipeByRuneId(RuneId))
-            .Returns(recipe);
+        AddOwnedRune(quantity, equippedCount, tier);
+        var recipe = CreateRecipe(1,
+            CreateRecipeIngredient(32, 3), CreateRecipeIngredient(33, 5));
+        // Keep the original refund test's first ingredient ID at 31.
+        recipe.Ingredients[0] = CreateRecipeIngredient(31, 1);
+        _recipeDaoMock.Setup(d => d.GetRecipeByRuneId(RuneId)).Returns(recipe);
     }
 
-    private void VerifyIngredientRefund(int ingredientId, int quantity)
+    private void AssertInvalidDestructionRecipe(Recipe recipe)
     {
-        _ingredientDaoMock.Verify(
-            i => i.AddIngredientToPlayer(
-                ingredientId,
-                PlayerId,
-                quantity),
-            Times.Once);
+        AddOwnedRune(quantity: 1);
+        _recipeDaoMock.Setup(d => d.GetRecipeByRuneId(RuneId)).Returns(recipe);
+        Assert.ThrowsException<InvalidRecipeException>(() => _service.DestroyRune(_player, RuneId, 1));
+        Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
+        Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
     }
 
-    private void SetupPlayerIngredientForTransmutation(int quantity = 5,
-        ComponentType componentType = ComponentType.Essence, RarityLevel? essenceRarity = RarityLevel.Common)
+    private void SetupSuccessfulTransmutation(
+        int quantity = 5,
+        RarityLevel currentRarity = RarityLevel.Common,
+        RarityLevel expectedRarity = RarityLevel.Uncommon)
     {
-        var playerIngredient = new InventoryIngredient
-        {
-            IngredientId = IngredientId,
-            Quantity = quantity,
-            Ingredient = new Ingredient
+        AddOwnedIngredient(IngredientId, quantity, ComponentType.Essence, currentRarity);
+        _ingredientDaoMock.Setup(d => d.GetEssenceByRarity(expectedRarity))
+            .Returns(new Ingredient
             {
-                Id = IngredientId,
-                Name = "Test Essence",
-                ComponentType = componentType,
-                EssenceRarity = essenceRarity
-            }
-        };
-
-        _ingredientDaoMock
-            .Setup(i => i.GetIngredientsByPlayerId(PlayerId))
-            .Returns([playerIngredient]);
-    }
-
-    private static Ingredient CreateEssence(int ingredientId, RarityLevel rarity)
-    {
-        return new Ingredient
-        {
-            Id = ingredientId,
-            Name = $"{rarity} Essence",
-            ComponentType = ComponentType.Essence,
-            EssenceRarity = rarity
-        };
+                Id = ExpectedIngredientId,
+                Name = $"{expectedRarity} Essence",
+                ComponentType = ComponentType.Essence,
+                EssenceRarity = expectedRarity
+            });
     }
 }

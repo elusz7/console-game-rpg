@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using static ConsoleGame.Helpers.AdventureEnums;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -15,7 +16,7 @@ public class RecipeMenu(IIngredientDao ingredientDao, IRecipeDao recipeDao,
     private readonly IRecipeDao _recipeDao = recipeDao;
     private readonly IIngredientDao _ingredientDao = ingredientDao;
 
-    public void RecipeMainMenu(int playerId)
+    public void RecipeMainMenu(Player player)
     {
         var options = GetRecipeOptions();
 
@@ -34,19 +35,19 @@ public class RecipeMenu(IIngredientDao ingredientDao, IRecipeDao recipeDao,
             switch (choice.Value)
             {
                 case RecipeOptions.ViewAll:
-                    ViewRecipes(playerId,"All");
+                    ViewRecipes(player,"All");
                     break;
                 case RecipeOptions.ViewCraftable:
-                    ViewRecipes(playerId,"Craftable");
+                    ViewRecipes(player,"Craftable");
                     break;
                 case RecipeOptions.SearchByName:
-                    SearchRecipes(playerId,"Name");
+                    SearchRecipes(player,"Name");
                     break;
                 case RecipeOptions.SearchByElement:
-                    SearchRecipes(playerId,"Element");
+                    SearchRecipes(player,"Element");
                     break;
                 case RecipeOptions.SearchByRarity:
-                    SearchRecipes(playerId,"Rarity");
+                    SearchRecipes(player,"Rarity");
                     break;
                 case RecipeOptions.Exit:
                     _outputManager.WriteLine();
@@ -55,12 +56,13 @@ public class RecipeMenu(IIngredientDao ingredientDao, IRecipeDao recipeDao,
         }
     }
     
-    private void ViewRecipes(int playerId, string type)
+    private void ViewRecipes(Player player, string type)
     {
+        var allRecipes = _recipeDao.GetAllRecipes();
         var recipes = type switch
         {
-            "All" => _recipeDao.GetAllRecipes(),
-            "Craftable" => _recipeDao.GetCraftableRecipesByPlayerId(playerId),
+            "All" => allRecipes,
+            "Craftable" => player.GetCraftableRecipes(allRecipes),
             _ => throw new ArgumentException("Invalid recipe type.")
         };
 
@@ -70,14 +72,14 @@ public class RecipeMenu(IIngredientDao ingredientDao, IRecipeDao recipeDao,
             return;
         }
 
-        var availableIngredients = _ingredientDao.GetIngredientsByPlayerId(playerId);
+        var availableIngredients = player.Inventory.Ingredients;
 
         _inputManager.Viewer(
             recipes, r => ColorfulToStringHelper.RecipeToString(r, availableIngredients),
             $"Viewing {type} Recipes", r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
     }
     
-    private void SearchRecipes(int playerId, string criteria)
+    private void SearchRecipes(Player player, string criteria)
     {
         var allRecipes = _recipeDao.GetAllRecipes();
 
@@ -99,7 +101,7 @@ public class RecipeMenu(IIngredientDao ingredientDao, IRecipeDao recipeDao,
 
         _outputManager.WriteLine();
 
-        var availableIngredients = _ingredientDao.GetIngredientsByPlayerId(playerId);
+        var availableIngredients = player.Inventory.Ingredients;
 
         _inputManager.Viewer(
             recipes,

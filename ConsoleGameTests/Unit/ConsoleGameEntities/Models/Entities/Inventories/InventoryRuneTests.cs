@@ -19,12 +19,24 @@ public class InventoryRuneTests
             Quantity = quantity
         };
     }
+    
+    private static EquippedRune CreateEquippedRune(
+        InventoryRune inventoryRune)
+    {
+        return new EquippedRune
+        {
+            InventoryRune = inventoryRune,
+            InventoryId = inventoryRune.InventoryId,
+            RuneId = inventoryRune.RuneId,
+            Tier = inventoryRune.Tier
+        };
+    }
 
     [TestMethod]
     public void AddEquippedRune_ValidRune_AddsToCollection()
     {
         var inventoryRune = CreateInventoryRune();
-        var equippedRune = new EquippedRune();
+        var equippedRune = CreateEquippedRune(inventoryRune);
 
         inventoryRune.AddEquippedRune(equippedRune);
 
@@ -38,7 +50,7 @@ public class InventoryRuneTests
     public void RemoveEquippedRune_ExistingRune_RemovesAndDecrementsQuantity()
     {
         var inventoryRune = CreateInventoryRune();
-        var equippedRune = new EquippedRune();
+        var equippedRune = CreateEquippedRune(inventoryRune);
 
         inventoryRune.AddEquippedRune(equippedRune);
 
@@ -72,7 +84,7 @@ public class InventoryRuneTests
 
         for (int i = 0; i < equippedCount; i++)
         {
-            inventoryRune.AddEquippedRune(new EquippedRune());
+            inventoryRune.AddEquippedRune(CreateEquippedRune(inventoryRune));
         }
 
         var result = inventoryRune.GetNumberOfUnequippedCopies();
@@ -85,7 +97,7 @@ public class InventoryRuneTests
     {
         // Arrange
         var inventoryRune = CreateInventoryRune(quantity: 3);
-        var nonexistentRune = new EquippedRune();
+        var nonexistentRune = CreateEquippedRune(inventoryRune);
 
         // Act
         Assert.ThrowsException<RuneNotFoundException>(
@@ -101,10 +113,10 @@ public class InventoryRuneTests
     public void AddEquippedRune_NoAvailableCopies_ThrowsInventoryException()
     {
         var inventoryRune = CreateInventoryRune(quantity: 1);
-        inventoryRune.AddEquippedRune(new EquippedRune());
+        inventoryRune.AddEquippedRune(CreateEquippedRune(inventoryRune));
 
         Assert.ThrowsException<InventoryException>(
-            () => inventoryRune.AddEquippedRune(new EquippedRune()));
+            () => inventoryRune.AddEquippedRune(CreateEquippedRune(inventoryRune)));
 
         Assert.AreEqual(1, inventoryRune.EquippedRunes.Count);
         Assert.AreEqual(1, inventoryRune.Quantity);
@@ -114,7 +126,7 @@ public class InventoryRuneTests
     public void AddEquippedRune_DuplicateRune_ThrowsEquippedRuneException()
     {
         var inventoryRune = CreateInventoryRune(quantity: 2);
-        var equippedRune = new EquippedRune();
+        var equippedRune = CreateEquippedRune(inventoryRune);
 
         inventoryRune.AddEquippedRune(equippedRune);
 

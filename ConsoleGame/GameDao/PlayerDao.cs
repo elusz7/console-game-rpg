@@ -1,7 +1,11 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConsoleGame.GameDao;
@@ -44,13 +48,22 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
     public Player? GetPlayerByName(string name)
     {
-        // Load the player together with its inventory and items.
-        // EF Core tracks these entities so their changes can be saved.
+        var normalizedName = name.ToUpperInvariant();
+
         var player = _context.Players
-            .Where(p => EF.Functions.Like(p.Name, $"%{name}%"))
             .Include(p => p.Inventory)
-            .ThenInclude(i => i.Items).FirstOrDefault();
-        
+            .ThenInclude(i => i.Items)
+            .Include(p => p.Inventory)
+            .ThenInclude(i => i.Runes)
+            .ThenInclude(ir => ir.Rune)
+            .Include(p => p.Inventory)
+            .ThenInclude(i => i.Runes)
+            .ThenInclude(ir => ir.EquippedRunes)
+            .Include(p => p.Inventory)
+            .ThenInclude(i => i.Ingredients)
+            .ThenInclude(ii => ii.Ingredient)
+            .FirstOrDefault(p => p.Name.ToUpper() == normalizedName);
+
         player?.RebuildEquipment();
 
         return player;
@@ -63,15 +76,15 @@ public class PlayerDao(GameContext context) : IPlayerDao
             .Include(p => p.Inventory)
             .ThenInclude(i => i.Items)
             .Include(p => p.Inventory)
-                .ThenInclude(i => i.Runes)
-                    .ThenInclude(ir => ir.Rune)
+            .ThenInclude(i => i.Runes)
+            .ThenInclude(ir => ir.Rune)
             .Include(p => p.Inventory)
-                .ThenInclude(i => i.Ingredients)
-                    .ThenInclude(ii => ii.Ingredient)
+            .ThenInclude(i => i.Ingredients)
+            .ThenInclude(ii => ii.Ingredient)
             .Include(p => p.Archetype)
-                .ThenInclude(a => a.Skills)
+            .ThenInclude(a => a.Skills)
             .FirstOrDefault(p => p.Id == playerId);
-        
+
         player?.RebuildEquipment();
 
         return player;
@@ -117,5 +130,308 @@ public class PlayerDao(GameContext context) : IPlayerDao
             .. _context.Players
                 .Where(p => p.Level == level)
         ];
+    }
+
+    public void SavePlayerState(Player player)
+    {
+        // Find the existing player, including their tracked inventory and items.
+        var dbPlayer = GetPlayerByName(player.Name);
+
+        // If this is a new player, insert the complete player graph.
+        if (dbPlayer == null)
+        {
+            AddPlayer(player);
+            return;
+        }
+
+        // Copy the player's current progression and stats.
+        dbPlayer.Level = player.Level;
+        dbPlayer.MaxHealth = player.MaxHealth;
+
+        // Synchronize inventory properties.
+        dbPlayer.Inventory.Capacity = player.Inventory.Capacity;
+        dbPlayer.Inventory.Gold = player.Inventory.Gold;
+
+        // Remove saved items that are no longer in the current inventory.
+        var itemsToRemove = dbPlayer.Inventory.Items
+            .Where(savedItem => player.Inventory.Items.All(currentItem => currentItem.Id != savedItem.Id))
+            .ToList();
+
+        foreach (var item in itemsToRemove)
+        {
+            dbPlayer.Inventory.Items.Remove(item);
+        }
+
+        // Add new items and retain existing items.
+        var itemPairs = new List<(Item Current, Item Saved)>();
+
+        foreach (var currentItem in player.Inventory.Items)
+        {
+            var savedItem = currentItem.Id > 0
+                ? dbPlayer.Inventory.Items
+                    .FirstOrDefault(i => i.Id == currentItem.Id)
+                : null;
+
+            if (savedItem == null)
+            {
+                savedItem = CreatePersistenceItem(currentItem);
+                savedItem.Inventory = dbPlayer.Inventory;
+                savedItem.InventoryId = dbPlayer.Inventory.Id;
+
+                dbPlayer.Inventory.Items.Add(savedItem);
+            }
+            else
+            {
+                savedItem.Name = currentItem.Name;
+                savedItem.Value = currentItem.Value;
+                savedItem.Description = currentItem.Description;
+                savedItem.Durability = currentItem.Durability;
+                savedItem.Weight = currentItem.Weight;
+                savedItem.RequiredLevel = currentItem.RequiredLevel;
+                savedItem.ItemType = currentItem.ItemType;
+                savedItem.IsCore = currentItem.IsCore;
+
+                switch (currentItem)
+                {
+                    case Weapon currentWeapon
+                        when savedItem is Weapon savedWeapon:
+                        savedWeapon.AttackPower = currentWeapon.AttackPower;
+                        savedWeapon.DamageType = currentWeapon.DamageType;
+                        break;
+
+                    case Armor currentArmor
+                        when savedItem is Armor savedArmor:
+                        savedArmor.DefensePower = currentArmor.DefensePower;
+                        savedArmor.Resistance = currentArmor.Resistance;
+                        savedArmor.ArmorType = currentArmor.ArmorType;
+                        break;
+
+                    case Consumable currentConsumable
+                        when savedItem is Consumable savedConsumable:
+                        savedConsumable.Power = currentConsumable.Power;
+                        savedConsumable.ConsumableType =
+                            currentConsumable.ConsumableType;
+                        break;
+                }
+
+                if (currentItem is IEquippable currentEquipment &&
+                    savedItem is IEquippable savedEquipment)
+                {
+                    if (currentEquipment.IsEquipped())
+                        savedEquipment.Equip();
+                    else
+                        savedEquipment.Unequip();
+                }
+            }
+
+            itemPairs.Add((currentItem, savedItem));
+        }
+
+
+        //remove ingredients that aren't in the player's stash anymore
+        var ingredientsToRemove = dbPlayer.Inventory.Ingredients
+            .Where(savedIngredient => !player.Inventory.Ingredients.Any(currentIngredient =>
+                currentIngredient.IngredientId == savedIngredient.IngredientId &&
+                currentIngredient.Quantity > 0))
+            .ToList();
+
+        foreach (var ingredient in ingredientsToRemove)
+        {
+            dbPlayer.Inventory.Ingredients.Remove(ingredient);
+        }
+
+        //add/update current player ingredient quantities
+        foreach (var currentIngredient in player.Inventory.Ingredients.Where(i => i.Quantity > 0))
+        {
+            var savedIngredient =
+                dbPlayer.Inventory.Ingredients.SingleOrDefault(ii => ii.IngredientId == currentIngredient.IngredientId);
+
+            if (savedIngredient == null)
+            {
+                dbPlayer.Inventory.Ingredients.Add(new InventoryIngredient
+                {
+                    InventoryId = dbPlayer.Inventory.Id,
+                    IngredientId = currentIngredient.IngredientId,
+                    Quantity = currentIngredient.Quantity
+                });
+            }
+            else
+            {
+                savedIngredient.Quantity = currentIngredient.Quantity;
+            }
+        }
+
+
+        var runesToRemove = dbPlayer.Inventory.Runes
+            .Where(savedRune => !player.Inventory.Runes.Any(currentRune =>
+                currentRune.RuneId == savedRune.RuneId &&
+                currentRune.Tier == savedRune.Tier &&
+                currentRune.Quantity > 0))
+            .ToList();
+
+        foreach (var rune in runesToRemove)
+        {
+            dbPlayer.Inventory.Runes.Remove(rune);
+        }
+
+        foreach (var currentRune in player.Inventory.Runes.Where(r => r.Quantity > 0))
+        {
+            var savedRune =
+                dbPlayer.Inventory.Runes.SingleOrDefault(ii =>
+                    ii.RuneId == currentRune.RuneId && ii.Tier == currentRune.Tier);
+
+
+            if (savedRune == null)
+            {
+                // Resolve the rune definition using this DbContext.
+                var runeDefinition = _context.Runes.Find(currentRune.RuneId)
+                                     ?? throw new RuneNotFoundException(
+                                         "The rune definition could not be found.");
+
+                dbPlayer.Inventory.Runes.Add(new InventoryRune
+                {
+                    InventoryId = dbPlayer.Inventory.Id,
+                    RuneId = currentRune.RuneId,
+                    Rune = runeDefinition,
+                    Tier = currentRune.Tier,
+                    Quantity = currentRune.Quantity
+                });
+            }
+
+            else
+            {
+                savedRune.Quantity = currentRune.Quantity;
+            }
+        }
+
+        foreach (var (currentItem, savedItem) in itemPairs)
+        {
+            if (currentItem is not IEquippable currentEquipment ||
+                savedItem is not IEquippable savedEquipment)
+                continue;
+
+            SyncEquippedRune(
+                currentEquipment,
+                savedEquipment,
+                dbPlayer.Inventory);
+        }
+
+
+        // Persist the updated tracked player graph.
+        UpdatePlayer(dbPlayer);
+
+        UpdatePlayer(dbPlayer);
+
+// Copy generated database IDs to newly saved runtime items.
+        foreach (var (currentItem, savedItem) in itemPairs)
+        {
+            if (currentItem.Id == 0)
+                currentItem.Id = savedItem.Id;
+        }
+    }
+
+
+    private static Item CreatePersistenceItem(Item source)
+    {
+        Item copy = source switch
+        {
+            Weapon weapon => new Weapon
+            {
+                AttackPower = weapon.AttackPower,
+                DamageType = weapon.DamageType
+            },
+
+            Armor armor => new Armor
+            {
+                DefensePower = armor.DefensePower,
+                Resistance = armor.Resistance,
+                ArmorType = armor.ArmorType
+            },
+
+            Consumable consumable => new Consumable
+            {
+                Power = consumable.Power,
+                ConsumableType = consumable.ConsumableType
+            },
+
+            Valuable => new Valuable(),
+
+            _ => throw new NotSupportedException(
+                $"Unsupported item type: {source.GetType().Name}")
+        };
+
+        copy.Name = source.Name;
+        copy.Description = source.Description;
+        copy.Value = source.Value;
+        copy.Durability = source.Durability;
+        copy.Weight = source.Weight;
+        copy.RequiredLevel = source.RequiredLevel;
+        copy.ItemType = source.ItemType;
+        copy.IsCore = source.IsCore;
+
+        if (source is IEquippable sourceEquipment &&
+            copy is IEquippable copiedEquipment)
+        {
+            if (sourceEquipment.IsEquipped())
+                copiedEquipment.Equip();
+        }
+
+        return copy;
+    }
+
+
+    private void SyncEquippedRune(
+        IEquippable currentEquipment,
+        IEquippable savedEquipment,
+        Inventory savedInventory)
+    {
+        var currentRune = currentEquipment.EquippedRune;
+        var savedRune = savedEquipment.EquippedRune;
+
+        // No change needed for the same persisted instance.
+        if (currentRune == null && savedRune == null)
+            return;
+
+        if (currentRune != null &&
+            savedRune != null &&
+            currentRune.Id > 0 &&
+            currentRune.Id == savedRune.Id)
+            return;
+
+        // Remove the old equipped rune.
+        if (savedRune != null)
+        {
+            savedEquipment.RemoveRune();
+            savedRune.InventoryRune.EquippedRunes.Remove(savedRune);
+            _context.EquippedRunes.Remove(savedRune);
+        }
+
+        if (currentRune == null)
+            return;
+
+        // Resolve ownership against the SAVED inventory.
+        var savedInventoryRune = savedInventory.Runes.Single(ir => ir.RuneId == currentRune.RuneId &&
+                                                                   ir.Tier == currentRune.Tier);
+
+        var replacement = new EquippedRune
+        {
+            InventoryId = savedInventory.Id,
+            RuneId = savedInventoryRune.RuneId,
+            Tier = savedInventoryRune.Tier,
+            InventoryRune = savedInventoryRune
+        };
+
+        switch (savedEquipment)
+        {
+            case Weapon weapon:
+                replacement.Weapon = weapon;
+                break;
+
+            case Armor armor:
+                replacement.Armor = armor;
+                break;
+        }
+
+        savedEquipment.EquipRune(replacement);
     }
 }

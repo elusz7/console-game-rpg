@@ -7,10 +7,10 @@ using Microsoft.EntityFrameworkCore;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
-namespace ConsoleGameTests.Integration.ConsoleGame.GameDao;
+namespace ConsoleGameTests.Integration.ConsoleGame.GameDao.PlayerDaoTests;
 
 [TestClass]
-public class PlayerDaoTests
+public class GeneralTests
 {
     private SqliteConnection _connection = null!;
     private GameContext _context = null!;

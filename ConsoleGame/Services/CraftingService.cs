@@ -1,8 +1,8 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
@@ -11,151 +11,131 @@ using static ConsoleGame.Models.Results.Crafting.CraftingResults;
 
 namespace ConsoleGame.Services;
 
-public class CraftingService(
-    ITransactionManager transactionManager,
-    IRuneDao runeDao,
-    IIngredientDao ingredientDao,
-    IRecipeDao recipeDao) : ICraftingService
+public class CraftingService(IRuneDao runeDao, IIngredientDao ingredientDao, IRecipeDao recipeDao) : ICraftingService
 {
-    private readonly ITransactionManager _transactionManager = transactionManager;
     private readonly IRuneDao _runeDao = runeDao;
     private readonly IIngredientDao _ingredientDao = ingredientDao;
     private readonly IRecipeDao _recipeDao = recipeDao;
+
     
-    public CraftRuneResult CraftRune(int playerId, int recipeId)
+    public CraftRuneResult CraftRune(Player player, int recipeId)
     {
-        CraftRuneResult? result = null;
-        
-        _transactionManager.ExecuteInTransaction(() =>
+        ArgumentNullException.ThrowIfNull(player);
+
+        var recipe = _recipeDao.GetRecipeById(recipeId);
+
+        if (recipe == null)
+            throw new RecipeNotFoundException(
+                "A recipe was not found in the database.");
+
+        ValidateRecipe(recipe);
+
+        var ingredients = player.Inventory.Ingredients;
+
+        // Validate every ingredient BEFORE consuming anything.
+        var ingredientsToConsume = new List<(
+            InventoryIngredient PlayerIngredient,
+            RecipeIngredient RequiredIngredient)>();
+
+        foreach (var neededIngredient in recipe.Ingredients)
         {
-            var recipe = _recipeDao.GetRecipeById(recipeId);
+            var playerIngredient = GetPlayerIngredient(
+                ingredients,
+                neededIngredient.IngredientId,
+                neededIngredient.Quantity);
 
-            if (recipe == null)
-                throw new RecipeNotFoundException("A recipe was not found in the database.");
-            
-            ValidateRecipe(recipe);
+            ingredientsToConsume.Add((
+                playerIngredient,
+                neededIngredient));
+        }
 
-            var ingredients = _ingredientDao.GetIngredientsByPlayerId(playerId);
+        // All expected ingredient validations have succeeded.
+        // Now apply the inventory changes.
+        var ingredientsConsumed = new List<IngredientChange>();
 
-            List<IngredientChange> ingredientsConsumed = [];
-            
-            foreach (var neededIngredient in recipe.Ingredients)
-            {
-                var playerIngredient = GetPlayerIngredient(
-                    ingredients, neededIngredient.IngredientId, neededIngredient.Quantity);
+        foreach (var (playerIngredient, neededIngredient)
+                 in ingredientsToConsume)
+        {
+            player.RemoveIngredient(
+                playerIngredient,
+                neededIngredient.Quantity);
 
-                ConsumeIngredient(playerId, playerIngredient.IngredientId, playerIngredient.Quantity, neededIngredient.Quantity);
-                ingredientsConsumed.Add(new IngredientChange(neededIngredient.Ingredient, neededIngredient.Quantity));
-            }
+            ingredientsConsumed.Add(
+                new IngredientChange(
+                    neededIngredient.Ingredient,
+                    neededIngredient.Quantity));
+        }
 
-            _runeDao.AddRuneToPlayer(recipe.RuneId, playerId, 1);
+        player.AddRune(recipe.Rune, 1);
 
-            result = new CraftRuneResult(recipe.Rune, ingredientsConsumed);
-        });
-        
-        return result!;
+        return new CraftRuneResult(
+            recipe.Rune,
+            ingredientsConsumed);
     }
 
-    public FuseRuneResult FuseRune(int playerId, int runeId, int tier)
+    public FuseRuneResult FuseRune(Player player, int runeId, int tier)
     {
-        FuseRuneResult? result = null;
+        var playerRune = GetPlayerRune(player, runeId, tier, 3);
 
-        _transactionManager.ExecuteInTransaction(() =>
-        {
-            var playerRune = GetPlayerRune(playerId, runeId, tier, 3);
+        if (playerRune.Rune.Rarity == RarityLevel.Mythic && tier == 3)
+            throw new RuneFusionException("This rune cannot be fused at its current tier or rarity.");
 
-            if (playerRune.Rune.Rarity == RarityLevel.Mythic && tier == 3)
-                throw new RuneFusionException("This rune cannot be fused at its current tier or rarity.");
+        var (expectedRune, expectedTier) = GetFusionResult(playerRune, tier);
 
-            var (expectedRune, expectedTier) = GetFusionResult(playerRune, tier);
+        player.RemoveRune(runeId, tier, 3);
 
-            ConsumeRunes(playerId, runeId, tier, playerRune.Quantity);
+        player.AddRune(expectedRune, expectedTier);
 
-            _runeDao.AddRuneToPlayer(expectedRune.Id, playerId, expectedTier);
-
-            result = new FuseRuneResult(
-                expectedRune, expectedTier,
-                playerRune.Rune, playerRune.Tier);
-        });
-
-        return result!;
-    }
-    
-    public DestroyRuneResult DestroyRune(int playerId, int runeId, int tier)
-    {
-        DestroyRuneResult? result = null;
-        
-        _transactionManager.ExecuteInTransaction(() =>
-        {
-            var playerRune = GetPlayerRune(playerId, runeId, tier, 1);
-
-            var recipe = _recipeDao.GetRecipeByRuneId(runeId);
-            if (recipe == null)
-                throw new RecipeNotFoundException($"A recipe was not found for {playerRune.Rune.Name}");
-            
-            ValidateRecipe(recipe);
-            
-            var returnedIngredients = ReturnRecipeIngredients(playerId, tier, recipe.Ingredients);
-
-            var remainder = playerRune.Quantity - 1;
-
-            if (remainder > 0)
-                _runeDao.UpdatePlayerRuneQuantity(runeId, playerId, tier, remainder);
-            else
-                _runeDao.RemoveRuneFromPlayer(runeId, playerId, tier);
-
-            result = new DestroyRuneResult(playerRune.Rune, playerRune.Tier, returnedIngredients);
-        });
-
-        return result!;
+        return new FuseRuneResult(
+            expectedRune, expectedTier,
+            playerRune.Rune, playerRune.Tier);
     }
 
-    public TransmuteEssenceResult TransmuteEssence(int playerId, int essenceId)
+    public DestroyRuneResult DestroyRune(Player player, int runeId, int tier)
     {
-        TransmuteEssenceResult? result = null;
-        
-        _transactionManager.ExecuteInTransaction(() =>
-        {
-            var playerEssence = GetEssenceForTransmutation(playerId, essenceId);
+        var playerRune = GetPlayerRune(player, runeId, tier, 1);
 
-            var nextEssence = GetNextEssence(
-                playerEssence.Ingredient.EssenceRarity!.Value);
+        var recipe = _recipeDao.GetRecipeByRuneId(runeId);
+        if (recipe == null)
+            throw new RecipeNotFoundException($"A recipe was not found for {playerRune.Rune.Name}");
 
-            ConsumeIngredient(playerId, essenceId, playerEssence.Quantity, 5);
+        ValidateRecipe(recipe);
 
-            _ingredientDao.AddIngredientToPlayer(nextEssence.Id, playerId);
+        var returnedIngredients = ReturnRecipeIngredients(player, tier, recipe.Ingredients);
 
-            result = new TransmuteEssenceResult(playerEssence.Ingredient, nextEssence);
-        });
+        player.RemoveRune(runeId, tier, 1);
 
-        return result!;
+        return new DestroyRuneResult(playerRune.Rune, playerRune.Tier, returnedIngredients);
     }
-    
-    private static InventoryIngredient GetPlayerIngredient(List<InventoryIngredient> ingredients, int ingredientId, int requiredQuantity)
+
+    public TransmuteEssenceResult TransmuteEssence(Player player, int essenceId)
     {
-        var playerIngredient = ingredients.SingleOrDefault(
-            i => i.IngredientId == ingredientId);
+        var playerEssence = GetEssenceForTransmutation(player, essenceId);
+
+        var nextEssence = GetNextEssence(
+            playerEssence.Ingredient.EssenceRarity!.Value);
+
+        player.RemoveIngredient(playerEssence, 5);
+        player.AddIngredient(nextEssence, 1);
+
+        return new TransmuteEssenceResult(playerEssence.Ingredient, nextEssence);
+    }
+
+    private static InventoryIngredient GetPlayerIngredient(List<InventoryIngredient> ingredients, int ingredientId,
+        int requiredQuantity)
+    {
+        var playerIngredient = ingredients.SingleOrDefault(i => i.IngredientId == ingredientId);
 
         if (playerIngredient == null)
             throw new IngredientNotFoundException(
                 "The required ingredient was not found in your inventory.");
 
-        return playerIngredient.Quantity < requiredQuantity ? 
-            throw new IngredientQuantityException(
-                "You don't have enough ingredients.") : playerIngredient;
+        return playerIngredient.Quantity < requiredQuantity
+            ? throw new IngredientQuantityException(
+                "You don't have enough ingredients.")
+            : playerIngredient;
     }
-    
-    private void ConsumeIngredient(int playerId, int ingredientId, int currentQuantity, int quantityToConsume)
-    {
-        var remainder = currentQuantity - quantityToConsume;
 
-        if (remainder > 0)
-            _ingredientDao.UpdatePlayerIngredientQuantity(
-                ingredientId, playerId, remainder);
-        else
-            _ingredientDao.RemoveIngredientFromPlayer(ingredientId, playerId);
-    }
-    
     private (Rune Rune, int Tier) GetFusionResult(InventoryRune playerRune, int tier)
     {
         var expectedTier = tier == 3 ? 1 : tier + 1;
@@ -169,44 +149,31 @@ public class CraftingService(
             expectedRarity,
             playerRune.Rune.RuneType);
 
-        return expectedRune == null ? 
-            throw new RuneNotFoundException(
-                "The resulting rune could not be found. Please contact support.") : 
-            (expectedRune, expectedTier);
+        return expectedRune == null
+            ? throw new RuneNotFoundException(
+                "The resulting rune could not be found. Please contact support.")
+            : (expectedRune, expectedTier);
     }
-    
-    private void ConsumeRunes(int playerId, int runeId, int tier, int currentQuantity)
-    {
-        var remainder = currentQuantity - 3;
 
-        if (remainder > 0)
-            _runeDao.UpdatePlayerRuneQuantity(runeId, playerId, tier, remainder);
-        else
-            _runeDao.RemoveRuneFromPlayer(runeId, playerId, tier);
-    }
-    
-    private List<IngredientChange> ReturnRecipeIngredients(int playerId, int tier, List<RecipeIngredient> ingredients)
+    private static List<IngredientChange> ReturnRecipeIngredients(Player player, int tier, List<RecipeIngredient> ingredients)
     {
         List<IngredientChange> returnedIngredients = [];
-        
+
         foreach (var ingredient in ingredients)
         {
             var returnedQuantity = Math.Max(1, ingredient.Quantity / 2) + (tier - 1);
 
-            _ingredientDao.AddIngredientToPlayer(
-                ingredient.IngredientId,
-                playerId,
-                returnedQuantity);
+            player.AddIngredient(ingredient.Ingredient, returnedQuantity);
+
             returnedIngredients.Add(new IngredientChange(ingredient.Ingredient, returnedQuantity));
         }
-        
+
         return returnedIngredients;
     }
-    
-    private InventoryIngredient GetEssenceForTransmutation(int playerId, int essenceId)
+
+    private static InventoryIngredient GetEssenceForTransmutation(Player player, int essenceId)
     {
-        var playerEssence = _ingredientDao.GetIngredientsByPlayerId(playerId)
-            .SingleOrDefault(ii => ii.IngredientId == essenceId);
+        var playerEssence = player.GetEssence(essenceId);
 
         if (playerEssence == null)
             throw new IngredientNotFoundException(
@@ -223,7 +190,7 @@ public class CraftingService(
 
         return playerEssence;
     }
-    
+
     private static void ValidateEssenceRarity(RarityLevel? rarity)
     {
         switch (rarity)
@@ -240,7 +207,7 @@ public class CraftingService(
                     "This essence cannot be transmuted.");
         }
     }
-    
+
     private Ingredient GetNextEssence(RarityLevel currentRarity)
     {
         var nextRarity = currentRarity + 1;
@@ -253,26 +220,22 @@ public class CraftingService(
 
         return nextEssence;
     }
-    
-    private InventoryRune GetPlayerRune(int playerId, int runeId, int tier, int requiredQuantity)
+
+    private static InventoryRune GetPlayerRune(Player player, int runeId, int tier, int requiredQuantity)
     {
         if (tier is < 1 or > 3)
-            throw new RuneFusionException(
-                "You must select a valid rune tier.");
+            throw new RuneFusionException("You must select a valid rune tier.");
 
-        var playerRune = _runeDao.GetRunesByPlayerId(playerId)
-            .SingleOrDefault(r => r.RuneId == runeId && r.Tier == tier);
+        var playerRune = player.GetRune(runeId, tier);
 
         if (playerRune == null)
             throw new RuneNotFoundException("You don't have this rune in your inventory.");
 
-        var availableQuantity =
-            playerRune.Quantity - playerRune.EquippedRunes.Count;
-
-        return availableQuantity < requiredQuantity ? throw new RuneQuantityException(
-            "You don't have enough unequipped copies of this rune.") : playerRune;
+        return playerRune.GetNumberOfUnequippedCopies() < requiredQuantity
+            ? throw new RuneQuantityException("You don't have enough unequipped copies of this rune.")
+            : playerRune;
     }
-    
+
     private static void ValidateRecipe(Recipe recipe)
     {
         if (recipe.Rune == null)

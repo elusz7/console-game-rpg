@@ -122,7 +122,7 @@ public static class Startup
         // Handles player movement and room-related monster cleanup.
         services.AddTransient<RoomNavigationService>();
         // Handles monster treasure collection and monster cleanup.
-        services.AddTransient<LootService>();
+        services.AddTransient<ILootService, LootService>();
         // Handles saving campaign progress when a campaign ends.
         services.AddTransient<CampaignService>();
         

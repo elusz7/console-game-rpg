@@ -15,6 +15,7 @@ using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
+using ConsoleGameEntities.Models.Runes.Recipes;
 
 namespace ConsoleGameEntities.Models.Entities;
 
@@ -708,4 +709,55 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         if (oldEquippedRune != null)
             oldEquippedRune.InventoryRune.RemoveEquippedRune(oldEquippedRune);
     }
+
+    public List<Recipe> GetCraftableRecipes(List<Recipe> allRecipes)
+    {
+        return
+        [
+            .. allRecipes
+                .Where(r => r.Ingredients.Any())
+                .Where(r => r.Ingredients.All(ri =>
+                    Inventory.Ingredients.Any(ii =>
+                        ii.IngredientId == ri.IngredientId &&
+                        ii.Quantity >= ri.Quantity)))
+        ];
+    }
+    
+    public List<InventoryRune> GetDestroyableRunes()
+    {
+        return [..Inventory.Runes.Where(ir => ir.GetNumberOfUnequippedCopies() >= 1)];
+    }
+
+    public List<InventoryRune> GetFuseableRunes()
+    {
+        return [.. Inventory.Runes.Where(ir => ir.GetNumberOfUnequippedCopies() >= 3)];
+    }
+
+    public List<InventoryIngredient> GetTransmutableEssence()
+    {
+        return
+        [
+            .. Inventory.Ingredients.Where(ii =>
+                ii.Ingredient.ComponentType == ComponentType.Essence && ii.Quantity >= 5)
+        ];
+    }
+    
+    
+    public InventoryRune? GetRune(int runeId, int tier)
+    {
+        return Inventory.Runes.SingleOrDefault(r => r.RuneId == runeId && r.Tier == tier);
+    }
+
+    public InventoryIngredient? GetEssence(int essenceId)
+    {
+        return Inventory.Ingredients.SingleOrDefault(ii => ii.IngredientId == essenceId);
+    }
+
+    public void RemoveRune(int runeId, int tier, int quantity) => Inventory.RemoveRune(runeId, tier, quantity);
+
+    public void RemoveIngredient(InventoryIngredient ingredient, int quantity) => Inventory.RemoveIngredient(ingredient, quantity);
+
+    public void AddIngredient(Ingredient ingredient, int quantity) => Inventory.AddIngredient(ingredient, quantity);
+
+    public void AddRune(Rune rune, int tier) => Inventory.AddRune(rune, tier);
 }

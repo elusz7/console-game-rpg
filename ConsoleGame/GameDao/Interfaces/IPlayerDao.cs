@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,4 +21,6 @@ public interface IPlayerDao
     List<Archetype> GetDistinctPlayerArchetypes();
     List<Player> GetPlayersByArchetypeId(int archetypeId);
     List<Player> GetPlayersByLevel(int level);
+
+    void SavePlayerState(Player player);
 }

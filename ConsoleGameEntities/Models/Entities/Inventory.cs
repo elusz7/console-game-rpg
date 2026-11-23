@@ -5,6 +5,7 @@ using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
+using ConsoleGameEntities.Models.Runes.Recipes;
 
 namespace ConsoleGameEntities.Models.Entities;
 
@@ -190,5 +191,63 @@ public class Inventory : IInventory
             RuneId = inventoryRune.RuneId,
             Tier = inventoryRune.Tier
         };
+    }
+
+    public void AddIngredient(Ingredient ingredient, int quantity)
+    {
+        var existingIngredient = Ingredients.SingleOrDefault(ii => ii.IngredientId == ingredient.Id);
+
+        if (existingIngredient == null)
+        {
+            var newIngredient = new InventoryIngredient
+            {
+                IngredientId = ingredient.Id,
+                Ingredient = ingredient,
+                Inventory = this,
+                InventoryId = Id,
+                Quantity = quantity
+            };
+            
+            Ingredients.Add(newIngredient);
+            return;
+        }
+        
+        existingIngredient.Quantity += quantity;
+    }
+
+    public void AddRune(Rune rune, int tier)
+    {
+        var existingRune = Runes.SingleOrDefault(ir => ir.RuneId == rune.Id && ir.Tier == tier);
+
+        if (existingRune == null)
+        {
+            var newRune = new InventoryRune
+            {
+                EquippedRunes = [],
+                Inventory = this,
+                InventoryId = Id,
+                Quantity = 1,
+                Rune = rune,
+                RuneId = rune.Id,
+                Tier = tier
+            };
+            Runes.Add(newRune);
+            return;
+        }
+
+        existingRune.Quantity += 1;
+    }
+
+    public void RemoveRune(int runeId, int tier, int quantity)
+    {
+        var rune = Runes.Single(ri => ri.RuneId == runeId &&  ri.Tier == tier);
+        
+        rune.Quantity -= quantity;
+    }
+
+    public void RemoveIngredient(InventoryIngredient ingredient, int quantity)
+    {
+        var existingIngredient = Ingredients.Single(ii => ii.IngredientId == ingredient.IngredientId);
+        existingIngredient.Quantity -= quantity;
     }
 }

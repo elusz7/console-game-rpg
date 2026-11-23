@@ -6,6 +6,7 @@ using static ConsoleGame.Helpers.AdventureEnums;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Menus;
+using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 
 namespace ConsoleGame.Services;
@@ -21,7 +22,7 @@ public class AdventureService(
     IFloorFactory floorFactory,
     FloorProgressionService floorProgressionService,
     RoomNavigationService roomNavigationService,
-    LootService lootService,
+    ILootService lootService,
     CampaignService campaignService,
     CraftMenu craftMenu)
 {
@@ -39,11 +40,11 @@ public class AdventureService(
     // Handles leveling up, collecting leftover loot, and creating the next floor.
     private readonly FloorProgressionService _floorProgressionService = floorProgressionService;
 
-    // Handles player movement and room-related monster cleanup.
+    // Handles player movement1 and room-related monster cleanup.
     private readonly RoomNavigationService _roomNavigationService = roomNavigationService;
 
     // Handles monster treasure collection and cleanup.
-    private readonly LootService _lootService = lootService;
+    private readonly ILootService _lootService = lootService;
 
     // Handles persistence of player upon quit or death
     private readonly CampaignService _campaignService = campaignService;
@@ -56,11 +57,14 @@ public class AdventureService(
     private GameSession Session =>
         _session ?? throw new InvalidOperationException("No active game session.");
 
+    private bool HasRested = false;
+
 
     private bool SetUp(bool isCampaign)
     {
         // Clear any previous session before starting a new one.
         _session = null;
+        HasRested = false;
 
         _outputManager.Clear();
 
@@ -194,6 +198,7 @@ public class AdventureService(
                             _outputManager.WriteLine();
                             _mapManager.DisplayMap();
                             Rest();
+                            HasRested = true;
                             break;
                         case AdventureOptions.Merchant:
                             _merchantHelper.Meeting(Session.CurrentFloor, Session.Player);
@@ -206,6 +211,7 @@ public class AdventureService(
                             // Delegate room movement and state updates to RoomNavigationService.
                             _roomNavigationService.ChangeCurrentRoom(Session, direction);
                             roomChanged = true;
+                            HasRested = false;
                             _outputManager.Clear();
                             _outputManager.WriteLine();
                             break;
@@ -224,7 +230,7 @@ public class AdventureService(
                             break;
                         case AdventureOptions.Craft:
                             _outputManager.Clear();
-                            _craftMenu.CraftingTable(Session.Player.Id);
+                            _craftMenu.CraftingTable(Session.Player);
                             _outputManager.Clear();
                             _outputManager.WriteLine();
                             _mapManager.DisplayMap();
@@ -384,6 +390,7 @@ public class AdventureService(
             "\nYou lay down on the soft moss next to the gently bubbling fountain and fall asleep.", ConsoleColor.Gray);
 
         Session.Player.CurrentHealth = Session.Player.MaxHealth;
+        _campaignService.Checkpoint(Session);
 
         _outputManager.WriteLine("You wake up feeling refreshed and ready to take on the world!", ConsoleColor.Green);
     }
@@ -409,7 +416,8 @@ public class AdventureService(
         {
             if (currentRoom == Session.CurrentFloor.GetEntrance())
             {
-                AddMenuOption(options, "Rest", AdventureOptions.Rest);
+                if (!HasRested)
+                    AddMenuOption(options, "Rest", AdventureOptions.Rest);
                 AddMenuOption(options, "Speak To Merchant", AdventureOptions.Merchant);
                 AddMenuOption(options, "Manage Equipment", AdventureOptions.Equipment);
                 AddMenuOption(options, "Craft Runes", AdventureOptions.Craft);
@@ -450,16 +458,6 @@ public class AdventureService(
         }
 
         // Advance the session and receive the items successfully collected.
-        var collectedItems = _floorProgressionService.AdvanceToNextFloor(
-            Session,
-            generateRandomMap);
-
-        // Display the loot collected during floor progression.
-        if (collectedItems.Count > 0)
-        {
-            _outputManager.WriteLine(
-                $"\nAutomatically looted: {string.Join(", ", collectedItems.Select(item => item.Name))}",
-                ConsoleColor.DarkGreen);
-        }
+        _floorProgressionService.AdvanceToNextFloor(Session, generateRandomMap);
     }
 }

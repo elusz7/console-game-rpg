@@ -20,7 +20,6 @@ public class LootServiceTests
 {
     // The service being tested.
     private readonly Mock<IMonsterDropDao> _monsterDropDaoMock = new();
-    private readonly Mock<IIngredientDao> _ingredientDaoMock = new();
     private readonly Mock<ITransactionManager> _transactionManager = new();
     
     private Mock<IItemFactory> _itemFactory = new();
@@ -32,7 +31,6 @@ public class LootServiceTests
     public void SetUp()
     {
         _monsterDropDaoMock.Reset();
-        _ingredientDaoMock.Reset();
         _transactionManager.Reset();
 
         _transactionManager
@@ -40,7 +38,6 @@ public class LootServiceTests
             .Callback<Action>(action => action());
 
         _service = new LootService(
-            _ingredientDaoMock.Object,
             _monsterDropDaoMock.Object,
             _transactionManager.Object);
     }
@@ -146,7 +143,7 @@ public class LootServiceTests
     }
 
     [TestMethod]
-    public void LootMonster_WithoutTreasure_ThrowsExceptionAndRemovesMonster()
+    public void LootMonster_WithoutTreasure_MarksLootCompleteAndRemovesMonster()
     {
         // Arrange
         var player = CreatePlayer();
@@ -170,7 +167,7 @@ public class LootServiceTests
     }
 
     [TestMethod]
-    public void LootMonster_WhenInventoryIsFull_RestoresTreasureAndRemovesMonster()
+    public void LootMonster_WhenInventoryIsFull_RestoresTreasureAndRetainsMonster()
     {
         // Arrange
         var player = CreatePlayer();
@@ -215,12 +212,21 @@ public class LootServiceTests
         _monsterDropDaoMock
             .Setup(d => d.GetDropsByElementTypeAndThreatLevel(
                 ElementType.Fire, ThreatLevel.Low))
-            .Returns([CreateDrop(ingredient, 90m)]);
+            .Returns([CreateDrop(ingredient, 100m)]);
 
         _service.LootMonster(session, monster);
 
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(ingredient.Id, player.Id, 1),
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient.Id);
+
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
+
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.IsTrue(monster.TreasureLooted);
+
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
             Times.Once);
     }
     
@@ -246,10 +252,16 @@ public class LootServiceTests
 
         _service.LootMonster(session, monster);
 
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(
-                    ingredient.Id, player.Id, It.IsAny<int>()),
-            Times.Never);
+        Assert.IsFalse(player.Inventory.Ingredients
+            .Any(i => i.IngredientId == ingredient.Id));
+
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.IsTrue(monster.TreasureLooted);
+
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
+            Times.Once);
     }
     
     [TestMethod]
@@ -277,8 +289,17 @@ public class LootServiceTests
         _service.LootMonster(session, monster);
 
         // Assert
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(ingredient.Id, player.Id, 1),
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient.Id);
+
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
+
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.IsTrue(monster.TreasureLooted);
+
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
             Times.Once);
         
         Assert.IsTrue(monster.TreasureLooted);
@@ -290,6 +311,7 @@ public class LootServiceTests
     [TestMethod]
     public void LootMonster_WhenCalledTwice_DoesNotAwardIngredientsTwice()
     {
+        // Arrange
         var player = CreatePlayer();
         var monster = CreateElementalMonster();
         var session = CreateSession(player, monster);
@@ -306,15 +328,23 @@ public class LootServiceTests
                 ElementType.Fire, ThreatLevel.Low))
             .Returns([CreateDrop(ingredient, 100m)]);
 
+        // Act
         _service.LootMonster(session, monster);
         _service.LootMonster(session, monster);
 
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(ingredient.Id, player.Id, 1),
-            Times.Once);
+        // Assert
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient.Id);
+
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
 
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
+
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
+            Times.Once);
     }
     
     [TestMethod]
@@ -355,10 +385,10 @@ public class LootServiceTests
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
 
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(
-                    It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
+            Times.Once);
     }
     
     [TestMethod]
@@ -379,11 +409,6 @@ public class LootServiceTests
         _monsterDropDaoMock.Verify(d =>
                 d.GetDropsByElementTypeAndThreatLevel(
                     It.IsAny<ElementType>(), It.IsAny<ThreatLevel>()),
-            Times.Never);
-
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(
-                    It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
             Times.Never);
 
         Assert.AreEqual(1, player.CurrentRoom!.Monsters.Count);
@@ -419,11 +444,6 @@ public class LootServiceTests
 
         Assert.IsFalse(monster.IngredientsLooted);
         Assert.IsFalse(monster.TreasureLooted);
-
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(
-                    It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
-            Times.Never);
 
         Assert.AreEqual(1, player.CurrentRoom!.Monsters.Count);
         Assert.AreEqual(1, session.CurrentFloor.Monsters.Count);
@@ -471,10 +491,16 @@ public class LootServiceTests
         _service.LootMonster(session, monster);
 
         // Assert
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(ingredient.Id, player.Id, 1),
-            Times.Once);
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient.Id);
 
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
+
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
+            Times.Once);
+        
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
 
@@ -538,14 +564,16 @@ public class LootServiceTests
         _service.LootMonster(session, monster);
 
         // Assert
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(fireEssence.Id, player.Id, 1),
-            Times.Once);
+        var essence = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == fireEssence.Id);
 
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(fireCrystal.Id, player.Id, 1),
-            Times.Once);
+        var crystal = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == fireCrystal.Id);
 
+        Assert.AreEqual(1, essence.Quantity);
+        Assert.AreEqual(1, crystal.Quantity);
+        Assert.AreEqual(2, player.Inventory.Ingredients.Count);
+        
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
     }
@@ -576,10 +604,6 @@ public class LootServiceTests
         _service.LootMonster(session, monster);
 
         // Assert
-        _ingredientDaoMock.Verify(d =>
-                d.AddIngredientToPlayer(ingredient.Id, player.Id, 1),
-            Times.Once);
-
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
 

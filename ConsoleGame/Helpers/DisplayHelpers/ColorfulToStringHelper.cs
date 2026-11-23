@@ -252,7 +252,7 @@ public static class ColorfulToStringHelper
 
         sb.AppendLine($"[{recipe.Rune.Name} ({recipe.Rune.RuneType.Split("Rune")[0]})]");
         sb.AppendLine($"Rarity: {recipe.Rune.Rarity} | Element: {recipe.Rune.Element}");
-        sb.AppendLine("\nIngredients:");
+        sb.AppendLine("Ingredients:");
 
         foreach (var recipeIngredient in recipe.Ingredients)
         {

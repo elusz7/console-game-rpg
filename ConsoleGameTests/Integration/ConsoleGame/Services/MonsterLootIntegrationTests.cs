@@ -83,7 +83,7 @@ public class MonsterLootIntegrationTests
         _ingredientDao = new IngredientDao(_context);
         _monsterDropDao = new MonsterDropDao(_context);
         _transactionManager = new TransactionManager(_context);
-        _lootService = new LootService(_ingredientDao, _monsterDropDao, _transactionManager);
+        _lootService = new LootService(_monsterDropDao, _transactionManager);
     }
 
     [TestCleanup]
@@ -157,12 +157,10 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(1, playerIngredients.Count);
-        
-        var playerIngredient = playerIngredients[0];
-        Assert.AreEqual(ingredient.Id, playerIngredient.IngredientId);
-        Assert.AreEqual(1, playerIngredient.Quantity);
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient.Id);
+
+        Assert.AreEqual(1, inventoryIngredient.Quantity);;
     }
     
     [TestMethod]
@@ -212,12 +210,18 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(1, playerIngredients.Count);
+        Assert.AreEqual(1, player.Inventory.Ingredients.Count);
         
-        var playerIngredient = playerIngredients[0];
-        Assert.AreEqual(ingredient1.Id, playerIngredient.IngredientId);
-        Assert.AreEqual(1, playerIngredient.Quantity);
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient1.Id);
+
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
+
+        Assert.IsFalse(player.Inventory.Ingredients
+            .Any(i => i.IngredientId == ingredient2.Id));
+
+        Assert.IsFalse(player.Inventory.Ingredients
+            .Any(i => i.IngredientId == ingredient3.Id));
     }
     
     [TestMethod]
@@ -263,8 +267,7 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(0, playerIngredients.Count);
+        Assert.AreEqual(0, player.Inventory.Ingredients.Count);;
     }
     
     [TestMethod]
@@ -310,8 +313,7 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(0, playerIngredients.Count);
+        Assert.AreEqual(0, player.Inventory.Ingredients.Count);;
     }
     
     [TestMethod]
@@ -361,20 +363,18 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(3, playerIngredients.Count);
-        
-        var ingredientIds = playerIngredients
-            .Select(pi => pi.IngredientId)
-            .ToHashSet();
+        var inventoryIngredient1 = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient1.Id);
+        Assert.AreEqual(1, inventoryIngredient1.Quantity);
 
-        CollectionAssert.AreEquivalent(
-            new[] { ingredient1.Id, ingredient2.Id, ingredient3.Id },
-            ingredientIds.ToArray());
+        var inventoryIngredient2 = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient2.Id);
+        Assert.AreEqual(1, inventoryIngredient2.Quantity);
+       
+        var inventoryIngredient3 = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient3.Id);
 
-        Assert.AreEqual(1, playerIngredients[0].Quantity);
-        Assert.AreEqual(1, playerIngredients[1].Quantity);
-        Assert.AreEqual(1, playerIngredients[2].Quantity);
+        Assert.AreEqual(1, inventoryIngredient3.Quantity);
     }
     
     [TestMethod]
@@ -411,24 +411,20 @@ public class MonsterLootIntegrationTests
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
         
-        _ingredientDao.AddIngredientToPlayer(ingredient1.Id, player.Id);
-        _context.ChangeTracker.Clear();
+        player.AddIngredient(ingredient1, 1);
         
         // Act
         campaignMonster.CurrentHealth = 0;
         _lootService.LootMonster(session, campaignMonster);
 
         // Assert
-        _context.ChangeTracker.Clear();
-        
         Assert.IsTrue(campaignMonster.IngredientsLooted);
-        
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(1, playerIngredients.Count);
-        
-        var playerIngredient = playerIngredients[0];
-        Assert.AreEqual(ingredient1.Id, playerIngredient.IngredientId);
-        Assert.AreEqual(2, playerIngredient.Quantity);
+
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient1.Id);
+
+        Assert.AreEqual(2, inventoryIngredient.Quantity);
+        Assert.AreEqual(1, player.Inventory.Ingredients.Count);
     }
     
     [TestMethod]
@@ -474,12 +470,10 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(1, playerIngredients.Count);
-        
-        var playerIngredient = playerIngredients[0];
-        Assert.AreEqual(ingredient1.Id, playerIngredient.IngredientId);
-        Assert.AreEqual(1, playerIngredient.Quantity);
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient1.Id);
+
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
     }
     
     [TestMethod]
@@ -517,8 +511,7 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(0, playerIngredients.Count);
+        Assert.AreEqual(0, player.Inventory.Ingredients.Count);;
     }
     
     [TestMethod]
@@ -564,23 +557,18 @@ public class MonsterLootIntegrationTests
         _lootService.LootMonster(session, campaignMonster);
 
         // Assert
-        _context.ChangeTracker.Clear();
-        
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         Assert.IsTrue(campaignMonster.TreasureLooted);
-        
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(1, playerIngredients.Count);
-        
-        var playerIngredient = playerIngredients[0];
-        Assert.AreEqual(ingredient1.Id, playerIngredient.IngredientId);
-        Assert.AreEqual(1, playerIngredient.Quantity);
 
-        var items = player.Inventory.Items;
-        Assert.AreEqual(1, items.Count);
+        // Verify ingredient was added to memory.
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient1.Id);
 
-        var loot = items[0];
-        Assert.AreEqual(treasure.Name, loot.Name);
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
+
+        // Verify treasure was added to memory.
+        Assert.AreEqual(1, player.Inventory.Items.Count);
+        Assert.AreSame(treasure, player.Inventory.Items[0]);
     }
     
     [TestMethod]
@@ -737,12 +725,10 @@ public class MonsterLootIntegrationTests
         Assert.IsFalse(session.CurrentFloor.Monsters.Contains(campaignMonster));
         Assert.IsFalse(player.CurrentRoom.Monsters.Contains(campaignMonster));
         
-        var playerIngredients = _ingredientDao.GetIngredientsByPlayerId(player.Id);
-        Assert.AreEqual(1, playerIngredients.Count);
-        
-        var playerIngredient = playerIngredients[0];
-        Assert.AreEqual(ingredient1.Id, playerIngredient.IngredientId);
-        Assert.AreEqual(1, playerIngredient.Quantity);
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient1.Id);
+
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
     }
     
     [TestMethod]
