@@ -322,4 +322,166 @@ public class MonsterTakeDamageTests
         // Damage: 20 - 5 = 15.
         Assert.AreEqual(monster.MaxHealth - 15, monster.CurrentHealth);
     }
+    
+    [TestMethod]
+    public void TakeDamage_LargeDamage_DoesNotOverflowHealth()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.CurrentHealth = 200;
+        monster.DefensePower = 0;
+        monster.AggressionLevel = 0;
+        monster.DodgeChance = 0;
+
+        var attack = new AttackDamage(
+            10,
+            DamageType.Martial,
+            int.MaxValue,
+            ElementType.Fire);
+
+        // Act
+        var result = monster.TakeDamage(attack);
+
+        // Assert
+        Assert.IsFalse(result.IsDodged);
+        
+        var expectedHealth = (int)Math.Max(
+            int.MinValue,
+            200L - (long)result.FinalStandardDamage
+                 - result.FinalElementalDamage);
+        Assert.AreEqual(expectedHealth, monster.CurrentHealth);
+        
+        Assert.IsTrue(result.TargetDied);
+    }
+    
+    [TestMethod]
+    public void TakeDamage_HealthUnderflow_ClampsToIntMinValue()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.CurrentHealth = int.MinValue + 5;
+        monster.DefensePower = 0;
+        monster.AggressionLevel = 0;
+        monster.DodgeChance = 0;
+
+        var attack = new AttackDamage(
+            10,
+            DamageType.Martial,
+            0,
+            null);
+
+        // Act
+        var result = monster.TakeDamage(attack);
+
+        // Assert
+        Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(10, result.FinalStandardDamage);
+        Assert.AreEqual(int.MinValue, monster.CurrentHealth);
+        Assert.IsTrue(result.TargetDied);
+    }
+    
+    [TestMethod]
+    public void TakeDamage_BlindedBonusOverflow_DoesNotModifyHealth()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.CurrentHealth = 200;
+        monster.DefensePower = 0;
+        monster.AggressionLevel = 0;
+        monster.DodgeChance = 0;
+
+        monster.ActiveEffectManager.Register(
+            CreateBlindedEffect(int.MaxValue));
+
+        var attack = new AttackDamage(
+            10,
+            DamageType.Martial,
+            0,
+            null);
+
+        var originalHealth = monster.CurrentHealth;
+        var originalActionCount = monster.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => monster.TakeDamage(attack));
+
+        // Assert
+        Assert.AreEqual(originalHealth, monster.CurrentHealth);
+        Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+    }
+    
+    [TestMethod]
+    public void TakeDamage_MartialDamage_IncrementsDamageRecord()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.CurrentHealth = monster.MaxHealth;
+        monster.DefensePower = 0;
+        monster.AggressionLevel = 0;
+        monster.DodgeChance = 0;
+
+        var attack = new AttackDamage(
+            10,
+            DamageType.Martial,
+            0,
+            null);
+
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+
+        // Act
+        var result = monster.TakeDamage(attack);
+
+        // Assert
+        Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(190, monster.CurrentHealth);
+        Assert.IsTrue(monster.MoreMartialDamageTaken());
+    }
+    
+    [TestMethod]
+    public void TakeDamage_MagicalDamage_IncrementsDamageRecord()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.CurrentHealth = monster.MaxHealth;
+        monster.DefensePower = 0;
+        monster.Resistance = 0;
+        monster.AggressionLevel = 0;
+        monster.DodgeChance = 0;
+
+        var martialAttack = new AttackDamage(
+            10,
+            DamageType.Martial,
+            0,
+            null);
+
+        var magicalAttack = new AttackDamage(
+            10,
+            DamageType.Magical,
+            0,
+            null);
+
+        // Establish a Martial advantage: Martial = 1, Magical = 0.
+        monster.TakeDamage(martialAttack);
+
+        Assert.IsTrue(monster.MoreMartialDamageTaken());
+
+        // Act
+        var result = monster.TakeDamage(magicalAttack);
+
+        // Assert
+        Assert.IsFalse(result.IsDodged);
+
+        // Martial = 1, Magical = 1.
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+        Assert.AreEqual(180, monster.CurrentHealth);
+
+        // A second Magical hit should keep Martial from being dominant.
+        monster.TakeDamage(magicalAttack);
+
+        // Martial = 1, Magical = 2.
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+        Assert.AreEqual(170, monster.CurrentHealth);
+    }
 }

@@ -542,4 +542,58 @@ public class MonsterSkillSelectorTests
 
         Assert.AreSame(available, result);
     }
+    
+    [TestMethod]
+    public void SelectorMethods_NullMonster_ThrowArgumentNullException()
+    {
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _selector.GetHighestDamageSkill(null!));
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _selector.GetStrongestBossSkill(null!));
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _selector.GetSupportSkills(null!));
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _selector.GetDebuffSkill(null!));
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _selector.GetHealingSkill(null!, 10));
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _selector.GetBuffSkill(null!));
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _selector.GetUltimateSkill(null!));
+    }
+    
+    [TestMethod]
+    public void GetHealingSkill_ExtremePowerDifference_DoesNotOverflow()
+    {
+        // Arrange
+        var extreme = Support(
+            int.MinValue,
+            StatType.Health,
+            TargetType.Self);
+
+        var normal = Support(
+            10,
+            StatType.Health,
+            TargetType.Self);
+
+        var monster = CreateMonster(
+            DamageType.Martial,
+            10,
+            extreme,
+            normal);
+
+        // Act
+        var result = _selector.GetHealingSkill(monster, 0);
+
+        // Assert
+        Assert.AreSame(normal, result);
+    }
+    
+    
 }

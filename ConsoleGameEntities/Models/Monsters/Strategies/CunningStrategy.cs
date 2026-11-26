@@ -5,10 +5,8 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class CunningStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy
+public class CunningStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
-
     /*
      * CunningStrategy behavior:
      * - heal first if reallllly low
@@ -20,12 +18,15 @@ public class CunningStrategy(IMonsterSkillSelector skillSelector) : DefaultStrat
      */
     public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
-        var healthLost = monster.MaxHealth - monster.CurrentHealth;
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+        
+        var healthLost = (int)Math.Clamp((long)monster.MaxHealth - monster.CurrentHealth, 0L, int.MaxValue);
         var emergencyHealThreshold = monster.MaxHealth * 0.25;
 
         if (monster.CurrentHealth <= emergencyHealThreshold)
         {
-            var emergencyHeal = _skillSelector.GetHealingSkill(monster, healthLost);
+            var emergencyHeal = SkillSelector.GetHealingSkill(monster, healthLost);
             if (emergencyHeal != null)
             {
                 var skillResult = emergencyHeal.Activate(monster);
@@ -38,7 +39,7 @@ public class CunningStrategy(IMonsterSkillSelector skillSelector) : DefaultStrat
             ? StatType.Attack
             : StatType.Magic;
 
-        var debuffSkill = _skillSelector.GetDebuffSkill(monster, targetStatToDebuff);
+        var debuffSkill = SkillSelector.GetDebuffSkill(monster, targetStatToDebuff);
         if (debuffSkill != null)
         {
             var skillResult = debuffSkill.Activate(monster, target);
@@ -50,7 +51,7 @@ public class CunningStrategy(IMonsterSkillSelector skillSelector) : DefaultStrat
             ? StatType.Magic
             : StatType.Attack;
 
-        var buffSkill = _skillSelector.GetBuffSkill(monster, selfBuffStat);
+        var buffSkill = SkillSelector.GetBuffSkill(monster, selfBuffStat);
         if (buffSkill != null)
         {
             var skillResult = buffSkill.Activate(monster);
@@ -58,7 +59,7 @@ public class CunningStrategy(IMonsterSkillSelector skillSelector) : DefaultStrat
         }
 
         // Step 3: If still no support skill used, try a damage skill
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
         if (damageSkill != null)
         {
             var skillResult = damageSkill.Activate(monster, target);
@@ -73,7 +74,7 @@ public class CunningStrategy(IMonsterSkillSelector skillSelector) : DefaultStrat
         }
 
         // Step 4: Heal if possible, then perform a basic attack
-        var healResult = _skillSelector.GetHealingSkill(monster, healthLost)?.Activate(monster);
+        var healResult = SkillSelector.GetHealingSkill(monster, healthLost)?.Activate(monster);
 
         if (healResult != null)
         {

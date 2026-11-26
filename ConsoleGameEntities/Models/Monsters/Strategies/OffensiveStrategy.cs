@@ -4,10 +4,8 @@ using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class OffensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy
+public class OffensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
-
     /*
      *  Use damage skill if able
      *  use buff or healing skill if able
@@ -15,7 +13,10 @@ public class OffensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStr
      */
     public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+        
+        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
         if (damageSkill != null)
         {
             var skillResult = damageSkill.Activate(monster, target);
@@ -29,7 +30,7 @@ public class OffensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStr
             return attackAction with { SkillResult = skillResult };
         }
 
-        var buffSkill = _skillSelector.GetBuffSkill(monster);
+        var buffSkill = SkillSelector.GetBuffSkill(monster);
         if (buffSkill != null)
         {
             var skillResult = buffSkill.Activate(monster);
@@ -40,8 +41,8 @@ public class OffensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStr
 
         if (monster.CurrentHealth < healingThreshold)
         {
-            var healthLost = monster.MaxHealth - monster.CurrentHealth;
-            var skillResult = _skillSelector.GetHealingSkill(monster, healthLost)?.Activate(monster);
+            var healthLost = (int)Math.Clamp((long)monster.MaxHealth - monster.CurrentHealth, 0L, int.MaxValue);
+            var skillResult = SkillSelector.GetHealingSkill(monster, healthLost)?.Activate(monster);
             
             if (skillResult != null)
                 return monster.MakeBasicAttack(target, 1.2) with {SkillResult = skillResult};

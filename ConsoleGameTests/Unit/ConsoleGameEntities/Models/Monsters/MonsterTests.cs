@@ -310,4 +310,182 @@ public class MonsterTests
 
         Assert.AreEqual(0, effects.Count);
     }
+    
+    private sealed class TrackingPlayer : Player
+    {
+        public int DamageCalls { get; private set; }
+
+        public override AttackResolutionResult TakeDamage(AttackDamage attack)
+        {
+            DamageCalls++;
+
+            throw new AssertFailedException(
+                "TakeDamage should not be called.");
+        }
+    }
+    
+    [TestMethod]
+    public void MakeBasicAttack_NullTarget_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        var originalActionCount = monster.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<ArgumentNullException>(
+            () => monster.MakeBasicAttack(null!));
+
+        // Assert
+        Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
+    }
+    
+    [DataTestMethod]
+    [DataRow(-1.0)]
+    [DataRow(double.NaN)]
+    [DataRow(double.PositiveInfinity)]
+    [DataRow(double.NegativeInfinity)]
+    public void MakeBasicAttack_InvalidMultiplier_ThrowsArgumentOutOfRangeException(
+        double multiplier)
+    {
+        // Arrange
+        var monster = CreateMonster();
+        var player = CreateTestPlayer();
+
+        var originalHealth = player.CurrentHealth;
+        var originalActionCount = monster.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => monster.MakeBasicAttack(player, multiplier));
+
+        // Assert
+        Assert.AreEqual(originalHealth, player.CurrentHealth);
+        Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
+    }
+    
+    [TestMethod]
+    public void MakeBasicAttack_DamageOverflow_DoesNotModifyTarget()
+    {
+        // Arrange
+        var monster = CreateMonster();
+
+        monster.AttackPower = int.MaxValue;
+        monster.ElementalPower = 0;
+        monster.DamageType = DamageType.Martial;
+
+        var player = new TrackingPlayer();
+
+        var originalActionCount = monster.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => monster.MakeBasicAttack(player, multiplier: 2.0));
+
+        // Assert
+        Assert.AreEqual(0, player.DamageCalls);
+        Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
+        Assert.AreEqual(int.MaxValue, monster.AttackPower);
+    }
+    
+    [TestMethod]
+    public void ApplyElementalStatusEffect_NaN_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.ThreatLevel = ThreatLevel.Medium;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => monster.ApplyElementalStatusEffect(double.NaN));
+    }
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-100)]
+    public void SetLevel_InvalidLevel_DoesNotModifyMonster(int invalidLevel)
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.ThreatLevel = ThreatLevel.Medium;
+        monster.CurrentHealth = 150;
+
+        var originalLevel = monster.Level;
+        var originalAttack = monster.AttackPower;
+        var originalDefense = monster.DefensePower;
+        var originalResistance = monster.Resistance;
+        var originalAggression = monster.AggressionLevel;
+        var originalMaxHealth = monster.MaxHealth;
+        var originalCurrentHealth = monster.CurrentHealth;
+        var originalDodgeChance = monster.DodgeChance;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => monster.SetLevel(invalidLevel));
+
+        // Assert
+        Assert.AreEqual(originalLevel, monster.Level);
+        Assert.AreEqual(originalAttack, monster.AttackPower);
+        Assert.AreEqual(originalDefense, monster.DefensePower);
+        Assert.AreEqual(originalResistance, monster.Resistance);
+        Assert.AreEqual(originalAggression, monster.AggressionLevel);
+        Assert.AreEqual(originalMaxHealth, monster.MaxHealth);
+        Assert.AreEqual(originalCurrentHealth, monster.CurrentHealth);
+        Assert.AreEqual(originalDodgeChance, monster.DodgeChance);
+    }
+    
+    [TestMethod]
+    public void SetLevel_StatOverflow_DoesNotModifyMonster()
+    {
+        // Arrange
+        var monster = CreateMonster();
+
+        monster.ThreatLevel = ThreatLevel.Boss;
+        monster.CurrentHealth = 150;
+
+        var originalLevel = monster.Level;
+        var originalAttack = monster.AttackPower;
+        var originalDefense = monster.DefensePower;
+        var originalResistance = monster.Resistance;
+        var originalAggression = monster.AggressionLevel;
+        var originalMaxHealth = monster.MaxHealth;
+        var originalCurrentHealth = monster.CurrentHealth;
+        var originalDodgeChance = monster.DodgeChance;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => monster.SetLevel(int.MaxValue));
+
+        // Assert
+        Assert.AreEqual(originalLevel, monster.Level);
+        Assert.AreEqual(originalAttack, monster.AttackPower);
+        Assert.AreEqual(originalDefense, monster.DefensePower);
+        Assert.AreEqual(originalResistance, monster.Resistance);
+        Assert.AreEqual(originalAggression, monster.AggressionLevel);
+        Assert.AreEqual(originalMaxHealth, monster.MaxHealth);
+        Assert.AreEqual(originalCurrentHealth, monster.CurrentHealth);
+        Assert.AreEqual(originalDodgeChance, monster.DodgeChance);
+    }
+
+    [TestMethod]
+    public void SetLoot_NullItem_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var monster = CreateMonster();
+        monster.Id = 5;
+
+        var originalItem = CreateItem();
+        monster.SetLoot(originalItem);
+
+        // Act
+        Assert.ThrowsException<ArgumentNullException>(
+            () => monster.SetLoot(null!));
+
+        // Assert
+        Assert.AreSame(originalItem, monster.Treasure);
+        Assert.AreSame(monster, originalItem.Monster);
+        Assert.AreEqual(monster.Id, originalItem.MonsterId);
+    }
+
+
 }

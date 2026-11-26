@@ -4,17 +4,12 @@ using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class DefaultStrategy : IMonsterStrategy
+public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStrategy
 {
-    private readonly IMonsterSkillSelector _skillSelector;
+    protected readonly IMonsterSkillSelector SkillSelector = skillSelector ?? throw new ArgumentNullException(nameof(skillSelector));
 
-    public DefaultStrategy()
+    public DefaultStrategy() : this(new MonsterSkillSelector())
     {
-    }
-
-    public DefaultStrategy(IMonsterSkillSelector skillSelector)
-    {
-        _skillSelector = skillSelector;
     }
 
     /*
@@ -24,15 +19,17 @@ public class DefaultStrategy : IMonsterStrategy
      */
     public virtual AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
-        if (_skillSelector == null) throw new InvalidOperationException("Skill selector is null!");
+        if (SkillSelector == null) throw new InvalidOperationException("Skill selector is null!");
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
 
-        var healthLost = monster.MaxHealth - monster.CurrentHealth;
+        var healthLost = (int)Math.Clamp((long)monster.MaxHealth - monster.CurrentHealth, 0L, int.MaxValue);
         var healingThreshold = monster.MaxHealth * 0.33;
         var buffThreshold = monster.MaxHealth * 0.5;
 
         if (monster.CurrentHealth < healingThreshold)
         {
-            var healingSkill = _skillSelector.GetHealingSkill(monster, healthLost);
+            var healingSkill = SkillSelector.GetHealingSkill(monster, healthLost);
             if (healingSkill != null)
             {
                 var skillResult = healingSkill.Activate(monster);
@@ -41,7 +38,7 @@ public class DefaultStrategy : IMonsterStrategy
         }
         else if (monster.CurrentHealth > buffThreshold)
         {
-            var buffSkill = _skillSelector.GetBuffSkill(monster);
+            var buffSkill = SkillSelector.GetBuffSkill(monster);
             if (buffSkill != null)
             {
                 var skillResult = buffSkill.Activate(monster);
@@ -50,7 +47,7 @@ public class DefaultStrategy : IMonsterStrategy
         }
         else
         {
-            var debuffSkill = _skillSelector.GetDebuffSkill(monster);
+            var debuffSkill = SkillSelector.GetDebuffSkill(monster);
             if (debuffSkill != null)
             {
                 var skillResult = debuffSkill.Activate(monster, target);
@@ -58,7 +55,7 @@ public class DefaultStrategy : IMonsterStrategy
             }
         }
 
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
         if (damageSkill != null)
         {
             var skillResult = damageSkill.Activate(monster, target);

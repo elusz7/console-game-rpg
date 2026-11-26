@@ -4,16 +4,17 @@ using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class BerserkerStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy
+public class BerserkerStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
-
     /*
      *  Use a damage skill if available; otherwise, strike once with 1.5× base attack
      */
     public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+        
+        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
 
         if (damageSkill != null)
         {

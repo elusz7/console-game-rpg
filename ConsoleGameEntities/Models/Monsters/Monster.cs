@@ -13,10 +13,10 @@ using ConsoleGameEntities.Models.Combat.ActiveEffects;
 
 namespace ConsoleGameEntities.Models.Monsters;
 
-public class Monster : IMonster
+public class Monster(IRandomProvider randomProvider) : IMonster
 {
     [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
-    private static readonly Random Random = Random.Shared;
+    private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
     [NotMapped] private static readonly DamageResolver DamageResolver = new();
     [NotMapped] public Dictionary<long, string> ActionItems { get; } = new();
     public int Id { get; set; }
@@ -50,13 +50,18 @@ public class Monster : IMonster
     public int Resistance { get; set; }
     [NotMapped] public virtual IMonsterStrategy Strategy { get; set; }
 
-    [NotMapped] private Dictionary<DamageType, int> DamageRecord = new()
+    [NotMapped] private readonly Dictionary<DamageType, int> _damageRecord = new()
     {
         { DamageType.Martial, 0 },
         { DamageType.Magical, 0 }
     };
 
-    public virtual bool MoreMartialDamageTaken() => DamageRecord[DamageType.Martial] > DamageRecord[DamageType.Magical];
+    public Monster() : this(new RandomProvider())
+    {
+        
+    }
+
+    public virtual bool MoreMartialDamageTaken() => _damageRecord[DamageType.Martial] > _damageRecord[DamageType.Magical];
 
     public virtual AttackResolutionResult Attack(IPlayer target)
     {
@@ -65,6 +70,15 @@ public class Monster : IMonster
 
     public AttackResolutionResult MakeBasicAttack(IPlayer target, double multiplier = 1.0)
     {
+        ArgumentNullException.ThrowIfNull(target);
+
+        if (double.IsNaN(multiplier) ||
+            double.IsInfinity(multiplier) ||
+            multiplier < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(multiplier));
+        }
+        
         var damage = GetEffectiveDamage(multiplier);
 
         if (damage.StandardDamage > 0)
@@ -108,7 +122,7 @@ public class Monster : IMonster
             ThreatLevel.High => 3,
             ThreatLevel.Elite => 4,
             ThreatLevel.Boss => 6,
-            _ => 0 //by now, theatlevel should be clearly defined, so this is just a throwaway value
+            _ => 0 //by now, threat level should be clearly defined, so this is just a throwaway value
         };
 
         var statusPower = ThreatLevel switch
@@ -117,7 +131,7 @@ public class Monster : IMonster
             ThreatLevel.High => 4,
             ThreatLevel.Elite => 5,
             ThreatLevel.Boss => 7,
-            _ => 0 //by now, theatlevel should be clearly defined, so this is just a throwaway value
+            _ => 0 //by now, threat level should be clearly defined, so this is just a throwaway value
         };
 
         var statusEffect = new ActiveEffect(ActiveEffectType.ElementalStatus,
@@ -138,7 +152,7 @@ public class Monster : IMonster
 
     private void RegisterElementalDoTEffect(IPlayer target)
     {
-        var dotPower = Math.Max(1, (ElementalPower!.Value + 3) / 4);
+        var dotPower = (int)Math.Max(1L, ((long)ElementalPower!.Value + 3) / 4);
 
         var elementalDoTEffect = new ActiveEffect(ActiveEffectType.ElementalDamageOverTime,
             new ElementalDamageOverTimeEffectKey(AttackElement!.Value), dotPower, 3, sourceCaster: this);
@@ -156,14 +170,26 @@ public class Monster : IMonster
     
     private (int StandardDamage, int ElementalDamage) GetEffectiveDamage(double multiplier = 1.0)
     {
-        var standardDamage = (int)Math.Round(
+        var scaledDamage = Math.Round(
             GetStat(StatType.Attack) * multiplier,
             MidpointRounding.AwayFromZero);
 
+        if (scaledDamage > int.MaxValue)
+            throw new OverflowException("Monster attack damage exceeds the supported range.");
+
+        var standardDamage = (int)scaledDamage;
+
         var corruptedModifier = ActiveEffectManager.GetOutgoingDamageDecrease();
 
-        var effectiveStandardDamage = Math.Max(0, standardDamage - corruptedModifier);
-        var effectiveElementalDamage = Math.Max(0, (ElementalPower ?? 0) - corruptedModifier);
+        var effectiveStandardDamage = (int)Math.Clamp(
+            (long)standardDamage - corruptedModifier,
+            0L,
+            int.MaxValue);
+
+        var effectiveElementalDamage = (int)Math.Clamp(
+            (long)(ElementalPower ?? 0) - corruptedModifier,
+            0L,
+            int.MaxValue);
 
         if (effectiveStandardDamage == 0 && effectiveElementalDamage == 0)
         {
@@ -175,30 +201,46 @@ public class Monster : IMonster
 
     public virtual DoTEffectResult ApplyElementalDamage(int damage, ElementType element)
     {
-        var actualDamage = damage;
+        ArgumentOutOfRangeException.ThrowIfNegative(damage);
+
+        long actualDamage = damage;
+
         if (Resilience != null && element == Resilience)
+        {
             actualDamage = 0;
+        }
         else if (Vulnerability != null && element == Vulnerability)
-            actualDamage = (int)Math.Round(damage * 1.5, MidpointRounding.AwayFromZero);
-        
-        CurrentHealth -= actualDamage;
+        {
+            actualDamage = (long)Math.Round(
+                damage * 1.5,
+                MidpointRounding.AwayFromZero);
+        }
+
+        // DoTEffectResult expects int damage.
+        var finalDamage = (int)Math.Min(int.MaxValue, actualDamage);
+
+        // Prevent health subtraction from overflowing.
+        CurrentHealth = (int)Math.Max(
+            int.MinValue,
+            (long)CurrentHealth - finalDamage);
+
         var died = CurrentHealth <= 0;
 
-        AddActionItem(actualDamage > 0
-            ? $"A {GetElementDotType(element)} hits {Name} for {actualDamage}!"
+        AddActionItem(finalDamage > 0
+            ? $"A {GetElementDotType(element)} hits {Name} for {finalDamage}!"
             : $"{Name} resists the {GetElementDotType(element)} effect!");
 
-        return new DoTEffectResult(damage, actualDamage, element, died);
+        return new DoTEffectResult(damage, finalDamage, element, died);
     }
     
     protected virtual bool ApplyStatusEffect()
     {
-        return ApplyElementalStatusEffect(Random.NextDouble());
+        return ApplyElementalStatusEffect(_random.NextDouble());
     }
 
     internal bool ApplyElementalStatusEffect(double roll)
     {
-        if (roll is < 0.0 or >= 1.0)
+        if (double.IsNaN(roll) || roll < 0.0 || roll >= 1.0)
             throw new ArgumentOutOfRangeException(nameof(roll));
 
         var chance = ThreatLevel switch
@@ -230,89 +272,110 @@ public class Monster : IMonster
     public virtual void SetLevel(int newLevel)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
-        
+
         if (Level != newLevel)
         {
-            Level = newLevel;
-
             int attackMin, attackMax;
             int defenseMin, defenseMax;
             int resistMin, resistMax;
             int healthMin, healthMax;
             int speedMin, speedMax;
 
-            switch (ThreatLevel)
+            checked
             {
-                case ThreatLevel.Medium:
-                    attackMin = newLevel * 3;
-                    attackMax = newLevel * 6;
-                    defenseMin = newLevel * 2;
-                    defenseMax = newLevel * 4;
-                    resistMin = newLevel * 2;
-                    resistMax = newLevel * 4;
-                    healthMin = newLevel * 8;
-                    healthMax = newLevel * 12;
-                    speedMin = 2;
-                    speedMax = 4;
-                    break;
-                case ThreatLevel.High:
-                    attackMin = newLevel * 5;
-                    attackMax = newLevel * 8;
-                    defenseMin = newLevel * 3;
-                    defenseMax = newLevel * 6;
-                    resistMin = newLevel * 3;
-                    resistMax = newLevel * 6;
-                    healthMin = newLevel * 12;
-                    healthMax = newLevel * 18;
-                    speedMin = 3;
-                    speedMax = 6;
-                    break;
-                case ThreatLevel.Elite:
-                    attackMin = newLevel * 6;
-                    attackMax = newLevel * 10;
-                    defenseMin = newLevel * 4;
-                    defenseMax = newLevel * 7;
-                    resistMin = newLevel * 4;
-                    resistMax = newLevel * 7;
-                    healthMin = newLevel * 18;
-                    healthMax = newLevel * 25;
-                    speedMin = 4;
-                    speedMax = 7;
-                    break;
-                case ThreatLevel.Boss:
-                    attackMin = newLevel * 8;
-                    attackMax = newLevel * 12;
-                    defenseMin = newLevel * 5;
-                    defenseMax = newLevel * 9;
-                    resistMin = newLevel * 5;
-                    resistMax = newLevel * 9;
-                    healthMin = newLevel * 25;
-                    healthMax = newLevel * 35;
-                    speedMin = 5;
-                    speedMax = 9;
-                    break;
-                default:
-                    attackMin = newLevel * 2;
-                    attackMax = newLevel * 4;
-                    defenseMin = newLevel * 1;
-                    defenseMax = newLevel * 2;
-                    resistMin = newLevel * 1;
-                    resistMax = newLevel * 2;
-                    healthMin = newLevel * 5;
-                    healthMax = newLevel * 8;
-                    speedMin = 1;
-                    speedMax = 3;
-                    break;
+                switch (ThreatLevel)
+                {
+                    case ThreatLevel.Medium:
+                        attackMin = newLevel * 3;
+                        attackMax = newLevel * 6;
+                        defenseMin = newLevel * 2;
+                        defenseMax = newLevel * 4;
+                        resistMin = newLevel * 2;
+                        resistMax = newLevel * 4;
+                        healthMin = newLevel * 8;
+                        healthMax = newLevel * 12;
+                        speedMin = 2;
+                        speedMax = 4;
+                        break;
+
+                    case ThreatLevel.High:
+                        attackMin = newLevel * 5;
+                        attackMax = newLevel * 8;
+                        defenseMin = newLevel * 3;
+                        defenseMax = newLevel * 6;
+                        resistMin = newLevel * 3;
+                        resistMax = newLevel * 6;
+                        healthMin = newLevel * 12;
+                        healthMax = newLevel * 18;
+                        speedMin = 3;
+                        speedMax = 6;
+                        break;
+
+                    case ThreatLevel.Elite:
+                        attackMin = newLevel * 6;
+                        attackMax = newLevel * 10;
+                        defenseMin = newLevel * 4;
+                        defenseMax = newLevel * 7;
+                        resistMin = newLevel * 4;
+                        resistMax = newLevel * 7;
+                        healthMin = newLevel * 18;
+                        healthMax = newLevel * 25;
+                        speedMin = 4;
+                        speedMax = 7;
+                        break;
+
+                    case ThreatLevel.Boss:
+                        attackMin = newLevel * 8;
+                        attackMax = newLevel * 12;
+                        defenseMin = newLevel * 5;
+                        defenseMax = newLevel * 9;
+                        resistMin = newLevel * 5;
+                        resistMax = newLevel * 9;
+                        healthMin = newLevel * 25;
+                        healthMax = newLevel * 35;
+                        speedMin = 5;
+                        speedMax = 9;
+                        break;
+
+                    default:
+                        attackMin = newLevel * 2;
+                        attackMax = newLevel * 4;
+                        defenseMin = newLevel;
+                        defenseMax = newLevel * 2;
+                        resistMin = newLevel;
+                        resistMax = newLevel * 2;
+                        healthMin = newLevel * 5;
+                        healthMax = newLevel * 8;
+                        speedMin = 1;
+                        speedMax = 3;
+                        break;
+                }
+
+                // Validate inclusive upper bounds before rolling.
+                attackMax = checked(attackMax + 1);
+                defenseMax = checked(defenseMax + 1);
+                resistMax = checked(resistMax + 1);
+                healthMax = checked(healthMax + 1);
+                speedMax = checked(speedMax + 1);
             }
 
-            AttackPower = Random.Next(attackMin, attackMax + 1);
-            DefensePower = Random.Next(defenseMin, defenseMax + 1);
-            Resistance = Random.Next(resistMin, resistMax + 1);
-            AggressionLevel = Random.Next(speedMin, speedMax + 1);
-            MaxHealth = Random.Next(healthMin, healthMax + 1);
+            // Generate all stats before modifying the monster.
+            var newAttack = _random.Next(attackMin, attackMax);
+            var newDefense = _random.Next(defenseMin, defenseMax);
+            var newResistance = _random.Next(resistMin, resistMax);
+            var newSpeed = _random.Next(speedMin, speedMax);
+            var newMaxHealth = _random.Next(healthMin, healthMax);
+
+            // All calculations succeeded. Apply the changes.
+            Level = newLevel;
+            AttackPower = newAttack;
+            DefensePower = newDefense;
+            Resistance = newResistance;
+            AggressionLevel = newSpeed;
+            MaxHealth = newMaxHealth;
         }
 
-        //set these regardless of level being different
+        // Preserve existing behavior even if the level hasn't changed.
         CurrentHealth = MaxHealth;
         DodgeChance = 0.002 * newLevel;
     }
@@ -326,10 +389,19 @@ public class Monster : IMonster
             Vulnerability
         );
 
-        var blindedBonus = CalculateBlindedBonus(attack.StandardDamage, attack.ElementalDamage);
+        var blindedBonus = CalculateBlindedBonus(
+            attack.StandardDamage,
+            attack.ElementalDamage);
 
-        var updatedAttack = new AttackDamage(attack.StandardDamage + blindedBonus.StandardBonus, attack.DamageType,
-            attack.ElementalDamage + blindedBonus.ElementalBonus, attack.Element);
+        // Prevent overflow when applying Blinded damage bonuses.
+        var updatedAttack = attack with
+        {
+            StandardDamage = checked(
+                attack.StandardDamage + blindedBonus.StandardBonus),
+
+            ElementalDamage = checked(
+                attack.ElementalDamage + blindedBonus.ElementalBonus)
+        };
 
         var result = DamageResolver.ResolveMonsterDamage(
             updatedAttack,
@@ -342,25 +414,55 @@ public class Monster : IMonster
             return result;
         }
 
-        // Preserve damage tracking for successful Martial and Magical hits.
-        if (result.StandardDamageType == DamageType.Martial)
-            DamageRecord[DamageType.Martial] += 1;
-        else if (result.StandardDamageType == DamageType.Magical)
-            DamageRecord[DamageType.Magical] += 1;
+        // Calculate damage safely before modifying health.
+        var totalDamage =
+            (long)result.FinalStandardDamage +
+            result.FinalElementalDamage;
 
-        AddActionItem($"{Name} takes {result.FinalStandardDamage} damage!");
+        var newHealth = (int)Math.Max(
+            int.MinValue,
+            (long)CurrentHealth - totalDamage);
+
+        // Calculate damage record changes before modifying state.
+        var damageType = result.StandardDamageType;
+
+        int? newDamageCount = damageType switch
+        {
+            DamageType.Martial => checked(
+                _damageRecord[DamageType.Martial] + 1),
+
+            DamageType.Magical => checked(
+                _damageRecord[DamageType.Magical] + 1),
+
+            _ => null
+        };
+
+        // All calculations succeeded. Apply changes.
+        if (newDamageCount.HasValue)
+        {
+            _damageRecord[damageType] = newDamageCount.Value;
+        }
+
+        // Preserve combat messages.
+        AddActionItem(
+            $"{Name} takes {result.FinalStandardDamage} damage!");
 
         if (result.FinalElementalDamage != 0)
         {
-            AddActionItem($"{Name} takes {result.FinalElementalDamage} {result.Element} damage!");
+            AddActionItem(
+                $"{Name} takes {result.FinalElementalDamage} " +
+                $"{result.Element} damage!");
         }
 
-        if (result.IncomingElementalDamage != 0 && result.FinalElementalDamage == 0)
+        if (result.IncomingElementalDamage != 0 &&
+            result.FinalElementalDamage == 0)
         {
-            AddActionItem($"{Name} shrugs off the {result.Element} damage!");
+            AddActionItem(
+                $"{Name} shrugs off the {result.Element} damage!");
         }
 
-        CurrentHealth -= (result.FinalStandardDamage + result.FinalElementalDamage);
+        CurrentHealth = newHealth;
+
         if (CurrentHealth <= 0)
         {
             AddActionItem($"{Name} is now dead.");
@@ -382,7 +484,7 @@ public class Monster : IMonster
 
         if (hasStandardDamage && hasElementalDamage)
         {
-            standardBlindedBonus = (blindedBonus + 1) / 2;
+            standardBlindedBonus = (int)(((long)blindedBonus + 1) / 2);
             elementalBlindedBonus = blindedBonus / 2;
         }
         else if (hasStandardDamage)
@@ -405,34 +507,53 @@ public class Monster : IMonster
                 "Healing amount cannot be negative.");
 
         var frozenReduction = ActiveEffectManager.GetHealingReduction();
-        var actualHealing = Math.Max(0, regainedHealth - frozenReduction);
+        
+        var actualHealing = Math.Max(
+            0L,
+            (long)regainedHealth - frozenReduction);
 
-        var healedAmount = Math.Min(actualHealing, MaxHealth - CurrentHealth);
+        var availableHealth = Math.Max(
+            0L,
+            (long)MaxHealth - CurrentHealth);
 
-        CurrentHealth += healedAmount;
+        var healedAmount = Math.Min(actualHealing, availableHealth);
+
+        CurrentHealth = (int)Math.Min(
+            int.MaxValue,
+            (long)CurrentHealth + healedAmount);
 
         AddActionItem($"{Name} heals for {healedAmount} health!");
     }
 
     public virtual int GetStat(StatType stat)
     {
+        static int ApplyModifier(int baseStat, long modifier)
+        {
+            return (int)Math.Clamp((long)baseStat + modifier, 0L, int.MaxValue);
+        }
+
+        // Health doesn't require damage type validation.
+        if (stat == StatType.Health)
+            return CurrentHealth;
+
         var damageBoost = DamageType switch
         {
             DamageType.Martial => ActiveEffectManager.GetStatModifier(StatType.Attack),
             DamageType.Magical => ActiveEffectManager.GetStatModifier(StatType.Magic),
-            DamageType.Hybrid =>
-                (int)Math.Round((ActiveEffectManager.GetStatModifier(StatType.Attack) +
-                                 ActiveEffectManager.GetStatModifier(StatType.Magic)) / 2.0),
-            _ => throw new InvalidDataException("Damage Type not properly mapped to a enum")
+            DamageType.Hybrid => (long)Math.Round(
+                ((long)ActiveEffectManager.GetStatModifier(StatType.Attack) + 
+                 ActiveEffectManager.GetStatModifier(StatType.Magic)) / 2.0, 
+                MidpointRounding.ToEven),
+            _ => throw new InvalidDataException(
+                "Damage Type not properly mapped to an enum")
         };
 
         return stat switch
         {
-            StatType.Defense => Math.Max(0, DefensePower + ActiveEffectManager.GetStatModifier(StatType.Defense)),
-            StatType.Speed => Math.Max(0, AggressionLevel + ActiveEffectManager.GetStatModifier(StatType.Speed)),
-            StatType.Attack or StatType.Magic => Math.Max(0, AttackPower + damageBoost),
-            StatType.Resistance => Math.Max(0, Resistance + ActiveEffectManager.GetStatModifier(StatType.Resistance)),
-            StatType.Health => CurrentHealth,
+            StatType.Defense => ApplyModifier(DefensePower, ActiveEffectManager.GetStatModifier(StatType.Defense)),
+            StatType.Speed => ApplyModifier(AggressionLevel, ActiveEffectManager.GetStatModifier(StatType.Speed)),
+            StatType.Attack or StatType.Magic => ApplyModifier(AttackPower, damageBoost),
+            StatType.Resistance => ApplyModifier(Resistance, ActiveEffectManager.GetStatModifier(StatType.Resistance)),
             _ => throw new StatTypeException("Monster Get Stat")
         };
     }
@@ -444,8 +565,6 @@ public class Monster : IMonster
 
     public void AddActionItem(string action)
     {
-        if (CurrentHealth <= 0) return;
-
         long key = DateTime.Now.Ticks;
         while (ActionItems.ContainsKey(key)) key++;
 
@@ -454,8 +573,6 @@ public class Monster : IMonster
 
     public void AddActionItem(Skill skill)
     {
-        if (CurrentHealth <= 0) return;
-
         long key = DateTime.Now.Ticks;
         while (ActionItems.ContainsKey(key)) key++;
 
@@ -478,6 +595,8 @@ public class Monster : IMonster
 
     public void SetLoot(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        
         item.MonsterId = Id;
         item.Monster = this;
         Treasure = item;

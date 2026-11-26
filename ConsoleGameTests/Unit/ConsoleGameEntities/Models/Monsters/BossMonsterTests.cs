@@ -1,4 +1,3 @@
-using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Monsters.Strategies;
@@ -394,12 +393,11 @@ public class BossMonsterTests
         var boss = CreateBossWithElementalProperties(vulnerability: ElementType.Fire);
         boss.DefensePower = 1;
         boss.CurrentHealth = 1;
-        int phaseCount = 0;
 
         var attack = new AttackDamage(1, DamageType.Martial, 10000, ElementType.Fire);
         boss.TakeDamage(attack);
 
-        phaseCount = boss.ActionItems.Values.Count(a => a.Contains("entered phase"));
+        var phaseCount = boss.ActionItems.Values.Count(a => a.Contains("entered phase"));
         Assert.AreEqual(1, phaseCount);
     }
 
@@ -488,4 +486,190 @@ public class BossMonsterTests
 
         Assert.AreEqual(boss.MaxHealth - 1 - 10, boss.CurrentHealth);
     }
+    
+    [TestMethod]
+    public void PhaseChange_AggressionOverflow_DoesNotModifyBoss()
+    {
+        // Arrange
+        var boss = CreateBoss();
+        boss.AggressionLevel = int.MaxValue;
+        boss.CurrentHealth = 1;
+
+        var originalMaxHealth = boss.MaxHealth;
+        var originalAttack = boss.AttackPower;
+        var originalDefense = boss.DefensePower;
+        var originalResistance = boss.Resistance;
+        var originalAggression = boss.AggressionLevel;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => boss.ApplyElementalDamage(100, ElementType.Fire));
+
+        // Assert
+        Assert.AreEqual(originalMaxHealth, boss.MaxHealth);
+        Assert.AreEqual(originalAttack, boss.AttackPower);
+        Assert.AreEqual(originalDefense, boss.DefensePower);
+        Assert.AreEqual(originalResistance, boss.Resistance);
+        Assert.AreEqual(originalAggression, boss.AggressionLevel);
+
+        Assert.IsTrue(boss.CurrentHealth <= 0);
+
+        Assert.IsFalse(boss.ActionItems.Values.Any(
+            a => a.Contains("entered phase 2")));
+    }
+
+    [TestMethod]
+    public void PhaseChange_DefenseOverflow_DoesNotModifyBoss()
+    {
+        // Arrange
+        var boss = CreateBoss();
+        boss.DefensePower = int.MaxValue;
+        boss.CurrentHealth = 1;
+
+        var originalMaxHealth = boss.MaxHealth;
+        var originalAttack = boss.AttackPower;
+        var originalDefense = boss.DefensePower;
+        var originalResistance = boss.Resistance;
+        var originalAggression = boss.AggressionLevel;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => boss.ApplyElementalDamage(100, ElementType.Fire));
+
+        // Assert
+        Assert.AreEqual(originalMaxHealth, boss.MaxHealth);
+        Assert.AreEqual(originalAttack, boss.AttackPower);
+        Assert.AreEqual(originalDefense, boss.DefensePower);
+        Assert.AreEqual(originalResistance, boss.Resistance);
+        Assert.AreEqual(originalAggression, boss.AggressionLevel);
+
+        Assert.IsTrue(boss.CurrentHealth <= 0);
+
+        Assert.IsFalse(boss.ActionItems.Values.Any(
+            a => a.Contains("entered phase 2")));
+    }
+    
+    [TestMethod]
+    public void PhaseChange_ResistanceOverflow_DoesNotModifyBoss()
+    {
+        // Arrange
+        var boss = CreateBoss();
+        boss.Resistance = int.MaxValue;
+        boss.CurrentHealth = 1;
+
+        var originalMaxHealth = boss.MaxHealth;
+        var originalAttack = boss.AttackPower;
+        var originalDefense = boss.DefensePower;
+        var originalResistance = boss.Resistance;
+        var originalAggression = boss.AggressionLevel;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => boss.ApplyElementalDamage(100, ElementType.Fire));
+
+        // Assert
+        Assert.AreEqual(originalMaxHealth, boss.MaxHealth);
+        Assert.AreEqual(originalAttack, boss.AttackPower);
+        Assert.AreEqual(originalDefense, boss.DefensePower);
+        Assert.AreEqual(originalResistance, boss.Resistance);
+        Assert.AreEqual(originalAggression, boss.AggressionLevel);
+
+        Assert.IsTrue(boss.CurrentHealth <= 0);
+
+        Assert.IsFalse(boss.ActionItems.Values.Any(
+            a => a.Contains("entered phase 2")));
+    }
+    
+    [TestMethod]
+    public void SetLevel_InvalidLevel_DoesNotResetPhase()
+    {
+        // Arrange
+        var boss = CreateBoss();
+
+        // Transition from phase 1 to phase 2.
+        boss.ApplyElementalDamage(100000, ElementType.Fire);
+
+        Assert.IsTrue(boss.ActionItems.Values.Any(
+            a => a.Contains("entered phase 2")));
+
+        var phaseTwoMaxHealth = boss.MaxHealth;
+        var phaseTwoAttack = boss.AttackPower;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => boss.SetLevel(0));
+
+        // Assert - invalid leveling preserves current phase stats.
+        Assert.AreEqual(phaseTwoMaxHealth, boss.MaxHealth);
+        Assert.AreEqual(phaseTwoAttack, boss.AttackPower);
+
+        // The next lethal hit should transition to phase 3,
+        // not restart phase 2.
+        boss.ApplyElementalDamage(100000, ElementType.Fire);
+
+        Assert.IsTrue(boss.ActionItems.Values.Any(
+            a => a.Contains("entered phase 3")));
+
+        Assert.AreEqual(150, boss.MaxHealth);
+        Assert.AreEqual(50, boss.AttackPower);
+    }
+
+    [TestMethod]
+    public void SetLevel_ResetsBaseStatsForNewEncounter()
+    {
+        // Arrange
+        var boss = CreateBoss();
+
+        // Move to phase 2 so the boss already has phase history.
+        boss.ApplyElementalDamage(100000, ElementType.Fire);
+
+        Assert.AreEqual(225, boss.MaxHealth);
+        Assert.AreEqual(75, boss.AttackPower);
+
+        // Act - initialize a new encounter at level 2.
+        boss.SetLevel(2);
+
+        var newBaseHealth = boss.MaxHealth;
+        var newBaseAttack = boss.AttackPower;
+
+        Assert.AreEqual(2, boss.Level);
+        Assert.AreEqual(newBaseHealth, boss.CurrentHealth);
+
+        // Trigger the first phase change of the new encounter.
+        boss.ApplyElementalDamage(100000, ElementType.Fire);
+
+        // Assert - phase 2 uses the NEW base stats.
+        Assert.AreEqual(
+            (int)(newBaseHealth * 0.75),
+            boss.MaxHealth);
+
+        Assert.AreEqual(
+            (int)(newBaseAttack * 0.75),
+            boss.AttackPower);
+
+        Assert.AreEqual(boss.MaxHealth, boss.CurrentHealth);
+
+        Assert.IsTrue(boss.ActionItems.Values.Any(
+            a => a.Contains("entered phase 2")));
+    }
+    
+    [TestMethod]
+    public void Attack_NullTarget_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var boss = CreateBoss();
+
+        var originalHealth = boss.CurrentHealth;
+        var originalActionCount = boss.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<ArgumentNullException>(
+            () => boss.Attack(null!));
+
+        // Assert
+        Assert.AreEqual(originalHealth, boss.CurrentHealth);
+        Assert.AreEqual(originalActionCount, boss.ActionItems.Count);
+    }
+    
+    
 }

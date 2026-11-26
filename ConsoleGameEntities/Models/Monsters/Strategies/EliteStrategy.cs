@@ -5,14 +5,16 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class EliteStrategy(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : DefaultStrategy
+public class EliteStrategy(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
     private readonly IMonsterStrategy _strategy = Monster.GetStrategyFor(behavior, skillSelector);
 
    public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
-        var ultimateSkill = _skillSelector.GetUltimateSkill(monster);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+        
+        var ultimateSkill = SkillSelector.GetUltimateSkill(monster);
         if (ultimateSkill is { IsReady: true })
         {
             var skillResult = ultimateSkill.Activate(monster, target);

@@ -3,13 +3,14 @@ using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters.Strategies;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters;
 
-public class BossMonster : Monster
+public class BossMonster(IRandomProvider randomProvider) : Monster(randomProvider)
 {
     private int _currentPhase = 1;
     private const int MaxPhases = 3;
@@ -19,58 +20,69 @@ public class BossMonster : Monster
 
     [NotMapped] public override IMonsterStrategy Strategy { get; set; }
 
-    public BossMonster()
+    public BossMonster() : this(new RandomProvider())
     {
     }
 
-    public BossMonster(IMonsterSkillSelector skillSelector)
+    public BossMonster(IMonsterSkillSelector skillSelector) : this(new RandomProvider())
     {
         Strategy = new BossStrategy(skillSelector);
     }
 
     public override AttackResolutionResult Attack(IPlayer target)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        
         return Strategy.ExecuteAttack(this, target);
     }
 
     private void CheckPhaseChange()
     {
-        if (_baseHealth == 0)
-            _baseHealth = MaxHealth;
+        var nextPhase = _currentPhase + 1;
 
-        if (_baseAttack == 0)
-            _baseAttack = AttackPower;
-
-        _currentPhase++;
-        if (_currentPhase > MaxPhases)
+        if (nextPhase > MaxPhases)
             throw new MonsterDeathException();
 
-        foreach (var skill in Skills.OfType<BossSkill>())
-            skill.Phase = _currentPhase;
+        var baseHealth = _baseHealth == 0 ? MaxHealth : _baseHealth;
+        var baseAttack = _baseAttack == 0 ? AttackPower : _baseAttack;
 
-        var scale = _currentPhase switch
+        var scale = nextPhase switch
         {
-            1 => 1.0,
             2 => 0.75,
-            _ => 0.50
+            3 => 0.50,
+            _ => throw new InvalidOperationException(
+                "Invalid boss phase.")
         };
-        MaxHealth = (int)(_baseHealth * scale);
-        AttackPower = (int)(_baseAttack * scale);
-        CurrentHealth = MaxHealth;
 
-        AggressionLevel += 5;
-        if (DamageType == DamageType.Martial)
-        {
-            DefensePower += 2;
-            Resistance += 1;
-        }
-        else
-        {
-            DefensePower += 1;
-            Resistance += 2;
-        }
+        // Calculate the next phase's stats before changing the boss.
+        var newMaxHealth = (int)(baseHealth * scale);
+        var newAttackPower = (int)(baseAttack * scale);
 
-        AddActionItem($"Boss [{Name}] has entered phase {_currentPhase}!");
+        var newAggression = checked(AggressionLevel + 5);
+
+        var newDefense = checked(
+            DefensePower + (DamageType == DamageType.Martial ? 2 : 1));
+
+        var newResistance = checked(
+            Resistance + (DamageType == DamageType.Martial ? 1 : 2));
+
+        // All calculations succeeded. Commit the new phase.
+        _baseHealth = baseHealth;
+        _baseAttack = baseAttack;
+        _currentPhase = nextPhase;
+
+        MaxHealth = newMaxHealth;
+        AttackPower = newAttackPower;
+        CurrentHealth = newMaxHealth;
+
+        AggressionLevel = newAggression;
+        DefensePower = newDefense;
+        Resistance = newResistance;
+
+        foreach (var skill in Skills.OfType<BossSkill>())
+            skill.Phase = nextPhase;
+
+        AddActionItem($"Boss [{Name}] has entered phase {nextPhase}!");
     }
 
     public override AttackResolutionResult TakeDamage(AttackDamage attack)
@@ -95,11 +107,13 @@ public class BossMonster : Monster
         return result;
     }
     
-    public override DoTEffectResult ApplyElementalDamage(int damage, ElementType element)
+    public override DoTEffectResult ApplyElementalDamage(
+        int damage,
+        ElementType element)
     {
-        var baseResult = base.ApplyElementalDamage(damage, element);
+        var result = base.ApplyElementalDamage(damage, element);
 
-        if (baseResult.TargetDied)
+        if (result.TargetDied)
         {
             try
             {
@@ -107,18 +121,25 @@ public class BossMonster : Monster
             }
             catch (MonsterDeathException)
             {
-                // No phases remain. The boss is actually defeated.
+                // No phases remain.
             }
         }
 
-        var actuallyDead = CurrentHealth <= 0;
-
-        return new DoTEffectResult(damage, baseResult.FinalDamage, element, actuallyDead);
+        return result with
+        {
+            TargetDied = CurrentHealth <= 0
+        };
     }
 
     public override void SetLevel(int newLevel)
     {
-        _currentPhase = 1;
         base.SetLevel(newLevel);
+
+        _currentPhase = 1;
+        _baseHealth = MaxHealth;
+        _baseAttack = AttackPower;
+
+        foreach (var skill in Skills.OfType<BossSkill>())
+            skill.Phase = 1;
     }
 }

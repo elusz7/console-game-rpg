@@ -661,4 +661,34 @@ public class MonsterApplyElementalDamageTests
             Assert.AreEqual(100, monster.CurrentHealth);
         }
     }
+    
+    [TestMethod]
+    public void ApplyElementalDamage_NegativeDamage_ThrowsWithoutChangingHealth()
+    {
+        var monster = CreateMonster();
+        monster.CurrentHealth = 100;
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => monster.ApplyElementalDamage(-10, ElementType.Fire));
+
+        Assert.AreEqual(100, monster.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_VulnerabilityOverflow_ClampsDamage()
+    {
+        var monster = CreateMonster();
+        monster.CurrentHealth = 100;
+        monster.Vulnerability = ElementType.Fire;
+
+        var result = monster.ApplyElementalDamage(
+            int.MaxValue,
+            ElementType.Fire);
+
+        Assert.AreEqual(int.MaxValue, result.FinalDamage);
+        Assert.AreEqual(
+            (int)Math.Max(int.MinValue, 100L - int.MaxValue),
+            monster.CurrentHealth);
+        Assert.IsTrue(result.TargetDied);
+    }
 }

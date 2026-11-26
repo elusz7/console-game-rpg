@@ -9,6 +9,39 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Monsters.Strategies;
 public class DefaultStrategyTests
 {
     [TestMethod]
+    public void Constructor_NullSkillSelector_ThrowsArgumentNullException()
+    {
+        Assert.ThrowsException<ArgumentNullException>(
+            () => new DefaultStrategy(null!));
+    }
+    
+    [TestMethod]
+    public void ExecuteAttack_NullMonster_ThrowsArgumentNullException()
+    {
+        var strategy = new DefaultStrategy(new FakeSkillSelector());
+        var player = new DummyPlayer();
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => strategy.ExecuteAttack(null!, player));
+    }
+    
+    [TestMethod]
+    public void ExecuteAttack_NullTarget_ThrowsArgumentNullException()
+    {
+        var strategy = new DefaultStrategy(new FakeSkillSelector());
+        var monster = new DummyMonster();
+
+        var originalHealth = monster.CurrentHealth;
+        var originalActionCount = monster.ActionItems.Count;
+
+        Assert.ThrowsException<ArgumentNullException>(
+            () => strategy.ExecuteAttack(monster, null!));
+
+        Assert.AreEqual(originalHealth, monster.CurrentHealth);
+        Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
+    }
+
+    [TestMethod]
     public void ExecuteAttack_UsesHealingSkill_WhenHealthIsLow()
     {
         var healingSkill = new DummySupportSkill();
@@ -96,19 +129,6 @@ public class DefaultStrategyTests
         monster.Attack(player);
 
         Assert.AreEqual(expectedDamage, player.DamageTaken);
-    }
-
-    [TestMethod]
-    public void ExecuteAttack_ThrowsException_IfSkillSelectorIsNull()
-    {
-        var player = new DummyPlayer();
-        var monster = new DummyMonster
-        {
-            Strategy = new DefaultStrategy() // no selector passed
-        };
-
-        var ex = Assert.ThrowsException<InvalidOperationException>(() => monster.Attack(player));
-        StringAssert.Contains(ex.Message, "Skill selector is null");
     }
 
     // ── Elemental Damage ──

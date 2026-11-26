@@ -1,17 +1,24 @@
 ﻿using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
+using ConsoleGameEntities.Models.Entities;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class BossStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy
+public class BossStrategy(IMonsterSkillSelector skillSelector, IRandomProvider randomProvider) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
-    private static readonly Random Random = Random.Shared;
+    private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+
+    public BossStrategy(IMonsterSkillSelector skillSelector) : this(skillSelector, new RandomProvider())
+    {
+    }
 
     public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
-        var strongestBossSkill = _skillSelector.GetStrongestBossSkill(monster);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+        
+        var strongestBossSkill = SkillSelector.GetStrongestBossSkill(monster);
 
         if (strongestBossSkill != null)
         {
@@ -26,16 +33,16 @@ public class BossStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy
             return attackAction with { SkillResult = skillResult };
         }
 
-        var supportSkills = _skillSelector.GetSupportSkills(monster);
+        var supportSkills = SkillSelector.GetSupportSkills(monster);
 
         if (supportSkills.Count > 0)
         {
-            var randomSkill = supportSkills[Random.Next(supportSkills.Count)];
+            var randomSkill = supportSkills[_random.Next(supportSkills.Count)];
             var skillResult = randomSkill.Activate(monster, target);
             return monster.MakeBasicAttack(target) with {SkillResult = skillResult };
         }
 
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
 
         if (damageSkill != null)
         {

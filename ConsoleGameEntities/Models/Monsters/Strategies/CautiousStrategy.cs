@@ -4,24 +4,25 @@ using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class CautiousStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy
+public class CautiousStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
-    
     /*
         CautiousMonsterStrategy:
         debuff > damage > heal > buff
     */
     public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
-        var debuffSkill = _skillSelector.GetDebuffSkill(monster);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+        
+        var debuffSkill = SkillSelector.GetDebuffSkill(monster);
         if (debuffSkill != null)
         {
             var skillResult = debuffSkill.Activate(monster, target);
             return monster.MakeBasicAttack(target, 0.8) with {SkillResult = skillResult};
         }
 
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
         if (damageSkill != null)
         {
             var skillResult = damageSkill.Activate(monster, target);
@@ -35,12 +36,12 @@ public class CautiousStrategy(IMonsterSkillSelector skillSelector) : DefaultStra
             return attackAction with { SkillResult = skillResult };
         }
 
-        var healthLost = monster.MaxHealth - monster.CurrentHealth;
+        var healthLost = (int)Math.Clamp((long)monster.MaxHealth - monster.CurrentHealth, 0L, int.MaxValue);
         var healingThreshold = monster.MaxHealth * 0.75;
 
         if (monster.CurrentHealth <= healingThreshold)
         {
-            var healingSkill = _skillSelector.GetHealingSkill(monster, healthLost);
+            var healingSkill = SkillSelector.GetHealingSkill(monster, healthLost);
             if (healingSkill != null)
             {
                 var skillResult = healingSkill.Activate(monster);
@@ -48,7 +49,7 @@ public class CautiousStrategy(IMonsterSkillSelector skillSelector) : DefaultStra
             }
         }
 
-        var buffResult = _skillSelector.GetBuffSkill(monster)?.Activate(monster);
+        var buffResult = SkillSelector.GetBuffSkill(monster)?.Activate(monster);
 
         if (buffResult != null)
             return monster.MakeBasicAttack(target, 0.8) with {SkillResult = buffResult};

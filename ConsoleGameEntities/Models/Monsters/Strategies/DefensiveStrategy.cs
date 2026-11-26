@@ -4,10 +4,8 @@ using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class DefensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy
+public class DefensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
-    
     /*
      * 1. Try To Heal
      * 2. If not heal, try to use a damage skill or debuff skill
@@ -15,11 +13,14 @@ public class DefensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStr
      */
     public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
     {
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+        
         // 1. Prioritize healing if below max HP
         if (monster.CurrentHealth < monster.MaxHealth)
         {
-            var healthLost = monster.MaxHealth - monster.CurrentHealth;
-            var healingSkill = _skillSelector.GetHealingSkill(monster, healthLost);
+            var healthLost = (int)Math.Clamp((long)monster.MaxHealth - monster.CurrentHealth, 0L, int.MaxValue);
+            var healingSkill = SkillSelector.GetHealingSkill(monster, healthLost);
 
             if (healingSkill != null)
             {
@@ -28,7 +29,7 @@ public class DefensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStr
             }
         }
 
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
         if (damageSkill != null)
         {
             var skillResult = damageSkill.Activate(monster, target);
@@ -43,7 +44,7 @@ public class DefensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStr
         }
 
         // 3. If no damage skill, try debuffing the player
-        var debuffResult = _skillSelector.GetDebuffSkill(monster)?.Activate(monster, target);
+        var debuffResult = SkillSelector.GetDebuffSkill(monster)?.Activate(monster, target);
 
         if (debuffResult != null)
             return monster.MakeBasicAttack(target, 0.8) with {SkillResult = debuffResult};
