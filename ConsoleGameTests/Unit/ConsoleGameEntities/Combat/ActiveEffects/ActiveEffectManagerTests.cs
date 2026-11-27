@@ -1974,4 +1974,53 @@ public class ActiveEffectManagerTests
         CollectionAssert.Contains(manager.ActiveEffects.ToList(), dotEffect);
         CollectionAssert.DoesNotContain(manager.ActiveEffects.ToList(), supportEffect);
     }
+    
+    [TestMethod]
+    public void Register_EffectFromAnotherManagerWithMatchingIdentity_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var manager1 = new ActiveEffectManager();
+        var manager2 = new ActiveEffectManager();
+
+        var key = new ElementalStatusEffectKey(
+            ElementalStatusEffectType.Charred);
+
+        var effectFromManager1 = new ActiveEffect(
+            ActiveEffectType.ElementalStatus,
+            key,
+            20,
+            5);
+
+        var existingEffect = new ActiveEffect(
+            ActiveEffectType.ElementalStatus,
+            key,
+            5,
+            3);
+
+        manager1.Register(effectFromManager1);
+        manager2.Register(existingEffect);
+
+        var originalPower = existingEffect.Power;
+        var originalDuration = existingEffect.RemainingDuration;
+        var originalId = existingEffect.EffectId;
+
+        // Act
+        Assert.ThrowsException<InvalidOperationException>(
+            () => manager2.Register(effectFromManager1));
+
+        // Assert - manager 2 remains unchanged.
+        Assert.AreEqual(1, manager2.ActiveEffects.Count);
+        Assert.AreSame(existingEffect, manager2.ActiveEffects[0]);
+
+        Assert.AreEqual(originalPower, existingEffect.Power);
+        Assert.AreEqual(originalDuration, existingEffect.RemainingDuration);
+        Assert.AreEqual(originalId, existingEffect.EffectId);
+
+        // Manager 1 still owns its original effect.
+        Assert.AreEqual(1, manager1.ActiveEffects.Count);
+        Assert.AreSame(effectFromManager1, manager1.ActiveEffects[0]);
+
+        Assert.AreEqual(20, effectFromManager1.Power);
+        Assert.AreEqual(5, effectFromManager1.RemainingDuration);
+    }
 }

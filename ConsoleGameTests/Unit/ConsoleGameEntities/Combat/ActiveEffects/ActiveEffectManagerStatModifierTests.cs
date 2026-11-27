@@ -320,4 +320,126 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(-7, modifier);
     }
+    
+    private static ActiveEffect CreateSupportModifier(
+        StatType stat,
+        SupportEffectType effectType,
+        int power)
+    {
+        var skill = new SupportSkill
+        {
+            Name = "Overflow Test Support",
+            Power = power,
+            StatAffected = stat,
+            SupportEffect = effectType,
+            Duration = 3,
+            Cooldown = 5,
+            TargetType = TargetType.Self,
+            SkillCategory = SkillCategory.Support
+        };
+
+        return new ActiveEffect(
+            ActiveEffectType.SupportStatModifier,
+            new SupportSkillEffectKey(skill),
+            power,
+            3,
+            sourceSkill: skill);
+    }
+    
+    [TestMethod]
+    public void GetStatModifier_MultipleBoostsOverflow_ThrowsOverflowException()
+    {
+        // Arrange
+        var manager = new ActiveEffectManager();
+
+        var firstBoost = CreateSupportModifier(
+            StatType.Attack,
+            SupportEffectType.Boost,
+            int.MaxValue);
+
+        var secondBoost = CreateSupportModifier(
+            StatType.Attack,
+            SupportEffectType.Boost,
+            1);
+
+        manager.Register(firstBoost);
+        manager.Register(secondBoost);
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => manager.GetStatModifier(StatType.Attack));
+
+        // Assert - calculating the modifier does not mutate effects.
+        Assert.AreEqual(2, manager.ActiveEffects.Count);
+        Assert.AreEqual(int.MaxValue, firstBoost.Power);
+        Assert.AreEqual(1, secondBoost.Power);
+
+        Assert.AreEqual(3, firstBoost.RemainingDuration);
+        Assert.AreEqual(3, secondBoost.RemainingDuration);
+    }
+    
+    [TestMethod]
+    public void GetStatModifier_MultipleReductionsOverflow_ThrowsOverflowException()
+    {
+        // Arrange
+        var manager = new ActiveEffectManager();
+
+        var firstReduction = CreateSupportModifier(
+            StatType.Defense,
+            SupportEffectType.Reduce,
+            int.MaxValue);
+
+        var secondReduction = CreateSupportModifier(
+            StatType.Defense,
+            SupportEffectType.Reduce,
+            2);
+
+        manager.Register(firstReduction);
+        manager.Register(secondReduction);
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => manager.GetStatModifier(StatType.Defense));
+
+        // Assert
+        Assert.AreEqual(2, manager.ActiveEffects.Count);
+
+        Assert.AreEqual(int.MaxValue, firstReduction.Power);
+        Assert.AreEqual(2, secondReduction.Power);
+
+        Assert.AreEqual(3, firstReduction.RemainingDuration);
+        Assert.AreEqual(3, secondReduction.RemainingDuration);
+    }
+    
+    [TestMethod]
+    public void GetStatModifier_CombinedStatusAndSkillOverflow_ThrowsOverflowException()
+    {
+        // Arrange
+        var manager = new ActiveEffectManager();
+
+        var charred = CreateElementalStatusEffect(
+            ElementalStatusEffectType.Charred,
+            int.MaxValue);
+
+        var defenseReduction = CreateSupportModifier(
+            StatType.Defense,
+            SupportEffectType.Reduce,
+            2);
+
+        manager.Register(charred);
+        manager.Register(defenseReduction);
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => manager.GetStatModifier(StatType.Defense));
+
+        // Assert
+        Assert.AreEqual(2, manager.ActiveEffects.Count);
+
+        Assert.AreEqual(int.MaxValue, charred.Power);
+        Assert.AreEqual(2, defenseReduction.Power);
+
+        Assert.AreEqual(3, charred.RemainingDuration);
+        Assert.AreEqual(3, defenseReduction.RemainingDuration);
+    }
 }

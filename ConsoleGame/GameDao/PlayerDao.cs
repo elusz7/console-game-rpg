@@ -72,12 +72,15 @@ public class PlayerDao(GameContext context) : IPlayerDao
     public Player? GetPlayerByIdNoTracking(int playerId)
     {
         var player = _context.Players
-            .AsNoTracking()
+            .AsNoTrackingWithIdentityResolution()
             .Include(p => p.Inventory)
             .ThenInclude(i => i.Items)
             .Include(p => p.Inventory)
             .ThenInclude(i => i.Runes)
             .ThenInclude(ir => ir.Rune)
+            .Include(p => p.Inventory)
+            .ThenInclude(i => i.Runes)
+            .ThenInclude(ir => ir.EquippedRunes)
             .Include(p => p.Inventory)
             .ThenInclude(i => i.Ingredients)
             .ThenInclude(ii => ii.Ingredient)
@@ -320,9 +323,7 @@ public class PlayerDao(GameContext context) : IPlayerDao
         // Persist the updated tracked player graph.
         UpdatePlayer(dbPlayer);
 
-        UpdatePlayer(dbPlayer);
-
-// Copy generated database IDs to newly saved runtime items.
+        // Copy generated database IDs to newly saved runtime items.
         foreach (var (currentItem, savedItem) in itemPairs)
         {
             if (currentItem.Id == 0)

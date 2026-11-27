@@ -2,13 +2,10 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Managers;
-using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
-using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -28,15 +25,12 @@ public class MonsterLootIntegrationTests
     private SqliteConnection _connection = null!;
     private GameContext _context = null!;
 
-    private IIngredientDao _ingredientDao = null!;
     private IMonsterDropDao _monsterDropDao = null!;
 
     private IMonsterDao _monsterDao = null!;
     private ISkillDao _skillDao = null!;
     private IMonsterSkillSelector _skillSelector = null!;
     private readonly Mock<IRandomProvider> _randomProviderMock = new();
-
-    private ITransactionManager _transactionManager = null!;
 
     private ILootService _lootService = null!;
     private Mock<IItemFactory> _itemFactory;
@@ -74,16 +68,14 @@ public class MonsterLootIntegrationTests
 
         _randomProviderMock
             .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
-            .Returns((int min, int max) => min);
+            .Returns((int min, int _) => min);
 
         _itemFactory = new Mock<IItemFactory>();
         _monsterFactory = new MonsterFactory(_monsterDao, _skillDao, _skillSelector, _randomProviderMock.Object);
 
         //Set Up Loot Service
-        _ingredientDao = new IngredientDao(_context);
         _monsterDropDao = new MonsterDropDao(_context);
-        _transactionManager = new TransactionManager(_context);
-        _lootService = new LootService(_monsterDropDao, _transactionManager);
+        _lootService = new LootService(_monsterDropDao);
     }
 
     [TestCleanup]
@@ -160,7 +152,7 @@ public class MonsterLootIntegrationTests
         var inventoryIngredient = player.Inventory.Ingredients
             .Single(i => i.IngredientId == ingredient.Id);
 
-        Assert.AreEqual(1, inventoryIngredient.Quantity);;
+        Assert.AreEqual(1, inventoryIngredient.Quantity);
     }
     
     [TestMethod]
@@ -267,7 +259,7 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        Assert.AreEqual(0, player.Inventory.Ingredients.Count);;
+        Assert.AreEqual(0, player.Inventory.Ingredients.Count);
     }
     
     [TestMethod]
@@ -313,7 +305,7 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        Assert.AreEqual(0, player.Inventory.Ingredients.Count);;
+        Assert.AreEqual(0, player.Inventory.Ingredients.Count);
     }
     
     [TestMethod]
@@ -511,7 +503,7 @@ public class MonsterLootIntegrationTests
         
         Assert.IsTrue(campaignMonster.IngredientsLooted);
         
-        Assert.AreEqual(0, player.Inventory.Ingredients.Count);;
+        Assert.AreEqual(0, player.Inventory.Ingredients.Count);
     }
     
     [TestMethod]

@@ -2062,8 +2062,7 @@ public class IntegratedCombatTests
     [DataRow(ElementalStatusEffectType.Frozen)]
     [DataRow(ElementalStatusEffectType.Blinded)]
     [DataRow(ElementalStatusEffectType.Corrupted)]
-    public void CombatRunner_ElementalStatus_AllSixElements_ApplyCorrectEffects(
-        ElementalStatusEffectType statusType)
+    public void CombatRunner_ElementalStatus_AllSixElements_ApplyCorrectEffects(ElementalStatusEffectType statusType)
     {
         // Arrange
         var player = CreatePlayer(speed: 10);
@@ -2072,8 +2071,7 @@ public class IntegratedCombatTests
 
         var monster = CreateEffectObservingMonster("Observer");
 
-        player.ActiveEffectManager.Register(
-            CreateElementalStatus(statusType, power: 5, duration: 3));
+        player.ActiveEffectManager.Register(CreateElementalStatus(statusType, power: 5, duration: 3));
 
         var observedValue = -1;
 

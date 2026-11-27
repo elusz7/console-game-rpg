@@ -20,7 +20,6 @@ public class LootServiceTests
 {
     // The service being tested.
     private readonly Mock<IMonsterDropDao> _monsterDropDaoMock = new();
-    private readonly Mock<ITransactionManager> _transactionManager = new();
     
     private Mock<IItemFactory> _itemFactory = new();
     private Mock<IRandomProvider> _randomProvider = new();
@@ -31,15 +30,8 @@ public class LootServiceTests
     public void SetUp()
     {
         _monsterDropDaoMock.Reset();
-        _transactionManager.Reset();
 
-        _transactionManager
-            .Setup(t => t.ExecuteInTransaction(It.IsAny<Action>()))
-            .Callback<Action>(action => action());
-
-        _service = new LootService(
-            _monsterDropDaoMock.Object,
-            _transactionManager.Object);
+        _service = new LootService(_monsterDropDaoMock.Object);
     }
 
     // Creates a player with an initialized inventory.
@@ -410,40 +402,6 @@ public class LootServiceTests
                 d.GetDropsByElementTypeAndThreatLevel(
                     It.IsAny<ElementType>(), It.IsAny<ThreatLevel>()),
             Times.Never);
-
-        Assert.AreEqual(1, player.CurrentRoom!.Monsters.Count);
-        Assert.AreEqual(1, session.CurrentFloor.Monsters.Count);
-    }
-    
-    [TestMethod]
-    public void LootMonster_WhenTransactionFails_DoesNotMarkIngredientsLooted()
-    {
-        var player = CreatePlayer();
-        var monster = CreateElementalMonster();
-        var session = CreateSession(player, monster);
-
-        var ingredient = new Ingredient
-        {
-            Id = 6,
-            Name = "Fire Essence",
-            ComponentType = ComponentType.Essence
-        };
-
-        _monsterDropDaoMock
-            .Setup(d => d.GetDropsByElementTypeAndThreatLevel(
-                ElementType.Fire, ThreatLevel.Low))
-            .Returns([CreateDrop(ingredient, 100m)]);
-
-        _transactionManager
-            .Setup(t => t.ExecuteInTransaction(It.IsAny<Action>()))
-            .Callback<Action>(_ =>
-                throw new InvalidOperationException("Transaction failed."));
-
-        Assert.ThrowsException<InvalidOperationException>(
-            () => _service.LootMonster(session, monster));
-
-        Assert.IsFalse(monster.IngredientsLooted);
-        Assert.IsFalse(monster.TreasureLooted);
 
         Assert.AreEqual(1, player.CurrentRoom!.Monsters.Count);
         Assert.AreEqual(1, session.CurrentFloor.Monsters.Count);

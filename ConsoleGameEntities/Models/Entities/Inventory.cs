@@ -1,6 +1,8 @@
 ﻿using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Recipes;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
@@ -195,7 +197,11 @@ public class Inventory : IInventory
 
     public void AddIngredient(Ingredient ingredient, int quantity)
     {
-        var existingIngredient = Ingredients.SingleOrDefault(ii => ii.IngredientId == ingredient.Id);
+        ArgumentNullException.ThrowIfNull(ingredient);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+
+        var existingIngredient = Ingredients.SingleOrDefault(
+            ii => ii.IngredientId == ingredient.Id);
 
         if (existingIngredient == null)
         {
@@ -207,16 +213,20 @@ public class Inventory : IInventory
                 InventoryId = Id,
                 Quantity = quantity
             };
-            
+
             Ingredients.Add(newIngredient);
             return;
         }
-        
-        existingIngredient.Quantity += quantity;
+
+        var newQuantity = checked(existingIngredient.Quantity + quantity);
+        existingIngredient.Quantity = newQuantity;
     }
 
     public void AddRune(Rune rune, int tier)
     {
+        ArgumentNullException.ThrowIfNull(rune);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
+        
         var existingRune = Runes.SingleOrDefault(ir => ir.RuneId == rune.Id && ir.Tier == tier);
 
         if (existingRune == null)
@@ -235,19 +245,43 @@ public class Inventory : IInventory
             return;
         }
 
-        existingRune.Quantity += 1;
+        var newQuantity = checked(existingRune.Quantity + 1);
+        existingRune.Quantity = newQuantity;
     }
 
     public void RemoveRune(int runeId, int tier, int quantity)
     {
-        var rune = Runes.Single(ri => ri.RuneId == runeId &&  ri.Tier == tier);
-        
-        rune.Quantity -= quantity;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(runeId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+
+        var rune = Runes.SingleOrDefault(
+            ri => ri.RuneId == runeId && ri.Tier == tier);
+
+        if (rune == null)
+            throw new RuneNotFoundException("Rune not found in inventory.");
+
+        if (rune.GetNumberOfUnequippedCopies() < quantity)
+            throw new RuneQuantityException("Not enough unequipped runes available.");
+
+        var newQuantity = checked(rune.Quantity - quantity);
+        rune.Quantity = newQuantity;
     }
 
     public void RemoveIngredient(InventoryIngredient ingredient, int quantity)
     {
-        var existingIngredient = Ingredients.Single(ii => ii.IngredientId == ingredient.IngredientId);
-        existingIngredient.Quantity -= quantity;
+        ArgumentNullException.ThrowIfNull(ingredient);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+        
+        var existingIngredient = Ingredients.SingleOrDefault(ii => ii.IngredientId == ingredient.IngredientId);
+        
+        if (existingIngredient == null)
+            throw new IngredientNotFoundException("Ingredient not found.");
+        
+        if (existingIngredient.Quantity < quantity)
+            throw new IngredientQuantityException("Not enough ingredients available.");
+        
+        var newQuantity = checked(existingIngredient.Quantity - quantity);
+        existingIngredient.Quantity = newQuantity;
     }
 }

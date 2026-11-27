@@ -332,4 +332,115 @@ public class ActiveEffectManagerDoTTickTests
         Assert.AreEqual(1, result.ProcessedEffects.Count);
         Assert.AreSame(effect, result.ProcessedEffects[0]);
     }
+    
+    [TestMethod]
+    public void ProcessDoTTicks_TargetThrows_DoesNotConsumeCurrentEffectDuration()
+    {
+        // Arrange
+        var manager = new ActiveEffectManager();
+        var target = new Mock<ITargetable>();
+
+        var effect = CreateDamageOverTimeEffect(
+            ElementType.Fire,
+            10,
+            3);
+
+        manager.Register(effect);
+
+        target
+            .Setup(t => t.ApplyElementalDamage(
+                10,
+                ElementType.Fire))
+            .Throws(new InvalidOperationException(
+                "Simulated DoT failure."));
+
+        var originalDuration = effect.RemainingDuration;
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => manager.ProcessDoTTicks(target.Object));
+
+        // Assert
+        StringAssert.Contains(
+            exception.Message,
+            "Simulated DoT failure");
+
+        Assert.AreEqual(originalDuration, effect.RemainingDuration);
+
+        Assert.AreEqual(1, manager.ActiveEffects.Count);
+        Assert.AreSame(effect, manager.ActiveEffects[0]);
+
+        target.Verify(
+            t => t.ApplyElementalDamage(10, ElementType.Fire),
+            Times.Once);
+    }
+    
+    [TestMethod]
+    public void ProcessDoTTicks_SecondEffectThrows_PreservesEarlierSuccessfulTick()
+    {
+        // Arrange
+        var manager = new ActiveEffectManager();
+        var target = new Mock<ITargetable>();
+
+        var fireEffect = CreateDamageOverTimeEffect(
+            ElementType.Fire,
+            10,
+            3);
+
+        var iceEffect = CreateDamageOverTimeEffect(
+            ElementType.Ice,
+            20,
+            4);
+
+        manager.Register(fireEffect);
+        manager.Register(iceEffect);
+
+        target
+            .Setup(t => t.ApplyElementalDamage(
+                10,
+                ElementType.Fire))
+            .Returns(new DoTEffectResult(
+                10,
+                10,
+                ElementType.Fire,
+                false));
+
+        target
+            .Setup(t => t.ApplyElementalDamage(
+                20,
+                ElementType.Ice))
+            .Throws(new InvalidOperationException(
+                "Second DoT failed."));
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => manager.ProcessDoTTicks(target.Object));
+
+        // Assert
+        StringAssert.Contains(
+            exception.Message,
+            "Second DoT failed");
+
+        // First effect completed its tick.
+        Assert.AreEqual(2, fireEffect.RemainingDuration);
+
+        // Second effect threw before its duration was decremented.
+        Assert.AreEqual(4, iceEffect.RemainingDuration);
+
+        // Neither effect expired or was removed.
+        Assert.AreEqual(2, manager.ActiveEffects.Count);
+
+        Assert.AreSame(fireEffect, manager.ActiveEffects[0]);
+        Assert.AreSame(iceEffect, manager.ActiveEffects[1]);
+
+        target.Verify(
+            t => t.ApplyElementalDamage(10, ElementType.Fire),
+            Times.Once);
+
+        target.Verify(
+            t => t.ApplyElementalDamage(20, ElementType.Ice),
+            Times.Once);
+    }
+    
+    
 }

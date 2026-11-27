@@ -19,11 +19,16 @@ public class ActiveEffectManager
 
         var existingEffect = GetByIdentityKey(effect.EffectIdentityKey);
 
+        if (existingEffect != null && ReferenceEquals(existingEffect, effect))
+        {
+            return new ActiveEffectRegisterResult(existingEffect, RegistrationStatus.Retained);
+        }
+
+        if (effect.EffectId != 0)
+            throw new InvalidOperationException("An effect that has already been registered cannot be registered again.");
+
         if (existingEffect != null)
         {
-            if (ReferenceEquals(existingEffect, effect))
-                return new ActiveEffectRegisterResult(existingEffect, RegistrationStatus.Retained);
-
             var status = UpdateEffect(existingEffect, effect);
             return new ActiveEffectRegisterResult(existingEffect, status);
         }
@@ -238,17 +243,17 @@ public class ActiveEffectManager
     {
         if (stat == StatType.Defense)
         {
-            return GetElementalStatusModifier(ElementalStatusEffectType.Charred) + GetSkillStatModifier(StatType.Defense);
+            return checked(GetElementalStatusModifier(ElementalStatusEffectType.Charred) + GetSkillStatModifier(StatType.Defense));
         }
 
         if (stat == StatType.Resistance)
         {
-            return GetElementalStatusModifier(ElementalStatusEffectType.Shocked) + GetSkillStatModifier(StatType.Resistance);
+            return checked(GetElementalStatusModifier(ElementalStatusEffectType.Shocked) + GetSkillStatModifier(StatType.Resistance));
         }
 
         if (stat == StatType.Speed)
         {
-            return GetElementalStatusModifier(ElementalStatusEffectType.Snared) + GetSkillStatModifier(StatType.Speed);
+            return checked(GetElementalStatusModifier(ElementalStatusEffectType.Snared) + GetSkillStatModifier(StatType.Speed));
         }
 
         if (stat == StatType.Attack)
@@ -281,11 +286,11 @@ public class ActiveEffectManager
             switch (skill.SupportEffect)
             {
                 case SupportEffectType.Boost:
-                    modifier += effect.Power;
+                    modifier = checked(modifier + effect.Power);
                     break;
 
                 case SupportEffectType.Reduce:
-                    modifier -= effect.Power;
+                    modifier = checked(modifier - effect.Power);
                     break;
             }
         }

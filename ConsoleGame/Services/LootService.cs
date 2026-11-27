@@ -12,11 +12,10 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Services;
 
-public class LootService(IMonsterDropDao monsterDropDao, ITransactionManager transactionManager) : ILootService
+public class LootService(IMonsterDropDao monsterDropDao) : ILootService
 {
     private readonly IMonsterDropDao _monsterDropDao = monsterDropDao;
-    private readonly ITransactionManager _transactionManager = transactionManager;
-    
+
     // Transfers a monster's treasure and removes the monster
     // from the room and floor after the attempt.
     public void LootMonster(GameSession session, IMonster monster)
@@ -28,7 +27,7 @@ public class LootService(IMonsterDropDao monsterDropDao, ITransactionManager tra
         if (monster.CurrentHealth >= 1)
             throw new TreasureException(
                 $"You think it might be better to defeat {monster.Name} before trying to take its treasure.");
-        
+
         try
         {
             if (!monster.IngredientsLooted)
@@ -73,17 +72,15 @@ public class LootService(IMonsterDropDao monsterDropDao, ITransactionManager tra
         if (monsterDrops.Count == 0)
             return;
 
-        _transactionManager.ExecuteInTransaction(() =>
-        {
-            foreach (var drop in monsterDrops)
-            {
-                var dropChance = Math.Min(100.0, (double)drop.DropRate + monster.Level * 2.0);
 
-                if (Random.Shared.NextDouble() * 100 < dropChance)
-                {
-                    player.AddIngredient(drop.Ingredient, 1);
-                }
+        foreach (var drop in monsterDrops)
+        {
+            var dropChance = Math.Min(100.0, (double)drop.DropRate + monster.Level * 2.0);
+
+            if (Random.Shared.NextDouble() * 100 < dropChance)
+            {
+                player.AddIngredient(drop.Ingredient, 1);
             }
-        });
+        }
     }
 }
