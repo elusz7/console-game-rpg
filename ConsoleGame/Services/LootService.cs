@@ -67,20 +67,57 @@ public class LootService(IMonsterDropDao monsterDropDao) : ILootService
         if (monster.AttackElement is not { } element)
             return;
 
-        var monsterDrops = _monsterDropDao.GetDropsByElementTypeAndThreatLevel(element, monster.ThreatLevel);
+        var monsterDrops = _monsterDropDao
+            .GetDropsByElementTypeAndThreatLevel(
+                element,
+                monster.ThreatLevel);
 
         if (monsterDrops.Count == 0)
             return;
 
+        // Determine all successful drops before modifying inventory.
+        var ingredientsToAward = new List<Ingredient>();
 
         foreach (var drop in monsterDrops)
         {
-            var dropChance = Math.Min(100.0, (double)drop.DropRate + monster.Level * 2.0);
+            var dropChance = Math.Clamp((double)drop.DropRate + monster.Level * 2.0, 0.0, 100.0);
 
             if (Random.Shared.NextDouble() * 100 < dropChance)
             {
-                player.AddIngredient(drop.Ingredient, 1);
+                ingredientsToAward.Add(drop.Ingredient);
             }
+        }
+
+        // Aggregate awards so repeated ingredient IDs are handled together.
+        var awards = ingredientsToAward
+            .GroupBy(i => i.Id)
+            .Select(g => new
+            {
+                Ingredient = g.First(),
+                Quantity = g.Count()
+            })
+            .ToList();
+
+        // Validate every award before changing the inventory.
+        foreach (var award in awards)
+        {
+            var existingIngredient = player.Inventory.Ingredients
+                .SingleOrDefault(i =>
+                    i.IngredientId == award.Ingredient.Id);
+
+            if (existingIngredient != null)
+            {
+                _ = checked(
+                    existingIngredient.Quantity + award.Quantity);
+            }
+        }
+
+        // Commit the validated ingredient awards.
+        foreach (var award in awards)
+        {
+            player.AddIngredient(
+                award.Ingredient,
+                award.Quantity);
         }
     }
 }

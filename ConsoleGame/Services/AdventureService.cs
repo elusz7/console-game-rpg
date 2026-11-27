@@ -306,6 +306,8 @@ public class AdventureService(
 
     private void Move()
     {
+        PlayerDebugHelper.DumpPlayer(Session.Player);
+
         var room = Session.Player.CurrentRoom ?? throw new InvalidOperationException("Current room is null.");
 
         _mapManager.UpdateCurrentRoom(room);

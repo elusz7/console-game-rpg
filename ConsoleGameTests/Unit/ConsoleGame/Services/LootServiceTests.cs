@@ -20,7 +20,7 @@ public class LootServiceTests
 {
     // The service being tested.
     private readonly Mock<IMonsterDropDao> _monsterDropDaoMock = new();
-    
+
     private Mock<IItemFactory> _itemFactory = new();
     private Mock<IRandomProvider> _randomProvider = new();
 
@@ -67,7 +67,7 @@ public class LootServiceTests
             }
         };
     }
-    
+
     private static Monster CreateElementalMonster()
     {
         var monster = CreateMonster();
@@ -186,7 +186,7 @@ public class LootServiceTests
         Assert.AreEqual(1, player.CurrentRoom!.Monsters.Count);
         Assert.AreEqual(1, session.CurrentFloor.Monsters.Count);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenIngredientDropSucceeds_AwardsIngredient()
     {
@@ -221,7 +221,7 @@ public class LootServiceTests
                     ElementType.Fire, ThreatLevel.Low),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenIngredientDropFails_DoesNotAwardIngredient()
     {
@@ -255,7 +255,7 @@ public class LootServiceTests
                     ElementType.Fire, ThreatLevel.Low),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void LootMonster_WithoutTreasure_StillAwardsIngredients()
     {
@@ -276,7 +276,7 @@ public class LootServiceTests
             .Setup(d => d.GetDropsByElementTypeAndThreatLevel(
                 ElementType.Fire, ThreatLevel.Low))
             .Returns([CreateDrop(ingredient, 100m)]);
-        
+
         // Act
         _service.LootMonster(session, monster);
 
@@ -293,13 +293,13 @@ public class LootServiceTests
                 d.GetDropsByElementTypeAndThreatLevel(
                     ElementType.Fire, ThreatLevel.Low),
             Times.Once);
-        
+
         Assert.IsTrue(monster.TreasureLooted);
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.AreEqual(0, player.CurrentRoom!.Monsters.Count);
         Assert.AreEqual(0, session.CurrentFloor.Monsters.Count);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenCalledTwice_DoesNotAwardIngredientsTwice()
     {
@@ -338,7 +338,7 @@ public class LootServiceTests
                     ElementType.Fire, ThreatLevel.Low),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenMonsterHasNoAttackElement_SkipsDropLookup()
     {
@@ -359,7 +359,7 @@ public class LootServiceTests
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenNoMatchingDropsExist_MarksIngredientsLooted()
     {
@@ -382,7 +382,7 @@ public class LootServiceTests
                     ElementType.Fire, ThreatLevel.Low),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenMonsterIsAlive_DoesNotLoot()
     {
@@ -392,8 +392,7 @@ public class LootServiceTests
 
         var session = CreateSession(player, monster);
 
-        Assert.ThrowsException<TreasureException>(
-            () => _service.LootMonster(session, monster));
+        Assert.ThrowsException<TreasureException>(() => _service.LootMonster(session, monster));
 
         Assert.IsFalse(monster.IngredientsLooted);
         Assert.IsFalse(monster.TreasureLooted);
@@ -406,7 +405,7 @@ public class LootServiceTests
         Assert.AreEqual(1, player.CurrentRoom!.Monsters.Count);
         Assert.AreEqual(1, session.CurrentFloor.Monsters.Count);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenTreasureRetrySucceeds_DoesNotAwardIngredientsAgain()
     {
@@ -435,8 +434,7 @@ public class LootServiceTests
         player.Inventory.Capacity = 1;
 
         // First attempt: ingredients succeed, treasure fails.
-        Assert.ThrowsException<TreasureException>(
-            () => _service.LootMonster(session, monster));
+        Assert.ThrowsException<TreasureException>(() => _service.LootMonster(session, monster));
 
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsFalse(monster.TreasureLooted);
@@ -458,7 +456,7 @@ public class LootServiceTests
                 d.GetDropsByElementTypeAndThreatLevel(
                     ElementType.Fire, ThreatLevel.Low),
             Times.Once);
-        
+
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
 
@@ -468,14 +466,13 @@ public class LootServiceTests
         Assert.AreEqual(0, player.CurrentRoom!.Monsters.Count);
         Assert.AreEqual(0, session.CurrentFloor.Monsters.Count);
     }
-    
+
     [TestMethod]
     public void LootMonster_WithNullSession_ThrowsArgumentNullException()
     {
         var monster = CreateMonster();
 
-        Assert.ThrowsException<ArgumentNullException>(
-            () => _service.LootMonster(null!, monster));
+        Assert.ThrowsException<ArgumentNullException>(() => _service.LootMonster(null!, monster));
     }
 
     [TestMethod]
@@ -484,10 +481,9 @@ public class LootServiceTests
         var player = CreatePlayer();
         var session = CreateSession(player, CreateMonster());
 
-        Assert.ThrowsException<ArgumentNullException>(
-            () => _service.LootMonster(session, null!));
+        Assert.ThrowsException<ArgumentNullException>(() => _service.LootMonster(session, null!));
     }
-    
+
     [TestMethod]
     public void LootMonster_WithMultipleIngredientDrops_AwardsAllIngredients()
     {
@@ -531,11 +527,11 @@ public class LootServiceTests
         Assert.AreEqual(1, essence.Quantity);
         Assert.AreEqual(1, crystal.Quantity);
         Assert.AreEqual(2, player.Inventory.Ingredients.Count);
-        
+
         Assert.IsTrue(monster.IngredientsLooted);
         Assert.IsTrue(monster.TreasureLooted);
     }
-    
+
     [TestMethod]
     public void LootMonster_WhenTreasureAlreadyLooted_StillAwardsIngredients()
     {
@@ -568,5 +564,259 @@ public class LootServiceTests
         Assert.AreEqual(0, player.CurrentRoom!.Monsters.Count);
         Assert.AreEqual(0, session.CurrentFloor.Monsters.Count);
     }
-    
+
+    [TestMethod]
+    public void LootMonster_IngredientQuantityOverflow_PreservesInventoryAndMonster()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var monster = CreateElementalMonster();
+        var session = CreateSession(player, monster);
+
+        var ingredient = new Ingredient
+        {
+            Id = 20,
+            Name = "Fire Essence",
+            ComponentType = ComponentType.Essence
+        };
+
+        player.AddIngredient(ingredient, 1);
+
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient.Id);
+
+        inventoryIngredient.Quantity = int.MaxValue;
+
+        var originalQuantity = inventoryIngredient.Quantity;
+        var originalIngredientCount = player.Inventory.Ingredients.Count;
+        var originalTreasure = monster.Treasure;
+
+        _monsterDropDaoMock
+            .Setup(d => d.GetDropsByElementTypeAndThreatLevel(
+                ElementType.Fire, ThreatLevel.Low))
+            .Returns([CreateDrop(ingredient, 100m)]);
+
+        // Act
+        Assert.ThrowsException<OverflowException>(() => _service.LootMonster(session, monster));
+
+        // Assert - inventory unchanged.
+        Assert.AreEqual(originalQuantity, inventoryIngredient.Quantity);
+        Assert.AreEqual(originalIngredientCount, player.Inventory.Ingredients.Count);
+
+        // Loot attempt did not complete.
+        Assert.IsFalse(monster.IngredientsLooted);
+        Assert.IsFalse(monster.TreasureLooted);
+        Assert.AreSame(originalTreasure, monster.Treasure);
+
+        // Monster remains available for another attempt.
+        Assert.IsTrue(player.CurrentRoom!.Monsters.Contains(monster));
+        Assert.IsTrue(session.CurrentFloor.Monsters.Contains(monster));
+
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
+            Times.Once);
+    }
+
+    [TestMethod]
+    public void LootMonster_SecondIngredientOverflow_DoesNotAwardFirstIngredient()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var monster = CreateElementalMonster();
+        var session = CreateSession(player, monster);
+
+        var firstIngredient = new Ingredient
+        {
+            Id = 21,
+            Name = "Fire Essence",
+            ComponentType = ComponentType.Essence
+        };
+
+        var secondIngredient = new Ingredient
+        {
+            Id = 22,
+            Name = "Fire Core",
+            ComponentType = ComponentType.Core
+        };
+
+        player.AddIngredient(firstIngredient, 10);
+        player.AddIngredient(secondIngredient, 1);
+
+        var firstStack = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == firstIngredient.Id);
+
+        var secondStack = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == secondIngredient.Id);
+
+        secondStack.Quantity = int.MaxValue;
+
+        var originalFirstQuantity = firstStack.Quantity;
+        var originalSecondQuantity = secondStack.Quantity;
+        var originalIngredientCount = player.Inventory.Ingredients.Count;
+
+        _monsterDropDaoMock
+            .Setup(d => d.GetDropsByElementTypeAndThreatLevel(
+                ElementType.Fire, ThreatLevel.Low))
+            .Returns([
+                CreateDrop(firstIngredient, 100m),
+                CreateDrop(secondIngredient, 100m)
+            ]);
+
+        // Act
+        Assert.ThrowsException<OverflowException>(() => _service.LootMonster(session, monster));
+
+        // Assert - neither award was applied.
+        Assert.AreEqual(originalFirstQuantity, firstStack.Quantity);
+        Assert.AreEqual(originalSecondQuantity, secondStack.Quantity);
+
+        Assert.AreEqual(
+            originalIngredientCount,
+            player.Inventory.Ingredients.Count);
+
+        Assert.IsFalse(monster.IngredientsLooted);
+        Assert.IsFalse(monster.TreasureLooted);
+
+        Assert.IsTrue(player.CurrentRoom!.Monsters.Contains(monster));
+        Assert.IsTrue(session.CurrentFloor.Monsters.Contains(monster));
+    }
+
+    [TestMethod]
+    public void LootMonster_AfterFailedIngredientAward_CanRetryWithoutDuplicates()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var monster = CreateElementalMonster();
+        var session = CreateSession(player, monster);
+
+        var firstIngredient = new Ingredient
+        {
+            Id = 23,
+            Name = "Fire Essence",
+            ComponentType = ComponentType.Essence
+        };
+
+        var secondIngredient = new Ingredient
+        {
+            Id = 24,
+            Name = "Fire Core",
+            ComponentType = ComponentType.Core
+        };
+
+        player.AddIngredient(firstIngredient, 5);
+        player.AddIngredient(secondIngredient, 1);
+
+        var firstStack = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == firstIngredient.Id);
+
+        var secondStack = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == secondIngredient.Id);
+
+        secondStack.Quantity = int.MaxValue;
+
+        _monsterDropDaoMock
+            .Setup(d => d.GetDropsByElementTypeAndThreatLevel(
+                ElementType.Fire, ThreatLevel.Low))
+            .Returns([
+                CreateDrop(firstIngredient, 100m),
+                CreateDrop(secondIngredient, 100m)
+            ]);
+
+        // First attempt fails.
+        Assert.ThrowsException<OverflowException>(() => _service.LootMonster(session, monster));
+
+        Assert.AreEqual(5, firstStack.Quantity);
+        Assert.AreEqual(int.MaxValue, secondStack.Quantity);
+
+        Assert.IsFalse(monster.IngredientsLooted);
+        Assert.IsFalse(monster.TreasureLooted);
+
+        // Resolve the quantity overflow.
+        secondStack.Quantity = 10;
+
+        // Act - retry.
+        _service.LootMonster(session, monster);
+
+        // Assert - each ingredient awarded exactly once.
+        Assert.AreEqual(6, firstStack.Quantity);
+        Assert.AreEqual(11, secondStack.Quantity);
+
+        Assert.AreEqual(2, player.Inventory.Ingredients.Count);
+
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.IsTrue(monster.TreasureLooted);
+
+        Assert.IsNull(monster.Treasure);
+
+        // Completed monster removed from both collections.
+        Assert.IsFalse(player.CurrentRoom!.Monsters.Contains(monster));
+        Assert.IsFalse(session.CurrentFloor.Monsters.Contains(monster));
+
+        // Two attempts required two lookups.
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
+            Times.Exactly(2));
+
+        // An additional call must not award anything again.
+        _service.LootMonster(session, monster);
+
+        Assert.AreEqual(6, firstStack.Quantity);
+        Assert.AreEqual(11, secondStack.Quantity);
+
+        _monsterDropDaoMock.Verify(d =>
+                d.GetDropsByElementTypeAndThreatLevel(
+                    ElementType.Fire, ThreatLevel.Low),
+            Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public void LootMonster_DuplicateDropDefinitions_PrevalidatesTotalQuantity()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var monster = CreateElementalMonster();
+        var session = CreateSession(player, monster);
+
+        var ingredient = new Ingredient
+        {
+            Id = 25,
+            Name = "Fire Essence",
+            ComponentType = ComponentType.Essence
+        };
+
+        player.AddIngredient(ingredient, 1);
+
+        var inventoryIngredient = player.Inventory.Ingredients
+            .Single(i => i.IngredientId == ingredient.Id);
+
+        inventoryIngredient.Quantity = int.MaxValue - 1;
+
+        _monsterDropDaoMock
+            .Setup(d => d.GetDropsByElementTypeAndThreatLevel(
+                ElementType.Fire, ThreatLevel.Low))
+            .Returns([
+                CreateDrop(ingredient, 100m),
+                CreateDrop(ingredient, 100m)
+            ]);
+
+        var originalQuantity = inventoryIngredient.Quantity;
+        var originalIngredientCount = player.Inventory.Ingredients.Count;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(() => _service.LootMonster(session, monster));
+
+        // Assert - both awards must be prevalidated together.
+        Assert.AreEqual(originalQuantity, inventoryIngredient.Quantity);
+
+        Assert.AreEqual(
+            originalIngredientCount,
+            player.Inventory.Ingredients.Count);
+
+        Assert.IsFalse(monster.IngredientsLooted);
+        Assert.IsFalse(monster.TreasureLooted);
+
+        Assert.IsTrue(player.CurrentRoom!.Monsters.Contains(monster));
+        Assert.IsTrue(session.CurrentFloor.Monsters.Contains(monster));
+    }
 }
