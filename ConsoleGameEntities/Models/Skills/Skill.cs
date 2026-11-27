@@ -35,13 +35,21 @@ public abstract class Skill : ISkill
 
     public virtual void InitializeSkill(int level)
     {
-        ElapsedTime = Cooldown + 1;
+        ArgumentOutOfRangeException.ThrowIfNegative(level);
+        ArgumentOutOfRangeException.ThrowIfNegative(Cooldown);
+
+        ElapsedTime = Cooldown == int.MaxValue
+            ? int.MaxValue
+            : Cooldown + 1;
     }
 
     public abstract SkillResolutionResult Activate(ITargetable caster, ITargetable? singleEnemy = null, List<ITargetable>? multipleEnemies = null);
 
     protected void ValidateCasterLevel(ITargetable caster)
     {
+        ArgumentNullException.ThrowIfNull(caster);
+        ArgumentOutOfRangeException.ThrowIfNegative(Power);
+        
         if (caster is Player p)
         {
             if (p.Level < RequiredLevel)
@@ -53,10 +61,7 @@ public abstract class Skill : ISkill
                 $"{m.Name} does not meet the required level ({RequiredLevel}) for '{Name}'.");
     }
 
-    protected void ValidateTargets(
-        ITargetable caster,
-        ITargetable? singleEnemy,
-        List<ITargetable>? multipleEnemies)
+    protected void ValidateTargets(ITargetable caster, ITargetable? singleEnemy, List<ITargetable>? multipleEnemies)
     {
         if (!Enum.IsDefined(TargetType)) //has to be a defined target type
             throw new InvalidTargetException("Unsupported skill target type.");
@@ -109,14 +114,7 @@ public abstract class Skill : ISkill
 
     protected void ConsumePlayerResources(Player player)
     {
-        try
-        {
-            player.UseResource(Cost);
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new SkillResourceException(ex.Message);
-        }
+        player.UseResource(Cost);
     }
     
     protected void RefundPlayerResources(Player player)
@@ -126,7 +124,8 @@ public abstract class Skill : ISkill
 
     public virtual void UpdateElapsedTime()
     {
-        ElapsedTime++;
+        if (ElapsedTime < int.MaxValue)
+            ElapsedTime++;
     }
 
     public virtual void Reset()

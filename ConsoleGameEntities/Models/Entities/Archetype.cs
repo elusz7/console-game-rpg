@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
 using System.Security.AccessControl;
+using ConsoleGameEntities.Exceptions.Skills;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Skills;
@@ -74,7 +75,7 @@ public class Archetype(IRandomProvider random) : IArchetype
         ArgumentOutOfRangeException.ThrowIfNegative(cost);
 
         if (CurrentResource < cost)
-            throw new InvalidOperationException("Not enough resource.");
+            throw new SkillResourceException("Not enough resource.");
 
         CurrentResource -= cost;
     }

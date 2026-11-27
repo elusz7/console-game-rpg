@@ -18,6 +18,9 @@ public class BossSkill : DamageSkill
 
     public override void InitializeSkill(int level)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        ArgumentOutOfRangeException.ThrowIfNegative(Cooldown);
+        
         Phase = 1;
         Reset();
     }
@@ -35,10 +38,11 @@ public class BossSkill : DamageSkill
             1 => 1.0,
             2 => 1.5,
             3 => 2.0,
-            _ => 1.0
+            _ => throw new InvalidSkillConfigurationException(
+                $"Invalid boss skill phase: {Phase}.")
         };
 
-        var damage = (int)(Power * multiplier);
+        var damage = checked((int)(Power * multiplier));
         var attack = new AttackDamage(damage, DamageType, 0, null);
 
         // Start cooldown once activation is committed.

@@ -1,6 +1,7 @@
 ﻿using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Skills;
 using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
@@ -33,7 +34,7 @@ public class UltimateSkillTests
             Power = power,
             Cooldown = cooldown,
             DamageType = DamageType.Hybrid,
-            TargetType = TargetType.SingleEnemy,
+            TargetType = TargetType.AllEnemies,
             RequiredLevel = 3,
             Cost = 10
         };
@@ -93,6 +94,25 @@ public class UltimateSkillTests
         return [.. Enumerable.Range(0, count).Select(_ => GetMonsterTarget(hp))];
     }
 
+    private sealed class ThrowingMonster : Monster
+    {
+        public override AttackResolutionResult TakeDamage(
+            AttackDamage attack)
+        {
+            throw new InvalidOperationException(
+                "Simulated monster damage failure.");
+        }
+    }
+
+    private sealed class ThrowingPlayer : Player
+    {
+        public override AttackResolutionResult TakeDamage(
+            AttackDamage attack)
+        {
+            throw new InvalidOperationException(
+                "Simulated player damage failure.");
+        }
+    }
 
     [TestMethod]
     public void InitializeSkill_SetsPowerAndResetsCooldown()
@@ -236,5 +256,315 @@ public class UltimateSkillTests
         var results = skill.Activate(player, null, enemies);
 
         Assert.AreEqual(2, results.AttackResults.Count(ar => ar.TargetDied));
+    }
+    
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-100)]
+    public void InitializeSkill_InvalidLevel_DoesNotModifySkill(
+        int level)
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill();
+        skill.ElapsedTime = 10;
+
+        var originalPower = skill.Power;
+        var originalCooldown = skill.Cooldown;
+        var originalElapsedTime = skill.ElapsedTime;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => skill.InitializeSkill(level));
+
+        // Assert
+        Assert.AreEqual(originalPower, skill.Power);
+        Assert.AreEqual(originalCooldown, skill.Cooldown);
+        Assert.AreEqual(originalElapsedTime, skill.ElapsedTime);
+    }
+    
+    [TestMethod]
+    public void InitializeSkill_ScalingOverflow_DoesNotModifySkill()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill(
+            power: int.MaxValue,
+            cooldown: 3);
+
+        skill.ElapsedTime = 10;
+
+        var originalPower = skill.Power;
+        var originalCooldown = skill.Cooldown;
+        var originalElapsedTime = skill.ElapsedTime;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => skill.InitializeSkill(10));
+
+        // Assert
+        Assert.AreEqual(originalPower, skill.Power);
+        Assert.AreEqual(originalCooldown, skill.Cooldown);
+        Assert.AreEqual(originalElapsedTime, skill.ElapsedTime);
+    }
+    
+    [TestMethod]
+    public void Activate_NullCaster_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill();
+        skill.InitializeSkill(5);
+        skill.ElapsedTime = skill.Cooldown;
+
+        var target = GetMonsterTarget();
+
+        var originalPower = skill.Power;
+        var originalCooldown = skill.Cooldown;
+        var originalElapsedTime = skill.ElapsedTime;
+        var originalHealth = target.CurrentHealth;
+
+        // Act
+        Assert.ThrowsException<ArgumentNullException>(
+            () => skill.Activate(null!, singleEnemy: target));
+
+        // Assert
+        Assert.AreEqual(originalPower, skill.Power);
+        Assert.AreEqual(originalCooldown, skill.Cooldown);
+        Assert.AreEqual(originalElapsedTime, skill.ElapsedTime);
+        Assert.AreEqual(originalHealth, target.CurrentHealth);
+    }
+    
+    [TestMethod]
+    public void Activate_NegativePower_DoesNotConsumeResources()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill();
+        var player = GetPlayerCaster(level: 5);
+        var target = GetMonsterTarget();
+
+        skill.InitializeSkill(player.Level);
+        skill.ElapsedTime = skill.Cooldown;
+        skill.Power = -10;
+
+        var originalResource = player.Archetype.CurrentResource;
+        var originalElapsedTime = skill.ElapsedTime;
+        var originalHealth = target.CurrentHealth;
+        var originalActionCount = player.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => skill.Activate(player, singleEnemy: target));
+
+        // Assert
+        Assert.AreEqual(
+            originalResource,
+            player.Archetype.CurrentResource);
+
+        Assert.AreEqual(originalElapsedTime, skill.ElapsedTime);
+        Assert.AreEqual(originalHealth, target.CurrentHealth);
+        Assert.AreEqual(originalActionCount, player.ActionItems.Count);
+    }
+    
+    [TestMethod]
+    public void Activate_LevelScalingOverflow_DoesNotConsumeResources()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill(
+            power: int.MaxValue,
+            cooldown: 3);
+
+        skill.InitializeSkill(3);
+        skill.ElapsedTime = skill.Cooldown;
+
+        var player = GetPlayerCaster(level: 10);
+        var target = GetMonsterTarget();
+
+        var originalResource = player.Archetype.CurrentResource;
+        var originalPower = skill.Power;
+        var originalCooldown = skill.Cooldown;
+        var originalElapsedTime = skill.ElapsedTime;
+        var originalHealth = target.CurrentHealth;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => skill.Activate(player, singleEnemy: target));
+
+        // Assert
+        Assert.AreEqual(
+            originalResource,
+            player.Archetype.CurrentResource);
+
+        Assert.AreEqual(originalPower, skill.Power);
+        Assert.AreEqual(originalCooldown, skill.Cooldown);
+        Assert.AreEqual(originalElapsedTime, skill.ElapsedTime);
+        Assert.AreEqual(originalHealth, target.CurrentHealth);
+    }
+    
+    [TestMethod]
+    public void Activate_InsufficientResources_DoesNotResetCooldown()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill();
+        var player = GetPlayerCaster(level: 5, resource: 5);
+        var target = GetMonsterTarget();
+
+        skill.InitializeSkill(player.Level);
+        skill.ElapsedTime = skill.Cooldown;
+
+        var originalResource = player.Archetype.CurrentResource;
+        var originalElapsedTime = skill.ElapsedTime;
+        var originalHealth = target.CurrentHealth;
+        var originalActionCount = player.ActionItems.Count;
+
+        // Act
+        Assert.ThrowsException<SkillResourceException>(
+            () => skill.Activate(player, singleEnemy: target));
+
+        // Assert
+        Assert.AreEqual(
+            originalResource,
+            player.Archetype.CurrentResource);
+
+        Assert.AreEqual(originalElapsedTime, skill.ElapsedTime);
+        Assert.AreEqual(originalHealth, target.CurrentHealth);
+        Assert.AreEqual(originalActionCount, player.ActionItems.Count);
+
+        Assert.IsTrue(skill.IsReady);
+    }
+    
+    [TestMethod]
+    public void Activate_PlayerTargetThrows_ConsumesResourcesAndResetsCooldown()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill();
+        var player = GetPlayerCaster(level: 5, resource: 50);
+
+        var target = new ThrowingMonster
+        {
+            Name = "Throwing Monster",
+            MaxHealth = 100,
+            CurrentHealth = 100,
+            DodgeChance = 0
+        };
+
+        skill.InitializeSkill(player.Level);
+        skill.ElapsedTime = skill.Cooldown;
+
+        var originalResource = player.Archetype.CurrentResource;
+        var originalHealth = target.CurrentHealth;
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => skill.Activate(player, singleEnemy: target));
+
+        // Assert
+        StringAssert.Contains(
+            exception.Message,
+            "Simulated monster damage failure");
+
+        Assert.AreEqual(
+            originalResource - skill.Cost,
+            player.Archetype.CurrentResource);
+
+        Assert.AreEqual(originalHealth, target.CurrentHealth);
+
+        Assert.AreEqual(0, skill.ElapsedTime);
+        Assert.IsTrue(skill.IsOnCooldown);
+    }
+    
+    [TestMethod]
+    public void Activate_MonsterTargetThrows_ResetsCooldown()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill();
+        var monster = GetMonsterCaster(level: 5);
+
+        var target = new ThrowingPlayer
+        {
+            Name = "Throwing Player",
+            MaxHealth = 100,
+            CurrentHealth = 100,
+            DodgeChance = 0,
+            Archetype = new Archetype(20)
+        };
+
+        skill.InitializeSkill(monster.Level);
+        skill.ElapsedTime = skill.Cooldown;
+
+        var originalHealth = target.CurrentHealth;
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => skill.Activate(monster, singleEnemy: target));
+
+        // Assert
+        StringAssert.Contains(
+            exception.Message,
+            "Simulated player damage failure");
+
+        Assert.AreEqual(originalHealth, target.CurrentHealth);
+
+        Assert.AreEqual(0, skill.ElapsedTime);
+        Assert.IsTrue(skill.IsOnCooldown);
+    }
+    
+    [TestMethod]
+    public void Activate_AllEnemies_SecondTargetThrows_ResetsCooldown()
+    {
+        // Arrange
+        var skill = GetMultipleEnemyUltimateSkill();
+        skill.TargetType = TargetType.AllEnemies;
+
+        var player = GetPlayerCaster(level: 5, resource: 50);
+
+        var firstTarget = GetMonsterTarget(hp: 100);
+
+        var secondTarget = new ThrowingMonster
+        {
+            Name = "Throwing Monster",
+            MaxHealth = 100,
+            CurrentHealth = 100,
+            DodgeChance = 0
+        };
+
+        var targets = new List<ITargetable>
+        {
+            firstTarget,
+            secondTarget
+        };
+
+        skill.InitializeSkill(player.Level);
+        skill.ElapsedTime = skill.Cooldown;
+
+        var originalResource = player.Archetype.CurrentResource;
+        var originalFirstHealth = firstTarget.CurrentHealth;
+        var originalSecondHealth = secondTarget.CurrentHealth;
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => skill.Activate(
+                player,
+                multipleEnemies: targets));
+
+        // Assert
+        StringAssert.Contains(
+            exception.Message,
+            "Simulated monster damage failure");
+
+        // First target was successfully damaged.
+        Assert.IsTrue(firstTarget.CurrentHealth < originalFirstHealth);
+
+        // Second target threw before taking damage.
+        Assert.AreEqual(
+            originalSecondHealth,
+            secondTarget.CurrentHealth);
+
+        // Partial execution still consumes resources.
+        Assert.AreEqual(
+            originalResource - skill.Cost,
+            player.Archetype.CurrentResource);
+
+        // The ultimate enters cooldown.
+        Assert.AreEqual(0, skill.ElapsedTime);
+        Assert.IsTrue(skill.IsOnCooldown);
     }
 }

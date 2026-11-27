@@ -20,12 +20,31 @@ public class UltimateSkill : DamageSkill
 
     public override void InitializeSkill(int level)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        ArgumentOutOfRangeException.ThrowIfNegative(Power);
+        ArgumentOutOfRangeException.ThrowIfNegative(Cooldown);
+
+        var previousBasePower = _basePower;
+        var previousBaseCooldown = _baseCooldown;
+        var previousScaledLevel = _previousScaledLevel;
+
         _basePower = Power;
         _baseCooldown = Cooldown;
         _previousScaledLevel = int.MinValue;
 
+        try
+        {
+            ScalePowerWithLevel(level);
+        }
+        catch
+        {
+            _basePower = previousBasePower;
+            _baseCooldown = previousBaseCooldown;
+            _previousScaledLevel = previousScaledLevel;
+            throw;
+        }
+
         Reset();
-        ScalePowerWithLevel(level);
     }
 
     public override SkillResolutionResult Activate(ITargetable caster, ITargetable? singleEnemy = null, List<ITargetable>? multipleEnemies = null)
@@ -37,6 +56,9 @@ public class UltimateSkill : DamageSkill
             ScalePowerWithLevel(p.Level);
         else if (caster is Monster m)
             ScalePowerWithLevel(m.Level);
+        
+        // Scaling can change Power.
+        ArgumentOutOfRangeException.ThrowIfNegative(Power);
 
         if (!IsReady)
             throw new SkillCooldownException();
@@ -50,13 +72,14 @@ public class UltimateSkill : DamageSkill
         }
         else if (caster is Monster monster)
         {
-            switch (TargetType)
+            try
             {
-                case TargetType.SingleEnemy:
-                    monster.AddActionItem(this);
-                    results.Add(singleEnemy!.TakeDamage(attack));
-                    Reset();
-                    break;
+                monster.AddActionItem(this);
+                results.Add(singleEnemy!.TakeDamage(attack));
+            }
+            finally
+            {
+                Reset();
             }
         }
 
@@ -69,39 +92,59 @@ public class UltimateSkill : DamageSkill
 
         List<AttackResolutionResult> results = new();
 
-        switch (TargetType)
+        try
         {
-            case TargetType.SingleEnemy when singleEnemy is Monster monster:
-                player.AddActionItem(this);
-                results.Add(monster.TakeDamage(attack));
-                break;
+            switch (TargetType)
+            {
+                case TargetType.SingleEnemy:
+                    player.AddActionItem(this);
+                    results.Add(singleEnemy!.TakeDamage(attack));
+                    break;
 
-            case TargetType.AllEnemies:
-                player.AddActionItem(this);
+                case TargetType.AllEnemies:
+                    player.AddActionItem(this);
 
-                foreach (var target in multipleEnemies!)
-                {
-                    results.Add(target.TakeDamage(attack));
-                }
-                break;
+                    foreach (var target in multipleEnemies!)
+                    {
+                        results.Add(target.TakeDamage(attack));
+                    }
+                    break;
+            }
         }
-        
-        Reset();
-        
+        finally
+        {
+            Reset();
+        }
+
         return results;
     }
 
     private void ScalePowerWithLevel(int level)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+
         if (level == _previousScaledLevel)
             return;
-    
-        var levelScale = Math.Max(1, level - 3);
-        var powerMultiplier = (int)(1 + (Math.Pow(levelScale, 1.2) / 5));
-    
-        Power = _basePower * powerMultiplier;
-        Cooldown = _baseCooldown + level % 2;
-    
+
+        var levelScale = Math.Max(1L, (long)level - 3);
+
+        var multiplier = 1 + Math.Pow(levelScale, 1.2) / 5;
+
+        if (!double.IsFinite(multiplier) ||
+            multiplier > int.MaxValue)
+        {
+            throw new OverflowException(
+                "Ultimate skill power multiplier exceeds the supported range.");
+        }
+
+        var powerMultiplier = (int)multiplier;
+
+        // Calculate everything before updating the skill.
+        var newPower = checked(_basePower * powerMultiplier);
+        var newCooldown = checked(_baseCooldown + level % 2);
+
+        Power = newPower;
+        Cooldown = newCooldown;
         _previousScaledLevel = level;
     }
 

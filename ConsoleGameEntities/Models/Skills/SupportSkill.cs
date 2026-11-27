@@ -24,6 +24,15 @@ public class SupportSkill : Skill
 
         ValidateCasterLevel(caster);
         ValidateSupportTargets(caster, singleEnemy, multipleEnemies);
+        
+        if (StatAffected != StatType.Health)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Duration);
+
+            if (Duration >= Cooldown)
+                throw new InvalidSkillConfigurationException(
+                    "Support effect duration must be shorter than cooldown.");
+        }
 
         return ExecuteSkill(caster, singleEnemy, multipleEnemies);
     }
@@ -34,41 +43,51 @@ public class SupportSkill : Skill
             ConsumePlayerResources(player);
 
         var appliedCount = 0;
-        
-        switch (TargetType)
+
+        try
         {
-            case TargetType.Self:
-                appliedCount = TryApplyEffect(self, self) ? 1 : 0;
-                break;
+            switch (TargetType)
+            {
+                case TargetType.Self:
+                    appliedCount = TryApplyEffect(self, self) ? 1 : 0;
+                    break;
 
-            case TargetType.SingleEnemy:
-                appliedCount = TryApplyEffect(self, singleEnemy!) ? 1 : 0;
-                break;
+                case TargetType.SingleEnemy:
+                    appliedCount = TryApplyEffect(self, singleEnemy!) ? 1 : 0;
+                    break;
 
-            case TargetType.AllEnemies:
-                foreach (var target in multipleEnemies!)
-                {
-                    if (TryApplyEffect(self, target))
-                        appliedCount++;
-                }
-                break;
+                case TargetType.AllEnemies:
+                    foreach (var target in multipleEnemies!)
+                    {
+                        if (TryApplyEffect(self, target))
+                            appliedCount++;
+                    }
+                    break;
+            }
+
+            if (appliedCount == 0 && self is Player)
+                throw new InvalidTargetException("Support");
+
+            self.AddActionItem(this);
+            ElapsedTime = 0;
+
+            return new SkillResolutionResult(this, []);
         }
-
-        if (appliedCount == 0 && self is Player p)
+        catch
         {
-            RefundPlayerResources(p);
-            throw new InvalidTargetException("Support");
+            if (appliedCount == 0)
+            {
+                if (self is Player p)
+                    RefundPlayerResources(p);
+            }
+            else
+            {
+                // At least one effect succeeded, so the skill was used.
+                ElapsedTime = 0;
+            }
+
+            throw;
         }
-
-        self.AddActionItem(this);
-        ElapsedTime = 0;
-
-        return new SkillResolutionResult(this, []);
-    }
-
-    public override void UpdateElapsedTime()
-    {
-        ElapsedTime++;
     }
 
     private bool TryApplyEffect(ITargetable caster, ITargetable target)

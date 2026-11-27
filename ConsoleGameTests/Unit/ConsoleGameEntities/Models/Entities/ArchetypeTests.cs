@@ -1,4 +1,5 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Exceptions.Skills;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -40,7 +41,7 @@ public class ArchetypeTests
         var archetype = CreateArchetype();
         archetype.UseResource(9);
 
-        Assert.ThrowsException<InvalidOperationException>(() => archetype.UseResource(3));
+        Assert.ThrowsException<SkillResourceException>(() => archetype.UseResource(3));
     }
 
     [TestMethod]
@@ -175,7 +176,7 @@ public class ArchetypeTests
         var archetype = CreateArchetype();
         archetype.UseResource(8);
 
-        Assert.ThrowsException<InvalidOperationException>(
+        Assert.ThrowsException<SkillResourceException>(
             () => archetype.UseResource(3));
 
         Assert.AreEqual(2, archetype.CurrentResource);
