@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
+using ConsoleGameEntities.Exceptions.Runes;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Runes;
@@ -18,14 +19,18 @@ public class WeaponRune : Rune
         RarityLevel.Epic => 12.0,
         RarityLevel.Legendary => 20.0,
         RarityLevel.Mythic => 35.0,
-        _ => 0.0
+        _ => throw new RuneException("Invalid Rune Rarity")
     };
 
     public (int Damage, bool StatusEffectApplied) Use(int tier)
     {
-        var damage = Power * tier;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
+        ArgumentOutOfRangeException.ThrowIfNegative(Power);
 
-        var applyStatus = Random.Shared.NextDouble() < (StatusEffectChance / 100.0);
+        var damage = checked(Power * tier);
+
+        var applyStatus =
+            Random.Shared.NextDouble() < StatusEffectChance / 100.0;
 
         return (damage, applyStatus);
     }

@@ -9,6 +9,9 @@ public class ArmorRune : Rune
     
     public int Use(int tier)
     {
-        return Power * tier;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
+        ArgumentOutOfRangeException.ThrowIfNegative(Power);
+
+        return checked(Power * tier);
     }
 }

@@ -1,12 +1,10 @@
-﻿
-
+﻿using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Runes;
-
 
 [TestClass]
 public class EquippedRuneTests
@@ -37,7 +35,7 @@ public class EquippedRuneTests
             InventoryRune = inventoryRune
         };
     }
-    
+
     [TestMethod]
     public void ApplyStatusEffect_CommonRarity_SucceedsBelowProbabilityThreshold()
     {
@@ -104,10 +102,9 @@ public class EquippedRuneTests
     {
         var equippedRune = CreateEquippedRune(RarityLevel.Common);
 
-        Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => equippedRune.ApplyStatusEffect(roll));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.ApplyStatusEffect(roll));
     }
-    
+
     [TestMethod]
     [DataRow(RarityLevel.Common, 1, 1)]
     [DataRow(RarityLevel.Common, 3, 3)]
@@ -126,7 +123,7 @@ public class EquippedRuneTests
 
         Assert.AreEqual(expectedPower, equippedRune.GetStatusEffectPower());
     }
-    
+
     [TestMethod]
     [DataRow(2, 1, 1)]
     [DataRow(2, 2, 2)]
@@ -148,7 +145,7 @@ public class EquippedRuneTests
 
         Assert.AreEqual(expectedDamage, result.dotDamage);
     }
-    
+
     [TestMethod]
     public void GetDoTDamage_NeverReturnsLessThanOne()
     {
@@ -159,7 +156,7 @@ public class EquippedRuneTests
 
         Assert.AreEqual(1, result.dotDamage);
     }
-    
+
     [TestMethod]
     [DataRow(ElementType.Fire, ElementDamageType.Burning)]
     [DataRow(ElementType.Lightning, ElementDamageType.Static)]
@@ -178,7 +175,7 @@ public class EquippedRuneTests
 
         Assert.AreEqual(expectedType, result.dotDamageType);
     }
-    
+
     [TestMethod]
     [DataRow(ElementType.Fire, ElementalStatusEffectType.Charred)]
     [DataRow(ElementType.Lightning, ElementalStatusEffectType.Shocked)]
@@ -194,5 +191,180 @@ public class EquippedRuneTests
         ((WeaponRune)equippedRune.InventoryRune.Rune).Element = element;
 
         Assert.AreEqual(expectedStatus, equippedRune.GetElementalStatusEffect());
+    }
+
+
+    [DataTestMethod]
+    [DataRow(5, 1, 5)]
+    [DataRow(5, 2, 10)]
+    [DataRow(5, 3, 15)]
+    [DataRow(10, 3, 30)]
+    public void GetElementalAttack_ValidTier_ReturnsScaledDamage(
+        int power,
+        int tier,
+        int expectedDamage)
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+        equippedRune.InventoryRune.Rune.Power = power;
+        equippedRune.Tier = tier;
+
+        // Act
+        var result = equippedRune.GetElementalAttack();
+
+        // Assert
+        Assert.AreEqual(expectedDamage, result);
+    }
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-100)]
+    public void GetElementalAttack_InvalidTier_ThrowsArgumentOutOfRangeException(
+        int tier)
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+        equippedRune.Tier = tier;
+
+        var originalPower = equippedRune.InventoryRune.Rune.Power;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.GetElementalAttack());
+
+        // Assert
+        Assert.AreEqual(tier, equippedRune.Tier);
+        Assert.AreEqual(originalPower, equippedRune.InventoryRune.Rune.Power);
+    }
+
+    [TestMethod]
+    public void GetElementalAttack_NegativePower_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+        equippedRune.InventoryRune.Rune.Power = -10;
+        equippedRune.Tier = 2;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.GetElementalAttack());
+
+        // Assert
+        Assert.AreEqual(-10, equippedRune.InventoryRune.Rune.Power);
+        Assert.AreEqual(2, equippedRune.Tier);
+    }
+
+    [TestMethod]
+    public void GetElementalAttack_Overflow_ThrowsOverflowException()
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+        equippedRune.InventoryRune.Rune.Power = int.MaxValue;
+        equippedRune.Tier = 2;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(() => equippedRune.GetElementalAttack());
+
+        // Assert
+        Assert.AreEqual(int.MaxValue, equippedRune.InventoryRune.Rune.Power);
+        Assert.AreEqual(2, equippedRune.Tier);
+    }
+
+
+    [TestMethod]
+    public void GetDoTDamage_MaxIntPower_DoesNotOverflowRounding()
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+        equippedRune.InventoryRune.Rune.Power = int.MaxValue;
+        equippedRune.Tier = 1;
+
+        // Act
+        var result = equippedRune.GetDoTDamage();
+
+        // Assert
+        Assert.AreEqual(1_073_741_824, result.dotDamage);
+        Assert.AreEqual(ElementDamageType.Burning, result.dotDamageType);
+    }
+
+    [TestMethod]
+    public void GetDoTDamage_DamageOverflow_ThrowsOverflowException()
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+        equippedRune.InventoryRune.Rune.Power = int.MaxValue;
+        equippedRune.Tier = 2;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(() => equippedRune.GetDoTDamage());
+
+        // Assert
+        Assert.AreEqual(int.MaxValue, equippedRune.InventoryRune.Rune.Power);
+        Assert.AreEqual(2, equippedRune.Tier);
+    }
+
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-100)]
+    public void GetStatusEffectPower_InvalidTier_ThrowsArgumentOutOfRangeException(
+        int tier)
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+        equippedRune.Tier = tier;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.GetStatusEffectPower());
+
+        // Assert
+        Assert.AreEqual(tier, equippedRune.Tier);
+    }
+
+    [DataTestMethod]
+    [DataRow(-1)]
+    [DataRow(6)]
+    [DataRow(int.MaxValue)]
+    public void GetStatusEffectPower_InvalidRarity_ThrowsRuneException(
+        int rarityValue)
+    {
+        // Arrange
+        var rarity = (RarityLevel)rarityValue;
+        var equippedRune = CreateEquippedRune(rarity);
+
+        // Act
+        Assert.ThrowsException<RuneException>(() => equippedRune.GetStatusEffectPower());
+
+        // Assert
+        Assert.AreEqual(rarity, equippedRune.InventoryRune.Rune.Rarity);
+    }
+
+    [TestMethod]
+    public void GetStatusEffectPower_Overflow_ThrowsOverflowException()
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Mythic);
+        equippedRune.Tier = int.MaxValue;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(() => equippedRune.GetStatusEffectPower());
+
+        // Assert
+        Assert.AreEqual(int.MaxValue, equippedRune.Tier);
+        Assert.AreEqual(RarityLevel.Mythic, equippedRune.InventoryRune.Rune.Rarity);
+    }
+
+
+    [TestMethod]
+    public void ApplyStatusEffect_NaN_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange
+        var equippedRune = CreateEquippedRune(RarityLevel.Common);
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.ApplyStatusEffect(double.NaN));
+
+        // Assert
+        Assert.AreEqual(RarityLevel.Common, equippedRune.InventoryRune.Rune.Rarity);
     }
 }

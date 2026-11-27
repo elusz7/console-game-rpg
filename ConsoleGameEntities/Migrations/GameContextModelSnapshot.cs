@@ -408,8 +408,7 @@ namespace ConsoleGameEntities.Migrations
                         .IsUnique()
                         .HasFilter("[WeaponId] IS NOT NULL");
 
-                    b.HasIndex("InventoryId", "RuneId", "Tier")
-                        .IsUnique();
+                    b.HasIndex("InventoryId", "RuneId", "Tier");
 
                     b.ToTable("EquippedRunes", t =>
                         {
@@ -433,7 +432,8 @@ namespace ConsoleGameEntities.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.HasKey("Id");
 
@@ -458,7 +458,10 @@ namespace ConsoleGameEntities.Migrations
 
                     b.HasIndex("IngredientId");
 
-                    b.ToTable("MonsterDrops");
+                    b.ToTable("MonsterDrops", t =>
+                        {
+                            t.HasCheckConstraint("CK_MonsterDrop_DropRate_Range", "[DropRate] >= 0 AND [DropRate] <= 100");
+                        });
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Runes.Recipes.Recipe", b =>
@@ -471,7 +474,8 @@ namespace ConsoleGameEntities.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("RuneId")
                         .HasColumnType("int");
@@ -508,7 +512,10 @@ namespace ConsoleGameEntities.Migrations
                     b.HasIndex("RecipeId", "IngredientId")
                         .IsUnique();
 
-                    b.ToTable("RecipeIngredients");
+                    b.ToTable("RecipeIngredients", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecipeIngredient_Quantity_Positive", "[Quantity] > 0");
+                        });
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Runes.Rune", b =>
@@ -524,7 +531,8 @@ namespace ConsoleGameEntities.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("Power")
                         .HasColumnType("int");
@@ -534,8 +542,8 @@ namespace ConsoleGameEntities.Migrations
 
                     b.Property<string>("RuneType")
                         .IsRequired()
-                        .HasMaxLength(13)
-                        .HasColumnType("nvarchar(13)");
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.HasKey("Id");
 
@@ -887,12 +895,12 @@ namespace ConsoleGameEntities.Migrations
                     b.HasOne("ConsoleGameEntities.Models.Items.Armor", "Armor")
                         .WithOne("EquippedRune")
                         .HasForeignKey("ConsoleGameEntities.Models.Runes.EquippedRune", "ArmorId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("ConsoleGameEntities.Models.Items.Weapon", "Weapon")
                         .WithOne("EquippedRune")
                         .HasForeignKey("ConsoleGameEntities.Models.Runes.EquippedRune", "WeaponId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("ConsoleGameEntities.Models.Entities.Inventories.InventoryRune", "InventoryRune")
                         .WithMany("EquippedRunes")

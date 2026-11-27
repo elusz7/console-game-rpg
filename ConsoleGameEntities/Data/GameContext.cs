@@ -147,8 +147,28 @@ namespace ConsoleGameEntities.Data
                 .HasDiscriminator<string>(r => r.RuneType)
                 .HasValue<WeaponRune>("WeaponRune")
                 .HasValue<ArmorRune>("ArmorRune");
+            
+            modelBuilder.Entity<Rune>()
+                .Property(r => r.Name)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            modelBuilder.Entity<Rune>()
+                .Property(r => r.RuneType)
+                .HasMaxLength(32)
+                .IsRequired();
+            
+            modelBuilder.Entity<Ingredient>()
+                .Property(i => i.Name)
+                .HasMaxLength(100)
+                .IsRequired();
 
 // Configure Recipe-to-Rune relationship.
+            modelBuilder.Entity<Recipe>()
+                .Property(r => r.Name)
+                .HasMaxLength(100)
+                .IsRequired();
+            
             modelBuilder.Entity<Recipe>()
                 .HasOne(r => r.Rune)
                 .WithOne(r => r.Recipe)
@@ -167,6 +187,12 @@ namespace ConsoleGameEntities.Data
                 .WithMany()
                 .HasForeignKey(ri => ri.IngredientId)
                 .OnDelete(DeleteBehavior.Restrict);
+            
+            modelBuilder.Entity<RecipeIngredient>()
+                .ToTable(t =>
+                    t.HasCheckConstraint(
+                        "CK_RecipeIngredient_Quantity_Positive",
+                        "[Quantity] > 0"));
 
             // Prevent duplicate ingredient entries within a recipe.
             modelBuilder.Entity<RecipeIngredient>()
@@ -192,6 +218,11 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<MonsterDrop>()
                 .Property(md => md.DropRate)
                 .HasColumnType("decimal(5,2)");
+            
+            modelBuilder.Entity<MonsterDrop>()
+                .ToTable(t => t.HasCheckConstraint(
+                    "CK_MonsterDrop_DropRate_Range",
+                    "[DropRate] >= 0 AND [DropRate] <= 100"));
             
             // Configure EquippedRune relationships
             modelBuilder.Entity<EquippedRune>()

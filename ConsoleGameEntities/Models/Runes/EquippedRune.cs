@@ -21,9 +21,12 @@ public class EquippedRune
 
     public int GetElementalAttack()
     {
-        return InventoryRune.Rune.Power * Tier;
-    }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Tier);
+        ArgumentOutOfRangeException.ThrowIfNegative(InventoryRune.Rune.Power);
 
+        return checked(InventoryRune.Rune.Power * Tier);
+    }
+    
     public bool ApplyStatusEffect()
     {
         return ApplyStatusEffect(Random.Shared.NextDouble());
@@ -31,7 +34,7 @@ public class EquippedRune
 
     internal bool ApplyStatusEffect(double roll)
     {
-        if (roll is < 0.0 or >= 1.0)
+        if (double.IsNaN(roll) || roll is < 0.0 or >= 1.0)
             throw new ArgumentOutOfRangeException(nameof(roll));
 
         var chance = InventoryRune.Rune.Rarity switch
@@ -50,12 +53,25 @@ public class EquippedRune
 
     public int GetStatusEffectPower()
     {
-        return (int)InventoryRune.Rune.Rarity + Tier;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Tier);
+
+        var rarity = InventoryRune.Rune.Rarity;
+
+        if (!Enum.IsDefined(rarity))
+            throw new RuneException("Invalid Rune Rarity");
+
+        return checked((int)rarity + Tier);
     }
     
     public (int dotDamage, ElementDamageType dotDamageType) GetDoTDamage()
     {
-        return (Math.Max(1, (InventoryRune.Rune.Power * Tier + 1) / 2), GetElementDotType(InventoryRune.Rune.Element));
+        var elementalDamage = GetElementalAttack();
+
+        var dotDamage = Math.Max(1, (int)(((long)elementalDamage + 1) / 2));
+
+        var dotType = GetElementDotType(InventoryRune.Rune.Element);
+
+        return (dotDamage, dotType);
     }
 
     public ElementalStatusEffectType GetElementalStatusEffect()
