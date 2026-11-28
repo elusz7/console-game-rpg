@@ -1,14 +1,10 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
-using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes.Recipes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Services;
 

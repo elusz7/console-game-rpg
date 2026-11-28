@@ -17,42 +17,45 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
     
     private readonly ILootService _lootService =  lootService ?? throw new ArgumentNullException(nameof(lootService));
 
-    // Returns the items successfully collected so AdventureService can display them.
-    public void AdvanceToNextFloor(GameSession session, bool generateRandomMap)
+    
+    public void AdvanceToNextFloor(
+        GameSession session,
+        bool generateRandomMap)
     {
-        //Ensure that session exists
         ArgumentNullException.ThrowIfNull(session);
 
-        // Keep a reference to the current player and floor.
         var player = session.Player;
         var currentFloor = session.CurrentFloor;
 
-        // Remember whether the player has already met the merchant.
-        // This progress carries over to the next floor.
-        bool merchant = currentFloor.HasMetMerchant;
+        var merchant = currentFloor.HasMetMerchant;
 
-        // Level up the player before generating the next floor.
-        player.LevelUp();
+        // Calculate the next level without changing the player.
+        var nextLevel = checked(player.Level + 1);
 
-        // Collect any treasure remaining on the current floor.
+        // Generate and validate the next floor first.
+        var nextFloor = _floorFactory.CreateFloor(
+            nextLevel,
+            session.IsCampaign,
+            generateRandomMap);
+
+        var entrance = nextFloor.GetEntrance();
+
+        // Prepare the new floor without changing the session.
+        nextFloor.HasMetMerchant = merchant;
+
+        // Collect remaining loot while still on the old floor.
+        // If this fails, the player has NOT leveled up.
         foreach (var monster in currentFloor.Monsters.ToList())
         {
             _lootService.LootMonster(session, monster);
         }
 
-        // Generate the next floor using the player's updated level.
-        var nextFloor = _floorFactory.CreateFloor(
-            player.Level,
-            session.IsCampaign,
-            generateRandomMap);
+        // Looting succeeded. Award the level exactly once.
+        player.LevelUp();
 
-        // Update the session through its controlled state-changing method.
+        // Commit the transition.
+        player.CurrentRoom = entrance;
         session.SetCurrentFloor(nextFloor);
-
-        // Preserve merchant progress between floors.
-        nextFloor.HasMetMerchant = merchant;
-
-        // Place the player at the entrance of the new floor.
-        player.CurrentRoom = nextFloor.GetEntrance();
     }
+
 }

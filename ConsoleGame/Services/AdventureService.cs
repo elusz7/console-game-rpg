@@ -5,7 +5,6 @@ using ConsoleGameEntities.Models.Entities;
 using static ConsoleGame.Helpers.AdventureEnums;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
-using ConsoleGame.Menus;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 
@@ -57,14 +56,14 @@ public class AdventureService(
     private GameSession Session =>
         _session ?? throw new InvalidOperationException("No active game session.");
 
-    private bool HasRested = false;
+    private bool _hasRested;
 
 
     private bool SetUp(bool isCampaign)
     {
         // Clear any previous session before starting a new one.
         _session = null;
-        HasRested = false;
+        _hasRested = false;
 
         _outputManager.Clear();
 
@@ -91,10 +90,10 @@ public class AdventureService(
         }
 
         // Introduce the selected player.
-        if (isCampaign)
-            _outputManager.WriteLine($"\nYou are starting a campaign with {player.Name}!", ConsoleColor.Green);
-        else
-            _outputManager.WriteLine($"\nYou are adventuring with {player.Name}!", ConsoleColor.Green);
+        _outputManager.WriteLine(
+            isCampaign
+                ? $"\nYou are starting a campaign with {player.Name}!"
+                : $"\nYou are adventuring with {player.Name}!", ConsoleColor.Green);
 
         _outputManager.Display();
 
@@ -198,7 +197,7 @@ public class AdventureService(
                             _outputManager.WriteLine();
                             _mapManager.DisplayMap();
                             Rest();
-                            HasRested = true;
+                            _hasRested = true;
                             break;
                         case AdventureOptions.Merchant:
                             _merchantHelper.Meeting(Session.CurrentFloor, Session.Player);
@@ -211,7 +210,7 @@ public class AdventureService(
                             // Delegate room movement and state updates to RoomNavigationService.
                             _roomNavigationService.ChangeCurrentRoom(Session, direction);
                             roomChanged = true;
-                            HasRested = false;
+                            _hasRested = false;
                             _outputManager.Clear();
                             _outputManager.WriteLine();
                             break;
@@ -345,7 +344,7 @@ public class AdventureService(
 
     private void Examine()
     {
-        var monsters = Session.Player.CurrentRoom?.Monsters?.Where(m => m.CurrentHealth <= 0).ToList() ?? [];
+        var monsters = Session.Player.CurrentRoom?.Monsters.Where(m => m.CurrentHealth <= 0).ToList() ?? [];
 
         if (monsters.Count == 0)
         {
@@ -402,7 +401,7 @@ public class AdventureService(
         var options = new Dictionary<string, AdventureOptions>();
 
         var currentRoom = Session.Player.CurrentRoom ?? throw new InvalidOperationException("Current room is null.");
-        var monsters = currentRoom.Monsters ?? [];
+        var monsters = currentRoom.Monsters;
         var aliveMonsters = monsters.Where(m => m.CurrentHealth > 0).ToList();
 
         if (aliveMonsters.Count > 0)
@@ -418,24 +417,21 @@ public class AdventureService(
         {
             if (currentRoom == Session.CurrentFloor.GetEntrance())
             {
-                if (!HasRested)
+                if (!_hasRested)
                     AddMenuOption(options, "Rest", AdventureOptions.Rest);
                 AddMenuOption(options, "Speak To Merchant", AdventureOptions.Merchant);
                 AddMenuOption(options, "Manage Equipment", AdventureOptions.Equipment);
                 AddMenuOption(options, "Craft Runes", AdventureOptions.Craft);
             }
 
-            var directions = currentRoom.GetConnections() ?? [];
+            var directions = currentRoom.GetConnections();
             foreach (var direction in directions)
             {
                 AddMenuOption(options, $"Go {direction.Key}", AdventureOptions.Move);
             }
         }
 
-        if (Session.IsCampaign)
-            AddMenuOption(options, "Quit Campaigning", AdventureOptions.Quit);
-        else
-            AddMenuOption(options, "Quit Adventuring", AdventureOptions.Quit);
+        AddMenuOption(options, Session.IsCampaign ? "Quit Campaigning" : "Quit Adventuring", AdventureOptions.Quit);
 
         return options;
     }

@@ -1,12 +1,10 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
-using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Runes.Recipes;
@@ -21,8 +19,8 @@ public class LootServiceTests
     // The service being tested.
     private readonly Mock<IMonsterDropDao> _monsterDropDaoMock = new();
 
-    private Mock<IItemFactory> _itemFactory = new();
-    private Mock<IRandomProvider> _randomProvider = new();
+    private readonly Mock<IItemFactory> _itemFactory = new();
+    private readonly Mock<IRandomProvider> _randomProvider = new();
 
     private LootService _service;
 
@@ -44,7 +42,7 @@ public class LootServiceTests
             {
                 Name = "Warrior",
                 HealthBase = 10,
-                ArchetypeType = ModelEnums.ArchetypeType.Martial
+                ArchetypeType = ArchetypeType.Martial
             }
         };
 

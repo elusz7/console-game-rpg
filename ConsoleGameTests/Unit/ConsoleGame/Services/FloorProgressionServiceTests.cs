@@ -1,4 +1,5 @@
-﻿using ConsoleGame.Factories.Interfaces;
+﻿using ConsoleGame.Factories;
+using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
@@ -298,4 +299,427 @@ public class FloorProgressionServiceTests
                 It.IsAny<IMonster>()),
             Times.Exactly(3));
     }
+    
+    [TestMethod]
+    public void AdvanceToNextFloor_NullSession_ThrowsArgumentNullException()
+    {
+        // Act
+        Assert.ThrowsException<ArgumentNullException>(
+            () => _service.AdvanceToNextFloor(null!, false));
+
+        // Assert
+        _floorFactoryMock.Verify(
+            f => f.CreateFloor(
+                It.IsAny<int>(),
+                It.IsAny<bool>(),
+                It.IsAny<bool>()),
+            Times.Never);
+
+        _lootService.Verify(
+            l => l.LootMonster(
+                It.IsAny<GameSession>(),
+                It.IsAny<IMonster>()),
+            Times.Never);
+    }
+    
+    [TestMethod]
+public void AdvanceToNextFloor_FloorGenerationThrows_DoesNotModifyPlayerOrSession()
+{
+    // Arrange
+    var player = CreatePlayer();
+    var currentFloor = CreateFloor();
+    var session = new GameSession(player, currentFloor, false);
+
+    var monster = new Monster { Name = "Goblin" };
+    currentFloor.Monsters.Add(monster);
+
+    var originalLevel = player.Level;
+    var originalHealth = player.CurrentHealth;
+    var originalMaxHealth = player.MaxHealth;
+    var originalGold = player.Inventory.Gold;
+    var originalCapacity = player.Inventory.Capacity;
+    var originalRoom = player.CurrentRoom;
+    var originalInventory = player.Inventory;
+
+    _floorFactoryMock
+        .Setup(f => f.CreateFloor(
+            originalLevel + 1,
+            false,
+            false))
+        .Throws(new InvalidOperationException(
+            "Simulated floor generation failure."));
+
+    // Act
+    var exception = Assert.ThrowsException<InvalidOperationException>(
+        () => _service.AdvanceToNextFloor(session, false));
+
+    // Assert
+    StringAssert.Contains(
+        exception.Message,
+        "Simulated floor generation failure");
+
+    Assert.AreEqual(originalLevel, player.Level);
+    Assert.AreEqual(originalHealth, player.CurrentHealth);
+    Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+
+    Assert.AreSame(originalRoom, player.CurrentRoom);
+    Assert.AreSame(originalInventory, player.Inventory);
+    Assert.AreSame(currentFloor, session.CurrentFloor);
+    Assert.AreSame(player, session.Player);
+
+    Assert.AreEqual(1, currentFloor.Monsters.Count);
+    Assert.AreSame(monster, currentFloor.Monsters[0]);
+
+    _lootService.Verify(
+        l => l.LootMonster(
+            It.IsAny<GameSession>(),
+            It.IsAny<IMonster>()),
+        Times.Never);
+
+    _floorFactoryMock.Verify(
+        f => f.CreateFloor(
+            originalLevel + 1,
+            false,
+            false),
+        Times.Once);
+}
+
+    [TestMethod]
+    public void AdvanceToNextFloor_MissingEntrance_DoesNotModifyPlayerOrSession()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var currentFloor = CreateFloor();
+
+        var invalidFloor = new Floor(
+            _itemFactory.Object,
+            _randomProvider.Object)
+        {
+            Rooms =
+            [
+                new Room("Battle Room", "No entrance here.")
+            ]
+        };
+
+        var session = new GameSession(player, currentFloor, false);
+        var monster = new Monster { Name = "Goblin" };
+        currentFloor.Monsters.Add(monster);
+
+        var originalLevel = player.Level;
+        var originalHealth = player.CurrentHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalRoom = player.CurrentRoom;
+
+        _floorFactoryMock
+            .Setup(f => f.CreateFloor(
+                originalLevel + 1,
+                false,
+                false))
+            .Returns(invalidFloor);
+
+        // Act
+        Assert.ThrowsException<InvalidOperationException>(
+            () => _service.AdvanceToNextFloor(session, false));
+
+        // Assert
+        Assert.AreEqual(originalLevel, player.Level);
+        Assert.AreEqual(originalHealth, player.CurrentHealth);
+        Assert.AreEqual(originalGold, player.Inventory.Gold);
+
+        Assert.AreSame(originalRoom, player.CurrentRoom);
+        Assert.AreSame(currentFloor, session.CurrentFloor);
+        Assert.AreSame(player, session.Player);
+
+        Assert.IsTrue(currentFloor.Monsters.Contains(monster));
+
+        _lootService.Verify(
+            l => l.LootMonster(
+                It.IsAny<GameSession>(),
+                It.IsAny<IMonster>()),
+            Times.Never);
+    }
+    
+    [TestMethod]
+    public void AdvanceToNextFloor_LevelOverflow_DoesNotModifyPlayerOrSession()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        player.Level = int.MaxValue;
+
+        var currentFloor = CreateFloor();
+        var session = new GameSession(player, currentFloor, false);
+
+        var originalLevel = player.Level;
+        var originalHealth = player.CurrentHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalRoom = player.CurrentRoom;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => _service.AdvanceToNextFloor(session, false));
+
+        // Assert
+        Assert.AreEqual(originalLevel, player.Level);
+        Assert.AreEqual(originalHealth, player.CurrentHealth);
+        Assert.AreEqual(originalGold, player.Inventory.Gold);
+
+        Assert.AreSame(originalRoom, player.CurrentRoom);
+        Assert.AreSame(currentFloor, session.CurrentFloor);
+
+        _floorFactoryMock.Verify(
+            f => f.CreateFloor(
+                It.IsAny<int>(),
+                It.IsAny<bool>(),
+                It.IsAny<bool>()),
+            Times.Never);
+
+        _lootService.Verify(
+            l => l.LootMonster(
+                It.IsAny<GameSession>(),
+                It.IsAny<IMonster>()),
+            Times.Never);
+    }
+    
+    [TestMethod]
+    public void AdvanceToNextFloor_LootThrows_DoesNotChangeCurrentFloor()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var currentFloor = CreateFloor();
+        var nextFloor = CreateFloor();
+
+        var monster = new Monster { Name = "Goblin" };
+        currentFloor.Monsters.Add(monster);
+
+        var session = new GameSession(player, currentFloor, false);
+
+        var originalLevel = player.Level;
+        var originalRoom = player.CurrentRoom;
+
+        _floorFactoryMock
+            .Setup(f => f.CreateFloor(
+                originalLevel + 1,
+                false,
+                false))
+            .Returns(nextFloor);
+
+        _lootService
+            .Setup(l => l.LootMonster(session, monster))
+            .Throws(new InvalidOperationException(
+                "Simulated loot failure."));
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => _service.AdvanceToNextFloor(session, false));
+
+        // Assert
+        StringAssert.Contains(
+            exception.Message,
+            "Simulated loot failure");
+
+        // The floor transition was not committed.
+        Assert.AreSame(currentFloor, session.CurrentFloor);
+        Assert.AreSame(originalRoom, player.CurrentRoom);
+
+        // The monster remains on the previous floor.
+        Assert.IsTrue(currentFloor.Monsters.Contains(monster));
+
+        // Leveling happened before looting in the revised implementation.
+        Assert.AreEqual(originalLevel, player.Level);
+
+        _lootService.Verify(
+            l => l.LootMonster(session, monster),
+            Times.Once);
+
+        _floorFactoryMock.Verify(
+            f => f.CreateFloor(
+                originalLevel + 1,
+                false,
+                false),
+            Times.Once);
+    }
+    
+    [TestMethod]
+    public void AdvanceToNextFloor_Success_PreservesPlayerAndInventoryReferences()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        var currentFloor = CreateFloor();
+        var nextFloor = CreateFloor();
+
+        var session = new GameSession(player, currentFloor, false);
+
+        var originalPlayer = session.Player;
+        var originalInventory = session.Player.Inventory;
+        var originalItems = originalInventory.Items;
+        var originalRunes = originalInventory.Runes;
+        var originalIngredients = originalInventory.Ingredients;
+        var originalLevel = player.Level;
+
+        _floorFactoryMock
+            .Setup(f => f.CreateFloor(
+                originalLevel + 1,
+                false,
+                false))
+            .Returns(nextFloor);
+
+        // Act
+        _service.AdvanceToNextFloor(session, false);
+
+        // Assert - same player and inventory instances.
+        Assert.AreSame(originalPlayer, session.Player);
+        Assert.AreSame(originalInventory, session.Player.Inventory);
+
+        Assert.AreSame(originalItems, session.Player.Inventory.Items);
+        Assert.AreSame(originalRunes, session.Player.Inventory.Runes);
+        Assert.AreSame(
+            originalIngredients,
+            session.Player.Inventory.Ingredients);
+
+        // Floor progression still completes normally.
+        Assert.AreEqual(originalLevel + 1, player.Level);
+        Assert.AreSame(nextFloor, session.CurrentFloor);
+        Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
+    }
+    
+    [TestMethod]
+    public void AdvanceToNextFloor_CampaignLevelLimit_DoesNotModifyPlayer()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        player.Level = 20;
+
+        var currentFloor = CreateFloor();
+        var session = new GameSession(player, currentFloor, true);
+
+        var floorFactory = new FloorFactory(
+            new Mock<IMapFactory>().Object,
+            new Mock<IMonsterFactory>().Object,
+            _itemFactory.Object,
+            _randomProvider.Object);
+
+        var service = new FloorProgressionService(
+            floorFactory,
+            _lootService.Object);
+
+        var originalLevel = player.Level;
+        var originalHealth = player.CurrentHealth;
+        var originalMaxHealth = player.MaxHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalCapacity = player.Inventory.Capacity;
+        var originalRoom = player.CurrentRoom;
+        var originalInventory = player.Inventory;
+
+        // Act
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => service.AdvanceToNextFloor(session, false));
+
+        // Assert
+        Assert.AreEqual(20, player.Level);
+        Assert.AreEqual(originalLevel, player.Level);
+        Assert.AreEqual(originalHealth, player.CurrentHealth);
+        Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+
+        Assert.AreSame(originalRoom, player.CurrentRoom);
+        Assert.AreSame(originalInventory, player.Inventory);
+        Assert.AreSame(currentFloor, session.CurrentFloor);
+
+        _lootService.Verify(
+            l => l.LootMonster(
+                It.IsAny<GameSession>(),
+                It.IsAny<IMonster>()),
+            Times.Never);
+    }
+    
+    
+[TestMethod]
+public void AdvanceToNextFloor_LootFailureThenRetry_LevelsPlayerOnlyOnce()
+{
+    // Arrange
+    var player = CreatePlayer();
+    var currentFloor = CreateFloor();
+    var nextFloor = CreateFloor();
+
+    var monster = new Monster
+    {
+        Name = "Goblin",
+        CurrentHealth = 0
+    };
+
+    currentFloor.Monsters.Add(monster);
+
+    var session = new GameSession(
+        player,
+        currentFloor,
+        false);
+
+    var originalLevel = player.Level;
+    var originalFloor = session.CurrentFloor;
+    var originalRoom = player.CurrentRoom;
+    var originalInventory = player.Inventory;
+
+    _floorFactoryMock
+        .Setup(f => f.CreateFloor(
+            originalLevel + 1,
+            false,
+            false))
+        .Returns(nextFloor);
+
+    var lootAttempts = 0;
+
+    _lootService
+        .Setup(l => l.LootMonster(session, monster))
+        .Callback(() =>
+        {
+            lootAttempts++;
+
+            if (lootAttempts == 1)
+            {
+                throw new InvalidOperationException(
+                    "Simulated loot failure.");
+            }
+        });
+
+    // Act - first attempt fails.
+    Assert.ThrowsException<InvalidOperationException>(
+        () => _service.AdvanceToNextFloor(session, false));
+
+    // Assert - the player was not leveled up.
+    Assert.AreEqual(originalLevel, player.Level);
+    Assert.AreSame(originalFloor, session.CurrentFloor);
+    Assert.AreSame(originalRoom, player.CurrentRoom);
+    Assert.AreSame(originalInventory, player.Inventory);
+
+    Assert.IsTrue(currentFloor.Monsters.Contains(monster));
+
+    // Act - retry after the loot failure.
+    _service.AdvanceToNextFloor(session, false);
+
+    // Assert - exactly one level was awarded.
+    Assert.AreEqual(originalLevel + 1, player.Level);
+
+    Assert.AreSame(nextFloor, session.CurrentFloor);
+    Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
+
+    Assert.AreSame(player, session.Player);
+    Assert.AreSame(originalInventory, player.Inventory);
+
+    Assert.AreEqual(2, lootAttempts);
+
+    _lootService.Verify(
+        l => l.LootMonster(session, monster),
+        Times.Exactly(2));
+
+    _floorFactoryMock.Verify(
+        f => f.CreateFloor(
+            originalLevel + 1,
+            false,
+            false),
+        Times.Exactly(2));
+}
+
 }
