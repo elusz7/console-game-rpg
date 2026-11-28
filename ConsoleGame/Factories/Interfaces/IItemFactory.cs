@@ -13,4 +13,5 @@ public interface IItemFactory
     List<Item> GenerateLoot(int level, int numMonsters, bool campaign);
     List<Item> CreateMerchantItems(int level);
     List<Item> GetMerchantGifts(ArchetypeType type, int level);
+    Item? TargetedStockRefresh(Item soldItem, int level);
 }

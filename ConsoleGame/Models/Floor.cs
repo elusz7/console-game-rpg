@@ -23,6 +23,7 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
 
     public bool IsBossOnlyFloor { get; init; }
     private List<Item> MerchantItems { get; set; } = [];
+    public int StockRefreshPrice { get; private set; } = 5;
 
     public void AssignMonstersToRooms()
     {
@@ -142,6 +143,26 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
     public void UpdateMerchantItems()
     {
         MerchantItems = _itemFactory.CreateMerchantItems(Level);
+    }
+    
+    public void RefreshMerchantStock()
+    {
+        // Generate replacement stock before modifying the current shop.
+        var newItems = _itemFactory.CreateMerchantItems(Level);
+
+        // Calculate the next price before committing changes.
+        int nextPrice = checked(StockRefreshPrice * 2);
+
+        MerchantItems = newItems;
+        StockRefreshPrice = nextPrice;
+    }
+
+    public void RestockPurchasedItem(Item purchasedItem)
+    {
+        var replacement = _itemFactory.TargetedStockRefresh(purchasedItem, Level);
+
+        if (replacement != null)
+            MerchantItems.Add(replacement);
     }
 
     public List<Item> GetMerchantGifts(ArchetypeType type, int level)

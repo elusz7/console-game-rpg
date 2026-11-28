@@ -760,4 +760,27 @@ public class Player(IRandomProvider randomProvider) : IPlayer
     public void AddIngredient(Ingredient ingredient, int quantity) => Inventory.AddIngredient(ingredient, quantity);
 
     public void AddRune(Rune rune, int tier) => Inventory.AddRune(rune, tier);
+
+    public int AvailableGold() => Inventory.Gold;
+
+    public void ConsumeGold(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+
+        if (value > Inventory.Gold)
+            throw new InventoryException("You don't have enough gold!");
+
+        var newAmount = checked(Inventory.Gold - value);
+
+        Inventory.Gold = (int)newAmount;
+    }
+
+    public void RefundGold(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+
+        var newAmount = checked(Inventory.Gold + value);
+
+        Inventory.Gold = (int)newAmount;
+    }
 }

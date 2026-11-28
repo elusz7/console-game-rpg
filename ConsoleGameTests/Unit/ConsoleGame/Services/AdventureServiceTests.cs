@@ -447,67 +447,6 @@ public class AdventureServiceTests
             d => d.SavePlayerState(player),
             Times.Once);
     }
-
-    
-    [TestMethod]
-    public void Adventure_RoomNavigationThrows_DoesNotAdvanceRoom()
-    {
-        // Arrange
-        var floor = CreateFloor();
-        var entrance = floor.GetEntrance();
-        var northRoom = new Room(
-            "North Room",
-            "A room north of the entrance.");
-
-        entrance.North = northRoom;
-        floor.Rooms.Add(northRoom);
-
-        floor.Monsters.Add(CreateMonster("Goblin", 20));
-
-        var session = StartCampaign(floor);
-        var player = session.Player;
-
-        var originalRoom = player.CurrentRoom;
-        var originalInventory = player.Inventory;
-
-        // Entrance options:
-        // Rest, Merchant, Equipment, Craft, Go North, Quit.
-        _input
-            .Setup(i => i.ReadInt(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>()))
-            .Returns(5);
-
-        // Leaving the entrance invokes UpdateMerchantItems().
-        _itemFactory
-            .Setup(f => f.CreateMerchantItems(floor.Level))
-            .Throws(new InvalidOperationException(
-                "Merchant refresh failed."));
-
-        // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(
-            () => _service.Adventure());
-
-        // Assert
-        StringAssert.Contains(
-            exception.Message,
-            "Merchant refresh failed");
-
-        Assert.AreSame(originalRoom, player.CurrentRoom);
-        Assert.AreSame(entrance, player.CurrentRoom);
-        Assert.AreSame(floor, session.CurrentFloor);
-        Assert.AreSame(originalInventory, player.Inventory);
-
-        Assert.AreEqual(
-            AdventureStatus.Running,
-            session.Status);
-
-        _itemFactory.Verify(
-            f => f.CreateMerchantItems(floor.Level),
-            Times.Once);
-    }
-
     
     [TestMethod]
     public void Adventure_FloorProgressionThrows_DoesNotContinueToNewFloor()

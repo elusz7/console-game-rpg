@@ -81,10 +81,6 @@ public class RoomNavigationServiceTests
 
         // Assert
         Assert.AreSame(northRoom, player.CurrentRoom);
-        // Verify merchant inventory is refreshed when leaving the entrance.
-        _itemFactoryMock.Verify(
-            factory => factory.CreateMerchantItems(1),
-            Times.Once);
     }
 
     [TestMethod]
@@ -204,73 +200,6 @@ public class RoomNavigationServiceTests
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(It.IsAny<int>()),
             Times.Never);
-    }
-
-    [TestMethod]
-    public void ChangeCurrentRoom_MerchantRefreshThrows_DoesNotMoveOrCleanMonsters()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = CreateFloor();
-
-        var entrance = floor.GetEntrance();
-        var northRoom = new Room(
-            "North Room",
-            "A room north of the entrance.");
-
-        entrance.North = northRoom;
-        floor.Rooms.Add(northRoom);
-
-        player.CurrentRoom = entrance;
-
-        var monster = new Monster
-        {
-            Name = "Defeated Goblin",
-            CurrentHealth = 0,
-            IngredientsLooted = true,
-            TreasureLooted = true
-        };
-
-        entrance.Monsters.Add(monster);
-        floor.Monsters.Add(monster);
-
-        var session = new GameSession(player, floor, false);
-
-        var originalRoom = player.CurrentRoom;
-        var originalFloor = session.CurrentFloor;
-
-        _itemFactoryMock
-            .Setup(f => f.CreateMerchantItems(floor.Level))
-            .Throws(new InvalidOperationException(
-                "Merchant inventory generation failed."));
-
-        // Act
-        var exception =
-            Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
-
-        // Assert
-        StringAssert.Contains(
-            exception.Message,
-            "Merchant inventory generation failed");
-
-        // Player did not move.
-        Assert.AreSame(originalRoom, player.CurrentRoom);
-        Assert.AreSame(entrance, player.CurrentRoom);
-        Assert.AreSame(originalFloor, session.CurrentFloor);
-
-        // Cleanup did not execute.
-        Assert.AreEqual(1, entrance.Monsters.Count);
-        Assert.AreSame(monster, entrance.Monsters[0]);
-
-        Assert.AreEqual(1, floor.Monsters.Count);
-        Assert.AreSame(monster, floor.Monsters[0]);
-
-        // Destination room was not modified.
-        Assert.AreEqual(0, northRoom.Monsters.Count);
-
-        _itemFactoryMock.Verify(
-            f => f.CreateMerchantItems(floor.Level),
-            Times.Once);
     }
 
     [TestMethod]

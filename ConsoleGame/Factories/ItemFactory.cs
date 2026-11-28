@@ -376,4 +376,41 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         return gifts;
     }
+
+    
+    public Item? TargetedStockRefresh(Item soldItem, int level)
+    {
+        ArgumentNullException.ThrowIfNull(soldItem);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+
+        var availableItems = _itemDao
+            .GetItemsAvailableAtLevel(level)
+            .Where(item => item.ItemType == soldItem.ItemType)
+            .ToList();
+
+        if (availableItems.Count == 0)
+            return null;
+
+        if (soldItem is Weapon soldWeapon)
+        {
+            availableItems = availableItems.Where(i => i is Weapon w && w.DamageType == soldWeapon.DamageType).ToList();
+        }
+        
+        if (availableItems.Count == 0)
+            return null;
+
+        // Prefer a different item when alternatives exist.
+        var alternatives = availableItems
+            .Where(item => item.Id != soldItem.Id)
+            .ToList();
+
+        var pool = alternatives.Count > 0
+            ? alternatives
+            : availableItems;
+
+        var selectedItem = pool[_randomProvider.Next(pool.Count)];
+
+        return CreateItem(selectedItem);
+    }
+
 }

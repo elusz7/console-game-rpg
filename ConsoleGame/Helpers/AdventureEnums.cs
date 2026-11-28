@@ -21,7 +21,8 @@ public static class AdventureEnums
         Enchant = 2, //raise item level
         Reforge = 3, //reroll armor defense/resistance power
         Purify = 4, //remove curse from item
-        Exit = 5,
+        Refresh = 5, //refresh merchant items
+        Exit = 6
     }
 
     public enum CombatOptions

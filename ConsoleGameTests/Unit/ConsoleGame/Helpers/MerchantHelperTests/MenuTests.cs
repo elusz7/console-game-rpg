@@ -250,7 +250,7 @@ public class MenuTests
         Meet();
 
         Assert.AreEqual(2, _menuSizes.Count);
-        Assert.AreEqual(4, _menuSizes[0]);
+        Assert.AreEqual(5, _menuSizes[0]);
         AssertOptionPresent("Reforge Armor");
         _input.Verify(i => i.SelectItem(
             It.Is<string>(s => s.Contains("reforge", StringComparison.OrdinalIgnoreCase)),

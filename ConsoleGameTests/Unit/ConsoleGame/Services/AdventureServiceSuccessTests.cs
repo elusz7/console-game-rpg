@@ -181,7 +181,6 @@ public class AdventureServiceSuccessTests
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreEqual(AdventureStatus.Quit, session.Status);
         _mapManager.Verify(m => m.UpdateCurrentRoom(north), Times.Once);
-        _itemFactory.Verify(f => f.CreateMerchantItems(1), Times.Once);
         _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once);
     }
 

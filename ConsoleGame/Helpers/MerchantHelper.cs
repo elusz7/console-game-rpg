@@ -21,8 +21,6 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
     private readonly IRandomProvider _randomProvider = randomProvider;
 
     private readonly IRecipeDao _recipeDao = recipeDao;
-    private readonly IRuneDao _runeDao = runeDao;
-    private readonly IIngredientDao _ingredientDao = ingredientDao;
 
     private Floor _floor;
     private Player _player;
@@ -75,6 +73,7 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
             }
             catch (InventoryException)
             {
+                //if the item isn't gifted, then it isn't gifted
             }
         }
 
@@ -172,13 +171,16 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
                 case MerchantOptions.Sell:
                     SellItems();
                     break;
+                case MerchantOptions.Refresh:
+                    RefreshStock();
+                    break;
                 case MerchantOptions.Exit:
                     _outputManager.WriteLine($"\nA pleasure as always, {_player.Name}\n");
                     return;
             }
         }
     }
-
+    
     private void BuyItems()
     {
         var items = _floor.GetMerchantItems();
@@ -190,20 +192,42 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         }
 
         _outputManager.WriteLine();
+
         var item = _inputManager.SelectItem("Select an item to purchase", items.ToList(), purpose: "buy");
 
-        if (item == null) return;
+        if (item == null)
+            return;
 
         try
         {
             _player.Buy(item);
-            _floor.RemoveMerchantItem(item);
-            _outputManager.WriteLine($"\n{item.Name} has been purchased!", ConsoleColor.Green);
         }
         catch (ItemPurchaseException ex)
         {
             _outputManager.WriteLine("\nIt seems there was an issue with your purchase.", ConsoleColor.Red);
+
             _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            return;
+        }
+
+        // The purchase has succeeded.
+        _floor.RemoveMerchantItem(item);
+
+        _outputManager.WriteLine(
+            $"\n{item.Name} has been purchased!",
+            ConsoleColor.Green);
+
+        try
+        {
+            _floor.RestockPurchasedItem(item);
+        }
+        catch (Exception ex)
+        {
+            // Restocking is secondary to the completed purchase.
+            // Report the failure without misrepresenting the purchase.
+            _outputManager.WriteLine("The merchant couldn't restock that item.", ConsoleColor.Yellow);
+
+            System.Diagnostics.Debug.WriteLine($"Merchant restock failed: {ex}");
         }
     }
 
@@ -358,6 +382,36 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         }
     }
 
+    
+    private void RefreshStock()
+    {
+        var price = _floor.StockRefreshPrice;
+
+        if (_player.AvailableGold() < price)
+        {
+            _outputManager.WriteLine("You don't have enough gold to refresh the stock!", ConsoleColor.Red);
+            return;
+        }
+
+        // Payment must succeed before any refund is possible.
+        _player.ConsumeGold(price);
+
+        try
+        {
+            _floor.RefreshMerchantStock();
+        }
+        catch
+        {
+            // Floor.RefreshMerchantStock() must guarantee
+            // unchanged stock and price when it throws.
+            _player.RefundGold(price);
+            throw;
+        }
+
+        _outputManager.WriteLine($"\nMerchant stock refreshed for {price} gold!", ConsoleColor.Green);
+    }
+
+
     private Dictionary<string, MerchantOptions> GetMenuOptions()
     {
         var options = new Dictionary<string, MerchantOptions>();
@@ -365,7 +419,7 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         AddMenuOption(options, "Buy Item", MerchantOptions.Buy);
         AddMenuOption(options, "Sell Item", MerchantOptions.Sell);
 
-        if (_player.Inventory.Items.Where(i => i is ICursable c && c.IsCursed()).Any())
+        if (_player.Inventory.Items.Any(i => i is ICursable c && c.IsCursed()))
         {
             AddMenuOption(options, "Purify Item", MerchantOptions.Purify);
         }
@@ -376,11 +430,12 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         }
 
         //add option to raise weapon/armor level if player has lower level items
-        if (_player.Inventory.Items.Where(i => i is IEnchantable && i.RequiredLevel < _player.Level).Any())
+        if (_player.Inventory.Items.Any(i => i is IEnchantable && i.RequiredLevel < _player.Level))
         {
             AddMenuOption(options, "Enchant Item", MerchantOptions.Enchant);
         }
-
+    
+        AddMenuOption(options, $"Refresh Stock ({_floor.StockRefreshPrice} Gold)", MerchantOptions.Refresh);
         AddMenuOption(options, "Exit", MerchantOptions.Exit);
 
         return options;

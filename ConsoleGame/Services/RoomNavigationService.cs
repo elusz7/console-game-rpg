@@ -14,14 +14,6 @@ public class RoomNavigationService
         // Resolve the destination before modifying anything.
         var room = GetRoom(session, direction);
 
-        // Refresh merchant inventory before changing the room.
-        if (ReferenceEquals(
-                session.Player.CurrentRoom,
-                session.CurrentFloor.GetEntrance()))
-        {
-            session.CurrentFloor.UpdateMerchantItems();
-        }
-
         // Remove monsters whose loot collection is complete.
         CleanUpDeadMonsters(session);
 
