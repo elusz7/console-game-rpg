@@ -156,34 +156,48 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
         if (item is Consumable consumable)
         {
-            switch (consumable.ConsumableType)
+            
+            try
             {
-                case ConsumableType.Durability:
-
-                    var items = player.Inventory.Items.Where(i => i is IEquippable).ToList();
-
-                    if (items.Count == 0)
+                switch (consumable.ConsumableType)
+                {
+                    case ConsumableType.Durability:
                     {
-                        _outputManager.WriteLine(
-                            $"\nNo items available to use {consumable.Name} on.",
-                            ConsoleColor.Red);
+                        var items = player.Inventory.Items.Where(i => i is IEquippable).ToList();
 
-                        return false;
+                        if (items.Count == 0)
+                        {
+                            _outputManager.WriteLine($"\nNo items available to use {consumable.Name} on.", ConsoleColor.Red);
+
+                            return false;
+                        }
+
+                        _outputManager.WriteLine();
+
+                        var target = _inputManager.SelectItem("Select an item to increase durability", items);
+
+                        if (target == null)
+                            return false;
+
+                        consumable.UseOn(target);
+                        break;
                     }
 
-                    _outputManager.WriteLine();
-                    var target = _inputManager.SelectItem("Select an item to increase durability", items);
+                    default:
+                        consumable.UseOn(player);
+                        break;
+                }
+            }
+            catch (Exception ex) when (
+                ex is ItemDurabilityException
+                    or InvalidTargetException)
+            {
+                _outputManager.WriteLine(
+                    $"\nUnable to use {consumable.Name}.",
+                    ConsoleColor.Red);
 
-                    if (target == null)
-                    {
-                        return false;
-                    }
-
-                    consumable.UseOn(target);
-                    break;
-                default:
-                    consumable.UseOn(player);
-                    break;
+                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+                return false;
             }
         }
 
@@ -233,7 +247,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
                 $"Replacing {e.EquippedRune!.InventoryRune.Rune.Name} with {runeToEquip.Rune.Name} on {target.Name} will permanently destroy the old rune. Continue? (y/n) ",
                 ["y", "n"]);
 
-            if (confirm.Equals("n", StringComparison.CurrentCultureIgnoreCase))
+            if (!confirm.Equals("y", StringComparison.OrdinalIgnoreCase))
                 return;
         }
 
@@ -276,9 +290,9 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         {
             _outputManager.WriteLine(action.Value, ConsoleColor.Cyan);
         }
+        
+        _outputManager.Display();
 
         player.ClearActionItems();
-
-        _outputManager.Display();
     }
 }
