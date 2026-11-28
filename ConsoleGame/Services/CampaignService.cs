@@ -22,11 +22,13 @@ public class CampaignService(PlayerHelper playerHelper)
         }
 
         // Only persist sessions that have actually ended.
-        if (session.Status is not (AdventureStatus.Quit or AdventureStatus.PlayerDead))
+        if (session.Status is not (
+            AdventureStatus.Quit or
+            AdventureStatus.PlayerDead or
+            AdventureStatus.Completed))
         {
             return;
         }
-
         // Delegate the actual save operation to PlayerHelper.
         _playerHelper.SavePlayer(session.Player);
     }
