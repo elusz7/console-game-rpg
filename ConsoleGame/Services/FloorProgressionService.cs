@@ -28,6 +28,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         var currentFloor = session.CurrentFloor;
 
         var merchant = currentFloor.HasMetMerchant;
+        var starterPack = currentFloor.HasReceivedStarterPack;
 
         // Calculate the next level without changing the player.
         var nextLevel = checked(player.Level + 1);
@@ -42,6 +43,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
 
         // Prepare the new floor without changing the session.
         nextFloor.HasMetMerchant = merchant;
+        nextFloor.HasReceivedStarterPack = starterPack;
 
         // Collect remaining loot while still on the old floor.
         // If this fails, the player has NOT leveled up.

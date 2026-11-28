@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Models;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGame.Services;
 
@@ -50,7 +51,12 @@ public class RoomNavigationService
         var monstersToRemove = currentRoom.Monsters
             .Where(monster =>
                 monster.CurrentHealth <= 0 &&
-                monster is { IngredientsLooted: true, TreasureLooted: true })
+                monster is
+                {
+                    IngredientsLooted: true,
+                    TreasureLooted: true
+                } &&
+                (monster is not BossMonster boss || boss.GoldLooted))
             .ToHashSet();
 
         if (monstersToRemove.Count == 0)

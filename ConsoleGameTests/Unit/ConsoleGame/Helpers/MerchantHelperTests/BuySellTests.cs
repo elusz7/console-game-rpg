@@ -59,7 +59,7 @@ public class BuySellTests
 
         _merchant = new MerchantHelper(
             _input.Object, _output.Object, random.Object,
-            Mock.Of<IRecipeDao>(), Mock.Of<IRuneDao>(), Mock.Of<IIngredientDao>());
+            Mock.Of<IRecipeDao>());
     }
 
     private static Weapon MakeWeapon(string name = "Test Sword", decimal value = 20m, decimal weight = 1m) =>

@@ -20,6 +20,7 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
     public List<Room> Rooms { get; init; } = [];
     public List<Item> Loot { get; init; } = [];
     public bool HasMetMerchant { get; set; }
+    public bool HasReceivedStarterPack { get; set; }
 
     public bool IsBossOnlyFloor { get; init; }
     private List<Item> MerchantItems { get; set; } = [];

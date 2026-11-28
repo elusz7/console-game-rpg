@@ -225,7 +225,7 @@ public class SessionInventoryPersistenceTests
         session.SetCurrentFloor(floor);
         var merchant = new MerchantHelper(
             Mock.Of<IInputManager>(), Mock.Of<IOutputManager>(), random.Object,
-            new RecipeDao(_context), new RuneDao(_context), new IngredientDao(_context));
+            new RecipeDao(_context));
 
         merchant.Meeting(session.CurrentFloor, session.Player);
 

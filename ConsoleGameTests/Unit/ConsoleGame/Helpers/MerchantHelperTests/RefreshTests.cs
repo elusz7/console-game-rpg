@@ -62,7 +62,7 @@ public class RefreshTests
 
         _merchant = new MerchantHelper(
             _input.Object, _output.Object, _random.Object,
-            Mock.Of<IRecipeDao>(), Mock.Of<IRuneDao>(), Mock.Of<IIngredientDao>());
+            Mock.Of<IRecipeDao>());
     }
 
     private static Weapon Weapon(string name, decimal value = 20m) => new()
@@ -248,5 +248,172 @@ public class RefreshTests
         Assert.IsTrue(HasMessage("has been purchased"));
         Assert.IsTrue(HasMessage("couldn't restock"));
         _factory.Verify(f => f.TargetedStockRefresh(purchased, _floor.Level), Times.Once);
+    }
+
+
+    [TestMethod]
+    public void Meeting_RefreshStock_MultiplePurchases_DoesNotIncreaseRefreshPrice()
+    {
+        // Arrange
+        var firstWeapon = Weapon("Iron Sword");
+        var secondWeapon = Weapon("Steel Sword");
+
+        var firstReplacement = Weapon("Bronze Sword");
+        var secondReplacement = Weapon("Battle Axe");
+
+        SetStock(firstWeapon, secondWeapon);
+
+        _factory
+            .Setup(f => f.TargetedStockRefresh(
+                firstWeapon, _floor.Level))
+            .Returns(firstReplacement);
+
+        _factory
+            .Setup(f => f.TargetedStockRefresh(
+                secondWeapon, _floor.Level))
+            .Returns(secondReplacement);
+
+        var selectedItems = new Queue<Item>(
+            [firstWeapon, secondWeapon]);
+
+        _input
+            .Setup(i => i.SelectItem(
+                It.IsAny<string>(),
+                It.IsAny<List<Item>>(),
+                "buy"))
+            .Returns(() => selectedItems.Dequeue());
+
+        // Buy twice, then exit.
+        // Menu: Buy=1, Sell=2, Refresh=3, Exit=4.
+        var menuChoices = new Queue<int>([1, 1, 4]);
+
+        _input
+            .Setup(i => i.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<bool>()))
+            .Returns((string _, int? max, bool _) =>
+                menuChoices.Dequeue());
+
+        var initialGold = _player.Inventory.Gold;
+
+        var firstPrice =
+            checked((int)Math.Round(firstWeapon.GetBuyPrice()));
+
+        var secondPrice =
+            checked((int)Math.Round(secondWeapon.GetBuyPrice()));
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(
+            initialGold - firstPrice - secondPrice,
+            _player.Inventory.Gold);
+
+        Assert.AreEqual(
+            5,
+            _floor.StockRefreshPrice,
+            "Automatic restocking must not increase the paid refresh fee.");
+
+        CollectionAssert.Contains(
+            _player.Inventory.Items,
+            firstWeapon);
+
+        CollectionAssert.Contains(
+            _player.Inventory.Items,
+            secondWeapon);
+
+        CollectionAssert.AreEquivalent(
+            new List<Item>
+            {
+                firstReplacement,
+                secondReplacement
+            },
+            _floor.GetMerchantItems().ToList());
+
+        _factory.Verify(
+            f => f.TargetedStockRefresh(
+                firstWeapon, _floor.Level),
+            Times.Once);
+
+        _factory.Verify(
+            f => f.TargetedStockRefresh(
+                secondWeapon, _floor.Level),
+            Times.Once);
+
+        // Buying items must not regenerate the entire shop.
+        _factory.Verify(
+            f => f.CreateMerchantItems(It.IsAny<int>()),
+            Times.Never);
+    }
+
+
+    [TestMethod]
+    public void Meeting_RefreshStock_InsufficientGold_CanStillPurchaseItem()
+    {
+        // Arrange
+        _player.Inventory.Gold = 4;
+
+        var affordableWeapon = Weapon("Budget Sword", 3m);
+        var replacement = Weapon("Replacement Sword");
+
+        SetStock(affordableWeapon);
+
+        _factory
+            .Setup(f => f.TargetedStockRefresh(
+                affordableWeapon, _floor.Level))
+            .Returns(replacement);
+
+        SelectForPurchase(affordableWeapon);
+
+        // Attempt refresh, buy the sword, then exit.
+        // Menu: Buy=1, Sell=2, Refresh=3, Exit=4.
+        var menuChoices = new Queue<int>([3, 1, 4]);
+
+        _input
+            .Setup(i => i.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<bool>()))
+            .Returns((string _, int? max, bool _) =>
+                menuChoices.Dequeue());
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(
+            1,
+            _player.Inventory.Gold);
+
+        Assert.AreEqual(
+            5,
+            _floor.StockRefreshPrice);
+
+        CollectionAssert.Contains(
+            _player.Inventory.Items,
+            affordableWeapon);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { replacement },
+            _floor.GetMerchantItems().ToList());
+
+        Assert.IsTrue(
+            HasMessage("don't have enough gold"));
+
+        Assert.IsTrue(
+            HasMessage("has been purchased"));
+
+        // The unaffordable refresh must not regenerate the shop.
+        _factory.Verify(
+            f => f.CreateMerchantItems(It.IsAny<int>()),
+            Times.Never);
+
+        // The successful purchase must still trigger restocking.
+        _factory.Verify(
+            f => f.TargetedStockRefresh(
+                affordableWeapon, _floor.Level),
+            Times.Once);
     }
 }

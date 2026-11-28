@@ -104,9 +104,7 @@ public class MerchantWorkflowIntegrationTests
             input.Object,
             output.Object,
             random.Object,
-            Mock.Of<IRecipeDao>(),
-            Mock.Of<IRuneDao>(),
-            Mock.Of<IIngredientDao>());
+            Mock.Of<IRecipeDao>());
 
         return (merchant, floor, input);
     }

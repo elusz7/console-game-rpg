@@ -1,7 +1,6 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
-using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -14,7 +13,11 @@ using static ConsoleGame.Helpers.AdventureEnums;
 
 namespace ConsoleGame.Helpers;
 
-public class MerchantHelper(IInputManager inputManager, IOutputManager outputManager, IRandomProvider randomProvider, IRecipeDao recipeDao, IRuneDao runeDao, IIngredientDao ingredientDao)
+public class MerchantHelper(
+    IInputManager inputManager,
+    IOutputManager outputManager,
+    IRandomProvider randomProvider,
+    IRecipeDao recipeDao)
 {
     private readonly IInputManager _inputManager = inputManager;
     private readonly IOutputManager _outputManager = outputManager;
@@ -43,19 +46,24 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
     private void FirstMerchantMeeting()
     {
         _outputManager.WriteLine("\nYou approach the stranger and she greets you with a smile.");
-        _floor.HasMetMerchant = true;
         _outputManager.WriteLine($"Hello, {_player.Name}. I am {_floor.GetMerchantName()}.");
 
         Gift();
+        _floor.HasMetMerchant = true;
 
         _outputManager.WriteLine("\nI also have some other services you might be interested in. Come back soon.");
         _outputManager.WriteLine($"{_floor.GetMerchantName()} smiles and waves goodbye as you leave.");
     }
-    
+
     private void Gift()
     {
-        _outputManager.WriteLine(
-            "Take these items as a token of our new friendship.\n");
+        _outputManager.WriteLine("Take these items as a token of our new friendship.\n");
+        
+        if (!_floor.HasReceivedStarterPack)
+        {
+            GiftRuneStarterPack();
+            _floor.HasReceivedStarterPack = true;
+        }
 
         var items = _floor.GetMerchantGifts(
             _player.Archetype.ArchetypeType,
@@ -67,21 +75,15 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
             {
                 _player.Inventory.AddItem(item);
 
-                _outputManager.WriteLine(
-                    $"{item.Name} has been gifted to you!",
-                    ConsoleColor.Green);
+                _outputManager.WriteLine($"{item.Name} has been gifted to you!", ConsoleColor.Green);
             }
-            catch (InventoryException)
+            catch (OverweightException)
             {
-                //if the item isn't gifted, then it isn't gifted
+                _outputManager.WriteLine($"You cannot carry {item.Name}, so the gift was skipped.", ConsoleColor.Yellow);
             }
         }
-
-        GiftRuneStarterPack();
     }
 
-
-   
     private void GiftRuneStarterPack()
     {
         var commonRecipes = _recipeDao.GetAllRecipes()
@@ -91,17 +93,13 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         if (commonRecipes.Count == 0)
             return;
 
-        // Gift one random Common rune at Tier 1.
+        // Select the rune before modifying inventory.
         var runeRecipe = commonRecipes[
             _randomProvider.Next(commonRecipes.Count)];
 
-        _player.AddRune(runeRecipe.Rune, 1);
+        var rune = runeRecipe.Rune;
 
-        _outputManager.WriteLine(
-            $"{runeRecipe.Rune.Name} (Tier 1) has been gifted to you!",
-            ConsoleColor.Green);
-
-        // Select up to three distinct Common rune recipes.
+        // Select up to three distinct recipes.
         var availableRecipes = commonRecipes.ToList();
         var selectedRecipes = new List<Recipe>();
 
@@ -113,23 +111,50 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
             availableRecipes.RemoveAt(index);
         }
 
-        // Collect one copy of each distinct ingredient.
         var ingredients = selectedRecipes
             .SelectMany(r => r.Ingredients)
             .Select(ri => ri.Ingredient)
             .DistinctBy(i => i.Id)
             .ToList();
 
+        // Validate the rune quantity before granting rewards.
+        var existingRune = _player.Inventory.Runes
+            .SingleOrDefault(ir =>
+                ir.RuneId == rune.Id && ir.Tier == 1);
+
+        if (existingRune != null)
+            _ = checked(existingRune.Quantity + 1);
+
+        // Validate every ingredient quantity before granting rewards.
+        foreach (var ingredient in ingredients)
+        {
+            var existingIngredient = _player.Inventory.Ingredients
+                .SingleOrDefault(ii =>
+                    ii.IngredientId == ingredient.Id);
+
+            if (existingIngredient != null)
+                _ = checked(existingIngredient.Quantity + 1);
+        }
+
+        // All planned quantity increases are valid.
+        _player.AddRune(rune, 1);
+
+        _outputManager.WriteLine(
+            $"{rune.Name} (Tier 1) has been gifted to you!",
+            ConsoleColor.Green);
+
         foreach (var ingredient in ingredients)
         {
             _player.AddIngredient(ingredient, 1);
+        }
+        
+        if (ingredients.Count > 0)
+        {
+            var ingredientNames = string.Join(", ", ingredients.Select(i => i.Name));
 
-            _outputManager.WriteLine(
-                $"{ingredient.Name} has been gifted to you!",
-                ConsoleColor.Green);
+            _outputManager.WriteLine($"{ingredientNames} have been gifted to you!", ConsoleColor.Green);
         }
     }
-
 
     private void StandardMerchantMeeting()
     {
@@ -137,14 +162,8 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         {
             var options = GetMenuOptions();
 
-            if (options.Count == 0)
-            {
-                _outputManager.WriteLine("There are no services available right now.", ConsoleColor.Yellow);
-                return;
-            }
-
             _outputManager.WriteLine($"\nAvailable Gold: {_player.Inventory.Gold}\n", ConsoleColor.DarkYellow);
-            
+
             var index = 1;
             foreach (var option in options)
             {
@@ -180,7 +199,7 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
             }
         }
     }
-    
+
     private void BuyItems()
     {
         var items = _floor.GetMerchantItems();
@@ -382,7 +401,7 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         }
     }
 
-    
+
     private void RefreshStock()
     {
         var price = _floor.StockRefreshPrice;
@@ -434,7 +453,7 @@ public class MerchantHelper(IInputManager inputManager, IOutputManager outputMan
         {
             AddMenuOption(options, "Enchant Item", MerchantOptions.Enchant);
         }
-    
+
         AddMenuOption(options, $"Refresh Stock ({_floor.StockRefreshPrice} Gold)", MerchantOptions.Refresh);
         AddMenuOption(options, "Exit", MerchantOptions.Exit);
 

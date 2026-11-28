@@ -59,7 +59,7 @@ public class ItemServicesTests
 
         _merchant = new MerchantHelper(
             _input.Object, _output.Object, _random.Object,
-            Mock.Of<IRecipeDao>(), Mock.Of<IRuneDao>(), Mock.Of<IIngredientDao>());
+            Mock.Of<IRecipeDao>());
 
         // Exit immediately unless a test explicitly selects a service.
         _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))

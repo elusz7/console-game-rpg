@@ -65,9 +65,7 @@ public class MenuTests
             _input.Object,
             _output.Object,
             _random.Object,
-            Mock.Of<IRecipeDao>(),
-            Mock.Of<IRuneDao>(),
-            Mock.Of<IIngredientDao>());
+            Mock.Of<IRecipeDao>());
     }
 
     private void Meet() => _merchant.Meeting(_floor, _player);
