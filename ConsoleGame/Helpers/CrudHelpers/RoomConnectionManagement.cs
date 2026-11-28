@@ -16,6 +16,8 @@ public class RoomConnectionManagement(
     private readonly IRoomDao _roomDao = roomDao;
     private readonly IMapHelper _mapHelper = mapHelper;
 
+    private sealed record NeighborLinkChoice(Room From, Room To, string Direction);
+
     public void Menu()
     {
         _outputManager.Clear();
@@ -107,7 +109,7 @@ public class RoomConnectionManagement(
             availableRooms.Keys.ToList(),
             r => $"{r.Name} [{string.Join(", ", availableRooms[r])}]",
             "Select the room you wish to add this room to: ",
-            colorSelector: r => ConsoleColor.White);
+            colorSelector: _ => ConsoleColor.White);
 
         if (roomToAddOnto == null)
         {
@@ -190,69 +192,78 @@ public class RoomConnectionManagement(
             ConsoleColor.Green);
     }
 
+
     private void LinkNeighbors()
     {
         do
         {
-            var unlinkedNeighbors = _mapHelper.FindUnlinkedNeighbors(_roomDao.GetAllRooms());
+            var unlinkedNeighbors = _mapHelper.FindUnlinkedNeighbors(
+                _roomDao.GetAllRooms());
+
             _outputManager.WriteLine();
 
             if (unlinkedNeighbors.Count == 0)
             {
-                _outputManager.WriteLine("\nNo unlinked neighbors found.", ConsoleColor.Yellow);
+                _outputManager.WriteLine(
+                    "\nNo unlinked neighbors found.",
+                    ConsoleColor.Yellow);
                 break;
             }
 
-            var entry = _inputManager.Selector(
-                unlinkedNeighbors.Keys.ToList(),
-                r =>
-                {
-                    var parts = r.Split("-");
-                    var (name1, direction) = _mapHelper.ParseKey(r);
-                    return $"{name1} is {direction} of {unlinkedNeighbors[r]}";
-                },
-                "Select the room you wish to link");
+            // Convert the strongly typed dictionary into selectable options.
+            var choices = unlinkedNeighbors
+                .Select(entry => new NeighborLinkChoice(
+                    entry.Key.From,
+                    entry.Value,
+                    entry.Key.Direction))
+                .ToList();
 
-            if (entry == null)
+            var selected = _inputManager.Selector(
+                choices,
+                choice =>
+                    $"{choice.To.Name} is {choice.Direction} of {choice.From.Name}",
+                "Select the rooms you wish to link");
+
+            if (selected == null)
             {
-                _outputManager.WriteLine("\nLinking cancelled.", ConsoleColor.Red);
+                _outputManager.WriteLine(
+                    "\nLinking cancelled.",
+                    ConsoleColor.Red);
                 break;
             }
 
-            var (roomName1, directionToLink) = _mapHelper.ParseKey(entry);
-            var roomName2 = unlinkedNeighbors[entry];
+            var from = selected.From;
+            var to = selected.To;
+            var direction = selected.Direction;
 
-            var confirm = _inputManager
-                .ReadString($"\nConfirm linking {roomName2} to the {directionToLink} of {roomName1} (y/n): ",
-                    ["y", "n"]).ToLower();
+            var confirm = _inputManager.ReadString(
+                $"\nConfirm linking {to.Name} to the {direction} of {from.Name} (y/n): ",
+                ["y", "n"]);
 
-            if (confirm == "n")
+            if (!string.Equals(
+                    confirm, "y", StringComparison.OrdinalIgnoreCase))
             {
-                _outputManager.WriteLine("\nLinking cancelled.", ConsoleColor.Red);
+                _outputManager.WriteLine(
+                    "\nLinking cancelled.",
+                    ConsoleColor.Red);
                 break;
             }
 
-            var roomA = _roomDao.FindRoomByName(roomName1);
-            var roomB = _roomDao.FindRoomByName(roomName2);
+            // LinkRooms validates both directional slots
+            // before changing either room.
+            _mapHelper.LinkRooms(from, to, direction);
 
-            if (roomA == null || roomB == null)
-            {
-                _outputManager.WriteLine("\nInvalid room selection. Please try again.\n", ConsoleColor.Red);
-                //this really shouldn't happen, but just in case
-                break;
-            }
+            // Persist both sides of the connection.
+            _roomDao.UpdateAllRooms([from, to]);
 
-            _mapHelper.LinkRooms(roomA, roomB, directionToLink);
-
-            _roomDao.UpdateRoom(roomA);
-            _roomDao.UpdateRoom(roomB);
-
-            _outputManager.WriteLine($"\n{roomName1} and {roomName2} have been successfully linked!\n",
+            _outputManager.WriteLine(
+                $"\n{from.Name} and {to.Name} have been successfully linked!\n",
                 ConsoleColor.Green);
         } while (_inputManager.LoopAgain("link"));
 
         _outputManager.WriteLine();
     }
+
 
     private void RemoveConnections()
     {
@@ -269,7 +280,7 @@ public class RoomConnectionManagement(
                 rooms,
                 r => r.Name,
                 "Select the room you wish to remove a connection from: ",
-                colorSelector: r => ConsoleColor.White);
+                colorSelector: _ => ConsoleColor.White);
 
             if (baseRoom == null)
             {
@@ -293,7 +304,7 @@ public class RoomConnectionManagement(
                 directions.Keys.ToList(),
                 r => $"{r} - {directions[r].Name}",
                 "Select the room you wish to remove a connection to: ",
-                colorSelector: r => ConsoleColor.White);
+                colorSelector: _ => ConsoleColor.White);
 
             if (direction == null)
             {
@@ -306,7 +317,7 @@ public class RoomConnectionManagement(
             var confirm = _inputManager.ReadString(
                     $"\nConfirm removal of link between {baseRoom.Name} and {connectionToRemove.Name} (y/n): ",
                     ["y", "n"])
-                .ToLower();
+                .ToLowerInvariant();
 
             if (confirm == "n")
             {

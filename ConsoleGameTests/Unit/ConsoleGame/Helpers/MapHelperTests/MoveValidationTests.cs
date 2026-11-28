@@ -6,7 +6,7 @@ using Moq;
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.MapHelperTests;
 
 [TestClass]
-public class MapHelperMoveValidationTests
+public class MoveValidationTests
 {
     private Mock<IRandomProvider> _randomProvider = null!;
     private MapHelper _mapHelper = null!;
@@ -323,5 +323,107 @@ public class MapHelperMoveValidationTests
                 newParent,
                 "South",
                 [entrance, newParent]));
+    }
+    
+    
+    [TestMethod]
+    public void FindRoomsDisconnectedByMove_TargetPositionOccupied_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomToMove = CreateRoom("Room To Move", 2);
+        var roomA = CreateRoom("Room A", 3);
+        var newParent = CreateRoom("New Parent", 4);
+        var occupant = CreateRoom("Occupant", 5);
+
+        Link(entrance, roomToMove, "North");
+        Link(entrance, roomA, "East");
+        Link(entrance, newParent, "South");
+        Link(roomA, occupant, "South");
+
+        // The map is valid before the proposed move.
+        var originalGrid = _mapHelper.GetRoomGrid(entrance);
+
+        Assert.AreEqual(5, originalGrid.Count);
+
+        // The proposed connection slot is empty.
+        Assert.IsNull(newParent.East);
+
+        var rooms = new List<Room>
+        {
+            entrance,
+            roomToMove,
+            roomA,
+            newParent,
+            occupant
+        };
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(
+            () => _mapHelper.FindRoomsDisconnectedByMove(
+                entrance,
+                roomToMove,
+                newParent,
+                "East",
+                rooms));
+
+        // The existing occupant must remain untouched.
+        Assert.AreSame(occupant, roomA.South);
+        Assert.AreSame(roomA, occupant.North);
+
+        // The proposed connection was never created.
+        Assert.IsNull(newParent.East);
+        Assert.AreSame(roomToMove, entrance.North);
+    }
+
+    
+    [TestMethod]
+    public void FindRoomsDisconnectedByMove_NewParentBecomesDisconnected_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var bridge = CreateRoom("Bridge", 2);
+        var newParent = CreateRoom("New Parent", 3);
+
+        // Entrance -- Bridge -- New Parent
+        //
+        // Moving Bridge south of New Parent would
+        // disconnect New Parent from the entrance.
+
+        Link(entrance, bridge, "East");
+        Link(bridge, newParent, "East");
+
+        var rooms = new List<Room>
+        {
+            entrance,
+            bridge,
+            newParent
+        };
+
+        // Verify the current map is valid.
+        Assert.AreEqual(
+            3,
+            _mapHelper.GetRoomGrid(entrance).Count);
+
+        // The requested directional slot is free.
+        Assert.IsNull(newParent.South);
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(
+            () => _mapHelper.FindRoomsDisconnectedByMove(
+                entrance,
+                bridge,
+                newParent,
+                "South",
+                rooms));
+
+        // Existing connections must remain intact.
+        Assert.AreSame(bridge, entrance.East);
+        Assert.AreSame(entrance, bridge.West);
+
+        Assert.AreSame(newParent, bridge.East);
+        Assert.AreSame(bridge, newParent.West);
+
+        Assert.IsNull(newParent.South);
     }
 }

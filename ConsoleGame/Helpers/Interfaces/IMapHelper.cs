@@ -17,8 +17,7 @@ public interface IMapHelper
     Room? GetNeighbor(Room room, string direction);
     string GetReverseDirection(string direction);
     Dictionary<Room, List<string>> GetAvailableDirections2(List<Room> rooms, Room? editingRoom = null);
-    Dictionary<string, string> FindUnlinkedNeighbors(List<Room> rooms);
-    (string name, string direction) ParseKey(string key);
+    Dictionary<(Room From, string Direction), Room> FindUnlinkedNeighbors(List<Room> rooms);
     List<Room> CheckForDisconnectedRooms(List<Room> rooms);
     List<Room> FindRoomsDisconnectedByMove(Room entrance, Room roomToMove, Room newParent, string direction,
         List<Room> rooms);

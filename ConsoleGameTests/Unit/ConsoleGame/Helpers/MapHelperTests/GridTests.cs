@@ -6,7 +6,7 @@ using Moq;
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.MapHelperTests;
 
 [TestClass]
-public class MapHelperTests
+public class GridTests
 {
     private Mock<IRandomProvider> _randomProvider = null!;
     private MapHelper _mapHelper = null!;
@@ -297,8 +297,7 @@ public class MapHelperTests
         var grid = _mapHelper.GetRoomGrid(entrance);
 
         // Act & Assert
-        Assert.ThrowsException<InvalidOperationException>(
-            () => _mapHelper.FindRoomCoordinates(missing, grid));
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.FindRoomCoordinates(missing, grid));
     }
 
     #endregion
@@ -493,7 +492,7 @@ public class MapHelperTests
     }
 
     #endregion
-    
+
     [TestMethod]
     public void FindRoomCoordinates_ShouldNotMatchDifferentRoomWithSameId()
     {
@@ -507,7 +506,296 @@ public class MapHelperTests
         var grid = _mapHelper.GetRoomGrid(entrance);
 
         // Act & Assert
-        Assert.ThrowsException<InvalidOperationException>(
-            () => _mapHelper.FindRoomCoordinates(roomB, grid));
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.FindRoomCoordinates(roomB, grid));
+    }
+
+
+    [TestMethod]
+    public void LinkRooms_OccupiedDirection_DoesNotOverwriteExistingConnection()
+    {
+        // Arrange
+        var roomA = CreateRoom("Room A", 1);
+        var roomB = CreateRoom("Room B", 2);
+        var roomC = CreateRoom("Room C", 3);
+
+        // Establish A -> B.
+        _mapHelper.LinkRooms(roomA, roomB, "North");
+
+        Assert.AreSame(roomB, roomA.North);
+        Assert.AreSame(roomA, roomB.South);
+
+        // Act: attempt to replace B with C.
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.LinkRooms(roomA, roomC, "North"));
+
+        // Assert: the original relationship is unchanged.
+        Assert.AreSame(roomB, roomA.North);
+        Assert.AreSame(roomA, roomB.South);
+
+        // The rejected room must remain disconnected.
+        Assert.IsNull(roomC.South);
+
+        // No other connections should be created.
+        Assert.IsNull(roomA.South);
+        Assert.IsNull(roomA.East);
+        Assert.IsNull(roomA.West);
+    }
+
+
+    [TestMethod]
+    public void GetRoomGrid_NonReciprocalConnection_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomA = CreateRoom("Room A", 2);
+
+        // Deliberately create an invalid one-way connection.
+        entrance.East = roomA;
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.GetRoomGrid(entrance));
+
+        // The validation must not modify either room.
+        Assert.AreSame(roomA, entrance.East);
+        Assert.IsNull(roomA.West);
+    }
+
+    [TestMethod]
+    public void GetRoomGrid_ConflictingCoordinates_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomA = CreateRoom("Room A", 2);
+        var roomB = CreateRoom("Room B", 3);
+
+        // Initially valid:
+        //
+        // Entrance -- Room A -- Room B
+        //
+        _mapHelper.LinkRooms(entrance, roomA, "East");
+        _mapHelper.LinkRooms(roomA, roomB, "East");
+
+        // Create a second reciprocal path to Room B that
+        // implies a different coordinate.
+        //
+        // Entrance.North -> Room B
+        // Room B.South -> Entrance
+        //
+        // Room B would be at both (2,0) and (0,-1).
+        _mapHelper.LinkRooms(entrance, roomB, "North");
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.GetRoomGrid(entrance));
+
+        // Existing links must remain unchanged.
+        Assert.AreSame(roomA, entrance.East);
+        Assert.AreSame(roomB, roomA.East);
+        Assert.AreSame(roomB, entrance.North);
+    }
+
+    [TestMethod]
+    public void GetRoomGrid_MultipleRoomsAtSameCoordinates_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomA = CreateRoom("Room A", 2);
+        var roomB = CreateRoom("Room B", 3);
+        var roomC = CreateRoom("Room C", 4);
+        var roomD = CreateRoom("Room D", 5);
+
+        // Build two paths that converge on the same coordinate:
+        //
+        // Entrance -- Room A
+        //    |          |
+        // Room B      Room C
+        //    |
+        // Room D
+        //
+        // Room C and Room D are both positioned at (1,1)
+        // by their respective paths.
+
+        _mapHelper.LinkRooms(entrance, roomA, "East");
+        _mapHelper.LinkRooms(entrance, roomB, "South");
+
+        _mapHelper.LinkRooms(roomA, roomC, "South");
+        _mapHelper.LinkRooms(roomB, roomD, "East");
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.GetRoomGrid(entrance));
+
+        // Both rooms retain their original connections.
+        Assert.AreSame(roomC, roomA.South);
+        Assert.AreSame(roomD, roomB.East);
+    }
+
+    [TestMethod]
+    public void GetRoomGrid_ValidCycle_ReturnsCorrectCoordinates()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomA = CreateRoom("Room A", 2);
+        var roomB = CreateRoom("Room B", 3);
+        var roomC = CreateRoom("Room C", 4);
+
+        // Entrance -- A
+        //    |       |
+        //    B  --   C
+
+        _mapHelper.LinkRooms(entrance, roomA, "East");
+        _mapHelper.LinkRooms(entrance, roomB, "South");
+        _mapHelper.LinkRooms(roomA, roomC, "South");
+        _mapHelper.LinkRooms(roomB, roomC, "East");
+
+        // Act
+        var grid = _mapHelper.GetRoomGrid(entrance);
+
+        // Assert
+        Assert.AreEqual(4, grid.Count);
+
+        Assert.AreSame(entrance, grid[(0, 0)]);
+        Assert.AreSame(roomA, grid[(1, 0)]);
+        Assert.AreSame(roomB, grid[(0, 1)]);
+        Assert.AreSame(roomC, grid[(1, 1)]);
+    }
+
+    [TestMethod]
+    public void GetRoomGrid_DisconnectedRoom_IsNotIncluded()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomA = CreateRoom("Room A", 2);
+        var disconnectedRoom = CreateRoom("Disconnected", 3);
+
+        _mapHelper.LinkRooms(entrance, roomA, "East");
+
+        // Act
+        var grid = _mapHelper.GetRoomGrid(entrance);
+
+        // Assert
+        Assert.AreEqual(2, grid.Count);
+
+        Assert.IsTrue(grid.Values.Any(r => ReferenceEquals(r, entrance)));
+        Assert.IsTrue(grid.Values.Any(r => ReferenceEquals(r, roomA)));
+
+        Assert.IsFalse(
+            grid.Values.Any(r => ReferenceEquals(r, disconnectedRoom)));
+    }
+
+    [TestMethod]
+    public void GetRoomGrid_SingleRoom_ReturnsOrigin()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+
+        // Act
+        var grid = _mapHelper.GetRoomGrid(entrance);
+
+        // Assert
+        Assert.AreEqual(1, grid.Count);
+        Assert.AreSame(entrance, grid[(0, 0)]);
+    }
+
+    [TestMethod]
+    public void LinkRooms_ReverseDirectionOccupied_ThrowsWithoutModification()
+    {
+        // Arrange
+        var roomA = CreateRoom("Room A", 1);
+        var roomB = CreateRoom("Room B", 2);
+        var existingNeighbor = CreateRoom("Existing Neighbor", 3);
+
+        // roomB.West is already occupied.
+        _mapHelper.LinkRooms(existingNeighbor, roomB, "East");
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.LinkRooms(roomA, roomB, "East"));
+
+        // Assert original connections are preserved.
+        Assert.IsNull(roomA.East);
+
+        Assert.AreSame(existingNeighbor, roomB.West);
+        Assert.AreSame(roomB, existingNeighbor.East);
+    }
+
+    [TestMethod]
+    public void LinkRooms_ExistingReciprocalConnection_IsIdempotent()
+    {
+        // Arrange
+        var roomA = CreateRoom("Room A", 1);
+        var roomB = CreateRoom("Room B", 2);
+
+        _mapHelper.LinkRooms(roomA, roomB, "North");
+
+        // Act
+        _mapHelper.LinkRooms(roomA, roomB, "North");
+
+        // Assert
+        Assert.AreSame(roomB, roomA.North);
+        Assert.AreSame(roomA, roomB.South);
+    }
+
+    [TestMethod]
+    public void LinkRooms_SameRoom_ThrowsWithoutModification()
+    {
+        // Arrange
+        var room = CreateRoom("Room", 1);
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.LinkRooms(room, room, "North"));
+
+        Assert.IsNull(room.North);
+        Assert.IsNull(room.South);
+        Assert.IsNull(room.East);
+        Assert.IsNull(room.West);
+    }
+
+    [TestMethod]
+    public void LinkRooms_InvalidDirection_ThrowsWithoutModification()
+    {
+        // Arrange
+        var roomA = CreateRoom("Room A", 1);
+        var roomB = CreateRoom("Room B", 2);
+
+        // Act & Assert
+        Assert.ThrowsException<ArgumentException>(() => _mapHelper.LinkRooms(roomA, roomB, "Diagonal"));
+
+        Assert.IsNull(roomA.North);
+        Assert.IsNull(roomA.South);
+        Assert.IsNull(roomA.East);
+        Assert.IsNull(roomA.West);
+
+        Assert.IsNull(roomB.North);
+        Assert.IsNull(roomB.South);
+        Assert.IsNull(roomB.East);
+        Assert.IsNull(roomB.West);
+    }
+
+    [TestMethod]
+    public void FindRoomCoordinates_ExistingRoom_ReturnsCorrectCoordinates()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomA = CreateRoom("Room A", 2);
+
+        _mapHelper.LinkRooms(entrance, roomA, "East");
+
+        var grid = _mapHelper.GetRoomGrid(entrance);
+
+        // Act
+        var coordinates = _mapHelper.FindRoomCoordinates(roomA, grid);
+
+        // Assert
+        Assert.AreEqual((1, 0), coordinates);
+    }
+
+    [TestMethod]
+    public void FindRoomCoordinates_RoomNotInGrid_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var disconnectedRoom = CreateRoom("Disconnected", 2);
+
+        var grid = _mapHelper.GetRoomGrid(entrance);
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(() => _mapHelper.FindRoomCoordinates(disconnectedRoom, grid));
     }
 }

@@ -1,5 +1,4 @@
-﻿using System.Reflection;
-using ConsoleGame.Helpers;
+﻿using ConsoleGame.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using Moq;
@@ -7,7 +6,7 @@ using Moq;
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.MapHelperTests;
 
 [TestClass]
-public class MapHelperNeighborConnectionTests
+public class NeighborConnectionTests
 {
     private Mock<IRandomProvider> _randomProvider = null!;
     private MapHelper _mapHelper = null!;
@@ -59,24 +58,12 @@ public class MapHelperNeighborConnectionTests
             [entrance, roomA, roomB, roomC]);
     }
 
-    private void InvokeConnectNeighbors(List<Room> rooms)
-    {
-        var method = typeof(MapHelper).GetMethod(
-            "ConnectNeighbors",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-
-        Assert.IsNotNull(method, "ConnectNeighbors method was not found.");
-
-        method.Invoke(_mapHelper, [rooms]);
-    }
-
     // FindUnlinkedNeighbors
-
     [TestMethod]
     public void FindUnlinkedNeighbors_OneUnlinkedAdjacentPair_ReturnsThatPair()
     {
         // Arrange
-        var (entrance, roomA, _, roomC, rooms) =
+        var (_, roomA, _, roomC, rooms) =
             CreateSquareWithOneUnlinkedConnection();
 
         // Act
@@ -84,14 +71,14 @@ public class MapHelperNeighborConnectionTests
 
         // Assert
         Assert.AreEqual(1, result.Count);
-        Assert.AreEqual("Room C", result["Room A-South"]);
+        Assert.AreSame(roomC, result[(roomA, "South")]);
     }
 
     [TestMethod]
     public void FindUnlinkedNeighbors_AlreadyLinkedAdjacentRooms_ReturnsEmptyDictionary()
     {
         // Arrange
-        var (entrance, roomA, roomB, roomC, rooms) =
+        var (_, roomA, _, roomC, rooms) =
             CreateSquareWithOneUnlinkedConnection();
 
         Link(roomA, roomC, "South");
@@ -127,8 +114,7 @@ public class MapHelperNeighborConnectionTests
     public void FindUnlinkedNeighbors_DisconnectedRoomNotOnGrid_IgnoresDisconnectedRoom()
     {
         // Arrange
-        var (entrance, roomA, roomB, roomC, rooms) =
-            CreateSquareWithOneUnlinkedConnection();
+        var (_, roomA, _, roomC, rooms) = CreateSquareWithOneUnlinkedConnection();
 
         var disconnectedRoom = CreateRoom("Disconnected");
         rooms.Add(disconnectedRoom);
@@ -138,14 +124,16 @@ public class MapHelperNeighborConnectionTests
 
         // Assert
         Assert.AreEqual(1, result.Count);
-        Assert.IsFalse(result.Keys.Any(k => k.Contains("Disconnected")));
+        Assert.AreSame(roomC, result[(roomA, "South")]);
+        Assert.IsFalse(result.Keys.Any(k => ReferenceEquals(k.From, disconnectedRoom)));
+        Assert.IsFalse(result.Values.Any(r => ReferenceEquals(r, disconnectedRoom)));
     }
 
     [TestMethod]
     public void FindUnlinkedNeighbors_ReversePairIsNotDuplicated_ReturnsSingleEntry()
     {
         // Arrange
-        var (entrance, roomA, roomB, roomC, rooms) =
+        var (_, roomA, _, roomC, rooms) =
             CreateSquareWithOneUnlinkedConnection();
 
         // Act
@@ -155,8 +143,8 @@ public class MapHelperNeighborConnectionTests
         Assert.AreEqual(1, result.Count);
 
         Assert.IsTrue(
-            result.ContainsKey("Room A-South") ||
-            result.ContainsKey("Room C-North"));
+            result.ContainsKey((roomA, "South")) ||
+            result.ContainsKey((roomC, "North")));
     }
 
     [TestMethod]
@@ -204,129 +192,95 @@ public class MapHelperNeighborConnectionTests
         Assert.ThrowsException<InvalidOperationException>(
             () => _mapHelper.FindUnlinkedNeighbors(rooms));
     }
-
-    // ParseKey
-
+    
     [TestMethod]
-    public void ParseKey_ValidKey_ReturnsRoomNameAndDirection()
-    {
-        // Arrange
-        const string key = "Room A-East";
-
-        // Act
-        var result = _mapHelper.ParseKey(key);
-
-        // Assert
-        Assert.AreEqual("Room A", result.name);
-        Assert.AreEqual("East", result.direction);
-    }
-
-    // ConnectNeighbors
-
-    [TestMethod]
-    public void ConnectNeighbors_OneUnlinkedAdjacentPair_CreatesConnection()
-    {
-        // Arrange
-        var (entrance, roomA, roomB, roomC, rooms) =
-            CreateSquareWithOneUnlinkedConnection();
-
-        // Act
-        InvokeConnectNeighbors(rooms);
-
-        // Assert
-        Assert.AreSame(roomC, roomA.South);
-        Assert.AreSame(roomA, roomC.North);
-    }
-
-    [TestMethod]
-    public void ConnectNeighbors_NoUnlinkedAdjacentPairs_PreservesExistingConnections()
+    public void FindUnlinkedNeighbors_DuplicateRoomNames_UsesRoomReferences()
     {
         // Arrange
         var entrance = CreateRoom("Entrance", 1);
-        var roomA = CreateRoom("Room A", 2);
-        var roomB = CreateRoom("Room B", 3);
+        var roomA = CreateRoom("Treasure Room", 2);
+        var roomB = CreateRoom("Treasure Room", 3);
+        var roomC = CreateRoom("Boss Room", 4);
+
+        // Entrance -- Room A
+        //    |          |
+        // Room B    . Room C
+        //
+        // The missing connection is Room B -> Room C.
 
         Link(entrance, roomA, "East");
-        Link(roomA, roomB, "East");
+        Link(entrance, roomB, "South");
+        Link(roomA, roomC, "South");
 
-        var rooms = new List<Room> { entrance, roomA, roomB };
-
-        // Act
-        InvokeConnectNeighbors(rooms);
-
-        // Assert
-        Assert.AreSame(roomA, entrance.East);
-        Assert.AreSame(entrance, roomA.West);
-        Assert.AreSame(roomB, roomA.East);
-        Assert.AreSame(roomA, roomB.West);
-
-        Assert.IsNull(entrance.North);
-        Assert.IsNull(entrance.South);
-        Assert.IsNull(roomB.North);
-        Assert.IsNull(roomB.South);
-    }
-
-    [TestMethod]
-    public void ConnectNeighbors_CreatesReciprocalConnections()
-    {
-        // Arrange
-        var (entrance, roomA, roomB, roomC, rooms) =
-            CreateSquareWithOneUnlinkedConnection();
-
-        // Act
-        InvokeConnectNeighbors(rooms);
-
-        // Assert
-        Assert.AreSame(roomC, roomA.South);
-        Assert.AreSame(roomA, roomC.North);
-
-        Assert.AreSame(roomB, entrance.South);
-        Assert.AreSame(entrance, roomB.North);
-
-        Assert.AreSame(roomC, roomB.East);
-        Assert.AreSame(roomB, roomC.West);
-    }
-
-    [TestMethod]
-    public void ConnectNeighbors_DoesNotRemoveExistingConnections()
-    {
-        // Arrange
-        var (entrance, roomA, roomB, roomC, rooms) =
-            CreateSquareWithOneUnlinkedConnection();
-
-        // Act
-        InvokeConnectNeighbors(rooms);
-
-        // Assert
-        Assert.AreSame(roomA, entrance.East);
-        Assert.AreSame(entrance, roomA.West);
-
-        Assert.AreSame(roomB, entrance.South);
-        Assert.AreSame(entrance, roomB.North);
-
-        Assert.AreSame(roomC, roomB.East);
-        Assert.AreSame(roomB, roomC.West);
-    }
-
-    [TestMethod]
-    public void ConnectNeighbors_DoesNotCreateConnectionsOutsideSuppliedRooms()
-    {
-        // Arrange
-        var (entrance, roomA, roomB, roomC, rooms) =
-            CreateSquareWithOneUnlinkedConnection();
-
-        var outsideRoom = CreateRoom("Outside");
-
-        // Act
-        InvokeConnectNeighbors(rooms);
-
-        // Assert
-        foreach (var room in rooms)
+        var rooms = new List<Room>
         {
-            Assert.AreNotSame(outsideRoom, room.North);
-            Assert.AreNotSame(outsideRoom, room.South);
-            Assert.AreNotSame(outsideRoom, room.East);
-            Assert.AreNotSame(outsideRoom, room.West);
-        }
+            entrance,
+            roomA,
+            roomB,
+            roomC
+        };
+
+        // Act
+        var result = _mapHelper.FindUnlinkedNeighbors(rooms);
+
+        // Assert
+        Assert.AreEqual(1, result.Count);
+
+        Assert.IsTrue(
+            result.TryGetValue((roomB, "East"), out var neighbor));
+
+        Assert.AreSame(roomC, neighbor);
     }
+    
+    
+    [TestMethod]
+    public void FindUnlinkedNeighbors_NeighborOutsideSuppliedCollection_IsExcluded()
+    {
+        // Arrange
+        var (entrance, roomA, roomB, roomC, _) =
+            CreateSquareWithOneUnlinkedConnection();
+
+        // Full map:
+        //
+        // Entrance -- Room A
+        //    |          .
+        // Room B   -- Room C
+        //
+        // Room A and Room C are spatial neighbors,
+        // but their South/North connection is missing.
+        //
+        // Exclude Room C from the allowed collection.
+
+        var suppliedRooms = new List<Room>
+        {
+            entrance,
+            roomA,
+            roomB
+        };
+
+        // Act
+        var result = _mapHelper.FindUnlinkedNeighbors(
+            suppliedRooms);
+
+        // Assert
+        Assert.AreEqual(
+            0,
+            result.Count,
+            "Connections to rooms outside the supplied collection should not be offered.");
+
+        Assert.IsFalse(
+            result.ContainsKey((roomA, "South")));
+
+        Assert.IsFalse(
+            result.Values.Any(r => ReferenceEquals(r, roomC)));
+
+        // The original connections must remain unchanged.
+        Assert.AreSame(roomA, entrance.East);
+        Assert.AreSame(roomB, entrance.South);
+        Assert.AreSame(roomC, roomB.East);
+
+        Assert.IsNull(roomA.South);
+        Assert.IsNull(roomC.North);
+    }
+
 }

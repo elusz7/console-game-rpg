@@ -6,7 +6,7 @@ using Moq;
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.MapHelperTests;
 
 [TestClass]
-public class MapHelperAvailableDirectionsTests
+public class AvailableDirectionsTests
 {
     private MapHelper _mapHelper = null!;
     private Mock<IRandomProvider> _randomProvider = null!;
@@ -48,6 +48,7 @@ public class MapHelperAvailableDirectionsTests
             result);
     }
 
+    
     [TestMethod]
     [DataRow("North")]
     [DataRow("South")]
@@ -62,13 +63,23 @@ public class MapHelperAvailableDirectionsTests
         var neighbor = CreateRoom("Neighbor");
 
         Link(entrance, room, "East");
-        Link(room, neighbor, occupiedDirection);
+
+        var rooms = new List<Room> { entrance, room };
+
+        // West is already occupied by the entrance.
+        if (occupiedDirection != "West")
+        {
+            Link(room, neighbor, occupiedDirection);
+            rooms.Add(neighbor);
+        }
 
         // Act
-        var result = _mapHelper.GetAvailableDirectionsForRoom(room, [entrance, room, neighbor]);
+        var result = _mapHelper.GetAvailableDirectionsForRoom(room, rooms);
 
         // Assert
-        Assert.IsFalse(result.Contains(occupiedDirection));
+        Assert.IsFalse(
+            result.Contains(occupiedDirection),
+            $"{occupiedDirection} should be excluded because it is occupied.");
     }
 
     [TestMethod]
@@ -95,6 +106,7 @@ public class MapHelperAvailableDirectionsTests
             result);
     }
 
+    
     [TestMethod]
     public void GetAvailableDirectionsForRoom_AllAdjacentPositionsOccupied_ReturnsEmptyList()
     {
@@ -105,19 +117,18 @@ public class MapHelperAvailableDirectionsTests
         var north = CreateRoom("North");
         var south = CreateRoom("South");
         var east = CreateRoom("East");
-        var west = CreateRoom("West");
 
+        // Entrance occupies West.
         Link(entrance, room, "East");
 
         Link(room, north, "North");
         Link(room, south, "South");
         Link(room, east, "East");
-        Link(room, west, "West");
 
         // Act
         var result = _mapHelper.GetAvailableDirectionsForRoom(
             room,
-            [entrance, room, north, south, east, west]);
+            [entrance, room, north, south, east]);
 
         // Assert
         Assert.AreEqual(0, result.Count);
@@ -220,7 +231,7 @@ public class MapHelperAvailableDirectionsTests
         Assert.IsTrue(result.ContainsKey(room1));
         Assert.IsTrue(result.ContainsKey(room2));
     }
-
+    
     [TestMethod]
     public void GetAvailableDirections2_RoomHasNoAvailableDirections_ExcludesRoom()
     {
@@ -231,18 +242,16 @@ public class MapHelperAvailableDirectionsTests
         var north = CreateRoom("North");
         var south = CreateRoom("South");
         var east = CreateRoom("East");
-        var west = CreateRoom("West");
 
         Link(entrance, room, "East");
 
         Link(room, north, "North");
         Link(room, south, "South");
         Link(room, east, "East");
-        Link(room, west, "West");
 
         // Act
         var result = _mapHelper.GetAvailableDirections2(
-            [entrance, room, north, south, east, west]);
+            [entrance, room, north, south, east]);
 
         // Assert
         Assert.IsFalse(result.ContainsKey(room));
@@ -294,7 +303,7 @@ public class MapHelperAvailableDirectionsTests
         Assert.IsTrue(result.ContainsKey(room));
         Assert.IsTrue(result.ContainsKey(branch));
     }
-
+    
     [TestMethod]
     public void GetAvailableDirections2_EditingRoomHasMultiplePaths_DoesNotExcludeOtherRooms()
     {
@@ -306,7 +315,8 @@ public class MapHelperAvailableDirectionsTests
 
         Link(entrance, room1, "East");
         Link(entrance, room2, "South");
-        Link(room1, editingRoom, "East");
+
+        Link(room1, editingRoom, "South");
         Link(room2, editingRoom, "East");
 
         // Act
@@ -316,6 +326,7 @@ public class MapHelperAvailableDirectionsTests
 
         // Assert
         Assert.IsFalse(result.ContainsKey(editingRoom));
+
         Assert.IsTrue(result.ContainsKey(entrance));
         Assert.IsTrue(result.ContainsKey(room1));
         Assert.IsTrue(result.ContainsKey(room2));
@@ -330,4 +341,34 @@ public class MapHelperAvailableDirectionsTests
         // Assert
         Assert.AreEqual(0, result.Count);
     }
+    
+    
+    [TestMethod]
+    public void GetAvailableDirectionsForRoom_InvalidMap_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var entrance = CreateRoom("Entrance", 1);
+        var roomA = CreateRoom("Room A", 2);
+
+        // Deliberately create a non-reciprocal connection.
+        entrance.East = roomA;
+        // roomA.West is null.
+
+        var rooms = new List<Room>
+        {
+            entrance,
+            roomA
+        };
+
+        // Act & Assert
+        Assert.ThrowsException<InvalidOperationException>(
+            () => _mapHelper.GetAvailableDirectionsForRoom(
+                roomA,
+                rooms));
+
+        // Validation must not modify the malformed graph.
+        Assert.AreSame(roomA, entrance.East);
+        Assert.IsNull(roomA.West);
+    }
+
 }
