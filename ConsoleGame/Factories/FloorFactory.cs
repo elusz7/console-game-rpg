@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGame.Factories;
 
@@ -29,7 +30,8 @@ public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory
             Level = level,
             Rooms = rooms,
             Monsters = monsters,
-            Loot = loot
+            Loot = loot,
+            IsBossOnlyFloor = monsters is [BossMonster]
         };
 
         floor.AssignItemsToMonsters();

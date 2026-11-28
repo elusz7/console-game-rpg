@@ -817,4 +817,86 @@ public class LootServiceTests
         Assert.IsTrue(player.CurrentRoom!.Monsters.Contains(monster));
         Assert.IsTrue(session.CurrentFloor.Monsters.Contains(monster));
     }
+    
+    [TestMethod]
+    public void LootMonster_DefeatedBoss_AwardsGold()
+    {
+        var player = CreatePlayer();
+
+        var boss = new BossMonster
+        {
+            Name = "Test Boss",
+            Level = 10,
+            CurrentHealth = 0
+        };
+
+        var session = CreateSession(player, boss);
+        var originalGold = player.Inventory.Gold;
+
+        _service.LootMonster(session, boss);
+
+        Assert.AreEqual(
+            originalGold + 150,
+            player.Inventory.Gold);
+
+        Assert.IsTrue(boss.GoldLooted);
+        Assert.IsTrue(boss.IngredientsLooted);
+        Assert.IsTrue(boss.TreasureLooted);
+
+        Assert.IsFalse(
+            session.CurrentFloor.Monsters.Contains(boss));
+    }
+    
+    [TestMethod]
+    public void LootMonster_LivingBoss_DoesNotAwardGold()
+    {
+        var player = CreatePlayer();
+
+        var boss = new BossMonster
+        {
+            Name = "Test Boss",
+            Level = 10,
+            CurrentHealth = 100
+        };
+
+        var session = CreateSession(player, boss);
+        var originalGold = player.Inventory.Gold;
+
+        Assert.ThrowsException<TreasureException>(
+            () => _service.LootMonster(session, boss));
+
+        Assert.AreEqual(
+            originalGold,
+            player.Inventory.Gold);
+
+        Assert.IsFalse(boss.GoldLooted);
+
+        Assert.IsTrue(
+            session.CurrentFloor.Monsters.Contains(boss));
+    }
+    
+    [TestMethod]
+    public void LootMonster_BossAlreadyLooted_DoesNotAwardGoldAgain()
+    {
+        var player = CreatePlayer();
+
+        var boss = new BossMonster
+        {
+            Name = "Test Boss",
+            Level = 10,
+            CurrentHealth = 0
+        };
+
+        var session = CreateSession(player, boss);
+        var originalGold = player.Inventory.Gold;
+
+        _service.LootMonster(session, boss);
+        _service.LootMonster(session, boss);
+
+        Assert.AreEqual(
+            originalGold + 150,
+            player.Inventory.Gold);
+
+        Assert.IsTrue(boss.GoldLooted);
+    }
 }

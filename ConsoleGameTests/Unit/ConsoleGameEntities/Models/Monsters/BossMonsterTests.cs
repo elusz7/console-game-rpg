@@ -671,5 +671,55 @@ public class BossMonsterTests
         Assert.AreEqual(originalActionCount, boss.ActionItems.Count);
     }
     
+    [DataTestMethod]
+    [DataRow(1, false, 6)]
+    [DataRow(5, false, 50)]
+    [DataRow(10, false, 150)]
+    [DataRow(10, true, 225)]
+    [DataRow(15, false, 300)]
+    [DataRow(15, true, 450)]
+    [DataRow(20, false, 500)]
+    [DataRow(20, true, 750)]
+    public void CalculateGoldReward_ValidLevel_ReturnsExpectedReward(
+        int level,
+        bool bossOnlyFloor,
+        int expectedReward)
+    {
+        var boss = new BossMonster
+        {
+            Level = level
+        };
+
+        var reward = boss.CalculateGoldReward(bossOnlyFloor);
+
+        Assert.AreEqual(expectedReward, reward);
+    }
     
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-10)]
+    public void CalculateGoldReward_InvalidLevel_ThrowsException(
+        int level)
+    {
+        var boss = new BossMonster
+        {
+            Level = level
+        };
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => boss.CalculateGoldReward(false));
+    }
+    
+    [TestMethod]
+    public void CalculateGoldReward_Overflow_ThrowsException()
+    {
+        var boss = new BossMonster
+        {
+            Level = int.MaxValue
+        };
+
+        Assert.ThrowsException<OverflowException>(
+            () => boss.CalculateGoldReward(false));
+    }
 }

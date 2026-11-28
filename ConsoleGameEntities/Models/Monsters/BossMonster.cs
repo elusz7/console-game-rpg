@@ -17,7 +17,7 @@ public class BossMonster(IRandomProvider randomProvider) : Monster(randomProvide
     private int _baseHealth;
     private int _baseAttack;
     [NotMapped] public override double DodgeChance { get; set; } = 0.01;
-
+    [NotMapped] public bool GoldLooted { get; set; }
     [NotMapped] public override IMonsterStrategy Strategy { get; set; }
 
     public BossMonster() : this(new RandomProvider())
@@ -141,5 +141,16 @@ public class BossMonster(IRandomProvider randomProvider) : Monster(randomProvide
 
         foreach (var skill in Skills.OfType<BossSkill>())
             skill.Phase = 1;
+    }
+    
+    public int CalculateGoldReward(bool bossOnlyFloor)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Level);
+
+        var baseReward = checked(Level * Level + 5 * Level);
+
+        var multiplier = bossOnlyFloor ? 1.5M : 1.0M;
+
+        return checked((int)Math.Round(baseReward * multiplier, MidpointRounding.AwayFromZero));
     }
 }
