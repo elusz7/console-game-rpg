@@ -180,6 +180,14 @@ public class CombatHelperTests
         }
     }
 
+    private sealed class ThrowingDamageMonster : Monster
+    {
+        public override AttackResolutionResult TakeDamage(AttackDamage attack)
+        {
+            throw new InvalidOperationException("Unexpected damage failure");
+        }
+    }
+
     /// <summary>
     /// Creates a living monster for combat tests.
     /// </summary>
@@ -300,7 +308,7 @@ public class CombatHelperTests
 
         Assert.AreEqual(expectedResource, player.Archetype.CurrentResource);
     }
-    
+
     [TestMethod]
     public void CombatRunner_EncounterStartsWithFullResources()
     {
@@ -501,7 +509,7 @@ public class CombatHelperTests
                 ConsoleColor.Red),
             Times.Once);
     }
-    
+
     // ------- player DOT effects
     private static ActiveEffect CreateDoT(
         ElementType element,
@@ -514,7 +522,7 @@ public class CombatHelperTests
             power,
             duration);
     }
-    
+
     [TestMethod]
     public void CombatRunner_PlayerDoT_ProcessesAtBeginningOfPlayerTurn()
     {
@@ -543,7 +551,7 @@ public class CombatHelperTests
                 It.IsAny<ConsoleColor>()),
             Times.AtLeastOnce);
     }
-    
+
     [TestMethod]
     public void CombatRunner_PlayerDoT_KillsPlayer_SkipsPlayerAction()
     {
@@ -694,5 +702,265 @@ public class CombatHelperTests
             "The monster's active effects should be cleared after combat ends.");
         Assert.IsTrue(monster.CurrentHealth > 0,
             "The monster should remain alive when the player dies.");
+    }
+
+
+    [TestMethod]
+    public void Combat_AttackTargetCancelled_DoesNotConsumeTurn()
+    {
+        var player = CreateTestPlayer();
+        EquipTestWeapon(player);
+
+        var first = CreateTestMonster();
+        var second = CreateTestMonster();
+
+        first.Name = "First Monster";
+        second.Name = "Second Monster";
+
+        var weapon = player.Equipment.OfType<Weapon>().Single();
+        var originalDurability = weapon.Durability;
+
+        // Attack -> cancel target -> Skip Turn.
+        // No consumables: Attack=1, Skill=2, Skip=3.
+        var choices = new Queue<int>([1, 3]);
+
+        _inputManagerMock
+            .Setup(x => x.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>()))
+            .Returns(choices.Dequeue);
+
+        _inputManagerMock
+            .Setup(x => x.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Monster, ConsoleColor>>()))
+            .Returns((Monster?)null);
+
+        _combatHelper.CombatRunner(player, [first, second]);
+
+        Assert.AreEqual(0, choices.Count);
+        Assert.AreEqual(originalDurability, weapon.Durability);
+
+        _inputManagerMock.Verify(x => x.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Monster, ConsoleColor>>()),
+            Times.Once);
+
+        _outputManagerMock.Verify(x => x.WriteLine(
+            It.Is<string>(s => s.Contains("Skipping Turn")),
+            ConsoleColor.DarkRed), Times.Once);
+    }
+
+    [TestMethod]
+    public void Combat_FollowUpAttackCancelled_DoesNotRepeatAction()
+    {
+        var player = CreateTestPlayer();
+        player.CurrentHealth = 50;
+
+        var first = CreateTestMonster();
+        var second = CreateTestMonster();
+
+        var potion = CreateTestHealthPotion(player);
+        player.Inventory.Items.Add(potion);
+
+        // Use consumable = 3.
+        _inputManagerMock
+            .Setup(x => x.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>()))
+            .Returns(3);
+
+        _inputManagerMock
+            .Setup(x => x.SelectItem(
+                It.IsAny<string>(),
+                It.IsAny<List<Item>>(),
+                It.IsAny<string?>()))
+            .Returns(potion);
+
+        // Accept the follow-up attack.
+        _inputManagerMock
+            .Setup(x => x.ReadString(
+                It.IsAny<string>(),
+                It.IsAny<string[]?>()))
+            .Returns("y");
+
+        // Then cancel target selection.
+        _inputManagerMock
+            .Setup(x => x.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Monster, ConsoleColor>>()))
+            .Returns((Monster?)null);
+
+        _combatHelper.CombatRunner(player, [first, second]);
+
+        Assert.AreEqual(70, player.CurrentHealth);
+        Assert.AreEqual(0, potion.Durability);
+        Assert.IsFalse(player.Inventory.Items.Contains(potion));
+
+        // Using the potion consumed the turn even though
+        // the optional follow-up attack was cancelled.
+        _inputManagerMock.Verify(x => x.ReadInt(
+            It.IsAny<string>(),
+            It.IsAny<int>(),
+            It.IsAny<bool>()), Times.Once);
+
+        _inputManagerMock.Verify(x => x.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Monster, ConsoleColor>>()),
+            Times.Once);
+    }
+
+    [TestMethod]
+    public void Combat_FollowUpAttackKillsMonster_CleansUpDeath()
+    {
+        var player = CreateTestPlayer();
+        player.CurrentHealth = 50;
+        EquipTestWeapon(player);
+
+        var monster = CreateTestMonster();
+        monster.CurrentHealth = 1;
+
+        // The monster has an active effect that should
+        // be cleared when the follow-up attack kills it.
+        monster.ActiveEffectManager.Register(
+            CreateDoT(ElementType.Fire, 1, 3));
+
+        var potion = CreateTestHealthPotion(player);
+        player.Inventory.Items.Add(potion);
+
+        _inputManagerMock
+            .Setup(x => x.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>()))
+            .Returns(3); // Use Consumable
+
+        _inputManagerMock
+            .Setup(x => x.SelectItem(
+                It.IsAny<string>(),
+                It.IsAny<List<Item>>(),
+                It.IsAny<string?>()))
+            .Returns(potion);
+
+        _inputManagerMock
+            .Setup(x => x.ReadString(
+                It.IsAny<string>(),
+                It.IsAny<string[]?>()))
+            .Returns("y");
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.IsTrue(monster.CurrentHealth <= 0);
+        Assert.AreEqual(70, player.CurrentHealth);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
+
+        // Only one player turn should be needed.
+        _inputManagerMock.Verify(x => x.ReadInt(
+            It.IsAny<string>(),
+            It.IsAny<int>(),
+            It.IsAny<bool>()), Times.Once);
+
+        _inputManagerMock.Verify(x => x.ReadString(
+            It.IsAny<string>(),
+            It.IsAny<string[]?>()), Times.Once);
+    }
+
+    [TestMethod]
+    public void Combat_ConsumableUseThrows_PropagatesAndClearsEffects()
+    {
+        var player = CreateTestPlayer();
+        player.CurrentHealth = 50;
+
+        var monster = CreateTestMonster();
+
+        var potion = CreateTestHealthPotion(player);
+        potion.Power = -1;
+        player.Inventory.Items.Add(potion);
+
+        player.ActiveEffectManager.Register(
+            CreateDoT(ElementType.Fire, 1, 3));
+
+        monster.ActiveEffectManager.Register(
+            CreateDoT(ElementType.Ice, 1, 3));
+
+        _inputManagerMock
+            .Setup(x => x.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>()))
+            .Returns(3); // Use Consumable
+
+        _inputManagerMock
+            .Setup(x => x.SelectItem(
+                It.IsAny<string>(),
+                It.IsAny<List<Item>>(),
+                It.IsAny<string?>()))
+            .Returns(potion);
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _combatHelper.CombatRunner(player, [monster]));
+
+        Assert.AreEqual(1, potion.Durability);
+        Assert.IsTrue(player.Inventory.Items.Contains(potion));
+
+        Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
+    }
+
+    [TestMethod]
+    public void Combat_PlayerAttackUnexpectedException_PropagatesAndClearsEffects()
+    {
+        var player = CreateTestPlayer();
+        EquipTestWeapon(player);
+
+        var monster = new ThrowingDamageMonster
+        {
+            Name = "Faulty Monster",
+            CurrentHealth = 100,
+            MaxHealth = 100,
+            AggressionLevel = 0,
+            AttackPower = 1,
+            DodgeChance = 0,
+            DamageType = DamageType.Martial
+        };
+
+        player.ActiveEffectManager.Register(
+            CreateDoT(ElementType.Fire, 1, 3));
+
+        monster.ActiveEffectManager.Register(
+            CreateDoT(ElementType.Ice, 1, 3));
+
+        _inputManagerMock
+            .Setup(x => x.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>()))
+            .Returns(1); // Attack
+
+        var exception =
+            Assert.ThrowsException<InvalidOperationException>(() => _combatHelper.CombatRunner(player, [monster]));
+
+        Assert.AreEqual("Unexpected damage failure", exception.Message);
+
+        Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
+
+        Assert.AreEqual(100, monster.CurrentHealth);
+
+        // An unexpected damage exception must not trigger
+        // the weapon-recovery flow.
+        _inputManagerMock.Verify(x => x.SelectItem(
+            It.IsAny<string>(),
+            It.IsAny<List<Item>>(),
+            It.IsAny<string?>()), Times.Never);
     }
 }

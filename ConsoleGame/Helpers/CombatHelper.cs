@@ -3,6 +3,7 @@ using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Skills;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Entities;
@@ -333,11 +334,21 @@ public class CombatHelper(
                 }
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (
+            ex is SkillCooldownException
+                or SkillResourceException
+                or InvalidTargetException
+                or InvalidSkillLevelException
+                or InvalidSkillConfigurationException)
         {
             _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-            return CombatActionResult.Failed() with {DeadTargets = killedMonsters};
+
+            return CombatActionResult.Failed() with
+            {
+                DeadTargets = killedMonsters
+            };
         }
+
 
         var livingTargets = targets
             .Where(target => target.CurrentHealth > 0)
@@ -431,10 +442,9 @@ public class CombatHelper(
     /// </summary>
     private CombatActionResult OfferFollowUpAttack(Player player, List<Monster> targets)
     {
-        bool wantsToAttack =
-            _inputManager.ReadString(
-                "\nYou may also make an attack if you wish (y/n): ",
-                ["y", "n"]) == "y";
+        var answer = _inputManager.ReadString("\nYou may also make an attack if you wish (y/n): ", ["y", "n"]);
+
+        bool wantsToAttack = string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase);
 
         if (wantsToAttack)
         {
