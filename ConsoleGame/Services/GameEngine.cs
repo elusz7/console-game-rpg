@@ -10,11 +10,11 @@ public class GameEngine(
     IOutputManager outputManager,
     AdventureService adventureService)
 {
-    private readonly StartMenu _startMenu = startMenu;
-    private readonly AdminMenu _adminMenu = adminMenu;
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly AdventureService _adventureService = adventureService;
+    private readonly StartMenu _startMenu = startMenu ?? throw new ArgumentNullException(nameof(startMenu));
+    private readonly AdminMenu _adminMenu = adminMenu ?? throw new ArgumentNullException(nameof(adminMenu));
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly AdventureService _adventureService = adventureService ?? throw new ArgumentNullException(nameof(adventureService));
 
     public void Run()
     {
