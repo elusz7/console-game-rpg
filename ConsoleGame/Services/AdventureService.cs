@@ -173,7 +173,7 @@ public class AdventureService(
                             _combatHelper.CombatRunner(Session.Player, monsters);
 
                             // Remove monsters that no longer have treasure after combat.
-                            _roomNavigationService.CleanUpDeadMonsters(Session);
+                            RoomNavigationService.CleanUpDeadMonsters(Session);
 
                             if (Session.Player.CurrentHealth <= 0)
                                 break;

@@ -8,23 +8,24 @@ public class RoomNavigationService
     // Moves the player to a connected room in the requested direction.
     public bool ChangeCurrentRoom(GameSession session, string direction)
     {
-        // Ensure the session and direction are valid before attempting movement.
         ArgumentNullException.ThrowIfNull(session);
         ArgumentException.ThrowIfNullOrWhiteSpace(direction);
 
-        // Resolve the destination before changing the player's current room.
+        // Resolve the destination before modifying anything.
         var room = GetRoom(session, direction);
 
-        // Remove monsters that no longer have treasure to collect.
-        CleanUpDeadMonsters(session);
-
-        // Leaving the entrance updates the merchant's available inventory.
-        if (session.Player.CurrentRoom == session.CurrentFloor.GetEntrance())
+        // Refresh merchant inventory before changing the room.
+        if (ReferenceEquals(
+                session.Player.CurrentRoom,
+                session.CurrentFloor.GetEntrance()))
         {
             session.CurrentFloor.UpdateMerchantItems();
         }
 
-        // Complete the move by updating the player's current room.
+        // Remove monsters whose loot collection is complete.
+        CleanUpDeadMonsters(session);
+
+        // Commit movement last.
         session.Player.CurrentRoom = room;
 
         return true;
@@ -45,30 +46,28 @@ public class RoomNavigationService
     }
 
     // Removes monsters without treasure from both the current room and the floor.
-    public void CleanUpDeadMonsters(GameSession session)
+    public static void CleanUpDeadMonsters(GameSession session)
     {
-        // Ensure a valid session was provided.
         ArgumentNullException.ThrowIfNull(session);
 
         var currentRoom = session.Player.CurrentRoom;
 
-        if (currentRoom?.Monsters == null)
-        {
+        if (currentRoom == null)
             return;
-        }
 
-        // Find monsters that no longer have treasure to collect.
         var monstersToRemove = currentRoom.Monsters
-            .Where(monster => monster.Treasure == null)
+            .Where(monster =>
+                monster.CurrentHealth <= 0 &&
+                monster is { IngredientsLooted: true, TreasureLooted: true })
             .ToHashSet();
 
         if (monstersToRemove.Count == 0)
-        {
             return;
-        }
 
-        // Keep the room and floor monster collections synchronized.
-        currentRoom.Monsters.RemoveAll(monstersToRemove.Contains);
-        session.CurrentFloor.Monsters.RemoveAll(monstersToRemove.Contains);
+        currentRoom.Monsters.RemoveAll(
+            monstersToRemove.Contains);
+
+        session.CurrentFloor.Monsters.RemoveAll(
+            monstersToRemove.Contains);
     }
 }
