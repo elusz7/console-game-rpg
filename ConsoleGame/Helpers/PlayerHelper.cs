@@ -85,7 +85,6 @@ public class PlayerHelper(
         if (player == null)
             return null;
 
-        player.RebuildEquipment();
         LevelUpPlayer(player);
 
         return player;
@@ -101,21 +100,23 @@ public class PlayerHelper(
         );
     }
 
+   
     private static void LevelUpPlayer(Player player)
     {
-        for (var level = 2; level <= player.Level; level++)
-        {
-            player.MaxHealth += player.Archetype.LevelUp(level);
-        }
+        // All level-up bonuses are already persisted.
+        // Do not call Archetype.LevelUp() again.
 
+        // Restore runtime skill state.
         foreach (var skill in player.Archetype.Skills)
         {
             skill.InitializeSkill(player.Level);
         }
 
+        // Restore runtime-only health and resources.
         player.CurrentHealth = player.MaxHealth;
         player.Archetype.InitializeResource();
     }
+
 
     public void SavePlayer(Player player)
     {
