@@ -13,4 +13,6 @@ public abstract class Rune : IRune
     public ElementType Element { get; set; }
     public RarityLevel Rarity { get; set; }
     public virtual Recipe? Recipe { get; set; }
+
+    public abstract int Use(int tier);
 }

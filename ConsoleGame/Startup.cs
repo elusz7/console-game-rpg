@@ -31,31 +31,40 @@ public static class Startup
         // Build configuration
         var configuration = ConfigurationHelper.GetConfiguration();
 
-        // Create and bind FileLoggerOptions
         var fileLoggerOptions = new FileLoggerOptions();
         configuration.GetSection("Logging:File").Bind(fileLoggerOptions);
 
-        // Configure logging
+        var logDirectory = Path.Combine(
+            AppContext.BaseDirectory,
+            "Logs");
+
+        Directory.CreateDirectory(logDirectory);
+
+        var logFileName = Path.Combine(
+            logDirectory,
+            "log.txt");
+
         services.AddLogging(loggingBuilder =>
         {
             loggingBuilder.ClearProviders();
-            loggingBuilder.AddConfiguration(configuration.GetSection("Logging"));
 
-            // Add Console logger
+            loggingBuilder.AddConfiguration(
+                configuration.GetSection("Logging"));
+
             loggingBuilder.AddConsole();
 
-            // Add File logger using the correct constructor
-            var logFileName = "Logs/log.txt"; // Specify the log file path
-
-            loggingBuilder.AddProvider(new FileLoggerProvider(logFileName, fileLoggerOptions));
+            loggingBuilder.AddProvider(
+                new FileLoggerProvider(
+                    logFileName,
+                    fileLoggerOptions));
         });
 
         // Register DbContext with dependency injection
         var connectionString = configuration.GetConnectionString("DefaultConnection");
 
-        if (connectionString == null)
+        if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw new ArgumentException("Connection string can't be empty!");
+            throw new InvalidOperationException("The required connection string 'DefaultConnection' is missing or empty.");
         }
 
         services.AddDbContext<GameContext>(options =>
@@ -114,7 +123,7 @@ public static class Startup
         services.AddTransient<IMonsterFactory, MonsterFactory>();
         services.AddTransient<IItemFactory, ItemFactory>();
         services.AddTransient<IMapFactory, MapFactory>();
-        services.AddScoped<IRandomProvider, RandomProvider>();
+        services.AddSingleton<IRandomProvider, RandomProvider>();
 
         services.AddTransient<AdventureService>();
         // Handles player leveling, automatic loot, and floor transitions.
@@ -131,8 +140,8 @@ public static class Startup
         // Handles commits to the database
         services.AddScoped<ITransactionManager, TransactionManager>();
         
-        services.AddScoped<CombatActionDisplayHelper>();
-        services.AddScoped<CombatMenuDisplayHelper>();
+        services.AddTransient<CombatActionDisplayHelper>();
+        services.AddTransient<CombatMenuDisplayHelper>();
         services.AddTransient<CombatTurnScheduler>();
         services.AddTransient<CombatRoundCoordinator>();
         services.AddTransient<CombatSkillHelper>();

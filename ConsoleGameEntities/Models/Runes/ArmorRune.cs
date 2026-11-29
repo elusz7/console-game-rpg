@@ -7,11 +7,11 @@ public class ArmorRune : Rune
     [NotMapped]
     public virtual EquippedRune? EquippedRune { get; set; }
     
-    public int Use(int tier)
+    public override int Use(int tier)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
         ArgumentOutOfRangeException.ThrowIfNegative(Power);
 
-        return checked(Power * tier);
+        return checked(Power + tier);
     }
 }

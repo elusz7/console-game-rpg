@@ -22,16 +22,13 @@ public class WeaponRune : Rune
         _ => throw new RuneException("Invalid Rune Rarity")
     };
 
-    public (int Damage, bool StatusEffectApplied) Use(int tier)
+    public override int Use(int tier)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
         ArgumentOutOfRangeException.ThrowIfNegative(Power);
 
         var damage = checked(Power * tier);
 
-        var applyStatus =
-            Random.Shared.NextDouble() < StatusEffectChance / 100.0;
-
-        return (damage, applyStatus);
+        return damage;
     }
 }

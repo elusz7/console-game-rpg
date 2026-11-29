@@ -210,7 +210,7 @@ public class EquippedRuneTests
         equippedRune.Tier = tier;
 
         // Act
-        var result = equippedRune.GetElementalAttack();
+        var result = equippedRune.GetElementalPower();
 
         // Assert
         Assert.AreEqual(expectedDamage, result);
@@ -230,7 +230,7 @@ public class EquippedRuneTests
         var originalPower = equippedRune.InventoryRune.Rune.Power;
 
         // Act
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.GetElementalAttack());
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.GetElementalPower());
 
         // Assert
         Assert.AreEqual(tier, equippedRune.Tier);
@@ -246,7 +246,7 @@ public class EquippedRuneTests
         equippedRune.Tier = 2;
 
         // Act
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.GetElementalAttack());
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equippedRune.GetElementalPower());
 
         // Assert
         Assert.AreEqual(-10, equippedRune.InventoryRune.Rune.Power);
@@ -262,7 +262,7 @@ public class EquippedRuneTests
         equippedRune.Tier = 2;
 
         // Act
-        Assert.ThrowsException<OverflowException>(() => equippedRune.GetElementalAttack());
+        Assert.ThrowsException<OverflowException>(() => equippedRune.GetElementalPower());
 
         // Assert
         Assert.AreEqual(int.MaxValue, equippedRune.InventoryRune.Rune.Power);

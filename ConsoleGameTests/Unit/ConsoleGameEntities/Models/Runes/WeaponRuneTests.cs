@@ -38,7 +38,7 @@ public class WeaponRuneTests
         var result = rune.Use(tier);
 
         // Assert
-        Assert.AreEqual(expectedDamage, result.Damage);
+        Assert.AreEqual(expectedDamage, result);
     }
 
     [DataTestMethod]

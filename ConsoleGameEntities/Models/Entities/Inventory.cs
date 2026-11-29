@@ -141,23 +141,73 @@ public class Inventory : IInventory
     /// <summary>
     /// Sells an item from the inventory and credits the sale proceeds.
     /// </summary>
+    
     public void Sell(Item item)
     {
         ArgumentNullException.ThrowIfNull(item);
 
         if (!Items.Contains(item))
+        {
             throw new ItemNotFoundException(
                 $"You do not have {item.Name} in your inventory.");
+        }
 
+        // Calculate price while the rune is still attached.
         var price = checked((int)Math.Round(item.GetSellPrice()));
 
         if (price < 0)
-            throw new InventoryException("Item sale price cannot be negative.");
+            throw new InventoryException(
+                "Item sale price cannot be negative.");
 
         var newGold = checked(Gold + price);
 
+        var equippedRune = GetAttachedRune(item);
+
+        // Validate rune ownership before changing anything.
+        if (equippedRune != null)
+        {
+            var inventoryRune = equippedRune.InventoryRune;
+
+            if (!Runes.Contains(inventoryRune) || !inventoryRune.EquippedRunes.Contains(equippedRune) || inventoryRune.Quantity < 1)
+            {
+                throw new InventoryException("The equipped rune is not valid for this inventory.");
+            }
+        }
+
+        // Consume the rune being sold with the item.
+        if (equippedRune != null)
+            RemoveSoldRune(item, equippedRune);
+
         RemoveItem(item);
         Gold = newGold;
+    }
+    
+    private static EquippedRune? GetAttachedRune(Item item)
+    {
+        return item switch
+        {
+            Weapon weapon => weapon.EquippedRune,
+            Armor armor => armor.EquippedRune,
+            _ => null
+        };
+    }
+
+    private static void RemoveSoldRune(Item item, EquippedRune rune)
+    {
+        var inventoryRune = rune.InventoryRune;
+
+        inventoryRune.RemoveEquippedRune(rune);
+
+        switch (item)
+        {
+            case Weapon weapon:
+                weapon.RemoveRune();
+                break;
+
+            case Armor armor:
+                armor.RemoveRune();
+                break;
+        }
     }
 
     public void Buy(Item item)

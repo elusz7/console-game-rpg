@@ -19,12 +19,12 @@ public class EquippedRune
     public virtual Weapon? Weapon { get; set; }
     public virtual InventoryRune InventoryRune { get; init; } = null!;
 
-    public int GetElementalAttack()
+    public int GetElementalPower()
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Tier);
         ArgumentOutOfRangeException.ThrowIfNegative(InventoryRune.Rune.Power);
 
-        return checked(InventoryRune.Rune.Power * Tier);
+        return checked(InventoryRune.Rune.Use(Tier));
     }
     
     public bool ApplyStatusEffect()
@@ -65,7 +65,7 @@ public class EquippedRune
     
     public (int dotDamage, ElementDamageType dotDamageType) GetDoTDamage()
     {
-        var elementalDamage = GetElementalAttack();
+        var elementalDamage = GetElementalPower();
 
         var dotDamage = Math.Max(1, (int)(((long)elementalDamage + 1) / 2));
 
@@ -77,5 +77,25 @@ public class EquippedRune
     public ElementalStatusEffectType GetElementalStatusEffect()
     {
         return GetStatusEffectType(InventoryRune.Rune.Element);
+    }
+    
+    public decimal GetSaleValue()
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Tier);
+        ArgumentNullException.ThrowIfNull(InventoryRune);
+        ArgumentNullException.ThrowIfNull(InventoryRune.Rune);
+
+        var rune = InventoryRune.Rune;
+
+        if (!Enum.IsDefined(rune.Rarity))
+            throw new RuneException("Invalid rune rarity.");
+
+        ArgumentOutOfRangeException.ThrowIfNegative(rune.Power);
+
+        return checked(
+            rune.Power *
+            (decimal)Tier *
+            ((int)rune.Rarity + 1) *
+            2M);
     }
 }

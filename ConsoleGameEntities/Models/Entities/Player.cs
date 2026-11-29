@@ -307,11 +307,6 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         DodgeChance += 0.003;
 
         ActiveEffectManager.ClearAll();
-
-        foreach (var skill in Archetype.Skills)
-        {
-            skill.Reset();
-        }
     }
 
     public int GetStat(StatType stat)

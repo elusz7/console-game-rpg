@@ -183,12 +183,25 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
         RequiredLevel = Math.Max(1, estimatedLevel);
     }
     
+    public override decimal GetSellPrice()
+    {
+        var basePrice = base.GetSellPrice();
+
+        if (EquippedRune == null)
+            return basePrice;
+
+        var runeBonus = Math.Round(
+            EquippedRune.GetSaleValue() * 0.75M, 2);
+
+        return checked(basePrice + runeBonus);
+    }
+    
     public virtual int GetEquippedRuneElementalPower()
     {
         if (EquippedRune == null)
             return 0;
 
-        return EquippedRune.InventoryRune.Tier * EquippedRune.InventoryRune.Rune.Power;
+        return EquippedRune.GetElementalPower();
     } 
     
     public void EquipRune(EquippedRune rune)

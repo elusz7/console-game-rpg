@@ -133,13 +133,25 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
 
         RequiredLevel = Math.Max(1, estimatedLevel); // Safety cap
     }
+    
+    public override decimal GetSellPrice()
+    {
+        var basePrice = base.GetSellPrice();
+
+        if (EquippedRune == null)
+            return basePrice;
+
+        var runeBonus = Math.Round(EquippedRune.GetSaleValue() * 0.75M, 2);
+
+        return checked(basePrice + runeBonus);
+    }
 
     public int GetEquippedRuneElementalPower()
     {
         if (EquippedRune == null)
             return 0;
 
-        return EquippedRune.GetElementalAttack();
+        return EquippedRune.GetElementalPower();
     }
 
     public virtual bool ApplyEquippedRuneStatusEffect()
