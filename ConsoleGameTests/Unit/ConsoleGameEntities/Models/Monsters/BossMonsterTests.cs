@@ -711,15 +711,26 @@ public class BossMonsterTests
             () => boss.CalculateGoldReward(false));
     }
     
-    [TestMethod]
-    public void CalculateGoldReward_Overflow_ThrowsException()
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void CalculateGoldReward_MaximumLevel_DoesNotOverflow(
+        bool bossOnlyFloor)
     {
+        // Arrange
         var boss = new BossMonster
         {
             Level = int.MaxValue
         };
 
-        Assert.ThrowsException<OverflowException>(
-            () => boss.CalculateGoldReward(false));
+        decimal expectedReward = bossOnlyFloor
+            ? 6917529037304758266.0M
+            : 4611686024869838844.0M;
+
+        // Act
+        var result = boss.CalculateGoldReward(bossOnlyFloor);
+
+        // Assert
+        Assert.AreEqual(expectedReward, result);
     }
 }

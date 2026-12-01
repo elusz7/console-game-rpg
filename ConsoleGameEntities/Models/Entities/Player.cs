@@ -278,7 +278,8 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         var goldReward = _random.Next(8, 13);
 
         var newGold = checked(
-            Inventory.Gold + checked(newLevel * goldReward));
+            Inventory.Gold +
+            newLevel * (decimal)goldReward);
 
         // Maximum possible health increase.
         var maxPossibleBoost = Archetype.HealthBase;
@@ -756,26 +757,35 @@ public class Player(IRandomProvider randomProvider) : IPlayer
 
     public void AddRune(Rune rune, int tier) => Inventory.AddRune(rune, tier);
 
-    public int AvailableGold() => Inventory.Gold;
+    public decimal AvailableGold() => Inventory.Gold;
 
     public void ConsumeGold(decimal value)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
 
-        if (value > Inventory.Gold)
-            throw new InventoryException("You don't have enough gold!");
+        var price = GoldCalculator.Round(value);
 
-        var newAmount = checked(Inventory.Gold - value);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price);
 
-        Inventory.Gold = (int)newAmount;
+        if (price > Inventory.Gold)
+            throw new InventoryException(
+                "You don't have enough gold!");
+
+        var newAmount = checked(Inventory.Gold - price);
+
+        Inventory.Gold = newAmount;
     }
 
     public void RefundGold(decimal value)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
 
-        var newAmount = checked(Inventory.Gold + value);
+        var refund = GoldCalculator.Round(value);
 
-        Inventory.Gold = (int)newAmount;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(refund);
+
+        var newAmount = checked(Inventory.Gold + refund);
+
+        Inventory.Gold = newAmount;
     }
 }

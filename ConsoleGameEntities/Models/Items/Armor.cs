@@ -1,5 +1,6 @@
 ﻿using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
@@ -23,9 +24,9 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     public int Resistance { get; set; }
     public ArmorType ArmorType { get; set; }
 
-    public decimal GetPurificationPrice() => Value * 0.5M;
-    public decimal GetReforgePrice() => Value * 0.33M;
-    public decimal GetEnchantmentPrice() => Value * 1.5M;
+    public decimal GetPurificationPrice() => GoldCalculator.Round(Value * 0.50M);
+    public decimal GetReforgePrice() => GoldCalculator.Round(Value * 0.33M);
+    public decimal GetEnchantmentPrice() => GoldCalculator.Round(Value);
 
     public void Curse() => Cursed = true;
     public void TargetCursed() => Cursed = false;
@@ -41,7 +42,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
         if (Inventory == null)
             throw new ItemReforgeException("Item is not in an inventory.");
 
-        var price = (int)Math.Floor(Value * 0.33M);
+        var price = GetReforgePrice();
 
         if (Inventory.Gold < price)
             throw new ItemReforgeException(
@@ -78,7 +79,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
         if (Inventory == null)
             throw new ItemEnchantmentException("Item is not in an inventory.");
 
-        var price = (int)Math.Floor(Value * 1.5M);
+        var price = GetEnchantmentPrice();
 
         if (Inventory.Gold < price)
             throw new ItemEnchantmentException(
@@ -128,7 +129,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
         if (Inventory == null)
             throw new ItemPurificationException("Item is not in an inventory.");
 
-        var price = (int)Math.Floor(Value * 0.5M);
+        var price = GetPurificationPrice();
 
         if (Inventory.Gold < price)
             throw new ItemPurificationException($"You are short by {price - Inventory.Gold} gold.");
@@ -185,15 +186,17 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     
     public override decimal GetSellPrice()
     {
-        var basePrice = base.GetSellPrice();
+        var durabilityBonus = Durability <= 0
+            ? -0.25M
+            : Math.Min(Durability * 0.02M, 0.15M);
 
-        if (EquippedRune == null)
-            return basePrice;
+        var resaleMultiplier = 0.60M + durabilityBonus;
 
-        var runeBonus = Math.Round(
-            EquippedRune.GetSaleValue() * 0.75M, 2);
+        var itemValue = Value * resaleMultiplier;
 
-        return checked(basePrice + runeBonus);
+        var runeValue = (EquippedRune?.GetSaleValue() ?? 0M) * 0.75M;
+
+        return GoldCalculator.Round(itemValue + runeValue);
     }
     
     public virtual int GetEquippedRuneElementalPower()

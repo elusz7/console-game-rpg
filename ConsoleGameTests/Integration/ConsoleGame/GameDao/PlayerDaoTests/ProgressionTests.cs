@@ -128,7 +128,7 @@ public class PlayerProgressionTests
         var player = Reload(id);
         player.Inventory.Gold = 475;
         player = SaveAndReload(player);
-        Assert.AreEqual(475, player.Inventory.Gold);
+        Assert.AreEqual(475, player.AvailableGold());
 
         player.Inventory.Gold = 90;
         var saved = SaveAndReload(player);
@@ -167,7 +167,7 @@ public class PlayerProgressionTests
         Assert.AreEqual(1, _context.Inventories.AsNoTracking().Count());
         Assert.AreEqual(id, player.Id);
         Assert.AreEqual(4, player.Level);
-        Assert.AreEqual(260, player.Inventory.Gold);
+        Assert.AreEqual(260, player.AvailableGold());
     }
 
     [TestMethod]

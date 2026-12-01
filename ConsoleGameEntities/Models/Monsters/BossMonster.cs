@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
@@ -143,14 +144,14 @@ public class BossMonster(IRandomProvider randomProvider) : Monster(randomProvide
             skill.Phase = 1;
     }
     
-    public int CalculateGoldReward(bool bossOnlyFloor)
+    public decimal CalculateGoldReward(bool bossOnlyFloor)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Level);
 
-        var baseReward = checked(Level * Level + 5 * Level);
+        var baseReward = (decimal)Level * Level + 5M * Level;
 
         var multiplier = bossOnlyFloor ? 1.5M : 1.0M;
 
-        return checked((int)Math.Round(baseReward * multiplier, MidpointRounding.AwayFromZero));
+        return GoldCalculator.Round(baseReward * multiplier);
     }
 }

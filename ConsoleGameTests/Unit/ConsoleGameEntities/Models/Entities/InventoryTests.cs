@@ -11,7 +11,7 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Entities;
 [TestClass]
 public class InventoryTests
 {
-    private static Inventory CreateInventory(int gold = 100, decimal capacity = 100.0M)
+    private static Inventory CreateInventory(decimal gold = 100, decimal capacity = 100.0M)
     {
         return new Inventory
         {
@@ -220,7 +220,7 @@ public class InventoryTests
     {
         var inventory = CreateInventory();
         var item = CreateItem(value: 10);
-        int expectedGold = inventory.Gold - (int)Math.Round(item.GetBuyPrice());
+        var expectedGold = inventory.Gold - (int)Math.Round(item.GetBuyPrice());
 
         inventory.Buy(item);
 
@@ -339,15 +339,14 @@ public class InventoryTests
     [TestMethod]
     public void Sell_GoldOverflow_DoesNotRemoveItem()
     {
-        var inventory = CreateInventory(gold: int.MaxValue);
+        var inventory = CreateInventory(gold: decimal.MaxValue);
         var item = CreateValuable();
 
         inventory.AddItem(item);
 
-        Assert.ThrowsException<OverflowException>(
-            () => inventory.Sell(item));
+        Assert.ThrowsException<OverflowException>(() => inventory.Sell(item));
 
-        Assert.AreEqual(int.MaxValue, inventory.Gold);
+        Assert.AreEqual(decimal.MaxValue, inventory.Gold);
         Assert.IsTrue(inventory.Items.Contains(item));
         Assert.AreSame(inventory, item.Inventory);
     }

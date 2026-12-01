@@ -111,7 +111,7 @@ public class CampaignLifecycleIntegrationTests
         var playerId = SeedPlayer();
         var ingredientId = SeedIngredient();
         int savedLevel;
-        int savedGold;
+        decimal savedGold;
         int savedQuantity;
 
         // First play session: two successful floor transitions, with a checkpoint
@@ -273,7 +273,7 @@ public class CampaignLifecycleIntegrationTests
             () => progression.AdvanceToNextFloor(session, false));
 
         Assert.AreEqual(startingLevel, player.Level);
-        Assert.AreEqual(startingGold, player.Inventory.Gold);
+        Assert.AreEqual(startingGold, player.AvailableGold());
         Assert.AreSame(currentFloor, session.CurrentFloor);
         Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(originalInventory, player.Inventory);

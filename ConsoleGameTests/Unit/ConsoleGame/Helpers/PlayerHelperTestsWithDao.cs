@@ -211,7 +211,7 @@ public class PlayerHelperTestsWithDao
         // Assert: progression and inventory properties were updated.
         Assert.AreEqual(3, savedPlayer.Level);
         Assert.AreEqual(35, savedPlayer.MaxHealth);
-        Assert.AreEqual(100, savedPlayer.Inventory.Gold);
+        Assert.AreEqual(100, savedPlayer.AvailableGold());
         Assert.AreEqual(40M, savedPlayer.Inventory.Capacity);
 
         // Assert: the existing weapon was preserved and updated.

@@ -150,8 +150,8 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<decimal>("Capacity")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<int>("Gold")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Gold")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("PlayerId")
                         .HasColumnType("int");

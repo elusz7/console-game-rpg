@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 
@@ -81,7 +82,7 @@ public class PlayerManagement(
 
         int health = _inputManager.ReadInt("\nEnter player's health: ");
 
-        int gold = _inputManager.ReadInt("Enter player's gold: ");
+        decimal gold = GoldCalculator.Round(_inputManager.ReadDecimal("Enter player's gold: "));
 
         decimal capacity = _inputManager.ReadDecimal("Enter player's weight carrying capacity: ");
 
@@ -162,7 +163,11 @@ public class PlayerManagement(
                     player.Archetype = archetype;
                 }
             },
-            { "Gold", () => player.Inventory.Gold = _inputManager.ReadInt("\nEnter new value for Gold: ") },
+            {
+                "Gold",
+                () => player.Inventory.Gold = GoldCalculator.Round(
+                        _inputManager.ReadDecimal("\nEnter new value for Gold: "))
+            },
             {
                 "Capacity",
                 () => player.Inventory.Capacity = _inputManager.ReadDecimal("\nEnter new value for Capacity: ")

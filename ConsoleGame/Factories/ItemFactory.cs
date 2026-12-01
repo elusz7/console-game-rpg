@@ -897,27 +897,32 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             .Where(item => item.ItemType == soldItem.ItemType)
             .ToList();
 
-        if (availableItems.Count == 0)
-            return null;
-
-        if (soldItem is Weapon soldWeapon)
+        // Preserve weapon compatibility.
+        if (soldItem is Weapon weapon)
         {
-            availableItems = availableItems.Where(i => i is Weapon w && w.DamageType == soldWeapon.DamageType).ToList();
+            availableItems = availableItems
+                .OfType<Weapon>()
+                .Where(item => item.DamageType == weapon.DamageType)
+                .Cast<Item>()
+                .ToList();
         }
 
         if (availableItems.Count == 0)
             return null;
 
-        // Prefer a different item when alternatives exist.
-        var alternatives = availableItems
-            .Where(item => item.Id != soldItem.Id)
+        // Prefer a different item template.
+        var alternativeItems = availableItems
+            .Where(item => !string.Equals(
+                item.Name,
+                soldItem.Name,
+                StringComparison.Ordinal))
             .ToList();
 
-        var pool = alternatives.Count > 0
-            ? alternatives
+        var candidates = alternativeItems.Count > 0
+            ? alternativeItems
             : availableItems;
 
-        var selectedItem = pool[_randomProvider.Next(pool.Count)];
+        var selectedItem = candidates[_randomProvider.Next(candidates.Count)];
 
         return CreateItem(selectedItem);
     }

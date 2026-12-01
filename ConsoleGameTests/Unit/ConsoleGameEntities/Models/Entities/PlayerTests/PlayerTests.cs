@@ -428,11 +428,11 @@ public class PlayerTests
         var valuable = CreateValuable();
         player.Inventory.AddItem(valuable);
 
-        var expectedGold = player.Inventory.Gold + (int)Math.Round(valuable.Value);
+        var expectedGold = player.AvailableGold() + valuable.GetSellPrice();
 
         player.Sell(valuable);
 
-        Assert.AreEqual(expectedGold, player.Inventory.Gold);
+        Assert.AreEqual(expectedGold, player.AvailableGold());
         Assert.IsFalse(player.Inventory.Items.Contains(valuable));
     }
 
@@ -455,11 +455,11 @@ public class PlayerTests
         var player = CreatePlayer();
         var weapon = CreateWeapon();
 
-        var expectedGold = player.Inventory.Gold - (int)Math.Round(weapon.GetBuyPrice());
+        var expectedGold = player.AvailableGold() - weapon.GetBuyPrice();
 
         player.Buy(weapon);
 
-        Assert.AreEqual(expectedGold, player.Inventory.Gold);
+        Assert.AreEqual(expectedGold, player.AvailableGold());
         Assert.IsTrue(player.Inventory.Items.Contains(weapon));
     }
 
@@ -633,7 +633,7 @@ public class PlayerTests
     {
         var player = CreatePlayer();
         player.Level = 1;
-        player.Inventory.Gold = int.MaxValue;
+        player.Inventory.Gold = decimal.MaxValue;
 
         var originalLevel = player.Level;
         var originalMaxHealth = player.MaxHealth;
@@ -642,12 +642,12 @@ public class PlayerTests
         var originalCapacity = player.Inventory.Capacity;
         var originalAttackBonus = player.Archetype.AttackBonus;
 
-        Assert.ThrowsException<OverflowException>(() => player.LevelUp());
+        Assert.ThrowsException<OverflowException>(player.LevelUp);
 
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalMaxHealth, player.MaxHealth);
         Assert.AreEqual(originalCurrentHealth, player.CurrentHealth);
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
         Assert.AreEqual(originalAttackBonus, player.Archetype.AttackBonus);
     }
@@ -672,7 +672,7 @@ public class PlayerTests
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalMaxHealth, player.MaxHealth);
         Assert.AreEqual(originalCurrentHealth, player.CurrentHealth);
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
         Assert.AreEqual(originalAttackBonus, player.Archetype.AttackBonus);
     }
@@ -696,7 +696,7 @@ public class PlayerTests
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalMaxHealth, player.MaxHealth);
         Assert.AreEqual(originalCurrentHealth, player.CurrentHealth);
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
         Assert.AreEqual(originalAttackBonus, player.Archetype.AttackBonus);
     }
@@ -771,7 +771,7 @@ public class PlayerTests
 
         Assert.ThrowsException<ArgumentNullException>(() => player.Buy(null!));
 
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(0, player.Inventory.Items.Count);
     }
 
@@ -784,7 +784,7 @@ public class PlayerTests
 
         Assert.ThrowsException<ArgumentNullException>(() => player.Sell(null!));
 
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(0, player.Inventory.Items.Count);
     }
 

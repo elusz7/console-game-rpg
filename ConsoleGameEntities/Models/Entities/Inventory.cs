@@ -3,6 +3,7 @@ using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
@@ -14,7 +15,7 @@ namespace ConsoleGameEntities.Models.Entities;
 public class Inventory : IInventory
 {
     public int Id { get; set; }
-    public int Gold { get; set; }
+    public decimal Gold { get; set; }
     public decimal Capacity { get; set; }
     public int PlayerId { get; set; }
     public virtual Player Player { get; set; }
@@ -153,11 +154,13 @@ public class Inventory : IInventory
         }
 
         // Calculate price while the rune is still attached.
-        var price = checked((int)Math.Round(item.GetSellPrice()));
+        var salePrice = item.GetSellPrice();
 
-        if (price < 0)
+        if (salePrice < 0M)
             throw new InventoryException(
                 "Item sale price cannot be negative.");
+
+        var price = GoldCalculator.Round(salePrice);
 
         var newGold = checked(Gold + price);
 
@@ -213,14 +216,18 @@ public class Inventory : IInventory
     public void Buy(Item item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        
-        var price = checked((int)Math.Round(item.GetBuyPrice()));
 
-        if (price < 0)
+        var purchasePrice = item.GetBuyPrice();
+
+        if (purchasePrice < 0M)
             throw new ItemPurchaseException("Item purchase price cannot be negative.");
 
+        var price = GoldCalculator.Round(purchasePrice);
+
         if (Gold < price)
-            throw new ItemPurchaseException($"You are short by {price - Gold} gold.");
+            throw new ItemPurchaseException($"You are short by {price - Gold:F2} gold.");
+
+        var newGold = checked(Gold - price);
 
         try
         {
@@ -231,7 +238,7 @@ public class Inventory : IInventory
             throw new ItemPurchaseException(ex.Message);
         }
 
-        Gold -= price;
+        Gold = newGold;
     }
 
     public EquippedRune CreateEquippedRune(InventoryRune inventoryRune)

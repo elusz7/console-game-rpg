@@ -1,4 +1,5 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 
 namespace ConsoleGameEntities.Models.Items;
@@ -23,7 +24,7 @@ public class Valuable(IRandomProvider random) : Item(random)
 
     public override void RecoverDurability(int power) => throw new InvalidOperationException("A valuable's durability cannot be recovered");
 
-    public override decimal GetSellPrice() => Value;
+    public override decimal GetSellPrice() => GoldCalculator.Round(Value);
 
     public override void CalculateStatsByLevel()
     {

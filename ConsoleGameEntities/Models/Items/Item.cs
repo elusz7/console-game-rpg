@@ -5,6 +5,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Runes;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -86,6 +87,6 @@ public class Item(IRandomProvider random) : IItem
         RequiredLevel = Math.Max(1, (int)Math.Round(rawLevelEstimate));
     }
 
-    public virtual decimal GetBuyPrice() => Value; // Merchant sells at full price
-    public virtual decimal GetSellPrice() => Math.Round(Value * 0.75M, 2); // Player sells for 75%
+    public virtual decimal GetBuyPrice() => GoldCalculator.Round(Value);
+    public virtual decimal GetSellPrice() => GoldCalculator.Round(Value * 0.60M);
 }

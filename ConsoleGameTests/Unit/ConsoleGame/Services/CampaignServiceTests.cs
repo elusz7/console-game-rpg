@@ -380,7 +380,7 @@ public class CampaignServiceTests
         // Inventory remains the authoritative in-memory instance.
         Assert.AreSame(originalInventory, player.Inventory);
 
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
 
         Assert.AreSame(originalItems, player.Inventory.Items);
@@ -441,7 +441,7 @@ public class CampaignServiceTests
         // Inventory references and values unchanged.
         Assert.AreSame(originalInventory, player.Inventory);
 
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
 
         Assert.AreSame(originalItems, player.Inventory.Items);

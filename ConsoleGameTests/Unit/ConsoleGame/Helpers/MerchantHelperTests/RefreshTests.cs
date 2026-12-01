@@ -112,12 +112,12 @@ public class RefreshTests
         SetStock(oldItem);
 
         _factory.Setup(f => f.CreateMerchantItems(_floor.Level))
-            .Returns(new List<Item> { newItem });
+            .Returns([newItem]);
 
         Meet();
 
-        Assert.AreEqual(95, _player.Inventory.Gold);
-        Assert.AreEqual(10, _floor.StockRefreshPrice);
+        Assert.AreEqual(85M, _player.AvailableGold());
+        Assert.AreEqual(30, _floor.StockRefreshPrice);
         CollectionAssert.AreEqual(new List<Item> { newItem }, _floor.GetMerchantItems().ToList());
         Assert.IsTrue(HasMessage("refreshed"));
         _factory.Verify(f => f.CreateMerchantItems(_floor.Level), Times.Once);
@@ -132,8 +132,8 @@ public class RefreshTests
 
         Meet();
 
-        Assert.AreEqual(4, _player.Inventory.Gold);
-        Assert.AreEqual(5, _floor.StockRefreshPrice);
+        Assert.AreEqual(4, _player.AvailableGold());
+        Assert.AreEqual(15, _floor.StockRefreshPrice);
         CollectionAssert.AreEqual(new List<Item> { originalItem }, _floor.GetMerchantItems().ToList());
         Assert.IsTrue(HasMessage("don't have enough gold"));
         _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()), Times.Never);
@@ -143,6 +143,7 @@ public class RefreshTests
     public void Meeting_RefreshStock_FactoryThrows_RefundsGold()
     {
         var originalItem = Weapon("Original sword");
+        _player.Inventory.Gold = 100.75M;
         SetStock(originalItem);
 
         _factory.Setup(f => f.CreateMerchantItems(_floor.Level))
@@ -151,37 +152,9 @@ public class RefreshTests
         var ex = Assert.ThrowsException<InvalidOperationException>(Meet);
 
         Assert.AreEqual("Stock generation failed.", ex.Message);
-        Assert.AreEqual(100, _player.Inventory.Gold);
-        Assert.AreEqual(5, _floor.StockRefreshPrice);
+        Assert.AreEqual(100.75M, _player.AvailableGold());
+        Assert.AreEqual(15, _floor.StockRefreshPrice);
         CollectionAssert.AreEqual(new List<Item> { originalItem }, _floor.GetMerchantItems().ToList());
-        _factory.Verify(f => f.CreateMerchantItems(_floor.Level), Times.Once);
-    }
-
-    [TestMethod]
-    public void Meeting_RefreshStock_PriceOverflow_RefundsGold()
-    {
-        var originalItem = Weapon("Original sword");
-        SetStock(originalItem);
-
-        // 5 * 2^28 = 1,342,177,280 (valid int).
-        // Doubling it for the next price will overflow int.
-        _factory.Setup(f => f.CreateMerchantItems(_floor.Level))
-            .Returns(() => new List<Item> { Weapon("Generated sword") });
-        for (var i = 0; i < 28; i++)
-            _floor.RefreshMerchantStock();
-
-        Assert.AreEqual(1_342_177_280, _floor.StockRefreshPrice);
-        var previousStock = _floor.GetMerchantItems().ToList();
-        _factory.Invocations.Clear();
-
-        _player.Inventory.Gold = int.MaxValue;
-        var goldBefore = _player.Inventory.Gold;
-
-        Assert.ThrowsException<OverflowException>(Meet);
-
-        Assert.AreEqual(goldBefore, _player.Inventory.Gold);
-        Assert.AreEqual(1_342_177_280, _floor.StockRefreshPrice);
-        CollectionAssert.AreEqual(previousStock, _floor.GetMerchantItems().ToList());
         _factory.Verify(f => f.CreateMerchantItems(_floor.Level), Times.Once);
     }
 
@@ -202,7 +175,7 @@ public class RefreshTests
 
         Assert.IsTrue(_player.Inventory.Items.Contains(purchased));
         Assert.AreSame(_player.Inventory, purchased.Inventory);
-        Assert.AreEqual(80, _player.Inventory.Gold);
+        Assert.AreEqual(80, _player.AvailableGold());
         CollectionAssert.AreEquivalent(new List<Item> { remaining, replacement },
             _floor.GetMerchantItems().ToList());
         Assert.IsTrue(HasMessage("has been purchased"));
@@ -219,7 +192,7 @@ public class RefreshTests
 
         Meet();
 
-        Assert.AreEqual(100, _player.Inventory.Gold);
+        Assert.AreEqual(100, _player.AvailableGold());
         Assert.IsFalse(_player.Inventory.Items.Contains(expensive));
         CollectionAssert.AreEqual(new List<Item> { expensive }, _floor.GetMerchantItems().ToList());
         Assert.IsTrue(HasMessage("issue with your purchase"));
@@ -243,7 +216,7 @@ public class RefreshTests
 
         Assert.IsTrue(_player.Inventory.Items.Contains(purchased));
         Assert.AreSame(_player.Inventory, purchased.Inventory);
-        Assert.AreEqual(80, _player.Inventory.Gold);
+        Assert.AreEqual(80, _player.AvailableGold());
         CollectionAssert.AreEqual(new List<Item> { remaining }, _floor.GetMerchantItems().ToList());
         Assert.IsTrue(HasMessage("has been purchased"));
         Assert.IsTrue(HasMessage("couldn't restock"));
@@ -255,9 +228,9 @@ public class RefreshTests
     public void Meeting_RefreshStock_MultiplePurchases_DoesNotIncreaseRefreshPrice()
     {
         // Arrange
-        var firstWeapon = Weapon("Iron Sword");
-        var secondWeapon = Weapon("Steel Sword");
-
+        var firstWeapon = Weapon("Iron Sword", 20.75M);
+        var secondWeapon = Weapon("Steel Sword", 30.25M);
+        
         var firstReplacement = Weapon("Bronze Sword");
         var secondReplacement = Weapon("Battle Axe");
 
@@ -297,11 +270,8 @@ public class RefreshTests
 
         var initialGold = _player.Inventory.Gold;
 
-        var firstPrice =
-            checked((int)Math.Round(firstWeapon.GetBuyPrice()));
-
-        var secondPrice =
-            checked((int)Math.Round(secondWeapon.GetBuyPrice()));
+        var firstPrice = firstWeapon.GetBuyPrice();
+        var secondPrice = secondWeapon.GetBuyPrice();
 
         // Act
         Meet();
@@ -309,10 +279,10 @@ public class RefreshTests
         // Assert
         Assert.AreEqual(
             initialGold - firstPrice - secondPrice,
-            _player.Inventory.Gold);
+            _player.AvailableGold());
 
         Assert.AreEqual(
-            5,
+            15,
             _floor.StockRefreshPrice,
             "Automatic restocking must not increase the paid refresh fee.");
 
@@ -385,10 +355,10 @@ public class RefreshTests
         // Assert
         Assert.AreEqual(
             1,
-            _player.Inventory.Gold);
+            _player.AvailableGold());
 
         Assert.AreEqual(
-            5,
+            15,
             _floor.StockRefreshPrice);
 
         CollectionAssert.Contains(
@@ -414,6 +384,347 @@ public class RefreshTests
         _factory.Verify(
             f => f.TargetedStockRefresh(
                 affordableWeapon, _floor.Level),
+            Times.Once);
+    }
+    
+    private void ChooseMenuOptions(params int[] choices)
+    {
+        var menuChoices = new Queue<int>(choices);
+
+        _input
+            .Setup(i => i.ReadInt(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<bool>()))
+            .Returns((string _, int? max, bool _) =>
+                menuChoices.Count > 0
+                    ? menuChoices.Dequeue()
+                    : max ?? 1);
+    }
+    
+    private void AdvanceRefreshPrice(int refreshCount)
+    {
+        for (int i = 0; i < refreshCount; i++)
+        {
+            _floor.RefreshMerchantStock();
+        }
+
+        _factory.Invocations.Clear();
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_MultipleRefreshes_DeductsIncreasingPrices()
+    {
+        // Arrange
+        _player.Inventory.Gold = 200M;
+
+        var originalItem = Weapon("Original Sword");
+        var firstReplacement = Weapon("First Replacement");
+        var secondReplacement = Weapon("Second Replacement");
+        var thirdReplacement = Weapon("Third Replacement");
+
+        SetStock(originalItem);
+
+        _factory
+            .SetupSequence(f => f.CreateMerchantItems(_floor.Level))
+            .Returns([firstReplacement])
+            .Returns([secondReplacement])
+            .Returns([thirdReplacement]);
+
+        ChooseMenuOptions(3, 3, 3, 4);
+
+        // Act
+        Meet();
+
+        // Assert
+        // Refresh costs: 15 + 30 + 60 = 105.
+        Assert.AreEqual(95M, _player.AvailableGold());
+
+        Assert.AreEqual(120, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { thirdReplacement },
+            _floor.GetMerchantItems().ToList());
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(_floor.Level),
+            Times.Exactly(3));
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_ExactGoldBalance_RefreshesSuccessfully()
+    {
+        // Arrange
+        _player.Inventory.Gold = 15M;
+
+        var originalItem = Weapon("Original Sword");
+        var replacement = Weapon("Replacement Sword");
+
+        SetStock(originalItem);
+
+        _factory
+            .Setup(f => f.CreateMerchantItems(_floor.Level))
+            .Returns([replacement]);
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(0M, _player.AvailableGold());
+        Assert.AreEqual(30, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { replacement },
+            _floor.GetMerchantItems().ToList());
+
+        Assert.IsTrue(HasMessage("refreshed"));
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(_floor.Level),
+            Times.Once);
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_OneCentShort_DoesNotRefresh()
+    {
+        // Arrange
+        _player.Inventory.Gold = 14.99M;
+
+        var originalItem = Weapon("Original Sword");
+
+        SetStock(originalItem);
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(14.99M, _player.AvailableGold());
+        Assert.AreEqual(15, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { originalItem },
+            _floor.GetMerchantItems().ToList());
+
+        Assert.IsTrue(HasMessage("don't have enough gold"));
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(It.IsAny<int>()),
+            Times.Never);
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_FractionalGold_PreservesFractionalBalance()
+    {
+        // Arrange
+        _player.Inventory.Gold = 100.75M;
+
+        var originalItem = Weapon("Original Sword");
+        var replacement = Weapon("Replacement Sword");
+
+        SetStock(originalItem);
+
+        _factory
+            .Setup(f => f.CreateMerchantItems(_floor.Level))
+            .Returns([replacement]);
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(85.75M, _player.AvailableGold());
+        Assert.AreEqual(30, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { replacement },
+            _floor.GetMerchantItems().ToList());
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(_floor.Level),
+            Times.Once);
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_PriceWouldExceedMaximum_CapsAtMaximum()
+    {
+        // Arrange
+        _player.Inventory.Gold = 2000M;
+
+        var originalItem = Weapon("Original Sword");
+        var replacement = Weapon("Replacement Sword");
+
+        SetStock(originalItem);
+        AdvanceRefreshPrice(6);
+
+        // Verify the test precondition.
+        Assert.AreEqual(960, _floor.StockRefreshPrice);
+
+        _factory
+            .Setup(f => f.CreateMerchantItems(_floor.Level))
+            .Returns([replacement]);
+
+        // Act
+        Meet();
+
+        // Assert
+        // Charge the current price of 960, not the new price.
+        Assert.AreEqual(1040M, _player.AvailableGold());
+
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { replacement },
+            _floor.GetMerchantItems().ToList());
+
+        Assert.IsTrue(HasMessage("refreshed"));
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(_floor.Level),
+            Times.Once);
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_AtMaximumPrice_StillRefreshesStock()
+    {
+        // Arrange
+        _player.Inventory.Gold = 1500M;
+
+        var originalItem = Weapon("Original Sword");
+        var replacement = Weapon("Replacement Sword");
+
+        SetStock(originalItem);
+        AdvanceRefreshPrice(7);
+
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        _factory
+            .Setup(f => f.CreateMerchantItems(_floor.Level))
+            .Returns([replacement]);
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(500M, _player.AvailableGold());
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { replacement },
+            _floor.GetMerchantItems().ToList());
+
+        Assert.IsTrue(HasMessage("refreshed"));
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(_floor.Level),
+            Times.Once);
+    }
+
+    [TestMethod]
+    public void Meeting_RefreshStock_MultipleRefreshesAtMaximum_PriceRemainsCapped()
+    {
+        // Arrange
+        _player.Inventory.Gold = 3500M;
+
+        var originalItem = Weapon("Original Sword");
+        var firstReplacement = Weapon("First Replacement");
+        var secondReplacement = Weapon("Second Replacement");
+        var thirdReplacement = Weapon("Third Replacement");
+
+        SetStock(originalItem);
+        AdvanceRefreshPrice(7);
+
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        _factory
+            .SetupSequence(f => f.CreateMerchantItems(_floor.Level))
+            .Returns([firstReplacement])
+            .Returns([secondReplacement])
+            .Returns([thirdReplacement]);
+
+        ChooseMenuOptions(3, 3, 3, 4);
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(500M, _player.AvailableGold());
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { thirdReplacement },
+            _floor.GetMerchantItems().ToList());
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(_floor.Level),
+            Times.Exactly(3));
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_AtMaximumPrice_InsufficientGold_DoesNotRefresh()
+    {
+        // Arrange
+        _player.Inventory.Gold = 999.99M;
+
+        var originalItem = Weapon("Original Sword");
+
+        SetStock(originalItem);
+        AdvanceRefreshPrice(7);
+
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        // Act
+        Meet();
+
+        // Assert
+        Assert.AreEqual(999.99M, _player.AvailableGold());
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { originalItem },
+            _floor.GetMerchantItems().ToList());
+
+        Assert.IsTrue(HasMessage("don't have enough gold"));
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(It.IsAny<int>()),
+            Times.Never);
+    }
+    
+    [TestMethod]
+    public void Meeting_RefreshStock_AtMaximumPrice_FactoryThrows_RefundsGold()
+    {
+        // Arrange
+        _player.Inventory.Gold = 1500.75M;
+
+        var originalItem = Weapon("Original Sword");
+
+        SetStock(originalItem);
+        AdvanceRefreshPrice(7);
+
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        _factory
+            .Setup(f => f.CreateMerchantItems(_floor.Level))
+            .Throws(new InvalidOperationException(
+                "Stock generation failed."));
+
+        // Act
+        var exception =
+            Assert.ThrowsException<InvalidOperationException>(Meet);
+
+        // Assert
+        Assert.AreEqual(
+            "Stock generation failed.",
+            exception.Message);
+
+        Assert.AreEqual(1500.75M, _player.AvailableGold());
+        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+
+        CollectionAssert.AreEqual(
+            new List<Item> { originalItem },
+            _floor.GetMerchantItems().ToList());
+
+        _factory.Verify(
+            f => f.CreateMerchantItems(_floor.Level),
             Times.Once);
     }
 }

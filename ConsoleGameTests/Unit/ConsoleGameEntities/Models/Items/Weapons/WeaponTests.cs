@@ -47,10 +47,10 @@ public class WeaponTests
     }
 
     [TestMethod]
-    public void GetEnchantmentPrice_ReturnsOneAndHalfValue()
+    public void GetEnchantmentPrice_ReturnsValue()
     {
         var weapon = CreateWeapon(value: 200);
-        Assert.AreEqual(300, weapon.GetEnchantmentPrice());
+        Assert.AreEqual(200, weapon.GetEnchantmentPrice());
     }
 
     [TestMethod]
@@ -139,7 +139,7 @@ public class WeaponTests
         Assert.AreEqual(16, weapon.AttackPower);
         Assert.AreNotEqual(100M, weapon.Value);
         Assert.AreEqual(10, weapon.Durability);
-        Assert.AreEqual(850, inventory.Gold);
+        Assert.AreEqual(900, inventory.Gold);
 
         randomMock.Verify(r => r.Next(9, 19), Times.Once);
         randomMock.Verify(r => r.Next(4, 15), Times.Once);
@@ -177,7 +177,7 @@ public class WeaponTests
         var inventory = CreateInventory(gold: 1000);
         weapon.Inventory = inventory;
 
-        int oldGold = inventory.Gold;
+        var oldGold = inventory.Gold;
         weapon.Purify();
 
         Assert.IsFalse(weapon.IsCursed());
@@ -241,7 +241,7 @@ public class WeaponTests
         Assert.AreEqual(10, weapon.AttackPower);
         Assert.AreEqual(10, weapon.Durability);
         Assert.AreEqual(100M, weapon.Value);
-        Assert.AreEqual(850, inventory.Gold);
+        Assert.AreEqual(900, inventory.Gold);
     }
     
     [TestMethod]

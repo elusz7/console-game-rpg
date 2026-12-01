@@ -103,7 +103,7 @@ public class BuySellTests
         ChooseService(1);
         Select(null);
         Meet();
-        Assert.AreEqual(100, _player.Inventory.Gold);
+        Assert.AreEqual(100, _player.AvailableGold());
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
         Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
     }
@@ -129,7 +129,7 @@ public class BuySellTests
         ChooseService(1);
         Select(item);
         Meet();
-        Assert.AreEqual(100 - (int)Math.Round(item.GetBuyPrice()), _player.Inventory.Gold);
+        Assert.AreEqual(100 - item.GetBuyPrice(), _player.AvailableGold());
     }
 
     [TestMethod]
@@ -165,7 +165,7 @@ public class BuySellTests
         Meet();
         Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
-        Assert.AreEqual(100, _player.Inventory.Gold);
+        Assert.AreEqual(100, _player.AvailableGold());
     }
 
     [TestMethod]
@@ -178,7 +178,7 @@ public class BuySellTests
         Select(item);
         Meet();
         Assert.IsTrue(HasMessage("issue with your purchase"));
-        Assert.AreEqual(100, _player.Inventory.Gold);
+        Assert.AreEqual(100, _player.AvailableGold());
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
         Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
     }
@@ -199,7 +199,7 @@ public class BuySellTests
         ChooseService(2);
         Select(null);
         Meet();
-        Assert.AreEqual(100, _player.Inventory.Gold);
+        Assert.AreEqual(100, _player.AvailableGold());
         Assert.IsTrue(_player.Inventory.Items.Contains(item));
     }
 
@@ -224,7 +224,7 @@ public class BuySellTests
         ChooseService(2);
         Select(item);
         Meet();
-        Assert.AreEqual(100 + (int)Math.Round(item.GetSellPrice()), _player.Inventory.Gold);
+        Assert.AreEqual(100 + item.GetSellPrice(), _player.AvailableGold());
     }
 
     [TestMethod]
@@ -249,7 +249,7 @@ public class BuySellTests
         ChooseService(2);
         Select(unowned);
         Meet();
-        Assert.AreEqual(100, _player.Inventory.Gold);
+        Assert.AreEqual(100, _player.AvailableGold());
         CollectionAssert.AreEqual(new List<Item> { owned }, _player.Inventory.Items);
         Assert.AreSame(_player.Inventory, owned.Inventory);
     }

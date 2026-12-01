@@ -78,6 +78,10 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<Inventory>()
                 .Property(i => i.Capacity)
                 .HasColumnType("decimal(18,2)");
+            
+            modelBuilder.Entity<Inventory>()
+                .Property(i => i.Gold)
+                .HasColumnType("decimal(18,2)");
 
             modelBuilder.Entity<Player>()
                 .HasOne(p => p.Inventory)

@@ -1009,7 +1009,7 @@ public class GeneralTests
 
         Assert.AreEqual(5, savedPlayer.Level);
         Assert.AreEqual(150, savedPlayer.MaxHealth);
-        Assert.AreEqual(150, savedPlayer.Inventory.Gold);
+        Assert.AreEqual(150, savedPlayer.AvailableGold());
 
         var savedWeapon = savedPlayer.Inventory.Items
             .Single(i => i.Id == weaponId);

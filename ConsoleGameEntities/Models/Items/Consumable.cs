@@ -1,5 +1,6 @@
 ﻿using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -119,5 +120,15 @@ public class Consumable(IRandomProvider random) : Item(random)
         };
 
         RequiredLevel = Math.Max(1, estimatedLevel); // Safety cap
+    }
+    
+    public override decimal GetSellPrice()
+    {
+        var durabilityMultiplier = Math.Clamp(
+            Durability / 3M,
+            0M,
+            1M);
+
+        return GoldCalculator.Round(Value * 0.60M * durabilityMultiplier);
     }
 }

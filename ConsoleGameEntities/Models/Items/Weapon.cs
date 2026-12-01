@@ -1,5 +1,6 @@
 ﻿using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
@@ -21,8 +22,9 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     public virtual int AttackPower { get; set; }
     public virtual DamageType DamageType { get; set; }
 
-    public virtual decimal GetPurificationPrice() => Value * 0.5M;
-    public virtual decimal GetEnchantmentPrice() => Value * 1.5M;
+    public virtual decimal GetPurificationPrice() => GoldCalculator.Round(Value * 0.50M);
+    public virtual decimal GetEnchantmentPrice() => GoldCalculator.Round(Value);
+    
     public virtual void Curse() => Cursed = true;
     public virtual void TargetCursed() => Cursed = false;
     public virtual bool IsCursed() => Cursed;
@@ -37,7 +39,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
         if (Inventory == null)
             throw new ItemEnchantmentException("Item is not in an inventory.");
 
-        var price = (int)Math.Floor(Value * 1.5M);
+        var price = GetEnchantmentPrice();
 
         if (Inventory.Gold < price)
             throw new ItemEnchantmentException(
@@ -86,7 +88,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
         if (Inventory == null)
             throw new ItemPurificationException("Item is not in an inventory.");
 
-        var price = (int)Math.Floor(Value * 0.5M);
+        var price = GetPurificationPrice();
 
         if (Inventory.Gold < price)
             throw new ItemPurificationException($"You are short by {price - Inventory.Gold} gold.");
@@ -136,14 +138,17 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     
     public override decimal GetSellPrice()
     {
-        var basePrice = base.GetSellPrice();
+        var durabilityBonus = Durability <= 0
+            ? -0.25M
+            : Math.Min(Durability * 0.02M, 0.15M);
 
-        if (EquippedRune == null)
-            return basePrice;
+        var resaleMultiplier = 0.60M + durabilityBonus;
 
-        var runeBonus = Math.Round(EquippedRune.GetSaleValue() * 0.75M, 2);
+        var itemValue = Value * resaleMultiplier;
 
-        return checked(basePrice + runeBonus);
+        var runeValue = (EquippedRune?.GetSaleValue() ?? 0M) * 0.75M;
+
+        return GoldCalculator.Round(itemValue + runeValue);
     }
 
     public int GetEquippedRuneElementalPower()

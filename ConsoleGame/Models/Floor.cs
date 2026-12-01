@@ -24,7 +24,10 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
 
     public bool IsBossOnlyFloor { get; init; }
     private List<Item> MerchantItems { get; set; } = [];
-    public int StockRefreshPrice { get; private set; } = 5;
+    
+    private const int MaximumStockRefreshPrice = 1000;
+    private int? _stockRefreshPrice;
+    public int StockRefreshPrice => _stockRefreshPrice ?? (int)Math.Min(5L + Level * 2L, MaximumStockRefreshPrice);
 
     public void AssignMonstersToRooms()
     {
@@ -151,11 +154,14 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
         // Generate replacement stock before modifying the current shop.
         var newItems = _itemFactory.CreateMerchantItems(Level);
 
-        // Calculate the next price before committing changes.
-        int nextPrice = checked(StockRefreshPrice * 2);
+        // Double the refresh price without exceeding the maximum.
+        var nextPrice = Math.Min(
+            StockRefreshPrice * 2,
+            MaximumStockRefreshPrice);
 
+        // Commit changes.
         MerchantItems = newItems;
-        StockRefreshPrice = nextPrice;
+        _stockRefreshPrice = nextPrice;
     }
 
     public void RestockPurchasedItem(Item purchasedItem)

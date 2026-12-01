@@ -837,7 +837,7 @@ public class LootServiceTests
 
         Assert.AreEqual(
             originalGold + 150,
-            player.Inventory.Gold);
+            player.AvailableGold());
 
         Assert.IsTrue(boss.GoldLooted);
         Assert.IsTrue(boss.IngredientsLooted);
@@ -867,7 +867,7 @@ public class LootServiceTests
 
         Assert.AreEqual(
             originalGold,
-            player.Inventory.Gold);
+            player.AvailableGold());
 
         Assert.IsFalse(boss.GoldLooted);
 
@@ -895,7 +895,7 @@ public class LootServiceTests
 
         Assert.AreEqual(
             originalGold + 150,
-            player.Inventory.Gold);
+            player.AvailableGold());
 
         Assert.IsTrue(boss.GoldLooted);
     }

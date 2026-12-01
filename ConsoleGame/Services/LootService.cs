@@ -134,7 +134,7 @@ public class LootService(IMonsterDropDao monsterDropDao) : ILootService
         var reward = boss.CalculateGoldReward(bossOnlyFloor);
 
         var newGold = checked(
-            player.Inventory.Gold + reward);
+            player.AvailableGold() + reward);
 
         // Commit the reward after validation succeeds.
         player.Inventory.Gold = newGold;

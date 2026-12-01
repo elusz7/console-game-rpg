@@ -361,7 +361,7 @@ public void AdvanceToNextFloor_FloorGenerationThrows_DoesNotModifyPlayerOrSessio
     Assert.AreEqual(originalLevel, player.Level);
     Assert.AreEqual(originalHealth, player.CurrentHealth);
     Assert.AreEqual(originalMaxHealth, player.MaxHealth);
-    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(originalGold, player.AvailableGold());
     Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
 
     Assert.AreSame(originalRoom, player.CurrentRoom);
@@ -426,7 +426,7 @@ public void AdvanceToNextFloor_FloorGenerationThrows_DoesNotModifyPlayerOrSessio
         // Assert
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalHealth, player.CurrentHealth);
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
 
         Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(currentFloor, session.CurrentFloor);
@@ -463,7 +463,7 @@ public void AdvanceToNextFloor_FloorGenerationThrows_DoesNotModifyPlayerOrSessio
         // Assert
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalHealth, player.CurrentHealth);
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
 
         Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(currentFloor, session.CurrentFloor);
@@ -621,7 +621,7 @@ public void AdvanceToNextFloor_FloorGenerationThrows_DoesNotModifyPlayerOrSessio
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalHealth, player.CurrentHealth);
         Assert.AreEqual(originalMaxHealth, player.MaxHealth);
-        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalGold, player.AvailableGold());
         Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
 
         Assert.AreSame(originalRoom, player.CurrentRoom);

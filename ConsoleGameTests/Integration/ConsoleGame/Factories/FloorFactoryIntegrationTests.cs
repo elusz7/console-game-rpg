@@ -49,6 +49,10 @@ public class FloorFactoryIntegrationTests
             .Setup(r => r.NextDouble())
             .Returns(random.NextDouble);
         
+        _randomProviderMock
+            .Setup(r => r.Next())
+            .Returns(random.Next);
+        
         // Create and open an isolated in-memory SQLite database.
         _connection = new SqliteConnection("Data Source=:memory:");
         _connection.Open();
@@ -79,6 +83,8 @@ public class FloorFactoryIntegrationTests
         SeedMonsters();
         SeedItems();
         SeedRooms();
+        
+        _context.ChangeTracker.Clear();
     }
 
     [TestCleanup]
@@ -93,7 +99,7 @@ public class FloorFactoryIntegrationTests
     {
         var skills = new List<Skill>();
         
-        for (int i = 1; i < 16; i += 2)
+        for (int i = 1; i <= 19; i += 2)
         {
             for (int k = 1; k < 10; k += 2)
             {
@@ -125,7 +131,7 @@ public class FloorFactoryIntegrationTests
     private void SeedMonsters()
     {
         var monsters = new List<Monster>();
-        for (int i = 1; i < 16; i += 2)
+        for (int i = 1; i <= 19; i += 2)
         {
             monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"martialLowMonster[{i}]", i, ThreatLevel.Low, DamageType.Martial));
             monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"magicalLowMonster[{i}]", i, ThreatLevel.Low, DamageType.Magical));
@@ -148,19 +154,31 @@ public class FloorFactoryIntegrationTests
     private void SeedItems()
     {
         var items = new List<Item>();
-        for (int i = 1; i < 16; i += 2)
+        for (int i = 1; i <= 19; i += 2)
         {
             items.Add(CreateItem(ModelCreationHelper.TestItemType.Weapon, $"MartialWeapon[{i}]", i, i + 1, i * 2.0M, damage: DamageType.Martial));
             items.Add(CreateItem(ModelCreationHelper.TestItemType.Weapon, $"MagicalWeapon[{i}]", i, i + 1, i * 2.0M, damage: DamageType.Magical));
             
-            for (int j = 0; j < 4; j++)
+            foreach (var armorType in Enum.GetValues<ArmorType>())
             {
-                items.Add(CreateItem(ModelCreationHelper.TestItemType.Armor, $"Armor[{i}-{j}]", i, i + 1, i * 2.0M, armor: (ArmorType)j));
+                items.Add(CreateItem(
+                    ModelCreationHelper.TestItemType.Armor,
+                    $"Armor[{i}-{armorType}]",
+                    i,
+                    i + 1,
+                    i * 2.0M,
+                    armor: armorType));
             }
 
-            for (int k = 0; k < 3; k++)
+            foreach (var consumableType in Enum.GetValues<ConsumableType>())
             {
-                items.Add(CreateItem(ModelCreationHelper.TestItemType.Consumable, $"Consumable[{i}-{k}]", i, i + 1, i * 2.0M, consumable: (ConsumableType)k));
+                items.Add(CreateItem(
+                    ModelCreationHelper.TestItemType.Consumable,
+                    $"Consumable[{i}-{consumableType}]",
+                    i,
+                    i + 1,
+                    i * 2.0M,
+                    consumable: consumableType));
             }
 
             for (int x = 0; x < 5; x++)
@@ -190,7 +208,7 @@ public class FloorFactoryIntegrationTests
             }
         };
 
-        for (int i = 1; i < 50; i++)
+        for (int i = 1; i < 65; i++)
         {
             rooms.Add(new Room
             {
@@ -441,23 +459,48 @@ public class FloorFactoryIntegrationTests
         Assert.IsTrue(floor.Monsters.Count > 0);
     }
 
-    [TestMethod]
-    public void CreateFloor_MultipleLevels_GeneratesValidFloors()
+    [DataTestMethod]
+    [DataRow(1, false)]
+    [DataRow(3, false)]
+    [DataRow(5, false)]
+    [DataRow(7, false)]
+    [DataRow(9, false)]
+    [DataRow(10, false)]
+    [DataRow(15, false)]
+    [DataRow(20, false)]
+    [DataRow(1, true)]
+    [DataRow(5, true)]
+    [DataRow(10, true)]
+    [DataRow(15, true)]
+    [DataRow(20, true)]
+    public void CreateFloor_MultipleLevels_GeneratesValidFloors(
+        int level,
+        bool campaign)
     {
-        int[] levels = [1, 3, 5, 7, 9];
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, campaign, true);
 
-        foreach (var level in levels)
-        {
-            var floor = _floorFactory.CreateFloor(level, false, true);
+        // Assert
+        Assert.IsNotNull(floor);
+        Assert.AreEqual(level, floor.Level);
 
-            Assert.IsNotNull(floor);
-            Assert.AreEqual(level, floor.Level);
-            Assert.IsTrue(floor.Rooms.Count > 1,
-                $"Floor {level} should contain multiple rooms.");
-            Assert.IsTrue(floor.Monsters.Count > 0,
-                $"Floor {level} should contain monsters.");
-            Assert.IsNotNull(floor.Loot);
-        }
+        Assert.IsTrue(
+            floor.Rooms.Count > 1,
+            $"Floor {level} should contain multiple rooms.");
+
+        Assert.IsTrue(
+            floor.Monsters.Count > 0,
+            $"Floor {level} should contain monsters.");
+
+        Assert.IsNotNull(floor.Loot);
+
+        Assert.IsTrue(
+            floor.Loot.Count <= floor.Monsters.Count);
+
+        Assert.AreEqual(
+            1,
+            floor.Rooms.Count(r => r.Name == "Entrance"));
     }
 
     ///
@@ -555,23 +598,34 @@ public class FloorFactoryIntegrationTests
         }
     }
 
-    [TestMethod]
-    public void CreateFloor_EliteMonsterCount_DoesNotExceedRoomLimit()
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(3)]
+    [DataRow(5)]
+    [DataRow(7)]
+    [DataRow(9)]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void CreateFloor_EliteMonsterCount_DoesNotExceedRoomLimit(
+        int level)
     {
-        int[] levels = [1, 3, 5, 7, 9];
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, false, true);
 
-        foreach (var level in levels)
-        {
-            var floor = _floorFactory.CreateFloor(level, false, true);
+        // Assert
+        var eliteCount = floor.Monsters
+            .OfType<EliteMonster>()
+            .Count();
 
-            var eliteCount = floor.Monsters.OfType<EliteMonster>().Count();
-            var maximumElites = floor.Rooms.Count / 5;
+        var maximumElites = Math.Max(
+            1, floor.Rooms.Count / 10);
 
-            Assert.IsTrue(
-                eliteCount <= maximumElites,
-                $"Floor {level} generated {eliteCount} elites " +
-                $"with {floor.Rooms.Count} rooms. Maximum allowed: {maximumElites}.");
-        }
+        Assert.IsTrue(
+            eliteCount <= maximumElites,
+            $"Floor {level} generated {eliteCount} elites " +
+            $"with {floor.Rooms.Count} rooms. " +
+            $"Maximum allowed: {maximumElites}.");
     }
 
     ///
@@ -599,20 +653,32 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_GeneratedMonsters_HaveValidSkills()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = _floorFactory.CreateFloor(19, true, true);
+
+        var elites = floor.Monsters
+            .OfType<EliteMonster>()
+            .ToList();
+
+        Assert.AreEqual(
+            3,
+            elites.Count,
+            "The test must generate three elite monsters.");
 
         Assert.IsTrue(floor.Monsters.Count > 0);
 
         foreach (var monster in floor.Monsters)
         {
             Assert.IsNotNull(monster.Skills);
+            Assert.IsTrue(monster.Skills.Count > 0, $"Monster {monster.Name} has no skills.");
 
             foreach (var skill in monster.Skills)
             {
                 Assert.IsTrue(
+                    skill.RequiredLevel >= 1 &&
                     skill.RequiredLevel <= monster.Level,
                     $"Monster {monster.Name} (level {monster.Level}) " +
-                    $"has skill {skill.Name} requiring level {skill.RequiredLevel}.");
+                    $"has skill {skill.Name} requiring " +
+                    $"level {skill.RequiredLevel}.");
             }
         }
     }
@@ -620,9 +686,16 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_EliteMonsters_HaveUltimateSkills()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = _floorFactory.CreateFloor(19, true, true);
 
-        var elites = floor.Monsters.OfType<EliteMonster>().ToList();
+        var elites = floor.Monsters
+            .OfType<EliteMonster>()
+            .ToList();
+
+        Assert.AreEqual(
+            3,
+            elites.Count,
+            "The test must generate three elite monsters.");
 
         foreach (var elite in elites)
         {
@@ -635,7 +708,16 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_GeneratedMonsters_HaveInitializedStrategies()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = _floorFactory.CreateFloor(19, true, true);
+
+        var elites = floor.Monsters
+            .OfType<EliteMonster>()
+            .ToList();
+
+        Assert.AreEqual(
+            3,
+            elites.Count,
+            "The test must generate three elite monsters.");
 
         Assert.IsTrue(floor.Monsters.Count > 0);
 
@@ -650,65 +732,127 @@ public class FloorFactoryIntegrationTests
     ///
     /// LOOT AND TREASURE ASSIGNMENT
     /// 
-    
-    [TestMethod]
-    public void CreateFloor_GeneratedLoot_HasValidRequiredLevels()
+    [DataTestMethod]
+    [DataRow(1, false)]
+    [DataRow(5, false)]
+    [DataRow(10, false)]
+    [DataRow(15, false)]
+    [DataRow(20, false)]
+    [DataRow(1, true)]
+    [DataRow(5, true)]
+    [DataRow(10, true)]
+    [DataRow(15, true)]
+    [DataRow(20, true)]
+    public void CreateFloor_GeneratedLoot_HasValidRequiredLevels(
+        int level,
+        bool campaign)
     {
-        const int level = 5;
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, campaign, true);
 
-        var floor = _floorFactory.CreateFloor(level, false, true);
+        // Assert
+        Assert.IsTrue(
+            floor.Loot.Count > 0,
+            "The test must generate loot.");
+
+        var minimumFunctionalLevel = Math.Max(1, level - 5);
 
         foreach (var item in floor.Loot)
         {
             Assert.IsTrue(
+                item.RequiredLevel >= 1,
+                $"Item {item.Name} has an invalid required level.");
+
+            Assert.IsTrue(
                 item.RequiredLevel <= level,
-                $"Item {item.Name} requires level {item.RequiredLevel} " +
-                $"but was generated for floor {level}.");
+                $"Item {item.Name} requires level " +
+                $"{item.RequiredLevel} on floor {level}.");
+
+            // Valuables are exempt from the lower level limit.
+            if (item is Valuable)
+                continue;
+
+            Assert.IsTrue(
+                item.RequiredLevel >= minimumFunctionalLevel,
+                $"Item {item.Name} requires level " +
+                $"{item.RequiredLevel}, below the minimum " +
+                $"allowed level {minimumFunctionalLevel}.");
         }
     }
 
-    
     [TestMethod]
     public void CreateFloor_AssignedTreasure_BelongsToFloorMonsters()
     {
+        // Act
         var floor = _floorFactory.CreateFloor(5, false, true);
 
-        var assignedTreasures = floor.Monsters
+        var monstersWithTreasure = floor.Monsters
             .Where(m => m.Treasure != null)
-            .Select(m => m.Treasure!)
             .ToList();
 
-        foreach (var treasure in assignedTreasures)
+        // Assert
+        Assert.IsTrue(floor.Loot.Count > 0);
+        Assert.IsTrue(monstersWithTreasure.Count > 0);
+
+        foreach (var monster in monstersWithTreasure)
         {
+            var treasure = monster.Treasure!;
+
             Assert.IsTrue(
-                floor.Loot.Contains(treasure),
-                $"Assigned treasure {treasure.Name} is not part of floor loot.");
+                floor.Loot.Any(item =>
+                    ReferenceEquals(item, treasure)),
+                $"Assigned treasure {treasure.Name} " +
+                "is not part of floor loot.");
+
+            Assert.AreSame(
+                monster,
+                treasure.Monster,
+                $"Treasure {treasure.Name} has an " +
+                "inconsistent monster reference.");
+
+            Assert.AreEqual(
+                (int?)monster.Id,
+                treasure.MonsterId);
         }
     }
-
-
     
-    [TestMethod]
-    public void CreateFloor_MonsterTreasure_HasConsistentReferences()
+    [DataTestMethod]
+    [DataRow(1, true)]
+    [DataRow(5, false)]
+    [DataRow(10, true)]
+    [DataRow(15, true)]
+    [DataRow(20, true)]
+    public void CreateFloor_MonsterTreasure_HasConsistentReferences(
+        int level,
+        bool campaign)
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, campaign, true);
 
         var assignedTreasures = floor.Monsters
             .Where(m => m.Treasure != null)
             .Select(m => m.Treasure!)
             .ToList();
+
+        // Assert
+        Assert.IsTrue(floor.Loot.Count > 0);
 
         Assert.AreEqual(
             floor.Loot.Count,
             assignedTreasures.Count,
-            "Every generated loot item should be assigned to a monster.");
+            "Every generated loot item should " +
+            "be assigned to a monster.");
 
         foreach (var item in floor.Loot)
         {
             Assert.AreEqual(
                 1,
-                assignedTreasures.Count(t => ReferenceEquals(t, item)),
-                $"Loot item {item.Name} should be assigned to exactly one monster.");
+                assignedTreasures.Count(t =>
+                    ReferenceEquals(t, item)),
+                $"Loot item {item.Name} should be " +
+                "assigned to exactly one monster.");
         }
     }
 
@@ -721,6 +865,9 @@ public class FloorFactoryIntegrationTests
             .Where(m => m.Treasure != null)
             .Select(m => m.Treasure!)
             .ToList();
+        
+        Assert.IsTrue(floor.Loot.Count > 0);
+        Assert.IsTrue(treasures.Count > 0);
 
         Assert.AreEqual(
             treasures.Count,
@@ -732,11 +879,14 @@ public class FloorFactoryIntegrationTests
     /// MERCHANT AND MAP INTEGRATION
     ///
     
-    [TestMethod]
-    public void CreateFloor_MerchantItems_AreUpdated()
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void CreateFloor_MerchantItems_AreUpdated(int level)
     {
-        const int level = 5;
-
         var floor = _floorFactory.CreateFloor(level, false, true);
 
         var merchantItems = floor.GetMerchantItems();
@@ -758,13 +908,30 @@ public class FloorFactoryIntegrationTests
         Assert.IsTrue(merchantItems.OfType<Armor>().Any(),
             "Merchant should have at least one armor item.");
 
+        var minimumLevel = Math.Max(1, level - 5);
+
         foreach (var item in merchantItems)
         {
             Assert.IsTrue(
+                item.RequiredLevel >= minimumLevel &&
                 item.RequiredLevel <= level,
-                $"Merchant item {item.Name} requires level {item.RequiredLevel}, " +
-                $"but the floor is level {level}.");
+                $"Merchant item {item.Name} requires level " +
+                $"{item.RequiredLevel} on floor {level}.");
+
+            Assert.IsFalse(item.IsCore);
+            Assert.AreEqual(0, item.Id);
+            Assert.IsTrue(item.Value > 0M);
+            Assert.IsTrue(item.Durability > 0);
+
+            Assert.IsFalse(
+                item is Valuable,
+                "Merchant stock should not contain valuables.");
         }
+
+        Assert.AreEqual(
+            merchantItems.Count,
+            merchantItems.Distinct(
+                ReferenceEqualityComparer.Instance).Count());
     }
     
     [TestMethod]
@@ -814,5 +981,389 @@ public class FloorFactoryIntegrationTests
             "Not all rooms are reachable from the entrance.");
     }
 
+    [DataTestMethod]
+    [DataRow(1, true)]
+    [DataRow(5, false)]
+    [DataRow(10, true)]
+    [DataRow(15, false)]
+    [DataRow(15, true)]
+    [DataRow(20, true)]
+    public void CreateFloor_GeneratedLoot_DoesNotExceedMonsterCount(
+        int level,
+        bool campaign)
+    {
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, campaign, true);
 
+        // Assert
+        Assert.IsTrue(floor.Monsters.Count > 0);
+        Assert.IsTrue(floor.Loot.Count > 0);
+
+        Assert.IsTrue(
+            floor.Loot.Count <= floor.Monsters.Count,
+            $"Generated {floor.Loot.Count} loot items " +
+            $"for {floor.Monsters.Count} monsters.");
+    }
+
+    [DataTestMethod]
+    [DataRow(5, false)]
+    [DataRow(10, true)]
+    [DataRow(15, true)]
+    [DataRow(20, true)]
+    public void CreateFloor_GeneratedLoot_ContainsOnlyRuntimeItems(
+        int level,
+        bool campaign)
+    {
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, campaign, true);
+
+        // Assert
+        Assert.IsTrue(floor.Loot.Count > 0);
+
+        foreach (var item in floor.Loot)
+        {
+            Assert.IsFalse(
+                item.IsCore,
+                $"Generated item {item.Name} is marked as core.");
+
+            Assert.AreEqual(
+                0,
+                item.Id,
+                $"Generated item {item.Name} inherited a template ID.");
+
+            Assert.IsTrue(
+                item.Value > 0M,
+                $"Generated item {item.Name} has an invalid value.");
+
+            Assert.IsTrue(
+                item.Durability > 0,
+                $"Generated item {item.Name} has invalid durability.");
+        }
+
+        Assert.AreEqual(
+            floor.Loot.Count,
+            floor.Loot.Distinct(
+                ReferenceEqualityComparer.Instance).Count());
+    }
+    
+    [TestMethod]
+    public void CreateFloor_NonCoreItems_AreExcludedFromGeneration()
+    {
+        // Arrange
+        var nonCoreItem = CreateItem(
+            ModelCreationHelper.TestItemType.Weapon,
+            "Non-Core Weapon",
+            5,
+            100,
+            1000M,
+            damage: DamageType.Martial);
+
+        nonCoreItem.IsCore = false;
+
+        _context.Items.Add(nonCoreItem);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var floor = _floorFactory.CreateFloor(5, true, true);
+
+        // Assert
+        Assert.IsTrue(floor.Loot.Count > 0);
+        Assert.IsTrue(floor.GetMerchantItems().Count > 0);
+
+        Assert.IsFalse(
+            floor.Loot.Any(item =>
+                item.Name == nonCoreItem.Name));
+
+        Assert.IsFalse(
+            floor.GetMerchantItems().Any(item =>
+                item.Name == nonCoreItem.Name));
+    }
+    
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void CreateFloor_GeneratedLoot_HasExpectedFunctionalAllocations(
+        int level)
+    {
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, true, true);
+
+        // Calculate expected allocations.
+        var minimumLootCount = (int)Math.Ceiling(
+            floor.Monsters.Count * 0.60M);
+
+        var expectedEquipmentCount = (int)Math.Round(
+            minimumLootCount * 0.30M,
+            MidpointRounding.AwayFromZero);
+
+        var expectedConsumableCount = (int)Math.Round(
+            minimumLootCount * 0.10M,
+            MidpointRounding.AwayFromZero);
+
+        // Assert
+        Assert.AreEqual(
+            expectedEquipmentCount,
+            floor.Loot.Count(item =>
+                item is Weapon or Armor));
+
+        Assert.AreEqual(
+            expectedConsumableCount,
+            floor.Loot.OfType<Consumable>().Count());
+
+        Assert.IsTrue(floor.Loot.Count > 0);
+        Assert.IsTrue(floor.Loot.Count <= floor.Monsters.Count);
+    }
+    
+    [DataTestMethod]
+    [DataRow(1, true)]
+    [DataRow(5, false)]
+    [DataRow(10, true)]
+    [DataRow(15, false)]
+    [DataRow(20, true)]
+    public void CreateFloor_ValuableLoot_DoesNotExceedMaximumPossibleBudget(
+        int level,
+        bool campaign)
+    {
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, campaign, true);
+
+        // Calculate the maximum possible target budget.
+        decimal baseGold =
+            0.75M * level * level + 14.25M;
+
+        decimal monsterBonus =
+            floor.Monsters.Count * (3M + level * 0.3M);
+
+        decimal maximumTargetBudget =
+            (baseGold + monsterBonus) * 0.40M;
+
+        maximumTargetBudget *= 1.10M;
+
+        if (campaign)
+            maximumTargetBudget *= 1.20M;
+
+        maximumTargetBudget = Math.Max(
+            maximumTargetBudget,
+            floor.Monsters.Count);
+
+        var maximumHardBudget =
+            maximumTargetBudget * 1.25M;
+
+        var valuableValue = floor.Loot
+            .OfType<Valuable>()
+            .Sum(item => item.Value);
+
+        // Assert
+        Assert.IsTrue(
+            floor.Loot.OfType<Valuable>().Any(),
+            "The test must generate valuables.");
+
+        Assert.IsTrue(
+            valuableValue <= maximumHardBudget,
+            $"Floor {level} generated {valuableValue:F2} G " +
+            $"in valuables, exceeding the maximum possible " +
+            $"budget of {maximumHardBudget:F2} G.");
+    }
+    
+    [TestMethod]
+public void CreateFloor_DoesNotModifyCoreItemTemplates()
+{
+    // Arrange
+    var originalTemplates = _context.Items
+        .AsNoTracking()
+        .Where(item => item.IsCore)
+        .OrderBy(item => item.Id)
+        .ToList();
+
+    Assert.IsTrue(originalTemplates.Count > 0);
+
+    // Act
+    var floor = _floorFactory.CreateFloor(15, true, true);
+
+    // Persist any accidentally tracked modifications.
+    _context.SaveChanges();
+    _context.ChangeTracker.Clear();
+
+    var currentTemplates = _context.Items
+        .AsNoTracking()
+        .Where(item => item.IsCore)
+        .OrderBy(item => item.Id)
+        .ToList();
+
+    // Assert
+    Assert.IsTrue(floor.Loot.Count > 0);
+
+    Assert.AreEqual(
+        originalTemplates.Count,
+        currentTemplates.Count);
+
+    for (int i = 0; i < originalTemplates.Count; i++)
+    {
+        var original = originalTemplates[i];
+        var current = currentTemplates[i];
+
+        Assert.AreEqual(original.Id, current.Id);
+        Assert.AreEqual(original.Name, current.Name);
+        Assert.AreEqual(original.Description, current.Description);
+        Assert.AreEqual(original.RequiredLevel, current.RequiredLevel);
+        Assert.AreEqual(original.Weight, current.Weight);
+        Assert.AreEqual(original.Value, current.Value);
+        Assert.AreEqual(original.Durability, current.Durability);
+        Assert.AreEqual(original.IsCore, current.IsCore);
+
+        switch (original)
+        {
+            case Weapon weapon:
+                var currentWeapon = (Weapon)current;
+
+                Assert.AreEqual(
+                    weapon.AttackPower,
+                    currentWeapon.AttackPower);
+
+                Assert.AreEqual(
+                    weapon.DamageType,
+                    currentWeapon.DamageType);
+
+                break;
+
+            case Armor armor:
+                var currentArmor = (Armor)current;
+
+                Assert.AreEqual(
+                    armor.DefensePower,
+                    currentArmor.DefensePower);
+
+                Assert.AreEqual(
+                    armor.Resistance,
+                    currentArmor.Resistance);
+
+                Assert.AreEqual(
+                    armor.ArmorType,
+                    currentArmor.ArmorType);
+
+                break;
+
+            case Consumable consumable:
+                var currentConsumable = (Consumable)current;
+
+                Assert.AreEqual(
+                    consumable.Power,
+                    currentConsumable.Power);
+
+                Assert.AreEqual(
+                    consumable.ConsumableType,
+                    currentConsumable.ConsumableType);
+
+                break;
+        }
+    }
+
+    Assert.AreEqual(
+        0,
+        _context.Items.Count(item => !item.IsCore),
+        "Floor generation should not persist runtime items.");
+}
+
+    [TestMethod]
+    public void CreateFloor_CampaignLevelTen_IsBossOnlyFloor()
+    {
+        // Act
+        var floor = _floorFactory.CreateFloor(10, true, true);
+
+        // Assert
+        Assert.IsTrue(floor.IsBossOnlyFloor);
+        Assert.AreEqual(1, floor.Monsters.Count);
+
+        var boss = floor.Monsters
+            .OfType<BossMonster>()
+            .Single();
+
+        Assert.IsNotNull(boss.Room);
+        Assert.AreEqual(1, boss.Room.Monsters.Count);
+
+        Assert.AreEqual(1, floor.Loot.Count);
+        Assert.IsNotNull(boss.Treasure);
+
+        Assert.AreSame(
+            floor.Loot.Single(),
+            boss.Treasure);
+    }
+    
+    [DataTestMethod]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void CreateFloor_CampaignMixedBossFloor_IsNotBossOnlyFloor(
+        int level)
+    {
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, true, true);
+
+        // Assert
+        Assert.IsFalse(floor.IsBossOnlyFloor);
+        Assert.IsTrue(floor.Monsters.Count > 1);
+
+        Assert.AreEqual(
+            1,
+            floor.Monsters.OfType<BossMonster>().Count());
+
+        var boss = floor.Monsters
+            .OfType<BossMonster>()
+            .Single();
+
+        Assert.IsNotNull(boss.Room);
+
+        Assert.AreEqual(
+            1,
+            boss.Room.Monsters.Count,
+            "The boss should occupy its own room.");
+    }
+    
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(20)]
+    public void CreateFloor_Adventure_IsNotBossOnlyFloor(
+        int level)
+    {
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level, false, true);
+
+        // Assert
+        Assert.IsFalse(floor.IsBossOnlyFloor);
+        Assert.IsTrue(floor.Monsters.Count > 0);
+
+        Assert.AreEqual(
+            0,
+            floor.Monsters.OfType<BossMonster>().Count());
+    }
+    
+    [DataTestMethod]
+    [DataRow(0, false)]
+    [DataRow(-1, false)]
+    [DataRow(0, true)]
+    [DataRow(-1, true)]
+    public void CreateFloor_InvalidLevel_ThrowsArgumentOutOfRangeException(
+        int level,
+        bool campaign)
+    {
+        // Act
+        var exception =
+            Assert.ThrowsException<ArgumentOutOfRangeException>(
+                () => _floorFactory.CreateFloor(
+                    level, campaign, true));
+
+        // Assert
+        Assert.AreEqual("level", exception.ParamName);
+    }
 }

@@ -52,10 +52,10 @@ public class ArmorTests
     }
 
     [TestMethod]
-    public void GetEnchantmentPrice_ReturnsOneAndHalfValue()
+    public void GetEnchantmentPrice_ReturnsValue()
     {
         var armor = CreateArmor(value: 200);
-        Assert.AreEqual(300, armor.GetEnchantmentPrice());
+        Assert.AreEqual(200, armor.GetEnchantmentPrice());
     }
 
     [TestMethod]
@@ -143,7 +143,7 @@ public class ArmorTests
         Assert.AreEqual(12, armor.DefensePower);
         Assert.AreEqual(13, armor.Resistance);
         Assert.AreNotEqual(100M, armor.Value);
-        Assert.AreEqual(850, inventory.Gold);
+        Assert.AreEqual(900, inventory.Gold);
     }
 
     [TestMethod]
@@ -178,7 +178,7 @@ public class ArmorTests
         var inventory = CreateInventory(gold: 1000);
         armor.Inventory = inventory;
 
-        int oldGold = inventory.Gold;
+        var oldGold = inventory.Gold;
         armor.Purify();
 
         Assert.IsFalse(armor.IsCursed());
@@ -299,7 +299,7 @@ public class ArmorTests
         Assert.AreEqual(10, armor.Resistance);
         Assert.AreEqual(100M, armor.Value);
         Assert.AreEqual(10, armor.Durability);
-        Assert.AreEqual(850, inventory.Gold);
+        Assert.AreEqual(900, inventory.Gold);
     }
     
     

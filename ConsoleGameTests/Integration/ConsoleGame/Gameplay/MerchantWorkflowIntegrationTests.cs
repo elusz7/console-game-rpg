@@ -141,7 +141,7 @@ public class MerchantWorkflowIntegrationTests
             SelectItem(input, item, "buy");
             merchant.Meeting(floor, player);
 
-            Assert.AreEqual(160, player.Inventory.Gold);
+            Assert.AreEqual(160, player.AvailableGold());
             Assert.AreSame(item, player.Inventory.Items.Single());
             Assert.IsFalse(floor.GetMerchantItems().Contains(item));
             Assert.AreSame(player.Inventory, item.Inventory);
@@ -151,7 +151,7 @@ public class MerchantWorkflowIntegrationTests
             {
                 var databasePlayer = new PlayerDao(beforeSave)
                     .GetPlayerByIdNoTracking(playerId)!;
-                Assert.AreEqual(200, databasePlayer.Inventory.Gold);
+                Assert.AreEqual(200, databasePlayer.AvailableGold());
                 Assert.IsFalse(databasePlayer.Inventory.Items.Any(
                     i => i.Name == item.Name));
             }
@@ -166,7 +166,7 @@ public class MerchantWorkflowIntegrationTests
             var player = dao.GetPlayerByIdNoTracking(playerId)!;
             var ownedWeapon = player.Inventory.Items.OfType<Weapon>()
                 .Single(i => i.Name == "Merchant Iron Sword");
-            Assert.AreEqual(160, player.Inventory.Gold);
+            Assert.AreEqual(160, player.AvailableGold());
             Assert.AreEqual(purchasedItemId, ownedWeapon.Id);
             Assert.AreEqual(player.Inventory.Id, ownedWeapon.InventoryId);
 
@@ -175,7 +175,7 @@ public class MerchantWorkflowIntegrationTests
             SelectItem(input, ownedWeapon, "sell");
             merchant.Meeting(floor, player);
 
-            Assert.AreEqual(190, player.Inventory.Gold); // 40 * 0.75 = 30
+            Assert.AreEqual(190, player.AvailableGold()); // 40 * 0.75 = 30
             Assert.IsFalse(player.Inventory.Items.Contains(ownedWeapon));
             Assert.IsNull(ownedWeapon.Inventory);
 
@@ -184,7 +184,7 @@ public class MerchantWorkflowIntegrationTests
             {
                 var databasePlayer = new PlayerDao(beforeSecondSave)
                     .GetPlayerByIdNoTracking(playerId)!;
-                Assert.AreEqual(160, databasePlayer.Inventory.Gold);
+                Assert.AreEqual(160, databasePlayer.AvailableGold());
                 Assert.IsTrue(databasePlayer.Inventory.Items.Any(
                     i => i.Id == purchasedItemId));
             }
@@ -194,7 +194,7 @@ public class MerchantWorkflowIntegrationTests
 
         using var verified = NewContext();
         var finalPlayer = new PlayerDao(verified).GetPlayerByIdNoTracking(playerId)!;
-        Assert.AreEqual(190, finalPlayer.Inventory.Gold);
+        Assert.AreEqual(190, finalPlayer.AvailableGold());
         Assert.IsFalse(finalPlayer.Inventory.Items.Any(i => i.Id == purchasedItemId));
         Assert.IsFalse(verified.Items.AsNoTracking().Any(i =>
             i.Id == purchasedItemId && i.InventoryId == finalPlayer.Inventory.Id));
@@ -215,7 +215,7 @@ public class MerchantWorkflowIntegrationTests
 
         merchant.Meeting(floor, player);
 
-        Assert.AreEqual(5, player.Inventory.Gold);
+        Assert.AreEqual(5, player.AvailableGold());
         Assert.IsFalse(player.Inventory.Items.Contains(item));
         Assert.IsTrue(floor.GetMerchantItems().Contains(item));
         Assert.IsNull(item.Inventory);
@@ -242,7 +242,7 @@ public class MerchantWorkflowIntegrationTests
 
         merchant.Meeting(floor, player);
 
-        Assert.AreEqual(200, player.Inventory.Gold);
+        Assert.AreEqual(200, player.AvailableGold());
         Assert.IsFalse(player.Inventory.Items.Contains(item));
         Assert.IsTrue(floor.GetMerchantItems().Contains(item));
         Assert.IsNull(item.Inventory);
@@ -283,7 +283,7 @@ public class MerchantWorkflowIntegrationTests
 
             merchant.Meeting(floor, player);
 
-            Assert.AreEqual(startingGold, player.Inventory.Gold);
+            Assert.AreEqual(startingGold, player.AvailableGold());
             Assert.IsTrue(player.Inventory.Items.Contains(weapon));
             Assert.IsTrue(weapon.IsEquipped());
             Assert.AreSame(player.Inventory, weapon.Inventory);

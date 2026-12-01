@@ -91,6 +91,7 @@ public class MonsterTakeDamageTests
     public void TakeDamage_MagicalDamage_ResistanceReducesDamage()
     {
         var monster = CreateMonster();
+        monster.AggressionLevel = 0;
         monster.Resistance = 5;
         monster.CurrentHealth = monster.MaxHealth;
 

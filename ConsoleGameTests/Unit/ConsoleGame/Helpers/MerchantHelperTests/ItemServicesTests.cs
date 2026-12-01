@@ -125,7 +125,7 @@ public class ItemServicesTests
         Select(null);
         Meet();
         Assert.IsTrue(weapon.IsCursed());
-        Assert.AreEqual(100m, _player.Inventory.Gold);
+        Assert.AreEqual(100m, _player.AvailableGold());
     }
 
     [TestMethod]
@@ -136,7 +136,7 @@ public class ItemServicesTests
         Select(weapon);
         Meet();
         Assert.IsFalse(weapon.IsCursed());
-        Assert.AreEqual(90m, _player.Inventory.Gold); // floor(20 * 0.5)
+        Assert.AreEqual(90m, _player.AvailableGold()); // floor(20 * 0.5)
         Assert.IsTrue(HasMessage("Test Sword has been purified"));
     }
 
@@ -170,7 +170,7 @@ public class ItemServicesTests
         Meet();
         Assert.AreEqual(5, armor.DefensePower);
         Assert.AreEqual(3, armor.Resistance);
-        Assert.AreEqual(100m, _player.Inventory.Gold);
+        Assert.AreEqual(100m, _player.AvailableGold());
     }
 
     [TestMethod]
@@ -182,7 +182,7 @@ public class ItemServicesTests
         Meet();
         Assert.AreEqual(0, armor.DefensePower); // Next(totalPower) returns 0
         Assert.AreEqual(8, armor.Resistance);
-        Assert.AreEqual(94m, _player.Inventory.Gold); // floor(20 * 0.33)
+        Assert.AreEqual(93.40m, _player.AvailableGold());
     }
 
     [TestMethod]
@@ -229,7 +229,7 @@ public class ItemServicesTests
         Meet();
         Assert.AreEqual(4, weapon.RequiredLevel);
         Assert.AreEqual(10, weapon.AttackPower);
-        Assert.AreEqual(100m, _player.Inventory.Gold);
+        Assert.AreEqual(100m, _player.AvailableGold());
     }
 
     [TestMethod]
@@ -241,7 +241,7 @@ public class ItemServicesTests
         Meet();
         Assert.AreEqual(5, weapon.RequiredLevel);
         Assert.IsTrue(weapon.AttackPower > 10);
-        Assert.AreEqual(70m, _player.Inventory.Gold); // floor(20 * 1.5)
+        Assert.AreEqual(80m, _player.AvailableGold());
     }
 
     [TestMethod]
@@ -255,7 +255,7 @@ public class ItemServicesTests
         Assert.AreEqual(5, armor.RequiredLevel);
         Assert.IsTrue(armor.DefensePower > 5);
         Assert.IsTrue(armor.Resistance > 3);
-        Assert.AreEqual(70m, _player.Inventory.Gold);
+        Assert.AreEqual(80m, _player.AvailableGold());
     }
 
     [TestMethod]

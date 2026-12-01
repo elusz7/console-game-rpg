@@ -126,10 +126,10 @@ public class ItemTests
     }
 
     [TestMethod]
-    public void GetSellPrice_Returns75PercentRounded()
+    public void GetSellPrice_Returns60PercentRounded()
     {
         var item = new Item { Value = 13.35M };
 
-        Assert.AreEqual(10.01M, item.GetSellPrice());
+        Assert.AreEqual(8.01M, item.GetSellPrice());
     }
 }

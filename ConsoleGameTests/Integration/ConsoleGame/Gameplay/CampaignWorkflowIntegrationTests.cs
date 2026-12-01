@@ -156,7 +156,7 @@ public class CampaignWorkflowIntegrationTests
         {
             var dao = new PlayerDao(restartedContext);
             var player = dao.GetPlayerByIdNoTracking(playerId)!;
-            Assert.AreEqual(173, player.Inventory.Gold);
+            Assert.AreEqual(173, player.AvailableGold());
             Assert.AreEqual(2, player.Inventory.Ingredients
                 .Single(i => i.IngredientId == ingredientId).Quantity);
             Assert.AreEqual(1, player.Inventory.Runes
@@ -170,7 +170,7 @@ public class CampaignWorkflowIntegrationTests
 
         using var verified = NewContext();
         var finalPlayer = new PlayerDao(verified).GetPlayerByIdNoTracking(playerId)!;
-        Assert.AreEqual(173, finalPlayer.Inventory.Gold);
+        Assert.AreEqual(173, finalPlayer.AvailableGold());
         Assert.AreEqual(2, finalPlayer.Inventory.Ingredients
             .Single(i => i.IngredientId == ingredientId).Quantity);
         Assert.AreEqual(2, finalPlayer.Inventory.Runes
