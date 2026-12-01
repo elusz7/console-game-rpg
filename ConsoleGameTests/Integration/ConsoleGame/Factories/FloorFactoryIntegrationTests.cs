@@ -168,6 +168,11 @@ public class FloorFactoryIntegrationTests
                 items.Add(CreateItem(ModelCreationHelper.TestItemType.Valuable, $"Valuable[{i}-{x}]", i, i + 1, i * x * 1.0M));
             }
         }
+        
+        foreach (var item in items)
+        {
+            item.IsCore = true;
+        }
 
         _context.Items.AddRange(items);
         _context.SaveChanges();

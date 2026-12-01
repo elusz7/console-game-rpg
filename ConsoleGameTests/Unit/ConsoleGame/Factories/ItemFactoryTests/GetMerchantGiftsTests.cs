@@ -54,7 +54,7 @@ public class GetMerchantGiftsTests
     }
     
     [TestMethod]
-    public void GetMerchantGifts_InvalidArchetypeType_ThrowsArgumentOutOfRangeExceptionException()
+    public void GetMerchantGifts_InvalidArchetypeType_ThrowsArgumentOutOfRangeException()
     {
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => _factory.GetMerchantGifts((ArchetypeType)999, 5));
     }

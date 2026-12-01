@@ -12,80 +12,443 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
     private readonly IRandomProvider _randomProvider = randomProvider;
     private readonly IItemDao _itemDao = itemDao;
 
+    private const decimal MinimumEquipmentAllocation = 0.30M;
+    private const decimal MinimumConsumableAllocation = 0.10M;
+    private const decimal ValuableBudgetAllocation = 0.40M;
+    private const decimal MinimumLootCoverage = 0.60M;
+    private const decimal MaximumBudgetMultiplier = 1.25M;
+    private const int MaxGenerationAttemptsPerSlot = 20;
+
     public List<Item> GenerateLoot(int level, int numMonsters, bool campaign)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numMonsters);
-        
-        var lootMaxValue = CalculateLootValue(level, numMonsters, campaign);
 
-        var availableItems = _itemDao.GetItemsAvailableAtLevel(level)
-            .Select(CreateItem)
-            .Where(i => i.Value < lootMaxValue / 2.0M)
-            .ToList();
+        // Temporary diagnostic call.
+        // LootDiagnosticLoop();
+
+        var valuablesMaxBudget = CalculateValuableBudget(level, numMonsters, campaign);
+
+        return GenerateLoot(level, numMonsters, campaign, valuablesMaxBudget);
+    }
+
+    private List<Item> GenerateLoot(int level, int numMonsters, bool campaign, decimal valuablesMaxBudget)
+    {
+        var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
         if (availableItems.Count == 0)
             return [];
-        
-        var loot = GatherTribute(lootMaxValue, availableItems, numMonsters);
 
-        if (loot.Sum(item => item.Value) < lootMaxValue * 0.75M && loot.Count == numMonsters)
-        {
-            TryReplaceLowestValueValuableWithJackpot(loot, [.. availableItems.OfType<Valuable>()], lootMaxValue);
-        }
+        var loot = GatherTribute(valuablesMaxBudget, availableItems, numMonsters);
+
+        var totalValuableValue = loot.OfType<Valuable>().Sum(item => item.Value);
+
+        if (totalValuableValue < valuablesMaxBudget * 0.75M && loot.Count == numMonsters)
+            TryReplaceLowestValueValuableWithJackpot(loot, [.. availableItems.OfType<Valuable>()], valuablesMaxBudget);
 
         ApplyRandomCurses(loot, campaign);
-        
-        //LootDiagnosticLoop();
 
         return loot;
     }
 
-    public void LootDiagnosticLoop()
+    private void LootDiagnosticLoop()
     {
-        for (int i = 1; i < 21; i++)
+        const int iterations = 100;
+
+        var campaignMonsterCounts = new Dictionary<int, int>
         {
-            var testNumMonsters = i * 7;
-            var targetValue = CalculateLootValue(i, testNumMonsters, false);
+            { 1, 2 },
+            { 2, 4 },
+            { 3, 5 },
+            { 4, 7 },
+            { 5, 7 },
+            { 6, 8 },
+            { 7, 9 },
+            { 8, 11 },
+            { 9, 11 },
+            { 10, 1 },
+            { 11, 14 },
+            { 12, 13 },
+            { 13, 15 },
+            { 14, 15 },
+            { 15, 16 },
+            { 16, 16 },
+            { 17, 16 },
+            { 18, 16 },
+            { 19, 18 },
+            { 20, 18 }
+        };
 
-            var testItems = _itemDao
-                .GetItemsAvailableAtLevel(i)
-                .Select(CreateItem)
-                .Where(item => item.Value < targetValue / 2.0M)
-                .ToList();
+        for (int level = 1; level <= 20; level++)
+        {
+            var numMonsters = campaignMonsterCounts[level];
 
-            var tempLoot = GatherTribute(
-                targetValue,
-                testItems,
-                testNumMonsters);
+            // Generated monetary values.
+            decimal totalTargetValuableValue = 0M;
+            decimal totalActualValuableValue = 0M;
+            decimal totalEquipmentValue = 0M;
+            decimal totalConsumableValue = 0M;
+            decimal totalLootValue = 0M;
 
-            if (tempLoot.Sum(item => item.Value) < targetValue * 0.75M &&
-                tempLoot.Count == testNumMonsters)
+            // Potential resale income.
+            decimal totalSellValue = 0M;
+            decimal totalEquipmentSellValue = 0M;
+            decimal totalConsumableSellValue = 0M;
+            decimal totalValuableSellValue = 0M;
+
+            // Loot quantities.
+            int totalLoot = 0;
+            int totalValuables = 0;
+            int totalWeapons = 0;
+            int totalArmor = 0;
+            int totalConsumables = 0;
+            int totalCursed = 0;
+
+            // Item level progression.
+            long totalItemLevels = 0;
+            long totalEquipmentLevels = 0;
+            long totalWeaponLevels = 0;
+            long totalArmorLevels = 0;
+            long totalConsumableLevels = 0;
+            long totalValuableLevels = 0;
+
+            // Allocation shortfalls.
+            int minimumCountShortfalls = 0;
+            int equipmentAllocationShortfalls = 0;
+            int consumableAllocationShortfalls = 0;
+            int valuableAllocationShortfalls = 0;
+
+            int totalMissingEquipment = 0;
+            int totalMissingConsumables = 0;
+            int totalMissingValuables = 0;
+
+            // Budget and generation diagnostics.
+            int budgetOvershoots = 0;
+            int hardBudgetViolations = 0;
+            int noEquipmentDrops = 0;
+            int noWeaponDrops = 0;
+            int noArmorDrops = 0;
+            int noConsumableDrops = 0;
+            int emptyLootResults = 0;
+
+            var minimumLootCount = (int)Math.Ceiling(
+                numMonsters * MinimumLootCoverage);
+
+            var allocations =
+                CalculateLootAllocations(minimumLootCount);
+
+            for (int iteration = 0;
+                 iteration < iterations;
+                 iteration++)
             {
-                TryReplaceLowestValueValuableWithJackpot(
-                    tempLoot,
-                    [.. testItems.OfType<Valuable>()],
-                    targetValue);
+                var targetValuableValue =
+                    CalculateValuableBudget(
+                        level,
+                        numMonsters,
+                        true);
+
+                // Use the same randomized budget for
+                // generation and diagnostic comparisons.
+                var loot = GenerateLoot(
+                    level,
+                    numMonsters,
+                    true,
+                    targetValuableValue);
+
+                var weapons = loot
+                    .OfType<Weapon>()
+                    .ToList();
+
+                var armors = loot
+                    .OfType<Armor>()
+                    .ToList();
+
+                var consumables = loot
+                    .OfType<Consumable>()
+                    .ToList();
+
+                var valuables = loot
+                    .OfType<Valuable>()
+                    .ToList();
+
+                var equipment = weapons
+                    .Cast<Item>()
+                    .Concat(armors)
+                    .ToList();
+
+                // Calculate generated values.
+                var actualValuableValue =
+                    valuables.Sum(item => item.Value);
+
+                var actualEquipmentValue =
+                    equipment.Sum(item => item.Value);
+
+                var actualConsumableValue =
+                    consumables.Sum(item => item.Value);
+
+                totalTargetValuableValue +=
+                    targetValuableValue;
+
+                totalActualValuableValue +=
+                    actualValuableValue;
+
+                totalEquipmentValue +=
+                    actualEquipmentValue;
+
+                totalConsumableValue +=
+                    actualConsumableValue;
+
+                totalLootValue +=
+                    loot.Sum(item => item.Value);
+
+                // Calculate potential resale income.
+                totalSellValue += loot.Sum(item => Math.Round(item.GetSellPrice()));
+
+                totalEquipmentSellValue += equipment.Sum(item => Math.Round(item.GetSellPrice()));
+
+                totalConsumableSellValue += consumables.Sum(item => Math.Round(item.GetSellPrice()));
+
+                totalValuableSellValue += valuables.Sum(item => Math.Round(item.GetSellPrice()));
+
+                // Track generated quantities.
+                totalLoot += loot.Count;
+                totalWeapons += weapons.Count;
+                totalArmor += armors.Count;
+                totalConsumables += consumables.Count;
+                totalValuables += valuables.Count;
+
+                totalCursed += loot
+                    .OfType<ICursable>()
+                    .Count(item => item.IsCursed());
+
+                // Track level progression.
+                totalItemLevels += loot.Sum(item => (long)item.RequiredLevel);
+
+                totalEquipmentLevels += equipment.Sum(item => (long)item.RequiredLevel);
+
+                totalWeaponLevels += weapons.Sum(item => (long)item.RequiredLevel);
+
+                totalArmorLevels += armors.Sum(item => (long)item.RequiredLevel);
+
+                totalConsumableLevels += consumables.Sum(item => (long)item.RequiredLevel);
+
+                totalValuableLevels += valuables.Sum(item => (long)item.RequiredLevel);
+
+                // Check allocation targets.
+                if (equipment.Count < allocations.Equipment)
+                {
+                    equipmentAllocationShortfalls++;
+
+                    totalMissingEquipment +=
+                        allocations.Equipment - equipment.Count;
+                }
+
+                if (consumables.Count < allocations.Consumables)
+                {
+                    consumableAllocationShortfalls++;
+
+                    totalMissingConsumables +=
+                        allocations.Consumables - consumables.Count;
+                }
+
+                if (valuables.Count < allocations.Valuables)
+                {
+                    valuableAllocationShortfalls++;
+
+                    totalMissingValuables +=
+                        allocations.Valuables - valuables.Count;
+                }
+
+                if (loot.Count < minimumLootCount)
+                    minimumCountShortfalls++;
+
+                // Only valuables are subject to the budget.
+                if (actualValuableValue > targetValuableValue)
+                    budgetOvershoots++;
+
+                if (actualValuableValue >
+                    targetValuableValue * MaximumBudgetMultiplier)
+                {
+                    hardBudgetViolations++;
+                }
+
+                // Track missing loot categories.
+                if (equipment.Count == 0)
+                    noEquipmentDrops++;
+
+                if (weapons.Count == 0)
+                    noWeaponDrops++;
+
+                if (armors.Count == 0)
+                    noArmorDrops++;
+
+                if (consumables.Count == 0)
+                    noConsumableDrops++;
+
+                if (loot.Count == 0)
+                    emptyLootResults++;
             }
 
-            ApplyRandomCurses(tempLoot, false);
+            // Average quantities and coverage.
+            var averageLoot =
+                (decimal)totalLoot / iterations;
 
-            var actualValue = tempLoot.Sum(item => item.Value);
+            var averageCoverage =
+                averageLoot / numMonsters * 100M;
 
-            var valuables = tempLoot.OfType<Valuable>().Count();
-            var weapons = tempLoot.OfType<Weapon>().Count();
-            var armor = tempLoot.OfType<Armor>().Count();
-            var consumables = tempLoot.OfType<Consumable>().Count();
-            var cursed = tempLoot.OfType<ICursable>().Count(item => item.IsCursed());
+            var valuableBudgetUtilization =
+                totalTargetValuableValue > 0M
+                    ? totalActualValuableValue /
+                    totalTargetValuableValue * 100M
+                    : 0M;
+
+            var totalEquipment =
+                totalWeapons + totalArmor;
+
+            // Average item levels.
+            var averageItemLevel =
+                totalLoot > 0
+                    ? (decimal)totalItemLevels / totalLoot
+                    : 0M;
+
+            var averageEquipmentLevel =
+                totalEquipment > 0
+                    ? (decimal)totalEquipmentLevels / totalEquipment
+                    : 0M;
+
+            var averageWeaponLevel =
+                totalWeapons > 0
+                    ? (decimal)totalWeaponLevels / totalWeapons
+                    : 0M;
+
+            var averageArmorLevel =
+                totalArmor > 0
+                    ? (decimal)totalArmorLevels / totalArmor
+                    : 0M;
+
+            var averageConsumableLevel =
+                totalConsumables > 0
+                    ? (decimal)totalConsumableLevels / totalConsumables
+                    : 0M;
+
+            var averageValuableLevel =
+                totalValuables > 0
+                    ? (decimal)totalValuableLevels / totalValuables
+                    : 0M;
+
+            // Percentage of potential sale income
+            // coming from each category.
+            var valuableIncomeShare =
+                totalSellValue > 0M
+                    ? totalValuableSellValue / totalSellValue * 100M
+                    : 0M;
+
+            var equipmentIncomeShare =
+                totalSellValue > 0M
+                    ? totalEquipmentSellValue / totalSellValue * 100M
+                    : 0M;
+
+            var consumableIncomeShare =
+                totalSellValue > 0M
+                    ? totalConsumableSellValue / totalSellValue * 100M
+                    : 0M;
 
             System.Diagnostics.Debug.WriteLine(
-                $"Level {i} ({testNumMonsters} monsters) | " +
-                $"Target: {targetValue:F2} | " +
-                $"Actual: {actualValue:F2} | " +
-                $"Loot: {tempLoot.Count} " +
-                $"(Valuables: {valuables}, Weapons: {weapons}, " +
-                $"Armor: {armor}, Consumables: {consumables}) | " +
-                $"Cursed: {cursed}");
+                $"Level {level} ({numMonsters} monsters) | " +
+
+                // Monetary values.
+                $"Target Valuable Budget: " +
+                $"{totalTargetValuableValue / iterations:F2} | " +
+                $"Actual Valuable Value: " +
+                $"{totalActualValuableValue / iterations:F2} | " +
+                $"Valuable Budget Utilization: " +
+                $"{valuableBudgetUtilization:F2}% | " +
+                $"Equipment Value: " +
+                $"{totalEquipmentValue / iterations:F2} | " +
+                $"Consumable Value: " +
+                $"{totalConsumableValue / iterations:F2} | " +
+                $"Total Loot Value: " +
+                $"{totalLootValue / iterations:F2} | " +
+
+                // Potential resale income.
+                $"Sale Value: " +
+                $"{totalSellValue / iterations:F2} | " +
+                $"Valuable Sale Value: " +
+                $"{totalValuableSellValue / iterations:F2} | " +
+                $"Equipment Sale Value: " +
+                $"{totalEquipmentSellValue / iterations:F2} | " +
+                $"Consumable Sale Value: " +
+                $"{totalConsumableSellValue / iterations:F2} | " +
+
+                // Income distribution.
+                $"Valuable Income Share: " +
+                $"{valuableIncomeShare:F2}% | " +
+                $"Equipment Income Share: " +
+                $"{equipmentIncomeShare:F2}% | " +
+                $"Consumable Income Share: " +
+                $"{consumableIncomeShare:F2}% | " +
+
+                // Loot quantities.
+                $"Loot: {averageLoot:F2} | " +
+                $"Coverage: {averageCoverage:F2}% | " +
+                $"Valuables: " +
+                $"{(decimal)totalValuables / iterations:F2} | " +
+                $"Weapons: " +
+                $"{(decimal)totalWeapons / iterations:F2} | " +
+                $"Armor: " +
+                $"{(decimal)totalArmor / iterations:F2} | " +
+                $"Consumables: " +
+                $"{(decimal)totalConsumables / iterations:F2} | " +
+                $"Cursed: " +
+                $"{(decimal)totalCursed / iterations:F2} | " +
+
+                // Allocation targets.
+                $"Target Loot: {minimumLootCount} | " +
+                $"Target Equipment: {allocations.Equipment} | " +
+                $"Target Consumables: {allocations.Consumables} | " +
+                $"Target Valuables: {allocations.Valuables} | " +
+
+                // Allocation shortfalls.
+                $"Minimum Count Shortfalls: " +
+                $"{minimumCountShortfalls}/{iterations} | " +
+                $"Equipment Allocation Shortfalls: " +
+                $"{equipmentAllocationShortfalls}/{iterations} | " +
+                $"Consumable Allocation Shortfalls: " +
+                $"{consumableAllocationShortfalls}/{iterations} | " +
+                $"Valuable Allocation Shortfalls: " +
+                $"{valuableAllocationShortfalls}/{iterations} | " +
+                $"Average Missing Equipment: " +
+                $"{(decimal)totalMissingEquipment / iterations:F2} | " +
+                $"Average Missing Consumables: " +
+                $"{(decimal)totalMissingConsumables / iterations:F2} | " +
+                $"Average Missing Valuables: " +
+                $"{(decimal)totalMissingValuables / iterations:F2} | " +
+
+                // Level progression.
+                $"Average Item Level: {averageItemLevel:F2} | " +
+                $"Average Equipment Level: {averageEquipmentLevel:F2} | " +
+                $"Average Weapon Level: {averageWeaponLevel:F2} | " +
+                $"Average Armor Level: {averageArmorLevel:F2} | " +
+                $"Average Consumable Level: {averageConsumableLevel:F2} | " +
+                $"Average Valuable Level: {averageValuableLevel:F2} | " +
+
+                // Budget enforcement.
+                $"Valuable Budget Overshoots: " +
+                $"{budgetOvershoots}/{iterations} | " +
+                $"Hard Valuable Budget Violations: " +
+                $"{hardBudgetViolations}/{iterations} | " +
+
+                // Category availability.
+                $"No Equipment Drops: " +
+                $"{noEquipmentDrops}/{iterations} | " +
+                $"No Weapon Drops: " +
+                $"{noWeaponDrops}/{iterations} | " +
+                $"No Armor Drops: " +
+                $"{noArmorDrops}/{iterations} | " +
+                $"No Consumable Drops: " +
+                $"{noConsumableDrops}/{iterations} | " +
+                $"Empty Loot Results: " +
+                $"{emptyLootResults}/{iterations}");
         }
     }
 
@@ -126,123 +489,269 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         item.Weight = itemBase.Weight;
         item.RequiredLevel = itemBase.RequiredLevel;
         item.ItemType = itemBase.ItemType;
+        item.IsCore = false;
         return item;
     }
 
-    private decimal CalculateLootValue(int level, int numMonsters, bool campaign)
+    private decimal CalculateValuableBudget(int level, int numMonsters, bool campaign)
     {
         decimal baseGold = 0.75M * level * level + 14.25M;
 
-        decimal monsterBonus = numMonsters * (3M + (level * 0.3M)); // More monsters, more gold
+        decimal monsterBonus = numMonsters * (3M + level * 0.3M);
 
-        decimal total = baseGold + monsterBonus;
+        decimal total = (baseGold + monsterBonus) * ValuableBudgetAllocation;
 
-        // Variance
         decimal variance = (decimal)_randomProvider.NextDouble() * 0.2M + 0.9M;
+
         total *= variance;
 
-        // Campaign bonus
         if (campaign)
             total *= 1.2M;
 
         return Math.Max(total, numMonsters);
     }
-
-    private void TryReplaceLowestValueValuableWithJackpot(List<Item> loot, List<Valuable> valuables, decimal lootMaxValue)
+    
+    private static decimal CalculateAvailableBudget(decimal hardBudgetLimit, decimal currentValue, int remainingRequiredTreasures, decimal minimumTreasureValue)
     {
-        var itemToRemove = loot.OfType<Valuable>().OrderBy(i => i.Value).FirstOrDefault();
+        var remainingBudget = hardBudgetLimit - currentValue;
 
-        if (itemToRemove != null)
-        {
-            loot.Remove(itemToRemove);
-            var newValue = loot.Sum(v => v.Value);
+        var reservedBudget = Math.Max(0, remainingRequiredTreasures) * minimumTreasureValue;
 
-            //Try to find a random valuable in the ideal range
-            var jackpot = valuables
-                .Where(v => v.Value > itemToRemove.Value &&
-                            v.Value <= lootMaxValue - newValue)
-                .OrderBy(_ => _randomProvider.Next())
-                .FirstOrDefault();
-
-            jackpot ??= valuables
-                .Where(v => v.Value > itemToRemove.Value &&
-                            v.Value <= lootMaxValue - newValue)
-                .OrderByDescending(v => v.Value)
-                .FirstOrDefault();
-
-            loot.Add(jackpot ?? itemToRemove); // If no better item found — restore the original
-        }
+        return Math.Max(0M, remainingBudget - reservedBudget);
     }
 
-    private List<Item> GatherTribute(decimal lootMaxValue, List<Item> availableItems, int numMonsters)
+    private static (int Equipment, int Consumables, int Valuables) CalculateLootAllocations(int minimumLootCount)
+    {
+        var equipment = (int)Math.Round(
+            minimumLootCount * MinimumEquipmentAllocation,
+            MidpointRounding.AwayFromZero);
+
+        var consumables = (int)Math.Round(
+            minimumLootCount * MinimumConsumableAllocation,
+            MidpointRounding.AwayFromZero);
+
+        var valuables =
+            minimumLootCount - equipment - consumables;
+
+        return (equipment, consumables, valuables);
+    }
+
+    private Item? GenerateEquipmentLoot(List<Weapon> weapons, List<Armor> armors)
+    {
+        if (weapons.Count == 0 && armors.Count == 0)
+            return null;
+
+        if (weapons.Count == 0)
+            return CreateItem(armors[_randomProvider.Next(armors.Count)]);
+
+        if (armors.Count == 0)
+            return CreateItem(weapons[_randomProvider.Next(weapons.Count)]);
+
+        return _randomProvider.Next(2) == 0
+            ? CreateItem(weapons[_randomProvider.Next(weapons.Count)])
+            : CreateItem(armors[_randomProvider.Next(armors.Count)]);
+    }
+
+    private Item? GenerateConsumableLoot(List<Consumable> consumables)
+    {
+        if (consumables.Count == 0)
+            return null;
+
+        return CreateItem(consumables[_randomProvider.Next(consumables.Count)]);
+    }
+    
+    private void TryReplaceLowestValueValuableWithJackpot(List<Item> loot, List<Valuable> valuables, decimal valuablesMaxBudget)
+    {
+        if (valuables.Count == 0)
+            return;
+
+        var itemToRemove = loot.OfType<Valuable>().MinBy(item => item.Value);
+
+        if (itemToRemove is null)
+            return;
+
+        var remainingValuableValue = loot.OfType<Valuable>()
+            .Sum(item => item.Value) - itemToRemove.Value;
+
+        var availableBudget = valuablesMaxBudget - remainingValuableValue;
+
+        if (availableBudget <= itemToRemove.Value)
+            return;
+
+        var candidates = valuables
+            .Where(template =>
+                Valuable.CalculateMinimumValue(template.RequiredLevel) <= availableBudget)
+            .Select(CreateItem)
+            .Where(item => item.Value > itemToRemove.Value && item.Value <= availableBudget)
+            .ToList();
+
+        if (candidates.Count == 0)
+            return;
+
+        var jackpot = candidates[_randomProvider.Next(candidates.Count)];
+
+        var replacementIndex = loot.IndexOf(itemToRemove);
+
+        loot[replacementIndex] = jackpot;
+    }
+
+    private List<Item> GatherTribute(decimal valuablesMaxBudget, List<Item> availableItems, int numMonsters)
     {
         if (availableItems.Count == 0)
             return [];
-        
-        var loot = new List<Item>();
 
-        decimal currentValue = 0.0M;
+        var loot = new List<Item>();
 
         var valuables = availableItems.OfType<Valuable>().ToList();
         var weapons = availableItems.OfType<Weapon>().ToList();
         var armors = availableItems.OfType<Armor>().ToList();
         var consumables = availableItems.OfType<Consumable>().ToList();
 
-        while (currentValue < lootMaxValue && loot.Count < numMonsters)
-        {
-            var itemBase = SelectLootItem(valuables, weapons, armors, consumables);
+        var minimumLootCount = (int)Math.Ceiling(numMonsters * MinimumLootCoverage);
 
-            var item = CreateItem(itemBase);
+        var allocations = CalculateLootAllocations(minimumLootCount);
+
+        var minimumValuableCount = allocations.Valuables;
+
+        var hardBudgetLimit = valuablesMaxBudget * MaximumBudgetMultiplier;
+
+        var minimumTreasureValue = EstimateMinimumTreasureValue(valuables);
+
+        // Stage 1: Generate allocated equipment.
+        for (int i = 0; i < allocations.Equipment; i++)
+        {
+            var item = GenerateEquipmentLoot(weapons, armors);
+
+            if (item is null)
+            {
+                minimumValuableCount++;
+                continue;
+            }
 
             loot.Add(item);
-            currentValue += item.Value;
+        }
+
+        // Stage 2: Generate allocated consumables.
+        for (int i = 0; i < allocations.Consumables; i++)
+        {
+            var item = GenerateConsumableLoot(consumables);
+
+            if (item is null)
+            {
+                minimumValuableCount++;
+                continue;
+            }
+
+            loot.Add(item);
+        }
+
+        decimal currentValuableValue = 0M;
+        int currentValuableCount = 0;
+
+        // Stage 3: Generate minimum and additional valuables.
+        while (loot.Count < numMonsters)
+        {
+            // Stop once both valuable targets have been met.
+            if (currentValuableCount >= minimumValuableCount && currentValuableValue >= valuablesMaxBudget)
+            {
+                break;
+            }
+
+            var remainingBudget = hardBudgetLimit - currentValuableValue;
+
+            if (remainingBudget <= 0M)
+                break;
+
+            var remainingRequiredTreasures = Math.Max(
+                0,
+                minimumValuableCount - currentValuableCount - 1);
+
+            var availableBudget = CalculateAvailableBudget(
+                hardBudgetLimit,
+                currentValuableValue,
+                remainingRequiredTreasures,
+                minimumTreasureValue);
+
+            var item = TryGenerateAffordableValuable(
+                valuables,
+                availableBudget);
+
+            // Relax the reservation if no affordable
+            // valuable could be generated.
+            if (item is null &&
+                availableBudget < remainingBudget)
+            {
+                item = TryGenerateAffordableValuable(
+                    valuables,
+                    remainingBudget);
+            }
+
+            if (item is null)
+                break;
+
+            loot.Add(item);
+
+            currentValuableValue += item.Value;
+            currentValuableCount++;
         }
 
         return loot;
     }
 
-    private Item SelectLootItem(List<Valuable> valuables, List<Weapon> weapons, List<Armor> armors, List<Consumable> consumables)
+    private Valuable? TryGenerateAffordableValuable(List<Valuable> valuables, decimal availableBudget)
     {
-        const int valuableWeight = 65;
-        const int weaponWeight = 15;
-        const int armorWeight = 15;
-        const int consumableWeight = 5;
-
-        int totalWeight =
-            (valuables.Count > 0 ? valuableWeight : 0) +
-            (weapons.Count > 0 ? weaponWeight : 0) +
-            (armors.Count > 0 ? armorWeight : 0) +
-            (consumables.Count > 0 ? consumableWeight : 0);
-
-        int roll = _randomProvider.Next(totalWeight);
-
-        if (valuables.Count > 0)
+        if (availableBudget <= 0M || valuables.Count == 0)
         {
-            if (roll < valuableWeight)
-                return valuables[_randomProvider.Next(valuables.Count)];
-
-            roll -= valuableWeight;
+            return null;
         }
 
-        if (weapons.Count > 0)
-        {
-            if (roll < weaponWeight)
-                return weapons[_randomProvider.Next(weapons.Count)];
+        // Exclude templates that cannot possibly
+        // generate an affordable valuable.
+        var affordableTemplates = valuables
+            .Where(template => Valuable.CalculateMinimumValue(template.RequiredLevel) <= availableBudget)
+            .ToList();
 
-            roll -= weaponWeight;
+        if (affordableTemplates.Count == 0)
+            return null;
+
+        // Attempt randomized generation.
+        for (int attempt = 0; attempt < MaxGenerationAttemptsPerSlot; attempt++)
+        {
+            var template = affordableTemplates[_randomProvider.Next(affordableTemplates.Count)];
+
+            var item = (Valuable)CreateItem(template);
+
+            if (item.Value > 0M && item.Value <= availableBudget)
+            {
+                return item;
+            }
         }
 
-        if (armors.Count > 0 && roll < armorWeight)
+        // Prefer inexpensive valuable templates
+        // when randomized generation fails.
+        foreach (var template in affordableTemplates.OrderBy(item => item.RequiredLevel))
         {
-            return armors[_randomProvider.Next(armors.Count)];
+            var item = (Valuable)CreateItem(template);
+
+            if (item.Value > 0M && item.Value <= availableBudget)
+            {
+                return item;
+            }
         }
 
-        if (consumables.Count > 0)
-            return consumables[_randomProvider.Next(consumables.Count)];
-
-        throw new InvalidOperationException("No loot categories available");
+        return null;
     }
-    
+
+    private static decimal EstimateMinimumTreasureValue(List<Valuable> valuables)
+    {
+        if (valuables.Count == 0)
+            return 0M;
+
+        var minimumLevel = valuables.Min(v => v.RequiredLevel);
+
+        return Valuable.CalculateMinimumValue(minimumLevel);
+    }
+
     private void ApplyRandomCurses(List<Item> loot, bool campaign)
     {
         const double normalCurseChance = 0.02;
@@ -281,7 +790,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
     public List<Item> CreateMerchantItems(int level)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
-        
+
         var merchantItems = new List<Item>();
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level).ToList();
 
@@ -352,7 +861,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             ArchetypeType.Magical => DamageType.Magical,
             _ => throw new ArgumentOutOfRangeException(nameof(type), "Archtetype type must be Martial or Magical")
         };
-        
+
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level).ToList();
 
         var weapons = availableItems
@@ -377,7 +886,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         return gifts;
     }
 
-    
+
     public Item? TargetedStockRefresh(Item soldItem, int level)
     {
         ArgumentNullException.ThrowIfNull(soldItem);
@@ -395,7 +904,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         {
             availableItems = availableItems.Where(i => i is Weapon w && w.DamageType == soldWeapon.DamageType).ToList();
         }
-        
+
         if (availableItems.Count == 0)
             return null;
 
@@ -412,5 +921,4 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         return CreateItem(selectedItem);
     }
-
 }

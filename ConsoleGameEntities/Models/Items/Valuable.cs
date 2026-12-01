@@ -11,6 +11,9 @@ public class Valuable(IRandomProvider random) : Item(random)
     private const decimal LevelMultiplier = 4M;
     private const double LevelExponent = 1.2;
 
+    private const decimal MinimumVariance = 0.75M;
+    private const decimal VarianceRange = 0.50M;
+
     public Valuable() : this(new RandomProvider())
     {
     }
@@ -26,17 +29,26 @@ public class Valuable(IRandomProvider random) : Item(random)
     {
         Durability = RequiredLevel % 2 + 1;
     }
+    
+    private static decimal CalculateBaseValue(int level)
+    {
+        return BasePrice +
+               LevelMultiplier *
+               (decimal)Math.Pow(
+                   Math.Max(1, level),
+                   LevelExponent);
+    }
+    
+    public static decimal CalculateMinimumValue(int level)
+    {
+        return Math.Round(CalculateBaseValue(level) * MinimumVariance, 2);
+    }
 
     public override void CalculateValue()
     {
-        var level = Math.Max(1, RequiredLevel);
+        var baseValue = CalculateBaseValue(RequiredLevel);
 
-        var baseValue = BasePrice
-                        + LevelMultiplier
-                        * (decimal)Math.Pow(level, LevelExponent);
-
-        var variance =
-            (decimal)(_random.NextDouble() * 0.5) + 0.75M;
+        var variance = (decimal)_random.NextDouble() * VarianceRange + MinimumVariance;
 
         Value = Math.Round(baseValue * variance, 2);
     }

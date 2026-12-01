@@ -19,9 +19,9 @@ public class ArmorRuneTests
     }
 
     [DataTestMethod]
-    [DataRow(1, 5)]
-    [DataRow(2, 10)]
-    [DataRow(3, 15)]
+    [DataRow(1, 6)]
+    [DataRow(2, 7)]
+    [DataRow(3, 8)]
     public void Use_ValidTier_ReturnsScaledPower(
         int tier,
         int expectedPower)

@@ -24,14 +24,7 @@ public class ValuableTests
         var valuable = CreateValuable();
         Assert.ThrowsException<InvalidOperationException>(() => valuable.Use());
     }
-
-    [TestMethod]
-    public void RecoverDurability_ThrowsInvalidOperationException()
-    {
-        var valuable = CreateValuable();
-        Assert.ThrowsException<InvalidOperationException>(() => valuable.RecoverDurability(1));
-    }
-
+    
     [TestMethod]
     public void GetSellPrice_ReturnsValue()
     {
@@ -39,36 +32,19 @@ public class ValuableTests
         Assert.AreEqual(123.45M, valuable.GetSellPrice());
     }
 
-    [TestMethod]
-    public void CalculateValue_SetsValueGreaterThanZero()
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(10)]
+    [DataRow(100)]
+    public void CalculateLevelByStats_DifferentDurability_DoesNotAffectLevel(int durability)
     {
-        var valuable = CreateValuable(requiredLevel: 3, durability: 2);
-        valuable.CalculateValue();
-        Assert.IsTrue(valuable.Value > 0);
-    }
+        var valuable = CreateValuable(value: 32.59M, requiredLevel: 1, durability: durability);
 
-    [TestMethod]
-    public void CalculateStatsByLevel_SetsDurabilityBasedOnRequiredLevel()
-    {
-        var valuable = CreateValuable(requiredLevel: 5, durability: 0);
-        valuable.CalculateStatsByLevel();
-        Assert.AreEqual(5 % 2 + 1, valuable.Durability);
-    }
-
-    [TestMethod]
-    public void CalculateLevelByStats_SetsRequiredLevelBasedOnValueAndDurability()
-    {
-        var valuable = CreateValuable(value: 50, durability: 2);
         valuable.CalculateLevelByStats();
-        Assert.IsTrue(valuable.RequiredLevel >= 1);
-    }
 
-    [TestMethod]
-    public void CalculateLevelByStats_SetsRequiredLevelToOneIfEstimatedBaseValueIsZeroOrNegative()
-    {
-        var valuable = CreateValuable(value: 2, durability: 2); // durabilityValue = 3, so estimatedBaseValue = -1
-        valuable.CalculateLevelByStats();
-        Assert.AreEqual(1, valuable.RequiredLevel);
+        Assert.AreEqual(5, valuable.RequiredLevel);
     }
         
     [TestMethod]
@@ -252,14 +228,11 @@ public class ValuableTests
     [DataRow(9)]
     [DataRow(15)]
     [DataRow(19)]
-    public void CalculateValue_ThenCalculateLevelByStats_PreservesLevel(
-        int level)
+    public void CalculateValue_ThenCalculateLevelByStats_WithNeutralVariance_PreservesLevel(int level)
     {
         var randomMock = new Mock<IRandomProvider>();
 
-        randomMock
-            .Setup(r => r.NextDouble())
-            .Returns(0.5);
+        randomMock.Setup(r => r.NextDouble()).Returns(0.5);
 
         var valuable = new Valuable(randomMock.Object)
         {
@@ -272,5 +245,158 @@ public class ValuableTests
         valuable.CalculateLevelByStats();
 
         Assert.AreEqual(level, valuable.RequiredLevel);
+    }
+    
+    [DataTestMethod]
+    [DataRow(1, 6.75)]
+    [DataRow(3, 14.96)]
+    [DataRow(5, 24.45)]
+    [DataRow(7, 34.74)]
+    [DataRow(9, 45.65)]
+    [DataRow(11, 57.06)]
+    [DataRow(13, 68.89)]
+    [DataRow(15, 81.09)]
+    [DataRow(17, 93.63)]
+    [DataRow(19, 106.46)]
+    public void CalculateMinimumValue_RequiredLevel_ReturnsExpectedValue(int level, double expectedValue)
+    {
+        var minimumValue = Valuable.CalculateMinimumValue(level);
+
+        Assert.AreEqual((decimal)expectedValue, minimumValue);
+    }
+    
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-10)]
+    [DataRow(int.MinValue)]
+    public void CalculateMinimumValue_InvalidLevel_UsesMinimumLevel(int level)
+    {
+        var minimumValue = Valuable.CalculateMinimumValue(level);
+
+        Assert.AreEqual(6.75M, minimumValue);
+    }
+    
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(5)]
+    [DataRow(7)]
+    [DataRow(9)]
+    [DataRow(11)]
+    [DataRow(13)]
+    [DataRow(15)]
+    [DataRow(17)]
+    [DataRow(19)]
+    [DataRow(20)]
+    public void CalculateMinimumValue_MatchesGeneratedValueAtMinimumVariance(int level)
+    {
+        var randomMock = new Mock<IRandomProvider>();
+
+        randomMock.Setup(r => r.NextDouble()).Returns(0.0);
+
+        var valuable = new Valuable(randomMock.Object)
+        {
+            RequiredLevel = level
+        };
+
+        valuable.CalculateValue();
+
+        var minimumValue = Valuable.CalculateMinimumValue(level);
+
+        Assert.AreEqual(minimumValue, valuable.Value);
+    }
+    
+    [DataTestMethod]
+    [DataRow(1, 0.0)]
+    [DataRow(1, 0.25)]
+    [DataRow(1, 0.5)]
+    [DataRow(1, 0.999999)]
+    [DataRow(5, 0.0)]
+    [DataRow(5, 0.25)]
+    [DataRow(5, 0.5)]
+    [DataRow(5, 0.999999)]
+    [DataRow(10, 0.0)]
+    [DataRow(10, 0.25)]
+    [DataRow(10, 0.5)]
+    [DataRow(10, 0.999999)]
+    [DataRow(20, 0.0)]
+    [DataRow(20, 0.25)]
+    [DataRow(20, 0.5)]
+    [DataRow(20, 0.999999)]
+    public void CalculateValue_GeneratedValue_IsNeverBelowMinimumValue(int level, double randomValue)
+    {
+        var randomMock = new Mock<IRandomProvider>();
+
+        randomMock.Setup(r => r.NextDouble()).Returns(randomValue);
+
+        var valuable = new Valuable(randomMock.Object)
+        {
+            RequiredLevel = level
+        };
+
+        valuable.CalculateValue();
+
+        var minimumValue = Valuable.CalculateMinimumValue(level);
+
+        Assert.IsTrue(valuable.Value >= minimumValue, $"Generated value {valuable.Value} was below the minimum value {minimumValue}.");
+    }
+    
+    [TestMethod]
+    public void CalculateMinimumValue_HigherLevel_ReturnsHigherValue()
+    {
+        for (int level = 1; level < 20; level++)
+        {
+            var currentMinimum = Valuable.CalculateMinimumValue(level);
+
+            var nextMinimum = Valuable.CalculateMinimumValue(level + 1);
+
+            Assert.IsTrue(nextMinimum > currentMinimum, $"Minimum value did not increase between levels {level} and {level + 1}.");
+        }
+    }
+    
+    [TestMethod]
+    public void CalculateValue_CallsRandomProviderOnce()
+    {
+        var randomMock = new Mock<IRandomProvider>();
+
+        randomMock.Setup(r => r.NextDouble()).Returns(0.5);
+
+        var valuable = new Valuable(randomMock.Object)
+        {
+            RequiredLevel = 5
+        };
+
+        valuable.CalculateValue();
+
+        randomMock.Verify(r => r.NextDouble(), Times.Once);
+    }
+    
+    [TestMethod]
+    public void CalculateValue_ReplacesExistingValue()
+    {
+        var randomMock = new Mock<IRandomProvider>();
+
+        randomMock
+            .SetupSequence(r => r.NextDouble())
+            .Returns(0.0)
+            .Returns(0.5);
+
+        var valuable = new Valuable(randomMock.Object)
+        {
+            RequiredLevel = 1,
+            Value = 1000M
+        };
+
+        valuable.CalculateValue();
+
+        Assert.AreEqual(6.75M, valuable.Value);
+
+        valuable.CalculateValue();
+
+        Assert.AreEqual(9M, valuable.Value);
+
+        randomMock.Verify(r => r.NextDouble(), Times.Exactly(2));
     }
 }

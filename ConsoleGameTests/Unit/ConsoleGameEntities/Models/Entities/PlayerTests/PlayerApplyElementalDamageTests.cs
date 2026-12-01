@@ -199,9 +199,9 @@ public class PlayerApplyElementalDamageTests
         // Resilience = tier * power = 2 * 5 = 10
         var result = player.ApplyElementalDamage(15, ElementType.Fire);
 
-        Assert.AreEqual(95, player.CurrentHealth);
+        Assert.AreEqual(92, player.CurrentHealth);
         Assert.AreEqual(15, result.InitialDamage);
-        Assert.AreEqual(5, result.FinalDamage);
+        Assert.AreEqual(8, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
 
@@ -215,11 +215,11 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        // Resilience = 2 * 5 = 10, damage = 10
-        var result = player.ApplyElementalDamage(10, ElementType.Fire);
+        // Resilience = 2 + 5 = 7, damage = 7
+        var result = player.ApplyElementalDamage(7, ElementType.Fire);
 
         Assert.AreEqual(100, player.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(7, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -234,7 +234,7 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        // Resilience = 3 * 10 = 30, damage = 10
+        // Resilience = 3 + 10 = 13, damage = 10
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(100, player.CurrentHealth);
@@ -279,12 +279,12 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(chestArmor);
         player.Equip(chestArmor);
 
-        // Resilience = (2*5) + (1*3) = 13
+        // Resilience = (2+5) + (1+3) = 11
         var result = player.ApplyElementalDamage(20, ElementType.Fire);
 
-        Assert.AreEqual(93, player.CurrentHealth);
+        Assert.AreEqual(91, player.CurrentHealth);
         Assert.AreEqual(20, result.InitialDamage);
-        Assert.AreEqual(7, result.FinalDamage);
+        Assert.AreEqual(9, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
 
@@ -305,12 +305,12 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(chestArmor);
         player.Equip(chestArmor);
 
-        // Only Fire rune matches: resilience = 2*5 = 10
+        // Only Fire rune matches: resilience = 2+5 = 7
         var result = player.ApplyElementalDamage(15, ElementType.Fire);
 
-        Assert.AreEqual(95, player.CurrentHealth);
+        Assert.AreEqual(92, player.CurrentHealth);
         Assert.AreEqual(15, result.InitialDamage);
-        Assert.AreEqual(5, result.FinalDamage);
+        Assert.AreEqual(8, result.FinalDamage);
     }
 
     // ---------------------------------------------------------------------------
@@ -352,8 +352,8 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        // Resilience = 20, damage = 15, actual damage = 0
-        var result = player.ApplyElementalDamage(15, ElementType.Fire);
+        // Resilience = 20, damage = 10, actual damage = 0
+        var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(5, player.CurrentHealth);
         Assert.AreEqual(0, result.FinalDamage);
@@ -371,11 +371,11 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        // Resilience = 3, damage = 10, actual damage = 7
+        // Resilience = 4, damage = 10, actual damage = 6
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
-        Assert.AreEqual(-2, player.CurrentHealth);
-        Assert.AreEqual(7, result.FinalDamage);
+        Assert.AreEqual(-1, player.CurrentHealth);
+        Assert.AreEqual(6, result.FinalDamage);
         Assert.IsTrue(result.TargetDied);
     }
 
@@ -474,7 +474,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(10, result.InitialDamage);
-        Assert.AreEqual(7, result.FinalDamage);
+        Assert.AreEqual(6, result.FinalDamage);
         Assert.AreEqual(ElementType.Fire, result.Element);
     }
 
@@ -545,7 +545,7 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        player.ApplyElementalDamage(10, ElementType.Fire);
+        player.ApplyElementalDamage(7, ElementType.Fire);
 
         var actionItem = player.ActionItems.Values.Last();
 

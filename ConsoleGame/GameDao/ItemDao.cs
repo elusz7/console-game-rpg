@@ -115,8 +115,17 @@ public class ItemDao(GameContext context) : IItemDao
 
     public List<Item> GetItemsAvailableAtLevel(int level)
     {
-        return [.._context.Items
-            .Where(i => i.RequiredLevel <= level)
-            ];
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+
+        var minimumLevel = Math.Max(1, level - 5);
+
+        return [.. _context.Items 
+            .AsNoTracking()
+            .Where(item =>
+                item.IsCore &&
+                item.RequiredLevel >= 1 &&
+                item.RequiredLevel <= level &&
+                (item.RequiredLevel >= minimumLevel ||
+                 item is Valuable))];
     }
 }

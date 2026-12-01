@@ -65,6 +65,15 @@ public class ItemDaoTests
         _connection.Dispose();
     }
 
+    private static Item CreateCoreItem(string name, int level, int power, TestItemType type)
+    {
+        var item = CreateItem(name, level, power, type);
+
+        item.IsCore = true;
+
+        return item;
+    }
+
     [TestMethod]
     public void AddItem_PersistsItem()
     {
@@ -980,8 +989,7 @@ public class ItemDaoTests
         var invalidType = (ItemType)999;
 
         // Act & Assert
-        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => _itemDao.GetItemsByType(invalidType));
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => _itemDao.GetItemsByType(invalidType));
 
         Assert.IsTrue(exception.ParamName == "type");
         Assert.AreEqual(invalidType, exception.ActualValue);
@@ -1010,51 +1018,421 @@ public class ItemDaoTests
         Assert.AreEqual("Test Player", result[0].Inventory!.Player.Name);
     }
 
-    [TestMethod]
-    public void GetItemsAvailableAtLevel_ReturnsItemsAtOrBelowLevel()
+    [DataTestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    [DataRow(TestItemType.Consumable)]
+    public void GetItemsAvailableAtLevel_FunctionalItems_ReturnsItemsWithinFiveLevels(
+        TestItemType type)
     {
         // Arrange
-        _itemDao.AddItem(CreateItem("Bronze Sword", 1, 10, TestItemType.Weapon));
-        _itemDao.AddItem(CreateItem("Iron Sword", 5, 20, TestItemType.Weapon));
-        _itemDao.AddItem(CreateItem("Steel Sword", 10, 30, TestItemType.Weapon));
+        _itemDao.AddItem(CreateCoreItem("Below Minimum", 4, 10, type));
+        _itemDao.AddItem(CreateCoreItem("Minimum Level", 5, 10, type));
+        _itemDao.AddItem(CreateCoreItem("Middle Level", 7, 10, type));
+        _itemDao.AddItem(CreateCoreItem("Maximum Level", 10, 10, type));
+        _itemDao.AddItem(CreateCoreItem("Above Maximum", 11, 10, type));
+
+        _context.ChangeTracker.Clear();
 
         // Act
-        var result = _itemDao.GetItemsAvailableAtLevel(5);
+        var result = _itemDao.GetItemsAvailableAtLevel(10);
 
         // Assert
-        Assert.AreEqual(2, result.Count);
-        Assert.IsTrue(result.All(i => i.RequiredLevel <= 5));
-        Assert.IsTrue(result.Any(i => i.Name == "Bronze Sword"));
-        Assert.IsTrue(result.Any(i => i.Name == "Iron Sword"));
+        Assert.AreEqual(3, result.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "Minimum Level",
+                "Middle Level",
+                "Maximum Level"
+            },
+            result.Select(i => i.Name).ToArray());
+
+        Assert.IsTrue(result.All(i =>
+            i.RequiredLevel is >= 5 and <= 10));
+
+        Assert.IsTrue(result.All(i => i.IsCore));
     }
 
     [TestMethod]
-    public void GetItemsAvailableAtLevel_ExcludesItemsAboveLevel()
+    public void GetItemsAvailableAtLevel_Valuables_ReturnsAllItemsAtOrBelowLevel()
     {
         // Arrange
-        _itemDao.AddItem(CreateItem("Bronze Sword", 1, 10, TestItemType.Weapon));
-        _itemDao.AddItem(CreateItem("Iron Sword", 5, 20, TestItemType.Weapon));
-        _itemDao.AddItem(CreateItem("Steel Sword", 10, 30, TestItemType.Weapon));
+        _itemDao.AddItem(CreateCoreItem(
+            "Low Level Gem", 1, 10, TestItemType.Valuable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Old Gem", 7, 10, TestItemType.Valuable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Recent Gem", 15, 10, TestItemType.Valuable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Current Gem", 20, 10, TestItemType.Valuable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Future Gem", 21, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
 
         // Act
-        var result = _itemDao.GetItemsAvailableAtLevel(5);
+        var result = _itemDao.GetItemsAvailableAtLevel(20);
 
         // Assert
-        Assert.IsFalse(result.Any(i => i.RequiredLevel > 5));
-        Assert.IsFalse(result.Any(i => i.Name == "Steel Sword"));
+        Assert.AreEqual(4, result.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "Low Level Gem",
+                "Old Gem",
+                "Recent Gem",
+                "Current Gem"
+            },
+            result.Select(i => i.Name).ToArray());
+
+        Assert.IsTrue(result.All(i => i is Valuable));
+        Assert.IsTrue(result.All(i => i.IsCore));
+        Assert.IsTrue(result.All(i => i.RequiredLevel <= 20));
+    }
+
+    [DataTestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    [DataRow(TestItemType.Consumable)]
+    [DataRow(TestItemType.Valuable)]
+    public void GetItemsAvailableAtLevel_ItemsAboveLevel_AreExcluded(
+        TestItemType type)
+    {
+        // Arrange
+        _itemDao.AddItem(CreateCoreItem(
+            "Current Item", 10, 10, type));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Future Item", 11, 10, type));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(10);
+
+        // Assert
+        Assert.AreEqual(1, result.Count);
+        Assert.AreEqual("Current Item", result[0].Name);
+        Assert.AreEqual(10, result[0].RequiredLevel);
+    }
+
+    [DataTestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    [DataRow(TestItemType.Consumable)]
+    [DataRow(TestItemType.Valuable)]
+    public void GetItemsAvailableAtLevel_NonCoreItems_AreExcluded(
+        TestItemType type)
+    {
+        // Arrange
+        _itemDao.AddItem(CreateCoreItem("Core Item", 10, 10, type));
+
+        _itemDao.AddItem(CreateItem("Non-Core Item", 10, 10, type));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(10);
+
+        // Assert
+        Assert.AreEqual(1, result.Count);
+        Assert.AreEqual("Core Item", result[0].Name);
+        Assert.IsTrue(result[0].IsCore);
     }
 
     [TestMethod]
-    public void GetItemsAvailableAtLevel_ReturnsEmptyListWhenNoItemsQualify()
+    public void GetItemsAvailableAtLevel_MixedItemTypes_ReturnsOnlyEligibleCoreItems()
     {
         // Arrange
-        _itemDao.AddItem(CreateItem("Steel Sword", 10, 30, TestItemType.Weapon));
-        _itemDao.AddItem(CreateItem("Dragon Armor", 15, 50, TestItemType.Armor));
+
+        // Eligible functional items.
+        _itemDao.AddItem(CreateCoreItem(
+            "Eligible Weapon", 7, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Eligible Armor", 5, 10, TestItemType.Armor));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Eligible Consumable", 10, 10, TestItemType.Consumable));
+
+        // Eligible valuables, including an older tier.
+        _itemDao.AddItem(CreateCoreItem(
+            "Old Valuable", 1, 10, TestItemType.Valuable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Current Valuable", 10, 10, TestItemType.Valuable));
+
+        // Functional items below the permitted range.
+        _itemDao.AddItem(CreateCoreItem(
+            "Old Weapon", 4, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Old Armor", 4, 10, TestItemType.Armor));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Old Consumable", 4, 10, TestItemType.Consumable));
+
+        // Items above the requested level.
+        _itemDao.AddItem(CreateCoreItem(
+            "Future Weapon", 11, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Future Valuable", 11, 10, TestItemType.Valuable));
+
+        // Non-core items.
+        _itemDao.AddItem(CreateItem(
+            "Generated Weapon", 7, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateItem(
+            "Generated Valuable", 1, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
 
         // Act
-        var result = _itemDao.GetItemsAvailableAtLevel(5);
+        var result = _itemDao.GetItemsAvailableAtLevel(10);
 
         // Assert
+        Assert.AreEqual(5, result.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "Eligible Weapon",
+                "Eligible Armor",
+                "Eligible Consumable",
+                "Old Valuable",
+                "Current Valuable"
+            },
+            result.Select(i => i.Name).ToArray());
+
+        Assert.IsTrue(result.All(i => i.IsCore));
+
+        Assert.IsTrue(result.All(i =>
+            i.RequiredLevel <= 10));
+
+        Assert.IsTrue(result
+            .Where(i => i is not Valuable)
+            .All(i => i.RequiredLevel >= 5));
+
+        Assert.AreEqual(1, result.OfType<Weapon>().Count());
+        Assert.AreEqual(1, result.OfType<Armor>().Count());
+        Assert.AreEqual(1, result.OfType<Consumable>().Count());
+        Assert.AreEqual(2, result.OfType<Valuable>().Count());
+    }
+
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(4)]
+    [DataRow(5)]
+    [DataRow(6)]
+    public void GetItemsAvailableAtLevel_LowRequestedLevel_ReturnsEligibleItemsStartingAtLevelOne(
+        int level)
+    {
+        // Arrange
+        _itemDao.AddItem(CreateCoreItem(
+            "Starting Weapon", 1, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Starting Armor", 1, 10, TestItemType.Armor));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Starting Consumable", 1, 10, TestItemType.Consumable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Starting Valuable", 1, 10, TestItemType.Valuable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Future Weapon", level + 1, 10, TestItemType.Weapon));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(level);
+
+        // Assert
+        Assert.AreEqual(4, result.Count);
+
+        Assert.IsTrue(result.All(i => i.RequiredLevel == 1));
+        Assert.IsTrue(result.All(i => i.IsCore));
+    }
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-10)]
+    [DataRow(int.MinValue)]
+    public void GetItemsAvailableAtLevel_InvalidLevel_ThrowsArgumentOutOfRangeException(
+        int level)
+    {
+        // Act
+        var exception =
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => _itemDao.GetItemsAvailableAtLevel(level));
+
+        // Assert
+        Assert.AreEqual("level", exception.ParamName);
+        Assert.AreEqual(level, exception.ActualValue);
+    }
+
+    [TestMethod]
+    public void GetItemsAvailableAtLevel_NoItemsQualify_ReturnsEmptyList()
+    {
+        // Arrange
+        _itemDao.AddItem(CreateCoreItem(
+            "Old Weapon", 1, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Old Armor", 4, 10, TestItemType.Armor));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Future Consumable", 11, 10, TestItemType.Consumable));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Future Valuable", 15, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(10);
+
+        // Assert
+        Assert.IsNotNull(result);
         Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetItemsAvailableAtLevel_NoItemsExist_ReturnsEmptyList()
+    {
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(10);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetItemsAvailableAtLevel_OnlyNonCoreItemsExist_ReturnsEmptyList()
+    {
+        // Arrange
+        _itemDao.AddItem(CreateItem(
+            "Generated Weapon", 10, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateItem(
+            "Generated Armor", 10, 10, TestItemType.Armor));
+
+        _itemDao.AddItem(CreateItem(
+            "Generated Consumable", 10, 10, TestItemType.Consumable));
+
+        _itemDao.AddItem(CreateItem(
+            "Generated Valuable", 10, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(10);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    [DataRow(TestItemType.Consumable)]
+    [DataRow(TestItemType.Valuable)]
+    public void GetItemsAvailableAtLevel_InvalidItemLevels_AreExcluded(
+        TestItemType type)
+    {
+        // Arrange
+        _itemDao.AddItem(CreateCoreItem(
+            "Negative Level Item", -1, 10, type));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Zero Level Item", 0, 10, type));
+
+        _itemDao.AddItem(CreateCoreItem(
+            "Valid Item", 1, 10, type));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(1);
+
+        // Assert
+        Assert.AreEqual(1, result.Count);
+        Assert.AreEqual("Valid Item", result[0].Name);
+        Assert.AreEqual(1, result[0].RequiredLevel);
+    }
+
+    [TestMethod]
+    public void GetItemsAvailableAtLevel_DoesNotModifyPersistedItems()
+    {
+        // Arrange
+        var item = CreateCoreItem(
+            "Core Weapon", 5, 20, TestItemType.Weapon);
+
+        _itemDao.AddItem(item);
+
+        var itemId = item.Id;
+        var originalValue = item.Value;
+        var originalDurability = item.Durability;
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(5);
+
+        // Assert
+        Assert.AreEqual(1, result.Count);
+        Assert.AreEqual(itemId, result[0].Id);
+
+        Assert.IsFalse(_context.ChangeTracker.HasChanges());
+
+        _context.ChangeTracker.Clear();
+
+        var persistedItem = _context.Items
+            .Single(i => i.Id == itemId);
+
+        Assert.AreEqual("Core Weapon", persistedItem.Name);
+        Assert.AreEqual(5, persistedItem.RequiredLevel);
+        Assert.AreEqual(originalValue, persistedItem.Value);
+        Assert.AreEqual(originalDurability, persistedItem.Durability);
+        Assert.IsTrue(persistedItem.IsCore);
+
+        Assert.AreEqual(20, ((Weapon)persistedItem).AttackPower);
+    }
+
+    [TestMethod]
+    public void GetItemsAvailableAtLevel_ReturnsUntrackedCoreTemplates()
+    {
+        // Arrange
+        _itemDao.AddItem(CreateCoreItem(
+            "Core Weapon", 5, 10, TestItemType.Weapon));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(5);
+
+        // Assert
+        Assert.AreEqual(1, result.Count);
+
+        Assert.AreEqual(
+            EntityState.Detached,
+            _context.Entry(result[0]).State);
+
+        Assert.AreEqual(
+            0,
+            _context.ChangeTracker.Entries<Item>().Count());
     }
 }

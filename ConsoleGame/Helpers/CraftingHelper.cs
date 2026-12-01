@@ -12,13 +12,11 @@ using static ConsoleGame.Models.Results.Crafting.CraftingResults;
 namespace ConsoleGame.Helpers;
 
 public class CraftMenu(IOutputManager outputManager, IInputManager inputManager, IRecipeDao recipeDao, 
-    IRuneDao runeDao, IIngredientDao ingredientDao, ICraftingService craftingService, RecipeMenu recipeMenu)
+    ICraftingService craftingService, RecipeMenu recipeMenu)
 {
     private readonly IOutputManager _outputManager = outputManager;
     private readonly IInputManager _inputManager = inputManager;
     private readonly IRecipeDao _recipeDao = recipeDao;
-    //private readonly IRuneDao _runeDao = runeDao;
-    //private readonly IIngredientDao _ingredientDao = ingredientDao;
     private readonly ICraftingService _craftingService = craftingService;
     private readonly RecipeMenu _recipeMenu = recipeMenu;
 

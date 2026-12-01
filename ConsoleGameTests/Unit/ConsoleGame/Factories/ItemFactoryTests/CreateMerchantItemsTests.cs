@@ -50,7 +50,7 @@ public class CreateMerchantItemsTests
     [TestMethod]
     public void CreateMerchantItems_NegativeLevel_ThrowsArgumentOutOfRangeException()
     {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _factory.CreateMerchantItems(0));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _factory.CreateMerchantItems(-5));
     }
 
     // Available item categories
