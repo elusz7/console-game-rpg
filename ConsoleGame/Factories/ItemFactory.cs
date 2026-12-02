@@ -9,8 +9,9 @@ namespace ConsoleGame.Factories;
 
 public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IItemFactory
 {
-    private readonly IRandomProvider _randomProvider = randomProvider;
-    private readonly IItemDao _itemDao = itemDao;
+    private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+
+    private readonly IItemDao _itemDao = itemDao ?? throw new ArgumentNullException(nameof(itemDao));
 
     private const decimal MinimumEquipmentAllocation = 0.30M;
     private const decimal MinimumConsumableAllocation = 0.10M;
@@ -18,6 +19,10 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
     private const decimal MinimumLootCoverage = 0.60M;
     private const decimal MaximumBudgetMultiplier = 1.25M;
     private const int MaxGenerationAttemptsPerSlot = 20;
+    
+    private const int MaximumMerchantWeapons = 3;
+    private const int MaximumMerchantArmor = 4;
+    private const int MaximumMerchantConsumables = 3;
 
     public List<Item> GenerateLoot(int level, int numMonsters, bool campaign)
     {
@@ -202,13 +207,10 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
                     loot.Sum(item => item.Value);
 
                 // Calculate potential resale income.
-                totalSellValue += loot.Sum(item => Math.Round(item.GetSellPrice()));
-
-                totalEquipmentSellValue += equipment.Sum(item => Math.Round(item.GetSellPrice()));
-
-                totalConsumableSellValue += consumables.Sum(item => Math.Round(item.GetSellPrice()));
-
-                totalValuableSellValue += valuables.Sum(item => Math.Round(item.GetSellPrice()));
+                totalSellValue += loot.Sum(item => item.GetSellPrice());
+                totalEquipmentSellValue += equipment.Sum(item => item.GetSellPrice());
+                totalConsumableSellValue += consumables.Sum(item => item.GetSellPrice());
+                totalValuableSellValue += valuables.Sum(item => item.GetSellPrice());
 
                 // Track generated quantities.
                 totalLoot += loot.Count;
@@ -791,64 +793,89 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
-        var merchantItems = new List<Item>();
-        var availableItems = _itemDao.GetItemsAvailableAtLevel(level).ToList();
+        var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
-        var consumables = availableItems.OfType<Consumable>().ToList();
-        var weapons = availableItems.OfType<Weapon>().ToList();
-        var armors = availableItems.OfType<Armor>().ToList();
+        return
+        [
+            .. GenerateUniqueItems([.. availableItems.OfType<Consumable>()], MaximumMerchantConsumables),
+            .. GenerateMerchantWeapons([.. availableItems.OfType<Weapon>()]),
+            .. GenerateUniqueItems([.. availableItems.OfType<Armor>()], MaximumMerchantArmor)
+        ];
+    }
+    
+    private T? SelectMerchantTemplate<T>(List<T> availableItems) where T : Item
+    {
+        if (availableItems.Count == 0)
+            return null;
 
-        if (consumables.Count > 0)
+        var selectedItem = availableItems[_randomProvider.Next(availableItems.Count)];
+
+        availableItems.RemoveAll(item => item.Name == selectedItem.Name);
+
+        return selectedItem;
+    }
+    
+    private List<Item> GenerateUniqueItems<T>(List<T> availableItems, int maximumCount) where T : Item
+    {
+        var items = new List<Item>();
+
+        while (items.Count < maximumCount && availableItems.Count > 0)
         {
-            var consumable = consumables[_randomProvider.Next(consumables.Count)];
-            merchantItems.Add(CreateItem(consumable));
+            var template = SelectMerchantTemplate(availableItems);
+
+            if (template is null)
+                break;
+
+            items.Add(CreateItem(template));
         }
 
+        return items;
+    }
+    
+    private List<Item> GenerateMerchantWeapons(List<Weapon> availableWeapons)
+    {
         var selectedWeapons = new List<Weapon>();
 
-        // Add one Martial weapon if available
-        var martial = weapons
+        // Guarantee one Martial weapon if available.
+        var martialWeapons = availableWeapons
             .Where(w => w.DamageType == DamageType.Martial)
             .ToList();
 
-        if (martial.Count > 0)
+        var martialWeapon = SelectMerchantTemplate(martialWeapons);
+
+        if (martialWeapon is not null)
         {
-            var weapon = martial[_randomProvider.Next(martial.Count)];
-            selectedWeapons.Add(weapon);
-            weapons.Remove(weapon);
+            selectedWeapons.Add(martialWeapon);
+
+            availableWeapons.RemoveAll(w => w.Name == martialWeapon.Name);
         }
 
-        // Add one Magical weapon if available
-        var magical = weapons
+        // Guarantee one Magical weapon if available.
+        var magicalWeapons = availableWeapons
             .Where(w => w.DamageType == DamageType.Magical)
             .ToList();
 
-        if (magical.Count > 0 && selectedWeapons.Count < 3)
+        var magicalWeapon = SelectMerchantTemplate(magicalWeapons);
+
+        if (magicalWeapon is not null)
         {
-            var weapon = magical[_randomProvider.Next(magical.Count)];
+            selectedWeapons.Add(magicalWeapon);
+
+            availableWeapons.RemoveAll(w => w.Name == magicalWeapon.Name);
+        }
+
+        // Fill remaining slots randomly.
+        while (selectedWeapons.Count < MaximumMerchantWeapons && availableWeapons.Count > 0)
+        {
+            var weapon = SelectMerchantTemplate(availableWeapons);
+
+            if (weapon is null)
+                break;
+
             selectedWeapons.Add(weapon);
-            weapons.Remove(weapon);
         }
 
-        // Fill remaining slots randomly
-        while (selectedWeapons.Count < 3 && weapons.Count > 0)
-        {
-            var weapon = weapons[_randomProvider.Next(weapons.Count)];
-            selectedWeapons.Add(weapon);
-            weapons.Remove(weapon);
-        }
-
-        merchantItems.AddRange(selectedWeapons.Select(CreateItem));
-
-        int armorsToAdd = Math.Min(3, armors.Count);
-        for (int i = 0; i < armorsToAdd; i++)
-        {
-            var armor = armors[_randomProvider.Next(armors.Count)];
-            merchantItems.Add(CreateItem(armor));
-            armors.Remove(armor);
-        }
-
-        return merchantItems;
+        return [..selectedWeapons.Select(CreateItem)];
     }
 
     public List<Item> GetMerchantGifts(ArchetypeType type, int level)
@@ -859,59 +886,47 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         {
             ArchetypeType.Martial => DamageType.Martial,
             ArchetypeType.Magical => DamageType.Magical,
-            _ => throw new ArgumentOutOfRangeException(nameof(type), "Archtetype type must be Martial or Magical")
+
+            _ => throw new ArgumentOutOfRangeException(nameof(type), "Archetype type must be Martial or Magical.")
         };
 
-        var availableItems = _itemDao.GetItemsAvailableAtLevel(level).ToList();
+        var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
-        var weapons = availableItems
-            .OfType<Weapon>()
-            .Where(w => w.DamageType == weaponType)
-            .ToList();
-
-        var armors = availableItems.OfType<Armor>().ToList();
-        var consumables = availableItems.OfType<Consumable>().ToList();
-
-        var gifts = new List<Item>();
-
-        if (weapons.Count > 0)
-            gifts.Add(CreateItem(weapons[_randomProvider.Next(weapons.Count)]));
-
-        if (armors.Count > 0)
-            gifts.Add(CreateItem(armors[_randomProvider.Next(armors.Count)]));
-
-        if (consumables.Count > 0)
-            gifts.Add(CreateItem(consumables[_randomProvider.Next(consumables.Count)]));
-
-        return gifts;
+        return
+        [
+            .. GenerateUniqueItems([..availableItems.OfType<Weapon>().Where(w => w.DamageType == weaponType)], 1),
+            .. GenerateUniqueItems([.. availableItems.OfType<Armor>()], 1),
+            .. GenerateUniqueItems([.. availableItems.OfType<Consumable>()], 1)
+        ];
     }
-
 
     public Item? TargetedStockRefresh(Item soldItem, int level)
     {
         ArgumentNullException.ThrowIfNull(soldItem);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        
+        if (soldItem is not (Weapon or Armor or Consumable))
+            return null;
 
-        var availableItems = _itemDao
-            .GetItemsAvailableAtLevel(level)
-            .Where(item => item.ItemType == soldItem.ItemType)
-            .ToList();
+        var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
-        // Preserve weapon compatibility.
-        if (soldItem is Weapon weapon)
+        List<Item> matchingItems = soldItem switch
         {
-            availableItems = availableItems
-                .OfType<Weapon>()
-                .Where(item => item.DamageType == weapon.DamageType)
-                .Cast<Item>()
-                .ToList();
-        }
+            Weapon weapon => [..availableItems.OfType<Weapon>()
+                .Where(w => w.DamageType == weapon.DamageType)],
 
-        if (availableItems.Count == 0)
+            Armor => [..availableItems.OfType<Armor>()],
+
+            Consumable => [..availableItems.OfType<Consumable>()],
+
+            _ => []
+        };
+
+        if (matchingItems.Count == 0)
             return null;
 
         // Prefer a different item template.
-        var alternativeItems = availableItems
+        var alternativeItems = matchingItems
             .Where(item => !string.Equals(
                 item.Name,
                 soldItem.Name,
@@ -920,7 +935,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         var candidates = alternativeItems.Count > 0
             ? alternativeItems
-            : availableItems;
+            : matchingItems;
 
         var selectedItem = candidates[_randomProvider.Next(candidates.Count)];
 

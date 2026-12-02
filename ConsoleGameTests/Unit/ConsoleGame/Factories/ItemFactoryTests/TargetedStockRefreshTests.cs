@@ -1330,4 +1330,110 @@ public class TargetedStockRefreshTests
             d => d.GetItemsAvailableAtLevel(level),
             Times.Once);
     }
+
+    [TestMethod]
+    public void TargetedStockRefresh_Valuable_ReturnsNull()
+    {
+        // Arrange
+        const int level = 5;
+
+        var purchasedValuable = CreateValuable(
+            0, "Ruby");
+
+        purchasedValuable.IsCore = false;
+
+        SetupAvailableItems(
+            CreateValuable(1, "Ruby"),
+            CreateValuable(2, "Emerald"),
+            CreateWeapon(3, "Iron Sword", DamageType.Martial),
+            CreateArmor(4, "Leather Armor", ArmorType.Chest),
+            CreateConsumable(5, "Health Potion", ConsumableType.Health));
+
+        // Act
+        var result = _factory.TargetedStockRefresh(
+            purchasedValuable, level);
+
+        // Assert
+        Assert.IsNull(result);
+
+        _randomProviderMock.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void TargetedStockRefresh_IncorrectPurchasedItemType_UsesRuntimeType()
+    {
+        // Arrange
+        const int level = 5;
+
+        var purchasedWeapon = CreateWeapon(
+            0, "Iron Sword", DamageType.Martial);
+
+        purchasedWeapon.IsCore = false;
+
+        // Deliberately incorrect category metadata.
+        purchasedWeapon.ItemType = nameof(ItemType.Armor);
+
+        var replacementWeapon = CreateWeapon(
+            1, "Steel Sword", DamageType.Martial);
+
+        var armorTemplate = CreateArmor(
+            2, "Leather Armor", ArmorType.Chest);
+
+        SetupAvailableItems(
+            armorTemplate,
+            replacementWeapon);
+
+        // Act
+        var result = _factory.TargetedStockRefresh(
+            purchasedWeapon, level);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.IsInstanceOfType<Weapon>(result);
+
+        Assert.AreEqual("Steel Sword", result.Name);
+
+        Assert.AreEqual(
+            DamageType.Martial,
+            ((Weapon)result).DamageType);
+    }
+    
+    [TestMethod]
+    public void TargetedStockRefresh_IncorrectTemplateItemType_ExcludesIncompatibleItem()
+    {
+        // Arrange
+        const int level = 5;
+
+        var purchasedArmor = CreateArmor(
+            0, "Leather Armor", ArmorType.Chest);
+
+        purchasedArmor.IsCore = false;
+
+        var incompatibleWeapon = CreateWeapon(
+            1, "Iron Sword", DamageType.Martial);
+
+        // The string claims it is armor, but the object is a weapon.
+        incompatibleWeapon.ItemType = nameof(ItemType.Armor);
+
+        var replacementArmor = CreateArmor(
+            2, "Steel Helmet", ArmorType.Head);
+
+        SetupAvailableItems(
+            incompatibleWeapon,
+            replacementArmor);
+
+        // Act
+        var result = _factory.TargetedStockRefresh(
+            purchasedArmor, level);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.IsInstanceOfType<Armor>(result);
+
+        Assert.AreEqual("Steel Helmet", result.Name);
+
+        _randomProviderMock.Verify(
+            r => r.Next(1),
+            Times.Once);
+    }
 }
