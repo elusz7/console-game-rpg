@@ -1,11 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
-using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Exceptions.Inventory;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Items;
-using ConsoleGameEntities.Models.Runes.Recipes;
 
 namespace ConsoleGame.Services;
 
@@ -16,48 +11,64 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         floorFactory ?? throw new ArgumentNullException(nameof(floorFactory));
     
     private readonly ILootService _lootService =  lootService ?? throw new ArgumentNullException(nameof(lootService));
-
     
-    public void AdvanceToNextFloor(
-        GameSession session,
-        bool generateRandomMap)
+    public void AdvanceToNextFloor(GameSession session, bool generateRandomMap)
     {
         ArgumentNullException.ThrowIfNull(session);
 
         var player = session.Player;
         var currentFloor = session.CurrentFloor;
 
-        var merchant = currentFloor.HasMetMerchant;
-        var starterPack = currentFloor.HasReceivedStarterPack;
+        if (session.Status != AdventureStatus.Running)
+            throw new InvalidOperationException("The adventure is no longer running.");
 
-        // Calculate the next level without changing the player.
+        if (player.CurrentHealth <= 0)
+            throw new InvalidOperationException("A defeated player cannot advance.");
+
+        if (!session.IsFloorCleared)
+            throw new InvalidOperationException("All monsters must be defeated before advancing.");
+
+        if (!ReferenceEquals(player.CurrentRoom, currentFloor.GetEntrance()))
+        {
+            throw new InvalidOperationException("You must return to the entrance before advancing.");
+        }
+
+        // Complete the campaign without generating floor 21.
+        if (session.IsCampaign && currentFloor.Level >= 20)
+        {
+            CollectRemainingRewards(session);
+
+            session.End(AdventureStatus.Completed);
+            return;
+        }
+
+        // Prepare and validate the next floor.
         var nextLevel = checked(player.Level + 1);
 
-        // Generate and validate the next floor first.
-        var nextFloor = _floorFactory.CreateFloor(
-            nextLevel,
-            session.IsCampaign,
-            generateRandomMap);
+        var nextFloor = _floorFactory.CreateFloor(nextLevel, session.IsCampaign, generateRandomMap);
 
         var entrance = nextFloor.GetEntrance();
 
-        // Prepare the new floor without changing the session.
-        nextFloor.HasMetMerchant = merchant;
-        nextFloor.HasReceivedStarterPack = starterPack;
+        nextFloor.HasMetMerchant =
+            currentFloor.HasMetMerchant;
 
-        // Collect remaining loot while still on the old floor.
-        // If this fails, the player has NOT leveled up.
-        foreach (var monster in currentFloor.Monsters.ToList())
-        {
-            _lootService.LootMonster(session, monster);
-        }
+        nextFloor.HasReceivedStarterPack =
+            currentFloor.HasReceivedStarterPack;
 
-        // Looting succeeded. Award the level exactly once.
+        CollectRemainingRewards(session);
+
+        // Commit progression.
         player.LevelUp();
 
-        // Commit the transition.
         player.CurrentRoom = entrance;
         session.SetCurrentFloor(nextFloor);
     }
-
+    
+    private void CollectRemainingRewards(GameSession session)
+    {
+        foreach (var monster in session.CurrentFloor.Monsters.ToList())
+        {
+            _lootService.LootMonster(session, monster, false);
+        }
+    }
 }

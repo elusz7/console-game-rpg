@@ -7,5 +7,5 @@ namespace ConsoleGame.Services.Interfaces;
 
 public interface ILootService
 {
-    void LootMonster(GameSession session, IMonster monster);
+    void LootMonster(GameSession session, IMonster monster, bool collectTreasure = true);
 }

@@ -74,6 +74,14 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<Armor>()
                 .Property<bool>("Equipped")
                 .HasColumnName("Equipped");
+            
+            modelBuilder.Entity<Weapon>()
+                .Property<bool>("Cursed")
+                .HasColumnName("Cursed");
+
+            modelBuilder.Entity<Armor>()
+                .Property<bool>("Cursed")
+                .HasColumnName("Cursed");
 
             modelBuilder.Entity<Inventory>()
                 .Property(i => i.Capacity)

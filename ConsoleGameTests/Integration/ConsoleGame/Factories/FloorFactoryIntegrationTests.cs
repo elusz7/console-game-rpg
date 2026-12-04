@@ -21,7 +21,7 @@ public class FloorFactoryIntegrationTests
 {
     private SqliteConnection _connection = null!;
     private GameContext _context = null!;
-    
+
     private readonly Mock<IRandomProvider> _randomProviderMock = new();
 
     private RoomDao _roomDao = null!;
@@ -48,11 +48,11 @@ public class FloorFactoryIntegrationTests
         _randomProviderMock
             .Setup(r => r.NextDouble())
             .Returns(random.NextDouble);
-        
+
         _randomProviderMock
             .Setup(r => r.Next())
             .Returns(random.Next);
-        
+
         // Create and open an isolated in-memory SQLite database.
         _connection = new SqliteConnection("Data Source=:memory:");
         _connection.Open();
@@ -74,16 +74,17 @@ public class FloorFactoryIntegrationTests
         _itemDao = new ItemDao(_context);
 
         var mapFactory = new MapFactory(_roomDao, new MapHelper(_randomProviderMock.Object));
-        var monsterFactory = new MonsterFactory(_monsterDao, _skillDao, new MonsterSkillSelector(), _randomProviderMock.Object);
+        var monsterFactory =
+            new MonsterFactory(_monsterDao, _skillDao, new MonsterSkillSelector(), _randomProviderMock.Object);
         var itemFactory = new ItemFactory(_itemDao, _randomProviderMock.Object);
-        
+
         _floorFactory = new FloorFactory(mapFactory, monsterFactory, itemFactory, _randomProviderMock.Object);
-        
+
         SeedSkills();
         SeedMonsters();
         SeedItems();
         SeedRooms();
-        
+
         _context.ChangeTracker.Clear();
     }
 
@@ -98,7 +99,7 @@ public class FloorFactoryIntegrationTests
     private void SeedSkills()
     {
         var skills = new List<Skill>();
-        
+
         for (int i = 1; i <= 19; i += 2)
         {
             for (int k = 1; k < 10; k += 2)
@@ -107,9 +108,11 @@ public class FloorFactoryIntegrationTests
                 skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Magical, $"Magical Skill #{i}-{k}", k, i));
                 skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Ultimate, $"Ultimate Skill #{i}-{k}", k, i));
                 skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Boss, $"Boss Skill #{i}-{k}", k, i));
-                
-                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Support, $"Support Skill #{i}-{k}-Health", k, i, StatType.Health, TargetType.Self, SupportEffectType.Boost));
-                foreach (var stat in new[] { StatType.Attack, StatType.Magic, StatType.Defense, StatType.Resistance, StatType.Speed })
+
+                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Support, $"Support Skill #{i}-{k}-Health", k,
+                    i, StatType.Health, TargetType.Self));
+                foreach (var stat in new[]
+                             { StatType.Attack, StatType.Magic, StatType.Defense, StatType.Resistance, StatType.Speed })
                 {
                     skills.Add(CreateSkill(
                         ModelCreationHelper.TestSkillType.Support,
@@ -123,7 +126,7 @@ public class FloorFactoryIntegrationTests
                 }
             }
         }
-        
+
         _context.Skills.AddRange(skills);
         _context.SaveChanges();
     }
@@ -133,20 +136,32 @@ public class FloorFactoryIntegrationTests
         var monsters = new List<Monster>();
         for (int i = 1; i <= 19; i += 2)
         {
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"martialLowMonster[{i}]", i, ThreatLevel.Low, DamageType.Martial));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"magicalLowMonster[{i}]", i, ThreatLevel.Low, DamageType.Magical));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"martialMediumMonster[{i}]", i, ThreatLevel.Medium, DamageType.Martial));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"magicalMediumMonster[{i}]", i, ThreatLevel.Medium, DamageType.Magical));
-            monsters.Add( CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"martialHighMonster[{i}]", i, ThreatLevel.High, DamageType.Martial));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"magicalHighMonster[{i}]", i, ThreatLevel.High, DamageType.Magical));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Elite, $"martialEliteMonster[{i}]", i, ThreatLevel.Elite, DamageType.Martial));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Elite, $"magicalEliteMonster[{i}]", i, ThreatLevel.Elite, DamageType.Magical));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Elite, $"hybridEliteMonster[{i}]", i, ThreatLevel.Elite, DamageType.Hybrid));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Boss, $"martialBossMonster[{i}]", i, ThreatLevel.Boss, DamageType.Martial));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Boss, $"magicalBossMonster[{i}]", i, ThreatLevel.Boss, DamageType.Magical));
-            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Boss, $"hybridBossMonster[{i}]", i, ThreatLevel.Boss, DamageType.Hybrid));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"martialLowMonster[{i}]", i,
+                ThreatLevel.Low, DamageType.Martial));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"magicalLowMonster[{i}]", i,
+                ThreatLevel.Low, DamageType.Magical));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"martialMediumMonster[{i}]", i,
+                ThreatLevel.Medium, DamageType.Martial));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"magicalMediumMonster[{i}]", i,
+                ThreatLevel.Medium, DamageType.Magical));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"martialHighMonster[{i}]", i,
+                ThreatLevel.High, DamageType.Martial));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Common, $"magicalHighMonster[{i}]", i,
+                ThreatLevel.High, DamageType.Magical));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Elite, $"martialEliteMonster[{i}]", i,
+                ThreatLevel.Elite, DamageType.Martial));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Elite, $"magicalEliteMonster[{i}]", i,
+                ThreatLevel.Elite, DamageType.Magical));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Elite, $"hybridEliteMonster[{i}]", i,
+                ThreatLevel.Elite, DamageType.Hybrid));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Boss, $"martialBossMonster[{i}]", i,
+                ThreatLevel.Boss, DamageType.Martial));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Boss, $"magicalBossMonster[{i}]", i,
+                ThreatLevel.Boss, DamageType.Magical));
+            monsters.Add(CreateMonster(ModelCreationHelper.TestMonsterType.Boss, $"hybridBossMonster[{i}]", i,
+                ThreatLevel.Boss, DamageType.Hybrid));
         }
-        
+
         _context.Monsters.AddRange(monsters);
         _context.SaveChanges();
     }
@@ -156,9 +171,11 @@ public class FloorFactoryIntegrationTests
         var items = new List<Item>();
         for (int i = 1; i <= 19; i += 2)
         {
-            items.Add(CreateItem(ModelCreationHelper.TestItemType.Weapon, $"MartialWeapon[{i}]", i, i + 1, i * 2.0M, damage: DamageType.Martial));
-            items.Add(CreateItem(ModelCreationHelper.TestItemType.Weapon, $"MagicalWeapon[{i}]", i, i + 1, i * 2.0M, damage: DamageType.Magical));
-            
+            items.Add(CreateItem(ModelCreationHelper.TestItemType.Weapon, $"MartialWeapon[{i}]", i, i + 1, i * 2.0M,
+                damage: DamageType.Martial));
+            items.Add(CreateItem(ModelCreationHelper.TestItemType.Weapon, $"MagicalWeapon[{i}]", i, i + 1, i * 2.0M,
+                damage: DamageType.Magical));
+
             foreach (var armorType in Enum.GetValues<ArmorType>())
             {
                 items.Add(CreateItem(
@@ -183,10 +200,11 @@ public class FloorFactoryIntegrationTests
 
             for (int x = 0; x < 5; x++)
             {
-                items.Add(CreateItem(ModelCreationHelper.TestItemType.Valuable, $"Valuable[{i}-{x}]", i, i + 1, i * x * 1.0M));
+                items.Add(CreateItem(ModelCreationHelper.TestItemType.Valuable, $"Valuable[{i}-{x}]", i, i + 1,
+                    i * x * 1.0M));
             }
         }
-        
+
         foreach (var item in items)
         {
             item.IsCore = true;
@@ -196,7 +214,7 @@ public class FloorFactoryIntegrationTests
         _context.SaveChanges();
     }
 
-    
+
     private void SeedRooms()
     {
         var rooms = new List<Room>
@@ -232,8 +250,10 @@ public class FloorFactoryIntegrationTests
         _context.SaveChanges();
     }
 
-    
-    private static Skill CreateSkill(ModelCreationHelper.TestSkillType type, string name, int power, int level, StatType stat = StatType.Attack, TargetType target = TargetType.SingleEnemy, SupportEffectType effectType = SupportEffectType.Boost)
+
+    private static Skill CreateSkill(ModelCreationHelper.TestSkillType type, string name, int power, int level,
+        StatType stat = StatType.Attack, TargetType target = TargetType.SingleEnemy,
+        SupportEffectType effectType = SupportEffectType.Boost)
     {
         return type switch
         {
@@ -306,8 +326,9 @@ public class FloorFactoryIntegrationTests
             }
         };
     }
-    
-    private static Monster CreateMonster(ModelCreationHelper.TestMonsterType type, string name, int level, ThreatLevel threat, DamageType damage)
+
+    private static Monster CreateMonster(ModelCreationHelper.TestMonsterType type, string name, int level,
+        ThreatLevel threat, DamageType damage)
     {
         return type switch
         {
@@ -360,9 +381,8 @@ public class FloorFactoryIntegrationTests
             }
         };
     }
-    
-    private static Item CreateItem(ModelCreationHelper.TestItemType type, string name, int level, int power, decimal value, 
-        DamageType damage = 0, ArmorType armor = 0, ConsumableType consumable = 0)
+
+    private static Item CreateItem(ModelCreationHelper.TestItemType type, string name, int level, int power, decimal value, DamageType damage = 0, ArmorType armor = 0, ConsumableType consumable = 0)
     {
         return type switch
         {
@@ -407,7 +427,7 @@ public class FloorFactoryIntegrationTests
             }
         };
     }
-    
+
     ///
     /// FLOOR CREATION AND CONFIGURATION
     ///
@@ -631,7 +651,6 @@ public class FloorFactoryIntegrationTests
     ///
     /// MONSTER SKILLS AND PROGRESSION
     ///
-    
     [TestMethod]
     public void CreateFloor_GeneratedMonsters_HaveValidLevels()
     {
@@ -644,7 +663,7 @@ public class FloorFactoryIntegrationTests
         foreach (var monster in floor.Monsters)
         {
             Assert.IsTrue(
-                monster.Level >= 1 && monster.Level <= level,
+                monster.Level is >= 1 and <= level,
                 $"Monster {monster.Name} has level {monster.Level} " +
                 $"on floor {level}.");
         }
@@ -811,12 +830,10 @@ public class FloorFactoryIntegrationTests
                 $"Treasure {treasure.Name} has an " +
                 "inconsistent monster reference.");
 
-            Assert.AreEqual(
-                (int?)monster.Id,
-                treasure.MonsterId);
+            Assert.AreEqual(monster.Id, treasure.MonsterId);
         }
     }
-    
+
     [DataTestMethod]
     [DataRow(1, true)]
     [DataRow(5, false)]
@@ -865,7 +882,7 @@ public class FloorFactoryIntegrationTests
             .Where(m => m.Treasure != null)
             .Select(m => m.Treasure!)
             .ToList();
-        
+
         Assert.IsTrue(floor.Loot.Count > 0);
         Assert.IsTrue(treasures.Count > 0);
 
@@ -874,11 +891,10 @@ public class FloorFactoryIntegrationTests
             treasures.Distinct(ReferenceEqualityComparer.Instance).Count(),
             "The same treasure instance was assigned to multiple monsters.");
     }
-    
+
     ///
     /// MERCHANT AND MAP INTEGRATION
     ///
-    
     [DataTestMethod]
     [DataRow(1)]
     [DataRow(5)]
@@ -933,7 +949,7 @@ public class FloorFactoryIntegrationTests
             merchantItems.Distinct(
                 ReferenceEqualityComparer.Instance).Count());
     }
-    
+
     [TestMethod]
     public void CreateFloor_GeneratedRooms_HaveValidConnections()
     {
@@ -1047,7 +1063,7 @@ public class FloorFactoryIntegrationTests
             floor.Loot.Distinct(
                 ReferenceEqualityComparer.Instance).Count());
     }
-    
+
     [TestMethod]
     public void CreateFloor_NonCoreItems_AreExcludedFromGeneration()
     {
@@ -1081,7 +1097,7 @@ public class FloorFactoryIntegrationTests
             floor.GetMerchantItems().Any(item =>
                 item.Name == nonCoreItem.Name));
     }
-    
+
     [DataTestMethod]
     [DataRow(1)]
     [DataRow(5)]
@@ -1120,7 +1136,7 @@ public class FloorFactoryIntegrationTests
         Assert.IsTrue(floor.Loot.Count > 0);
         Assert.IsTrue(floor.Loot.Count <= floor.Monsters.Count);
     }
-    
+
     [DataTestMethod]
     [DataRow(1, true)]
     [DataRow(5, false)]
@@ -1172,105 +1188,105 @@ public class FloorFactoryIntegrationTests
             $"in valuables, exceeding the maximum possible " +
             $"budget of {maximumHardBudget:F2} G.");
     }
-    
+
     [TestMethod]
-public void CreateFloor_DoesNotModifyCoreItemTemplates()
-{
-    // Arrange
-    var originalTemplates = _context.Items
-        .AsNoTracking()
-        .Where(item => item.IsCore)
-        .OrderBy(item => item.Id)
-        .ToList();
-
-    Assert.IsTrue(originalTemplates.Count > 0);
-
-    // Act
-    var floor = _floorFactory.CreateFloor(15, true, true);
-
-    // Persist any accidentally tracked modifications.
-    _context.SaveChanges();
-    _context.ChangeTracker.Clear();
-
-    var currentTemplates = _context.Items
-        .AsNoTracking()
-        .Where(item => item.IsCore)
-        .OrderBy(item => item.Id)
-        .ToList();
-
-    // Assert
-    Assert.IsTrue(floor.Loot.Count > 0);
-
-    Assert.AreEqual(
-        originalTemplates.Count,
-        currentTemplates.Count);
-
-    for (int i = 0; i < originalTemplates.Count; i++)
+    public void CreateFloor_DoesNotModifyCoreItemTemplates()
     {
-        var original = originalTemplates[i];
-        var current = currentTemplates[i];
+        // Arrange
+        var originalTemplates = _context.Items
+            .AsNoTracking()
+            .Where(item => item.IsCore)
+            .OrderBy(item => item.Id)
+            .ToList();
 
-        Assert.AreEqual(original.Id, current.Id);
-        Assert.AreEqual(original.Name, current.Name);
-        Assert.AreEqual(original.Description, current.Description);
-        Assert.AreEqual(original.RequiredLevel, current.RequiredLevel);
-        Assert.AreEqual(original.Weight, current.Weight);
-        Assert.AreEqual(original.Value, current.Value);
-        Assert.AreEqual(original.Durability, current.Durability);
-        Assert.AreEqual(original.IsCore, current.IsCore);
+        Assert.IsTrue(originalTemplates.Count > 0);
 
-        switch (original)
+        // Act
+        var floor = _floorFactory.CreateFloor(15, true, true);
+
+        // Persist any accidentally tracked modifications.
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var currentTemplates = _context.Items
+            .AsNoTracking()
+            .Where(item => item.IsCore)
+            .OrderBy(item => item.Id)
+            .ToList();
+
+        // Assert
+        Assert.IsTrue(floor.Loot.Count > 0);
+
+        Assert.AreEqual(
+            originalTemplates.Count,
+            currentTemplates.Count);
+
+        for (int i = 0; i < originalTemplates.Count; i++)
         {
-            case Weapon weapon:
-                var currentWeapon = (Weapon)current;
+            var original = originalTemplates[i];
+            var current = currentTemplates[i];
 
-                Assert.AreEqual(
-                    weapon.AttackPower,
-                    currentWeapon.AttackPower);
+            Assert.AreEqual(original.Id, current.Id);
+            Assert.AreEqual(original.Name, current.Name);
+            Assert.AreEqual(original.Description, current.Description);
+            Assert.AreEqual(original.RequiredLevel, current.RequiredLevel);
+            Assert.AreEqual(original.Weight, current.Weight);
+            Assert.AreEqual(original.Value, current.Value);
+            Assert.AreEqual(original.Durability, current.Durability);
+            Assert.AreEqual(original.IsCore, current.IsCore);
 
-                Assert.AreEqual(
-                    weapon.DamageType,
-                    currentWeapon.DamageType);
+            switch (original)
+            {
+                case Weapon weapon:
+                    var currentWeapon = (Weapon)current;
 
-                break;
+                    Assert.AreEqual(
+                        weapon.AttackPower,
+                        currentWeapon.AttackPower);
 
-            case Armor armor:
-                var currentArmor = (Armor)current;
+                    Assert.AreEqual(
+                        weapon.DamageType,
+                        currentWeapon.DamageType);
 
-                Assert.AreEqual(
-                    armor.DefensePower,
-                    currentArmor.DefensePower);
+                    break;
 
-                Assert.AreEqual(
-                    armor.Resistance,
-                    currentArmor.Resistance);
+                case Armor armor:
+                    var currentArmor = (Armor)current;
 
-                Assert.AreEqual(
-                    armor.ArmorType,
-                    currentArmor.ArmorType);
+                    Assert.AreEqual(
+                        armor.DefensePower,
+                        currentArmor.DefensePower);
 
-                break;
+                    Assert.AreEqual(
+                        armor.Resistance,
+                        currentArmor.Resistance);
 
-            case Consumable consumable:
-                var currentConsumable = (Consumable)current;
+                    Assert.AreEqual(
+                        armor.ArmorType,
+                        currentArmor.ArmorType);
 
-                Assert.AreEqual(
-                    consumable.Power,
-                    currentConsumable.Power);
+                    break;
 
-                Assert.AreEqual(
-                    consumable.ConsumableType,
-                    currentConsumable.ConsumableType);
+                case Consumable consumable:
+                    var currentConsumable = (Consumable)current;
 
-                break;
+                    Assert.AreEqual(
+                        consumable.Power,
+                        currentConsumable.Power);
+
+                    Assert.AreEqual(
+                        consumable.ConsumableType,
+                        currentConsumable.ConsumableType);
+
+                    break;
+            }
         }
-    }
 
-    Assert.AreEqual(
-        0,
-        _context.Items.Count(item => !item.IsCore),
-        "Floor generation should not persist runtime items.");
-}
+        Assert.AreEqual(
+            0,
+            _context.Items.Count(item => !item.IsCore),
+            "Floor generation should not persist runtime items.");
+    }
 
     [TestMethod]
     public void CreateFloor_CampaignLevelTen_IsBossOnlyFloor()
@@ -1296,7 +1312,7 @@ public void CreateFloor_DoesNotModifyCoreItemTemplates()
             floor.Loot.Single(),
             boss.Treasure);
     }
-    
+
     [DataTestMethod]
     [DataRow(15)]
     [DataRow(20)]
@@ -1326,7 +1342,7 @@ public void CreateFloor_DoesNotModifyCoreItemTemplates()
             boss.Room.Monsters.Count,
             "The boss should occupy its own room.");
     }
-    
+
     [DataTestMethod]
     [DataRow(1)]
     [DataRow(5)]
@@ -1347,7 +1363,7 @@ public void CreateFloor_DoesNotModifyCoreItemTemplates()
             0,
             floor.Monsters.OfType<BossMonster>().Count());
     }
-    
+
     [DataTestMethod]
     [DataRow(0, false)]
     [DataRow(-1, false)]
@@ -1359,11 +1375,262 @@ public void CreateFloor_DoesNotModifyCoreItemTemplates()
     {
         // Act
         var exception =
-            Assert.ThrowsException<ArgumentOutOfRangeException>(
-                () => _floorFactory.CreateFloor(
-                    level, campaign, true));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => _floorFactory.CreateFloor(
+                level, campaign, true));
 
         // Assert
         Assert.AreEqual("level", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void CreateFloor_ConfiguredAdventure_ConsecutiveFloorsDoNotShareRooms()
+    {
+        // Arrange
+        var firstFloor = _floorFactory.CreateFloor(
+            level: 1,
+            campaign: false,
+            randomMap: false);
+
+        Assert.IsTrue(firstFloor.Rooms.Count > 1);
+        Assert.IsTrue(firstFloor.Monsters.Count > 0);
+
+        // Simulate a cleared floor that still contains
+        // defeated monsters awaiting reward collection.
+        foreach (var monster in firstFloor.Monsters)
+        {
+            monster.CurrentHealth = 0;
+        }
+
+        var originalMonsters = firstFloor.Monsters.ToList();
+
+        var originalRooms = firstFloor.Rooms.ToList();
+
+        var originalRoomMonsters = firstFloor.Rooms
+            .ToDictionary(
+                room => room.Id,
+                room => room.Monsters.ToList());
+
+        // Act
+        // Deliberately use the same factory and DbContext.
+        // Do not clear the change tracker between calls.
+        var secondFloor = _floorFactory.CreateFloor(
+            level: 2,
+            campaign: false,
+            randomMap: false);
+
+        // Assert
+        Assert.AreNotSame(firstFloor, secondFloor);
+
+        Assert.AreEqual(1, firstFloor.Level);
+        Assert.AreEqual(2, secondFloor.Level);
+
+        // Configured maps should retain the same room layout.
+        Assert.AreEqual(
+            firstFloor.Rooms.Count,
+            secondFloor.Rooms.Count);
+
+        foreach (var firstRoom in firstFloor.Rooms)
+        {
+            var secondRoom = secondFloor.Rooms.Single(room => room.Id == firstRoom.Id);
+
+            // Rooms and their collections must be independent.
+            Assert.AreNotSame(
+                firstRoom,
+                secondRoom,
+                $"Room '{firstRoom.Name}' was reused.");
+
+            Assert.AreNotSame(
+                firstRoom.Monsters,
+                secondRoom.Monsters,
+                $"Room '{firstRoom.Name}' shares its monster collection.");
+
+            // Room metadata and connections should be preserved.
+            Assert.AreEqual(firstRoom.Name, secondRoom.Name);
+
+            Assert.AreEqual(
+                firstRoom.Description,
+                secondRoom.Description);
+
+            var firstConnections = firstRoom.GetConnections();
+            var secondConnections = secondRoom.GetConnections();
+
+            Assert.AreEqual(
+                firstConnections.Count,
+                secondConnections.Count);
+
+            foreach (var connection in firstConnections)
+            {
+                Assert.IsTrue(
+                    secondConnections.TryGetValue(
+                        connection.Key,
+                        out var secondConnection));
+
+                Assert.IsNotNull(secondConnection);
+
+                Assert.AreEqual(
+                    connection.Value.Id,
+                    secondConnection.Id);
+
+                Assert.AreNotSame(
+                    connection.Value,
+                    secondConnection);
+
+                Assert.IsTrue(secondFloor.Rooms.Any(room => ReferenceEquals(room, secondConnection)));
+            }
+
+            // Generating floor 2 must not add, remove, or replace
+            // monsters belonging to floor 1.
+            var expectedMonsters =
+                originalRoomMonsters[firstRoom.Id];
+
+            Assert.AreEqual(
+                expectedMonsters.Count,
+                firstRoom.Monsters.Count);
+
+            foreach (var expectedMonster in expectedMonsters)
+            {
+                Assert.IsTrue(firstRoom.Monsters.Any(monster => ReferenceEquals(
+                    monster,
+                    expectedMonster)));
+
+                Assert.AreSame(firstRoom, expectedMonster.Room);
+            }
+
+            // Every monster in a second-floor room must belong
+            // to the second floor's monster collection.
+            foreach (var monster in secondRoom.Monsters)
+            {
+                Assert.IsTrue(secondFloor.Monsters.Any(generated => ReferenceEquals(generated, monster)));
+
+                Assert.AreSame(secondRoom, monster.Room);
+
+                Assert.IsFalse(originalMonsters.Any(original => ReferenceEquals(original, monster)));
+            }
+        }
+
+        // All original monsters remain defeated.
+        Assert.IsTrue(firstFloor.Monsters.All(monster => monster.CurrentHealth <= 0));
+
+        // All newly generated monsters begin alive.
+        Assert.IsTrue(secondFloor.Monsters.Count > 0);
+
+        Assert.IsTrue(secondFloor.Monsters.All(monster => monster.CurrentHealth > 0));
+
+        // Neither floor contains monster assignments to the other floor.
+        foreach (var monster in secondFloor.Monsters)
+        {
+            Assert.IsNotNull(monster.Room);
+
+            Assert.IsTrue(secondFloor.Rooms.Any(room => ReferenceEquals(room, monster.Room)));
+
+            Assert.IsFalse(originalRooms.Any(room => ReferenceEquals(room, monster.Room)));
+        }
+
+        Assert.AreEqual(
+            secondFloor.Monsters.Count,
+            secondFloor.Rooms.Sum(room => room.Monsters.Count));
+
+        Assert.AreEqual(
+            originalMonsters.Count,
+            firstFloor.Monsters.Count);
+    }
+
+    [TestMethod]
+    public void CreateFloor_ConfiguredAdventure_DoesNotModifyTrackedRoomTemplates()
+    {
+        // Arrange
+        var originalRooms = _roomDao.GetAllRooms();
+
+        Assert.IsTrue(originalRooms.Count > 1);
+
+        var originalRoomMonsters = originalRooms.ToDictionary(
+            room => room.Id,
+            room => room.Monsters.ToList());
+
+        var originalConnections = originalRooms.ToDictionary(
+            room => room.Id,
+            room => room.GetConnections());
+
+        // Act
+        var floor = _floorFactory.CreateFloor(
+            level: 1,
+            campaign: false,
+            randomMap: false);
+
+        // Assert
+        Assert.IsTrue(floor.Monsters.Count > 0);
+
+        foreach (var room in originalRooms)
+        {
+            // Runtime rooms must not be tracked database templates.
+            Assert.IsFalse(floor.Rooms.Any(generated => ReferenceEquals(generated, room)));
+
+            var expectedMonsters = originalRoomMonsters[room.Id];
+
+            Assert.AreEqual(
+                expectedMonsters.Count,
+                room.Monsters.Count,
+                $"Tracked room '{room.Name}' was modified.");
+
+            foreach (var expectedMonster in expectedMonsters)
+            {
+                Assert.IsTrue(room.Monsters.Any(monster => ReferenceEquals(
+                    monster,
+                    expectedMonster)));
+            }
+
+            // Original directional references remain unchanged.
+            var expectedConnections = originalConnections[room.Id];
+            var actualConnections = room.GetConnections();
+
+            Assert.AreEqual(
+                expectedConnections.Count,
+                actualConnections.Count);
+
+            foreach (var connection in expectedConnections)
+            {
+                Assert.IsTrue(actualConnections.TryGetValue(
+                    connection.Key,
+                    out var actualRoom));
+
+                Assert.AreSame(connection.Value, actualRoom);
+            }
+        }
+
+        // Every generated monster belongs to a runtime room,
+        // never a tracked template room.
+        foreach (var monster in floor.Monsters)
+        {
+            Assert.IsNotNull(monster.Room);
+
+            Assert.IsFalse(originalRooms.Any(room => ReferenceEquals(room, monster.Room)));
+
+            Assert.IsTrue(floor.Rooms.Any(room => ReferenceEquals(room, monster.Room)));
+        }
+
+        _context.ChangeTracker.DetectChanges();
+
+        // Generating a temporary adventure floor should not
+        // introduce pending database changes to rooms.
+        var modifiedRooms = _context.ChangeTracker
+            .Entries<Room>()
+            .Where(entry => entry.State != EntityState.Unchanged)
+            .ToList();
+
+        Assert.AreEqual(
+            0,
+            modifiedRooms.Count,
+            "Runtime floor generation modified tracked room entities.");
+
+        // Runtime monsters must not become pending database inserts.
+        var trackedRuntimeMonsters = _context.ChangeTracker
+            .Entries<Monster>()
+            .Where(entry => floor.Monsters.Any(monster => ReferenceEquals(monster, entry.Entity)))
+            .ToList();
+
+        Assert.AreEqual(
+            0,
+            trackedRuntimeMonsters.Count,
+            "Generated runtime monsters became tracked by EF Core.");
     }
 }

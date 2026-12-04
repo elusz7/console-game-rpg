@@ -17,7 +17,7 @@ public class GameSession(Player player, Floor currentFloor, bool isCampaign)
     {
         CurrentFloor = floor ?? throw new ArgumentNullException(nameof(floor));
     }
-
+    
     public void End(AdventureStatus status)
     {
         switch (status)

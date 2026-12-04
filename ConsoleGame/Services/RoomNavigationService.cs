@@ -4,10 +4,10 @@ using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGame.Services;
 
-public class RoomNavigationService
+public static class RoomNavigationService
 {
     // Moves the player to a connected room in the requested direction.
-    public bool ChangeCurrentRoom(GameSession session, string direction)
+    public static bool ChangeCurrentRoom(GameSession session, string direction)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentException.ThrowIfNullOrWhiteSpace(direction);
@@ -24,21 +24,25 @@ public class RoomNavigationService
         return true;
     }
 
-    // Finds the room connected to the player's current room in the given direction.
+    // Finds the room connected to the player's current room
+    // in the given direction.
     private static Room GetRoom(GameSession session, string direction)
     {
-        var connections = session.Player.CurrentRoom?.GetConnections();
+        var connections =
+            session.Player.CurrentRoom?.GetConnections();
 
-        if (connections == null || !connections.TryGetValue(direction, out var room))
+        if (connections == null ||
+            !connections.TryGetValue(direction, out var room))
         {
             throw new InvalidOperationException(
                 $"No room found in direction: {direction}");
         }
 
-        return room!;
+        return room;
     }
 
-    // Removes monsters without treasure from both the current room and the floor.
+    // Removes defeated monsters whose applicable rewards
+    // have all been processed from the current room and floor.
     public static void CleanUpDeadMonsters(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -56,8 +60,9 @@ public class RoomNavigationService
                     IngredientsLooted: true,
                     TreasureLooted: true
                 } &&
-                (monster is not BossMonster boss || boss.GoldLooted))
-            .ToHashSet();
+                (monster is not BossMonster boss ||
+                 boss.GoldLooted))
+            .ToHashSet(ReferenceEqualityComparer.Instance);
 
         if (monstersToRemove.Count == 0)
             return;

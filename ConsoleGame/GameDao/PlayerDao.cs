@@ -159,10 +159,17 @@ public class PlayerDao(GameContext context) : IPlayerDao
         var itemsToRemove = dbPlayer.Inventory.Items
             .Where(savedItem => player.Inventory.Items.All(currentItem => currentItem.Id != savedItem.Id))
             .ToList();
-
+        
         foreach (var item in itemsToRemove)
         {
-            dbPlayer.Inventory.Items.Remove(item);
+            if (item is IEquippable equipment &&
+                equipment.EquippedRune is { } equippedRune)
+            {
+                _context.EquippedRunes.Remove(equippedRune);
+            }
+
+            // Sold items should be deleted, not merely orphaned.
+            _context.Items.Remove(item);
         }
 
         // Add new items and retain existing items.
@@ -217,14 +224,8 @@ public class PlayerDao(GameContext context) : IPlayerDao
                         break;
                 }
 
-                if (currentItem is IEquippable currentEquipment &&
-                    savedItem is IEquippable savedEquipment)
-                {
-                    if (currentEquipment.IsEquipped())
-                        savedEquipment.Equip();
-                    else
-                        savedEquipment.Unequip();
-                }
+                CopyEquipped(currentItem, savedItem);
+                CopyCursed(currentItem, savedItem);
             }
 
             itemPairs.Add((currentItem, savedItem));
@@ -370,16 +371,39 @@ public class PlayerDao(GameContext context) : IPlayerDao
         copy.ItemType = source.ItemType;
         copy.IsCore = source.IsCore;
 
-        if (source is IEquippable sourceEquipment &&
-            copy is IEquippable copiedEquipment)
-        {
-            if (sourceEquipment.IsEquipped())
-                copiedEquipment.Equip();
-        }
+        CopyEquipped(source, copy);
+        CopyCursed(source, copy);
 
         return copy;
     }
+    
+    private static void CopyEquipped(Item source, Item destination)
+    {
+        if (source is not IEquippable sourceEquipment ||
+            destination is not IEquippable destinationEquipment)
+        {
+            return;
+        }
 
+        if (sourceEquipment.IsEquipped())
+            destinationEquipment.Equip();
+        else
+            destinationEquipment.Unequip();
+    }
+
+    private static void CopyCursed(Item source, Item destination)
+    {
+        if (source is not ICursable sourceCursable ||
+            destination is not ICursable destinationCursable)
+        {
+            return;
+        }
+
+        if (sourceCursable.IsCursed())
+            destinationCursable.Curse();
+        else
+            destinationCursable.TargetCursed();
+    }
 
     private void SyncEquippedRune(
         IEquippable currentEquipment,

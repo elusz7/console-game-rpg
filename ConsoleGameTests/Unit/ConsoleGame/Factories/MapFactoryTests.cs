@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Monsters;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories;
@@ -29,13 +30,13 @@ public class MapFactoryTests
     {
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => _mapFactory.GenerateMap(0, true, false));
     }
-    
+
     [TestMethod]
     public void GenerateMap_NegativeLevel_ThrowsArgumentOutOfRangeException()
     {
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => _mapFactory.GenerateMap(-5, true, false));
     }
-    
+
     [TestMethod]
     public void GenerateMap_NoEntranceFound_ThrowsInvalidOperationException()
     {
@@ -178,17 +179,35 @@ public class MapFactoryTests
     }
 
     [TestMethod]
-    public void GenerateMap_StandardMode_PreservesOriginalRoomInstances()
+    public void GenerateMap_StandardMode_CreatesIndependentRoomInstances()
     {
         // Arrange
-        var entrance = new Room { Name = "Entrance", Id = 1 };
-        var hall = new Room { Name = "Hall", Id = 2 };
+        var entrance = new Room
+        {
+            Name = "Entrance",
+            Description = "The dungeon entrance.",
+            Id = 1,
+            IsCore = true
+        };
+
+        var hall = new Room
+        {
+            Name = "Hall",
+            Description = "A long hallway.",
+            Id = 2
+        };
 
         entrance.East = hall;
+        entrance.EastId = hall.Id;
+
         hall.West = entrance;
+        hall.WestId = entrance.Id;
 
         var rooms = new List<Room> { entrance, hall };
-        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(rooms);
+
+        _roomDaoMock
+            .Setup(d => d.GetAllRooms())
+            .Returns(rooms);
 
         // Act
         var result = _mapFactory.GenerateMap(
@@ -197,8 +216,325 @@ public class MapFactoryTests
             randomMap: false);
 
         // Assert
-        Assert.AreSame(entrance, result[0]);
-        Assert.AreSame(hall, result[1]);
+        Assert.AreEqual(2, result.Count);
+
+        var generatedEntrance = result.Single(r => r.Name == "Entrance");
+
+        var generatedHall = result.Single(r => r.Name == "Hall");
+
+        Assert.AreNotSame(entrance, generatedEntrance);
+        Assert.AreNotSame(hall, generatedHall);
+
+        // Room metadata must be preserved.
+        Assert.AreEqual(entrance.Id, generatedEntrance.Id);
+        Assert.AreEqual(hall.Id, generatedHall.Id);
+
+        Assert.AreEqual(
+            entrance.Description,
+            generatedEntrance.Description);
+
+        Assert.AreEqual(
+            hall.Description,
+            generatedHall.Description);
+
+        Assert.AreEqual(
+            entrance.IsCore,
+            generatedEntrance.IsCore);
+
+        Assert.AreEqual(
+            hall.IsCore,
+            generatedHall.IsCore);
+
+        // Monster collections must not be shared.
+        Assert.AreNotSame(
+            entrance.Monsters,
+            generatedEntrance.Monsters);
+
+        Assert.AreNotSame(
+            hall.Monsters,
+            generatedHall.Monsters);
+    }
+
+    [TestMethod]
+    public void GenerateMap_StandardMode_PreservesConnectionsBetweenClonedRooms()
+    {
+        // Arrange
+        var entrance = new Room("Entrance", "The entrance.")
+        {
+            Id = 1
+        };
+
+        var north = new Room("North Chamber", "North room.")
+        {
+            Id = 2
+        };
+
+        var east = new Room("East Chamber", "East room.")
+        {
+            Id = 3
+        };
+
+        var south = new Room("South Chamber", "South room.")
+        {
+            Id = 4
+        };
+
+        var west = new Room("West Chamber", "West room.")
+        {
+            Id = 5
+        };
+
+        entrance.North = north;
+        entrance.NorthId = north.Id;
+
+        north.South = entrance;
+        north.SouthId = entrance.Id;
+
+        entrance.East = east;
+        entrance.EastId = east.Id;
+
+        east.West = entrance;
+        east.WestId = entrance.Id;
+
+        entrance.South = south;
+        entrance.SouthId = south.Id;
+
+        south.North = entrance;
+        south.NorthId = entrance.Id;
+
+        entrance.West = west;
+        entrance.WestId = west.Id;
+
+        west.East = entrance;
+        west.EastId = entrance.Id;
+
+        var originalRooms = new List<Room>
+        {
+            entrance,
+            north,
+            east,
+            south,
+            west
+        };
+
+        _roomDaoMock
+            .Setup(d => d.GetAllRooms())
+            .Returns(originalRooms);
+
+        // Act
+        var result = _mapFactory.GenerateMap(
+            level: 1,
+            campaign: false,
+            randomMap: false);
+
+        // Assert
+        Assert.AreEqual(5, result.Count);
+
+        var clonedEntrance = result.Single(r => r.Id == 1);
+        var clonedNorth = result.Single(r => r.Id == 2);
+        var clonedEast = result.Single(r => r.Id == 3);
+        var clonedSouth = result.Single(r => r.Id == 4);
+        var clonedWest = result.Single(r => r.Id == 5);
+
+        // All connections must point to the cloned room graph.
+        Assert.AreSame(clonedNorth, clonedEntrance.North);
+        Assert.AreSame(clonedEast, clonedEntrance.East);
+        Assert.AreSame(clonedSouth, clonedEntrance.South);
+        Assert.AreSame(clonedWest, clonedEntrance.West);
+
+        // Reverse connections must also be preserved.
+        Assert.AreSame(clonedEntrance, clonedNorth.South);
+        Assert.AreSame(clonedEntrance, clonedEast.West);
+        Assert.AreSame(clonedEntrance, clonedSouth.North);
+        Assert.AreSame(clonedEntrance, clonedWest.East);
+
+        // Connection IDs must remain consistent.
+        Assert.AreEqual(clonedNorth.Id, clonedEntrance.NorthId);
+        Assert.AreEqual(clonedEast.Id, clonedEntrance.EastId);
+        Assert.AreEqual(clonedSouth.Id, clonedEntrance.SouthId);
+        Assert.AreEqual(clonedWest.Id, clonedEntrance.WestId);
+
+        // No generated room or connection may reference
+        // an original database room.
+        foreach (var room in result)
+        {
+            Assert.IsFalse(originalRooms.Any(original => ReferenceEquals(original, room)));
+
+            foreach (var connectedRoom in room.GetConnections().Values)
+            {
+                Assert.IsFalse(originalRooms.Any(original => ReferenceEquals(original, connectedRoom)));
+
+                Assert.IsTrue(result.Any(generated => ReferenceEquals(generated, connectedRoom)));
+            }
+        }
+    }
+
+    [TestMethod]
+    public void GenerateMap_StandardMode_ConsecutiveMapsDoNotShareRuntimeState()
+    {
+        // Arrange
+        var entrance = new Room("Entrance", "The entrance.")
+        {
+            Id = 1
+        };
+
+        var hall = new Room("Hall", "A connected hallway.")
+        {
+            Id = 2
+        };
+
+        entrance.East = hall;
+        entrance.EastId = hall.Id;
+
+        hall.West = entrance;
+        hall.WestId = entrance.Id;
+
+        var originalRooms = new List<Room>
+        {
+            entrance,
+            hall
+        };
+
+        // Simulate EF Core returning the same tracked
+        // room instances on successive DAO calls.
+        _roomDaoMock
+            .Setup(d => d.GetAllRooms())
+            .Returns(originalRooms);
+
+        var firstMap = _mapFactory.GenerateMap(
+            level: 1,
+            campaign: false,
+            randomMap: false);
+
+        var firstEntrance = firstMap.Single(r => r.Id == 1);
+        var firstHall = firstMap.Single(r => r.Id == 2);
+
+        var defeatedMonster = new Monster
+        {
+            Name = "Defeated Goblin",
+            CurrentHealth = 0,
+            MaxHealth = 10,
+            Room = firstHall
+        };
+
+        firstHall.Monsters.Add(defeatedMonster);
+
+        // Act
+        var secondMap = _mapFactory.GenerateMap(
+            level: 2,
+            campaign: false,
+            randomMap: false);
+
+        var secondEntrance = secondMap.Single(r => r.Id == 1);
+        var secondHall = secondMap.Single(r => r.Id == 2);
+
+        // Assert
+        Assert.AreNotSame(firstMap, secondMap);
+
+        Assert.AreNotSame(firstEntrance, secondEntrance);
+        Assert.AreNotSame(firstHall, secondHall);
+
+        Assert.AreNotSame(
+            firstHall.Monsters,
+            secondHall.Monsters);
+
+        // The defeated monster remains on its original floor.
+        Assert.AreEqual(1, firstHall.Monsters.Count);
+
+        Assert.AreSame(
+            defeatedMonster,
+            firstHall.Monsters.Single());
+
+        Assert.AreSame(firstHall, defeatedMonster.Room);
+
+        // The newly generated map starts without runtime monsters.
+        Assert.AreEqual(0, secondHall.Monsters.Count);
+        Assert.AreEqual(0, secondEntrance.Monsters.Count);
+
+        // Each map maintains its own directional connections.
+        Assert.AreSame(firstHall, firstEntrance.East);
+        Assert.AreSame(firstEntrance, firstHall.West);
+
+        Assert.AreSame(secondHall, secondEntrance.East);
+        Assert.AreSame(secondEntrance, secondHall.West);
+
+        // The original database room templates remain untouched.
+        Assert.AreEqual(0, entrance.Monsters.Count);
+        Assert.AreEqual(0, hall.Monsters.Count);
+
+        Assert.AreSame(hall, entrance.East);
+        Assert.AreSame(entrance, hall.West);
+
+        _roomDaoMock.Verify(
+            d => d.GetAllRooms(),
+            Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public void GenerateMap_StandardMode_DoesNotCopyExistingRoomMonsters()
+    {
+        // Arrange
+        var entrance = new Room("Entrance", "The entrance.")
+        {
+            Id = 1
+        };
+
+        var hall = new Room("Hall", "A connected hallway.")
+        {
+            Id = 2
+        };
+
+        entrance.East = hall;
+        entrance.EastId = hall.Id;
+
+        hall.West = entrance;
+        hall.WestId = entrance.Id;
+
+        var existingMonster = new Monster
+        {
+            Name = "Existing Goblin",
+            CurrentHealth = 10,
+            MaxHealth = 10,
+            Room = hall
+        };
+
+        hall.Monsters.Add(existingMonster);
+
+        _roomDaoMock
+            .Setup(d => d.GetAllRooms())
+            .Returns([
+                entrance,
+                hall
+            ]);
+
+        // Act
+        var result = _mapFactory.GenerateMap(
+            level: 1,
+            campaign: false,
+            randomMap: false);
+
+        // Assert
+        Assert.AreEqual(2, result.Count);
+
+        foreach (var room in result)
+        {
+            Assert.AreEqual(
+                0,
+                room.Monsters.Count,
+                $"Room '{room.Name}' contains existing monster state.");
+        }
+
+        // Generating the runtime map must not modify
+        // the original room collection.
+        Assert.AreEqual(1, hall.Monsters.Count);
+
+        Assert.AreSame(
+            existingMonster,
+            hall.Monsters.Single());
+
+        Assert.AreSame(hall, existingMonster.Room);
+
+        Assert.AreEqual(10, existingMonster.CurrentHealth);
     }
 
     [TestMethod]

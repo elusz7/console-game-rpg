@@ -75,7 +75,7 @@ public class MonsterLootIntegrationTests
 
         //Set Up Loot Service
         _monsterDropDao = new MonsterDropDao(_context);
-        _lootService = new LootService(_monsterDropDao);
+        _lootService = new LootService(_monsterDropDao, _randomProviderMock.Object);
     }
 
     [TestCleanup]
@@ -590,6 +590,7 @@ public class MonsterLootIntegrationTests
         // Pick a monster with AttackElement (Medium+ threat)
         var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
         AddMonsterToFloor(session, campaignMonster);
+        campaignMonster.Room = player.CurrentRoom;
         player.CurrentRoom.Monsters.Add(campaignMonster);
         
         var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
@@ -693,6 +694,7 @@ public class MonsterLootIntegrationTests
         // Pick a monster with AttackElement (Medium+ threat)
         var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
         AddMonsterToFloor(session, campaignMonster);
+        campaignMonster.Room = player.CurrentRoom;
         player.CurrentRoom.Monsters.Add(campaignMonster);
 
         campaignMonster.TreasureLooted = true;
@@ -750,6 +752,7 @@ public class MonsterLootIntegrationTests
         // Pick a monster with AttackElement (Medium+ threat)
         var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
         AddMonsterToFloor(session, campaignMonster);
+        campaignMonster.Room = player.CurrentRoom;
         player.CurrentRoom.Monsters.Add(campaignMonster);
         
         var treasure = CreateItem("Test Treasure", 1, 3, TestItemType.Armor);

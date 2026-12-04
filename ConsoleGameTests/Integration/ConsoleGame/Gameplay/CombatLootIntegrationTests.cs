@@ -25,6 +25,7 @@ public class CombatLootIntegrationTests
 {
     private SqliteConnection _connection = null!;
     private GameContext _setupContext = null!;
+    private Mock<IRandomProvider> randomProvider = new();
 
     [TestInitialize]
     public void Initialize()
@@ -150,10 +151,17 @@ public class CombatLootIntegrationTests
                 "Equipped weapon must survive initial save and load.");
 
             var floor = CreateFloor();
+            var entrance = floor.GetEntrance();
+
             var monster = CreateEncounterMonster();
+
+            monster.Room = entrance;
+
             floor.Monsters.Add(monster);
-            floor.GetEntrance().Monsters.Add(monster);
-            player.CurrentRoom = floor.GetEntrance();
+            entrance.Monsters.Add(monster);
+
+            player.CurrentRoom = entrance;
+
             var session = new GameSession(player, floor, true);
 
             // Act: use real combat rather than setting monster health to zero.
@@ -161,8 +169,12 @@ public class CombatLootIntegrationTests
             Assert.IsTrue(player.GetStat(StatType.Attack) > 0, "Player must have attack power.");
             CreateCombatHelper().CombatRunner(player, [monster]);
             Assert.IsTrue(monster.CurrentHealth <= 0, "Combat must actually defeat the monster.");
+            
+            randomProvider
+                .Setup(r => r.NextDouble())
+                .Returns(0.0);
 
-            var lootService = new LootService(new MonsterDropDao(gameplay));
+            var lootService = new LootService(new MonsterDropDao(gameplay), randomProvider.Object);
             lootService.LootMonster(session, monster);
 
             // Assert the runtime result, including removal from both collections.
@@ -211,19 +223,31 @@ public class CombatLootIntegrationTests
             player.CurrentRoom = floor.GetEntrance();
             var session = new GameSession(player, floor, true);
             var combat = CreateCombatHelper();
-            var loot = new LootService(new MonsterDropDao(gameplay));
+            randomProvider
+                .Setup(r => r.NextDouble())
+                .Returns(0.0);
+            var loot = new LootService(new MonsterDropDao(gameplay), randomProvider.Object);
 
             // Two distinct encounters: same drop definition, no duplicate-loot exploit.
             foreach (var index in Enumerable.Range(1, 2))
             {
                 var monster = CreateEncounterMonster();
+
                 monster.Name = $"Fire Goblin {index}";
+                monster.Room = floor.GetEntrance();
+
                 floor.Monsters.Add(monster);
-                floor.GetEntrance().Monsters.Add(monster);
+                monster.Room.Monsters.Add(monster);
+
                 combat.CombatRunner(player, [monster]);
+
                 Assert.IsTrue(monster.CurrentHealth <= 0);
+
                 loot.LootMonster(session, monster);
                 loot.LootMonster(session, monster);
+
+                Assert.IsFalse(floor.Monsters.Contains(monster));
+                Assert.IsFalse(monster.Room.Monsters.Contains(monster));
             }
 
             Assert.AreEqual(2, player.Inventory.Ingredients

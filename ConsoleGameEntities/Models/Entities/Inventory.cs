@@ -48,37 +48,27 @@ public class Inventory : IInventory
         }
 
         // Keep the existing consumable, valuable, and regular-item logic below.
-        if (item is Consumable)
+        if (item is Consumable consumable)
         {
-            AddConsumable(item);
+            AddConsumable(consumable);
             return;
         }
 
         if (item is Valuable)
         {
-            Items.Add(item);
-            item.InventoryId = Id;
-            item.Inventory = this;
+            AttachItem(item);
             return;
         }
-
+        
         var wiggleRoom = Capacity - GetCarryingWeight();
 
-        if (item.Weight <= wiggleRoom)
-        {
-            Items.Add(item);
-            item.InventoryId = Id;
-            item.Inventory = this;
-        }
-        else if (item.Weight > wiggleRoom)
+        if (item.Weight > wiggleRoom)
         {
             throw new OverweightException(
                 $"You cannot add {item.Name} to your inventory. Will exceed carrying capacity.");
         }
-        else
-        {
-            throw new InventoryException($"An error has occured trying to add {item.Name} to your inventory.");
-        }
+
+        AttachItem(item);
     }
 
     /// <summary>
@@ -101,28 +91,23 @@ public class Inventory : IInventory
         item.InventoryId = null;
     }
 
-    private void AddConsumable(Item item)
+    private void AddConsumable(Consumable consumable)
     {
-        var cap = Math.Max(3m, Capacity * 0.10m);
-        int consumableCap = (int)Math.Floor(cap);
+        var cap = Math.Max(3M, Capacity * 0.10M);
+        var consumableCap = (int)Math.Floor(cap);
 
-        if (item is Consumable consumable)
+        var currentCount = Items.OfType<Consumable>()
+            .Count(c => c.ConsumableType == consumable.ConsumableType);
+
+        if (currentCount >= consumableCap)
         {
-            var currentCount = Items.OfType<Consumable>()
-                .Count(c => c.ConsumableType == consumable.ConsumableType);
-
-            if (currentCount < consumableCap)
-            {
-                Items.Add(consumable);
-                item.InventoryId = Id;
-                item.Inventory = this;
-            }
-            else
-            {
-                throw new InventoryException(
-                    $"You cannot carry more than {consumableCap} {consumable.ConsumableType} consumables.");
-            }
+            throw new ConsumableCapacityException(
+                $"You cannot carry more than {consumableCap} {consumable.ConsumableType} consumables.");
         }
+
+        Items.Add(consumable);
+        consumable.InventoryId = Id;
+        consumable.Inventory = this;
     }
 
     public decimal GetCarryingWeight()
@@ -340,5 +325,12 @@ public class Inventory : IInventory
         
         var newQuantity = checked(existingIngredient.Quantity - quantity);
         existingIngredient.Quantity = newQuantity;
+    }
+    
+    private void AttachItem(Item item)
+    {
+        Items.Add(item);
+        item.InventoryId = Id;
+        item.Inventory = this;
     }
 }

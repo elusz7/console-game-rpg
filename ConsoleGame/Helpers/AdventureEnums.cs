@@ -11,7 +11,8 @@ public static class AdventureEnums
         Equipment = 5,
         Move = 6,
         Craft = 7,
-        Quit = 8
+        ChangeFloors = 8,
+        Quit = 9
     }
 
     public enum MerchantOptions

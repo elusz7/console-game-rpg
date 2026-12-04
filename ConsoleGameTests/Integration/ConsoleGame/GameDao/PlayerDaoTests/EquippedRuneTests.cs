@@ -331,7 +331,7 @@ public class EquippedRuneTests
         var playerId = SeedPlayer(NewWeapon("Sword One"), NewWeapon("Sword Two"));
         var runeId = SeedRune(armor: false, ElementType.Fire);
         var player = Reload(playerId);
-        var weapons = player.Inventory.Items.OfType<Weapon>().OrderBy(w => w.Name).ToList();
+        var weapons = player.Inventory.Items.OfType<Weapon>().OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var stack = AddStack(player, runeId, quantity: 2);
         player.EquipRune(weapons[0], stack);
         player.EquipRune(weapons[1], stack);
@@ -432,5 +432,281 @@ public class EquippedRuneTests
         Assert.AreEqual(1, saved.Inventory.Runes.Single(r => r.RuneId == weaponRuneId).EquippedRunes.Count);
         Assert.AreEqual(1, saved.Inventory.Runes.Single(r => r.RuneId == armorRuneId).EquippedRunes.Count);
     }
+
+    
+    [TestMethod]
+    public void SavePlayerState_SoldWeaponWithRune_DeletesItemAndEquippedRune()
+    {
+        // Arrange
+        var playerId = SeedPlayer(NewWeapon("Fire Sword"));
+        var runeId = SeedRune(armor: false, ElementType.Fire);
+
+        var player = Reload(playerId);
+        var weapon = player.Inventory.Items.OfType<Weapon>().Single();
+
+        player.EquipRune(weapon, AddStack(player, runeId, 1));
+        player = SaveAndReload(player);
+
+        weapon = player.Inventory.Items.OfType<Weapon>().Single();
+
+        var weaponId = weapon.Id;
+        var equippedRuneId = weapon.EquippedRune!.Id;
+        var expectedGold = player.Inventory.Gold + weapon.GetSellPrice();
+
+        Assert.AreEqual(1, _context.EquippedRunes.AsNoTracking().Count());
+
+        // Act
+        player.Sell(weapon);
+        var saved = SaveAndReload(player);
+
+        // Assert
+        Assert.IsFalse(
+            saved.Inventory.Items.Any(i => i.Id == weaponId),
+            "The sold weapon should not remain in the player's inventory.");
+
+        Assert.IsFalse(
+            _context.Items.AsNoTracking().Any(i => i.Id == weaponId),
+            "The sold weapon should be deleted from the Items table.");
+
+        Assert.IsFalse(
+            _context.EquippedRunes.AsNoTracking()
+                .Any(r => r.Id == equippedRuneId),
+            "The equipped rune record should be deleted.");
+
+        Assert.IsFalse(
+            saved.Inventory.Runes.Any(r => r.RuneId == runeId),
+            "The player's final rune copy should be consumed.");
+
+        Assert.AreEqual(expectedGold, saved.Inventory.Gold);
+    }
+
+    
+    [TestMethod]
+    public void SavePlayerState_SoldArmorWithRune_DeletesItemAndEquippedRune()
+    {
+        // Arrange
+        var playerId = SeedPlayer(NewArmor("Runed Iron Armor"));
+        var runeId = SeedRune(armor: true, ElementType.Ice);
+
+        var player = Reload(playerId);
+        var armor = player.Inventory.Items.OfType<Armor>().Single();
+
+        player.EquipRune(armor, AddStack(player, runeId, 1));
+        player = SaveAndReload(player);
+
+        armor = player.Inventory.Items.OfType<Armor>().Single();
+
+        var armorId = armor.Id;
+        var equippedRuneId = armor.EquippedRune!.Id;
+        var expectedGold = player.Inventory.Gold + armor.GetSellPrice();
+
+        Assert.AreEqual(1, _context.EquippedRunes.AsNoTracking().Count());
+
+        // Act
+        player.Sell(armor);
+        var saved = SaveAndReload(player);
+
+        // Assert
+        Assert.IsFalse(
+            saved.Inventory.Items.Any(i => i.Id == armorId),
+            "The sold armor should not remain in the inventory.");
+
+        Assert.IsFalse(
+            _context.Items.AsNoTracking().Any(i => i.Id == armorId),
+            "The sold armor should be deleted from the database.");
+
+        Assert.IsFalse(
+            _context.EquippedRunes.AsNoTracking()
+                .Any(r => r.Id == equippedRuneId),
+            "The armor's equipped rune record should be deleted.");
+
+        Assert.IsFalse(
+            saved.Inventory.Runes.Any(r => r.RuneId == runeId),
+            "Selling armor should consume its final rune copy.");
+
+        Assert.AreEqual(expectedGold, saved.Inventory.Gold);
+    }
+
+
+[TestMethod]
+public void SavePlayerState_SoldRunedEquipment_PreservesOtherRuneCopies()
+{
+    // Arrange
+    var playerId = SeedPlayer(
+        NewWeapon("Fire Sword"),
+        NewWeapon("Backup Sword"));
+
+    var runeId = SeedRune(armor: false, ElementType.Fire);
+
+    var player = Reload(playerId);
+    var weapons = player.Inventory.Items
+        .OfType<Weapon>()
+        .OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    var stack = AddStack(player, runeId, quantity: 3);
+
+    player.EquipRune(weapons[0], stack);
+    player.EquipRune(weapons[1], stack);
+
+    player = SaveAndReload(player);
+
+    var weaponToSell = player.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Backup Sword");
+
+    var weaponToKeep = player.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Fire Sword");
+
+    var soldWeaponId = weaponToSell.Id;
+    var keptWeaponId = weaponToKeep.Id;
+    var soldRuneId = weaponToSell.EquippedRune!.Id;
+    var keptRuneId = weaponToKeep.EquippedRune!.Id;
+
+    // Verify the starting inventory.
+    var originalStack = player.Inventory.Runes
+        .Single(r => r.RuneId == runeId);
+
+    Assert.AreEqual(3, originalStack.Quantity);
+    Assert.AreEqual(2, originalStack.EquippedRunes.Count);
+    Assert.AreEqual(1, originalStack.GetNumberOfUnequippedCopies());
+
+    // Act
+    player.Sell(weaponToSell);
+    var saved = SaveAndReload(player);
+
+    // Assert: sold equipment and rune are gone.
+    Assert.IsFalse(
+        _context.Items.AsNoTracking()
+            .Any(i => i.Id == soldWeaponId));
+
+    Assert.IsFalse(
+        _context.EquippedRunes.AsNoTracking()
+            .Any(r => r.Id == soldRuneId));
+
+    // The other weapon still exists.
+    var remainingWeapon = saved.Inventory.Items
+        .OfType<Weapon>()
+        .Single();
+
+    Assert.AreEqual(keptWeaponId, remainingWeapon.Id);
+
+    // Its equipped rune remains intact.
+    Assert.IsNotNull(remainingWeapon.EquippedRune);
+    Assert.AreEqual(keptRuneId, remainingWeapon.EquippedRune.Id);
+    Assert.AreEqual(runeId, remainingWeapon.EquippedRune.RuneId);
+
+    // The rune inventory contains the correct quantities.
+    var remainingStack = saved.Inventory.Runes
+        .Single(r => r.RuneId == runeId);
+
+    Assert.AreEqual(2, remainingStack.Quantity);
+    Assert.AreEqual(1, remainingStack.EquippedRunes.Count);
+    Assert.AreEqual(
+        1,
+        remainingStack.GetNumberOfUnequippedCopies());
+
+    // Only the retained weapon's equipped rune row exists.
+    var equippedRows = _context.EquippedRunes
+        .AsNoTracking()
+        .ToList();
+
+    Assert.AreEqual(1, equippedRows.Count);
+    Assert.AreEqual(keptRuneId, equippedRows.Single().Id);
+    Assert.AreEqual(keptWeaponId, equippedRows.Single().WeaponId);
+}
+
+
+[TestMethod]
+public void SavePlayerState_SoldItem_ReloadPreservesGoldAndInventory()
+{
+    // Arrange
+    var playerId = SeedPlayer(
+        NewWeapon("Sword To Sell"),
+        NewWeapon("Sword To Keep"),
+        NewArmor("Armor To Keep"));
+
+    var runeId = SeedRune(armor: false, ElementType.Fire);
+
+    var player = Reload(playerId);
+
+    var weaponToSell = player.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Sword To Sell");
+
+    player.EquipRune(
+        weaponToSell,
+        AddStack(player, runeId, quantity: 1));
+
+    player = SaveAndReload(player);
+
+    weaponToSell = player.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Sword To Sell");
+
+    var startingGold = player.Inventory.Gold;
+    var salePrice = weaponToSell.GetSellPrice();
+    var expectedGold = startingGold + salePrice;
+
+    var soldItemId = weaponToSell.Id;
+
+    var remainingItemIds = player.Inventory.Items
+        .Where(i => i.Id != soldItemId)
+        .Select(i => i.Id)
+        .OrderBy(id => id)
+        .ToList();
+
+    Assert.AreEqual(2, remainingItemIds.Count);
+
+    // Act
+    player.Sell(weaponToSell);
+
+    _playerDao.SavePlayerState(player);
+    _context.ChangeTracker.Clear();
+
+    // Reload separately from the database.
+    var saved = Reload(playerId);
+
+    // Assert: correct gold balance.
+    Assert.AreEqual(
+        expectedGold,
+        saved.Inventory.Gold,
+        "The rune-enhanced sale proceeds should persist.");
+
+    // The sold item is gone.
+    Assert.IsFalse(
+        saved.Inventory.Items.Any(i => i.Id == soldItemId));
+
+    Assert.IsFalse(
+        _context.Items.AsNoTracking().Any(i => i.Id == soldItemId));
+
+    // All unrelated items remain.
+    var actualRemainingIds = saved.Inventory.Items
+        .Select(i => i.Id)
+        .OrderBy(id => id)
+        .ToList();
+
+    CollectionAssert.AreEqual(
+        remainingItemIds,
+        actualRemainingIds,
+        "Selling one item must not remove unrelated equipment.");
+
+    Assert.AreEqual(
+        1,
+        saved.Inventory.Items.OfType<Weapon>().Count());
+
+    Assert.AreEqual(
+        1,
+        saved.Inventory.Items.OfType<Armor>().Count());
+
+    // The sold rune must not remain in inventory.
+    Assert.IsFalse(
+        saved.Inventory.Runes.Any(r => r.RuneId == runeId));
+
+    Assert.AreEqual(
+        0,
+        _context.EquippedRunes.AsNoTracking().Count());
+}
 
 }

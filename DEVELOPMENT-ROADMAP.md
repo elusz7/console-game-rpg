@@ -1196,3 +1196,69 @@ For the later support-skill work, I'd keep the initial concept broad:
   One important design consideration: distinguish removing an active debuff from healing damage already suffered. A cleanse should stop future effects; it shouldn't automatically undo damage already taken.
 
 ROOM CHANGE - make entrance a type of room to make calls easier. ie if Room is Entrance, instead of if Room.Name == "Entrance"
+
+FEATURE: InTRODUCE ARMOR weight classes, ie light, medium, heavy? and restrict archetypes to only be suited for a certain class
+
+Future blacksmith feature
+I think a blacksmith is an excellent addition to the economy because it introduces a recurring maintenance expense rather than relying entirely on equipment replacement.
+
+I would distinguish the blacksmith from the merchant rather than adding another service to Senmothis.
+Proposed blacksmith mechanics
+Feature	Proposed rule
+First appearance	Floor 5
+Weapon repair	Available
+Armor repair	Available
+Maximum repaired durability	8
+Repair pricing	Increasing cost per restored point
+Broken equipment	Additional restoration surcharge
+Consumable repair	Remains available during combat
+Equipment above 8 durability	No repair needed
+Equipped runes	Unaffected by repairs
+Equipment statistics	Unaffected by repairs
+
+Broken equipment
+I prefer making broken equipment more expensive to restore rather than permanently irreparable.
+
+Permanently losing the ability to repair equipment would be particularly punishing for:
+- Equipment that has been enchanted several times.
+- Equipment with high-rarity runes.
+- Rare equipment with exceptionally good generated stats.
+- Players who run out of repair consumables during combat.
+  My suggested distinction is:
+  Equipment condition	Repair consumable	Blacksmith
+  Durability 1–7	Repair	Repair
+  Durability 8+	Repair according to current mechanics	Unavailable
+  Durability 0	Cannot repair	Restore for additional fee
+
+This gives the blacksmith a unique service that repair potions cannot replace.
+
+It also encourages preventative maintenance instead of letting the player wait until everything breaks.
+Proposed compounding repair price
+One possible starting formula is:
+\[
+C(d)=V \times 0.05 \times 1.15^d
+\]
+
+Where \(V\) is the item's value and \(d\) is its durability before restoring the next point.
+
+Each additional point costs 15% more than the previous point.
+
+For broken equipment, add a restoration surcharge of 15% of the item's value.
+
+These percentages are preliminary balancing parameters, not final recommendations.
+
+For an item worth 100 G:
+Repair	Cost
+Restore 0 → 1, including surcharge	20.00 G
+Restore 1 → 2	5.75 G
+Restore 2 → 3	6.61 G
+Restore 3 → 4	7.60 G
+Restore 4 → 5	8.75 G
+Restore 5 → 6	10.06 G
+Restore 6 → 7	11.57 G
+Restore 7 → 8	13.30 G
+
+
+
+change so that recipe and crafting is introduced in level 5? 8? another NPC that will take ingredients and craft runes for you, instead of an open-ended menu??
+if runes changes, all change monster generation to only start having elemental properties at the same level

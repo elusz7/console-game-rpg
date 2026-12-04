@@ -117,15 +117,24 @@ public class ItemDao(GameContext context) : IItemDao
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
-        var minimumLevel = Math.Max(1, level - 5);
-
-        return [.. _context.Items 
+        var coreItems = _context.Items
             .AsNoTracking()
-            .Where(item =>
-                item.IsCore &&
-                item.RequiredLevel >= 1 &&
+            .Where(item => item.IsCore && item.RequiredLevel >= 1);
+
+        var maximumFunctionalLevel = coreItems
+            .Where(item => item is Weapon || item is Armor || item is Consumable)
+            .Max(item => (int?)item.RequiredLevel) ?? 1;
+
+        var effectiveLevel = Math.Min(level, maximumFunctionalLevel);
+
+        var minimumLevel = Math.Max(1, effectiveLevel - 5);
+
+        return
+        [
+            .. coreItems.Where(item =>
                 item.RequiredLevel <= level &&
-                (item.RequiredLevel >= minimumLevel ||
-                 item is Valuable))];
+                (item is Valuable ||
+                 item.RequiredLevel >= minimumLevel))
+        ];
     }
 }

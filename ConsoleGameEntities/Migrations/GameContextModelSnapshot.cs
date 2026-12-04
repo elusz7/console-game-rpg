@@ -622,6 +622,11 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<int>("ArmorType")
                         .HasColumnType("int");
 
+                    b.Property<bool>("Cursed")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("bit")
+                        .HasColumnName("Cursed");
+
                     b.Property<int>("DefensePower")
                         .HasColumnType("int");
 
@@ -662,6 +667,11 @@ namespace ConsoleGameEntities.Migrations
 
                     b.Property<int>("AttackPower")
                         .HasColumnType("int");
+
+                    b.Property<bool>("Cursed")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("bit")
+                        .HasColumnName("Cursed");
 
                     b.Property<int>("DamageType")
                         .HasColumnType("int");

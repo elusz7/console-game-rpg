@@ -353,4 +353,519 @@ public class ItemPersistenceTests
         Assert.AreEqual(1, ownedRows.Count(i => i.Name == "New Armor"));
         Assert.AreEqual(2, player.Inventory.Items.Count);
     }
+    
+    [TestMethod]
+    public void SavePlayerState_NewCursedWeapon_PersistsCurse()
+    {
+        // Arrange
+        var id = SeedPlayer();
+        var player = Reload(id);
+
+        var weapon = NewWeapon("Cursed Sword");
+        weapon.Curse();
+
+        weapon.Inventory = player.Inventory;
+        player.Inventory.Items.Add(weapon);
+
+        Assert.AreEqual(0, weapon.Id);
+        Assert.IsTrue(weapon.IsCursed());
+
+        // Act
+        var saved = SaveAndReload(player);
+
+        // Assert
+        var persisted = saved.Inventory.Items
+            .OfType<Weapon>()
+            .Single();
+
+        Assert.IsTrue(persisted.Id > 0);
+        Assert.AreEqual("Cursed Sword", persisted.Name);
+        Assert.IsTrue(persisted.IsCursed());
+
+        Assert.AreEqual(
+            saved.Inventory.Id,
+            persisted.InventoryId);
+
+        Assert.IsFalse(persisted.IsEquipped());
+    }
+    
+    [TestMethod]
+    public void SavePlayerState_NewCursedArmor_PersistsCurse()
+    {
+        // Arrange
+        var id = SeedPlayer();
+        var player = Reload(id);
+
+        var armor = NewArmor("Cursed Armor");
+        armor.Curse();
+
+        armor.Inventory = player.Inventory;
+        player.Inventory.Items.Add(armor);
+
+        Assert.AreEqual(0, armor.Id);
+        Assert.IsTrue(armor.IsCursed());
+
+        // Act
+        var saved = SaveAndReload(player);
+
+        // Assert
+        var persisted = saved.Inventory.Items
+            .OfType<Armor>()
+            .Single();
+
+        Assert.IsTrue(persisted.Id > 0);
+        Assert.AreEqual("Cursed Armor", persisted.Name);
+        Assert.IsTrue(persisted.IsCursed());
+
+        Assert.AreEqual(
+            saved.Inventory.Id,
+            persisted.InventoryId);
+
+        Assert.IsFalse(persisted.IsEquipped());
+    }
+    
+    [TestMethod]
+    public void SavePlayerState_ExistingWeaponBecomesCursed_PersistsCurse()
+    {
+        // Arrange
+        var id = SeedPlayer(
+            NewWeapon("Original Sword"));
+
+        var player = Reload(id);
+
+        var weapon = player.Inventory.Items
+            .OfType<Weapon>()
+            .Single();
+
+        var weaponId = weapon.Id;
+
+        Assert.IsTrue(weaponId > 0);
+        Assert.IsFalse(weapon.IsCursed());
+
+        weapon.Curse();
+
+        // Act
+        var saved = SaveAndReload(player);
+
+        // Assert
+        var persisted = saved.Inventory.Items
+            .OfType<Weapon>()
+            .Single();
+
+        Assert.AreEqual(weaponId, persisted.Id);
+        Assert.AreEqual("Original Sword", persisted.Name);
+        Assert.IsTrue(persisted.IsCursed());
+
+        Assert.AreEqual(
+            1,
+            _context.Items.AsNoTracking()
+                .Count(i => i.InventoryId == saved.Inventory.Id));
+    }
+    
+    [TestMethod]
+    public void SavePlayerState_ExistingArmorBecomesCursed_PersistsCurse()
+    {
+        // Arrange
+        var id = SeedPlayer(
+            NewArmor("Original Armor"));
+
+        var player = Reload(id);
+
+        var armor = player.Inventory.Items
+            .OfType<Armor>()
+            .Single();
+
+        var armorId = armor.Id;
+
+        Assert.IsTrue(armorId > 0);
+        Assert.IsFalse(armor.IsCursed());
+
+        armor.Curse();
+
+        // Act
+        var saved = SaveAndReload(player);
+
+        // Assert
+        var persisted = saved.Inventory.Items
+            .OfType<Armor>()
+            .Single();
+
+        Assert.AreEqual(armorId, persisted.Id);
+        Assert.AreEqual("Original Armor", persisted.Name);
+        Assert.IsTrue(persisted.IsCursed());
+
+        Assert.AreEqual(
+            1,
+            _context.Items.AsNoTracking()
+                .Count(i => i.InventoryId == saved.Inventory.Id));
+    }
+    
+    [TestMethod]
+    public void SavePlayerState_PurifiedWeapon_RemainsUncursedAfterReload()
+    {
+        // Arrange
+        var cursedWeapon = NewWeapon("Cursed Sword");
+        cursedWeapon.Curse();
+
+        var id = SeedPlayer(cursedWeapon);
+        var player = Reload(id);
+
+        var weapon = player.Inventory.Items
+            .OfType<Weapon>()
+            .Single();
+
+        var weaponId = weapon.Id;
+
+        Assert.IsTrue(weapon.IsCursed());
+
+        player.Inventory.Gold = 100M;
+
+        // Act
+        weapon.Purify();
+
+        Assert.IsFalse(weapon.IsCursed());
+
+        var saved = SaveAndReload(player);
+
+        // Assert
+        var persisted = saved.Inventory.Items
+            .OfType<Weapon>()
+            .Single();
+
+        Assert.AreEqual(weaponId, persisted.Id);
+        Assert.AreEqual("Cursed Sword", persisted.Name);
+        Assert.IsFalse(persisted.IsCursed());
+
+        Assert.AreEqual(25M, persisted.Value);
+        Assert.AreEqual(10, persisted.Durability);
+        Assert.AreEqual(12, persisted.AttackPower);
+    }
+    
+    [TestMethod]
+    public void SavePlayerState_PurifiedArmor_RemainsUncursedAfterReload()
+    {
+        // Arrange
+        var cursedArmor = NewArmor("Cursed Armor");
+        cursedArmor.Curse();
+
+        var id = SeedPlayer(cursedArmor);
+        var player = Reload(id);
+
+        var armor = player.Inventory.Items
+            .OfType<Armor>()
+            .Single();
+
+        var armorId = armor.Id;
+
+        Assert.IsTrue(armor.IsCursed());
+
+        player.Inventory.Gold = 100M;
+
+        // Act
+        armor.Purify();
+
+        Assert.IsFalse(armor.IsCursed());
+
+        var saved = SaveAndReload(player);
+
+        // Assert
+        var persisted = saved.Inventory.Items
+            .OfType<Armor>()
+            .Single();
+
+        Assert.AreEqual(armorId, persisted.Id);
+        Assert.AreEqual("Cursed Armor", persisted.Name);
+        Assert.IsFalse(persisted.IsCursed());
+
+        Assert.AreEqual(30M, persisted.Value);
+        Assert.AreEqual(10, persisted.Durability);
+        Assert.AreEqual(8, persisted.DefensePower);
+        Assert.AreEqual(4, persisted.Resistance);
+    }
+    
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void SavePlayerState_PurifiedEquipment_PreservesGoldDeduction(
+        bool isWeapon)
+    {
+        // Arrange
+        Item item = isWeapon
+            ? NewWeapon("Cursed Sword")
+            : NewArmor("Cursed Armor");
+
+        switch (item)
+        {
+            case Weapon weapon:
+                weapon.Curse();
+                break;
+
+            case Armor armor:
+                armor.Curse();
+                break;
+        }
+
+        var id = SeedPlayer(item);
+        var player = Reload(id);
+
+        player.Inventory.Gold = 100.75M;
+
+        var equipment = player.Inventory.Items.Single();
+        var equipmentId = equipment.Id;
+
+        // Act
+        switch (equipment)
+        {
+            case Weapon weapon:
+                Assert.IsTrue(weapon.IsCursed());
+                weapon.Purify();
+                break;
+
+            case Armor armor:
+                Assert.IsTrue(armor.IsCursed());
+                armor.Purify();
+                break;
+        }
+
+        // Weapon: 25 * 0.50 = 12.50 G.
+        // Armor: 30 * 0.50 = 15.00 G.
+        var expectedGold = isWeapon
+            ? 88.25M
+            : 85.75M;
+
+        Assert.AreEqual(
+            expectedGold,
+            player.Inventory.Gold);
+
+        var saved = SaveAndReload(player);
+
+        // Assert
+        Assert.AreEqual(
+            expectedGold,
+            saved.Inventory.Gold);
+
+        var persisted = saved.Inventory.Items.Single();
+
+        Assert.AreEqual(equipmentId, persisted.Id);
+
+        switch (persisted)
+        {
+            case Weapon weapon:
+                Assert.IsFalse(weapon.IsCursed());
+                break;
+
+            case Armor armor:
+                Assert.IsFalse(armor.IsCursed());
+                break;
+
+            default:
+                Assert.Fail("Unexpected persisted equipment type.");
+                break;
+        }
+    }
+    
+    [TestMethod]
+public void SavePlayerState_MixedCursedAndUncursedEquipment_PreservesIndividualStates()
+{
+    // Arrange
+    var cursedWeapon = NewWeapon("Cursed Sword");
+    var normalWeapon = NewWeapon("Normal Sword");
+
+    var cursedArmor = NewArmor("Cursed Armor");
+    var normalArmor = NewArmor("Normal Armor");
+
+    cursedWeapon.Curse();
+    cursedArmor.Curse();
+
+    var id = SeedPlayer(
+        cursedWeapon,
+        normalWeapon,
+        cursedArmor,
+        normalArmor);
+
+    var player = Reload(id);
+
+    // Verify initial persisted states.
+    Assert.IsTrue(
+        player.Inventory.Items
+            .OfType<Weapon>()
+            .Single(w => w.Name == "Cursed Sword")
+            .IsCursed());
+
+    Assert.IsFalse(
+        player.Inventory.Items
+            .OfType<Weapon>()
+            .Single(w => w.Name == "Normal Sword")
+            .IsCursed());
+
+    Assert.IsTrue(
+        player.Inventory.Items
+            .OfType<Armor>()
+            .Single(a => a.Name == "Cursed Armor")
+            .IsCursed());
+
+    Assert.IsFalse(
+        player.Inventory.Items
+            .OfType<Armor>()
+            .Single(a => a.Name == "Normal Armor")
+            .IsCursed());
+
+    // Reverse the curse states before saving again.
+    player.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Cursed Sword")
+        .TargetCursed();
+
+    player.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Normal Sword")
+        .Curse();
+
+    player.Inventory.Items
+        .OfType<Armor>()
+        .Single(a => a.Name == "Cursed Armor")
+        .TargetCursed();
+
+    player.Inventory.Items
+        .OfType<Armor>()
+        .Single(a => a.Name == "Normal Armor")
+        .Curse();
+
+    var originalIds = player.Inventory.Items
+        .Select(item => item.Id)
+        .ToList();
+
+    // Act
+    var saved = SaveAndReload(player);
+
+    // Assert
+    Assert.AreEqual(4, saved.Inventory.Items.Count);
+
+    Assert.IsFalse(
+        saved.Inventory.Items
+            .OfType<Weapon>()
+            .Single(w => w.Name == "Cursed Sword")
+            .IsCursed());
+
+    Assert.IsTrue(
+        saved.Inventory.Items
+            .OfType<Weapon>()
+            .Single(w => w.Name == "Normal Sword")
+            .IsCursed());
+
+    Assert.IsFalse(
+        saved.Inventory.Items
+            .OfType<Armor>()
+            .Single(a => a.Name == "Cursed Armor")
+            .IsCursed());
+
+    Assert.IsTrue(
+        saved.Inventory.Items
+            .OfType<Armor>()
+            .Single(a => a.Name == "Normal Armor")
+            .IsCursed());
+
+    CollectionAssert.AreEquivalent(
+        originalIds,
+        saved.Inventory.Items
+            .Select(item => item.Id)
+            .ToList());
+}
+
+[TestMethod]
+public void SavePlayerState_EquippedCursedEquipment_PreservesEquipmentAndCurse()
+{
+    // Arrange
+    var id = SeedPlayer(
+        NewWeapon("Equipped Sword"),
+        NewArmor("Equipped Armor"),
+        NewWeapon("Spare Sword"),
+        NewArmor("Spare Armor"));
+
+    var player = _playerDao.GetPlayerByIdNoTracking(id);
+
+    Assert.IsNotNull(player);
+
+    var weapon = player.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Equipped Sword");
+
+    var armor = player.Inventory.Items
+        .OfType<Armor>()
+        .Single(a => a.Name == "Equipped Armor");
+
+    var weaponId = weapon.Id;
+    var armorId = armor.Id;
+
+    // Equip before applying curses so that the normal
+    // equipment operation does not trigger the curse effect.
+    player.Equip(weapon);
+    player.Equip(armor);
+
+    weapon.Curse();
+    armor.Curse();
+
+    Assert.IsTrue(weapon.IsEquipped());
+    Assert.IsTrue(armor.IsEquipped());
+
+    Assert.IsTrue(weapon.IsCursed());
+    Assert.IsTrue(armor.IsCursed());
+
+    var originalMaxHealth = player.MaxHealth;
+
+    // Act
+    _playerDao.SavePlayerState(player);
+
+    _context.ChangeTracker.Clear();
+
+    var saved = _playerDao.GetPlayerByIdNoTracking(id);
+
+    // Assert
+    Assert.IsNotNull(saved);
+
+    var persistedWeapon = saved.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Id == weaponId);
+
+    var persistedArmor = saved.Inventory.Items
+        .OfType<Armor>()
+        .Single(a => a.Id == armorId);
+
+    Assert.IsTrue(persistedWeapon.IsEquipped());
+    Assert.IsTrue(persistedArmor.IsEquipped());
+
+    Assert.IsTrue(persistedWeapon.IsCursed());
+    Assert.IsTrue(persistedArmor.IsCursed());
+
+    // Verify runtime equipment reconstruction.
+    Assert.AreEqual(2, saved.Equipment.Count);
+
+    Assert.AreSame(
+        persistedWeapon,
+        saved.Equipment.OfType<Weapon>().Single());
+
+    Assert.AreSame(
+        persistedArmor,
+        saved.Equipment.OfType<Armor>().Single());
+
+    // Loading equipment must not trigger the curse effect.
+    Assert.AreEqual(originalMaxHealth, saved.MaxHealth);
+
+    // Unequipped items must remain unequipped and uncursed.
+    var spareWeapon = saved.Inventory.Items
+        .OfType<Weapon>()
+        .Single(w => w.Name == "Spare Sword");
+
+    var spareArmor = saved.Inventory.Items
+        .OfType<Armor>()
+        .Single(a => a.Name == "Spare Armor");
+
+    Assert.IsFalse(spareWeapon.IsEquipped());
+    Assert.IsFalse(spareWeapon.IsCursed());
+
+    Assert.IsFalse(spareArmor.IsEquipped());
+    Assert.IsFalse(spareArmor.IsCursed());
+}
+
+
 }

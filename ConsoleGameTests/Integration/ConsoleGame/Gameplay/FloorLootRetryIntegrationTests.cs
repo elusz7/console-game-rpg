@@ -3,6 +3,7 @@ using ConsoleGame.GameDao;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes.Recipes;
@@ -112,9 +113,15 @@ public class FloorLootRetryIntegrationTests
         var factory = new Mock<IFloorFactory>();
         factory.Setup(f => f.CreateFloor(player.Level + 1, true, false))
             .Returns(nextFloor);
+
+        var randomProviderMock = new Mock<IRandomProvider>();
+        randomProviderMock
+            .Setup(r => r.NextDouble())
+            .Returns(0.0);
+        
         var service = new FloorProgressionService(
             factory.Object,
-            new LootService(new MonsterDropDao(_context)));
+            new LootService(new MonsterDropDao(_context), randomProviderMock.Object));
 
         var startingLevel = player.Level;
         var startingInventory = player.Inventory;

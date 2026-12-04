@@ -266,8 +266,7 @@ public class InventoryTests
 
         inventory.AddItem(item);
 
-        var expectedGold =
-            inventory.Gold + (int)Math.Round(item.GetSellPrice());
+        var expectedGold = inventory.Gold + item.GetSellPrice();
 
         inventory.Sell(item);
 
@@ -389,7 +388,7 @@ public class InventoryTests
         extraConsumable.ConsumableType = ModelEnums.ConsumableType.Health;
 
         // Act
-        Assert.ThrowsException<InventoryException>(
+        Assert.ThrowsException<ConsumableCapacityException>(
             () => inventory.AddItem(extraConsumable));
 
         // Assert

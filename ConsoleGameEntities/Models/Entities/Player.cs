@@ -476,7 +476,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         {
             Inventory.AddItem(loot);
         }
-        catch (Exception ex) when (ex is ItemException or InventoryException)
+        catch (Exception ex) when (ex is ItemException or InventoryException or OverflowException)
         {
             monster.SetLoot(loot);
             throw new TreasureException(ex.Message, ex);

@@ -128,8 +128,6 @@ public static class Startup
         services.AddTransient<AdventureService>();
         // Handles player leveling, automatic loot, and floor transitions.
         services.AddTransient<FloorProgressionService>();
-        // Handles player movement and room-related monster cleanup.
-        services.AddTransient<RoomNavigationService>();
         // Handles monster treasure collection and monster cleanup.
         services.AddTransient<ILootService, LootService>();
         // Handles saving campaign progress when a campaign ends.

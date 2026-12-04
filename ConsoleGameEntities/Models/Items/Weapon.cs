@@ -138,11 +138,19 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     
     public override decimal GetSellPrice()
     {
-        var durabilityBonus = Durability <= 0
-            ? -0.25M
-            : Math.Min(Durability * 0.02M, 0.15M);
+        const decimal minimumResaleMultiplier = 0.35M;
+        const decimal maximumResaleMultiplier = 0.75M;
+        const decimal referenceDurability = 8M;
 
-        var resaleMultiplier = 0.60M + durabilityBonus;
+        var durabilityRatio = Math.Clamp(
+            Durability / referenceDurability,
+            0M,
+            1M);
+
+        var resaleMultiplier =
+            minimumResaleMultiplier +
+            (maximumResaleMultiplier -
+             minimumResaleMultiplier) * durabilityRatio;
 
         var itemValue = Value * resaleMultiplier;
 

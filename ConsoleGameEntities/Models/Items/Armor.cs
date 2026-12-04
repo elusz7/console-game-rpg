@@ -63,7 +63,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
             throw new ItemReforgeException("Reforge attempt failed.");
         }
 
-        var newDefensePower = _random.Next(totalPower);
+        var newDefensePower = _random.Next(0, checked(totalPower + 1));
         var newResistance = totalPower - newDefensePower;
 
         if (newDefensePower == DefensePower && newResistance == Resistance)
@@ -186,11 +186,19 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     
     public override decimal GetSellPrice()
     {
-        var durabilityBonus = Durability <= 0
-            ? -0.25M
-            : Math.Min(Durability * 0.02M, 0.15M);
+        const decimal minimumResaleMultiplier = 0.35M;
+        const decimal maximumResaleMultiplier = 0.75M;
+        const decimal referenceDurability = 8M;
 
-        var resaleMultiplier = 0.60M + durabilityBonus;
+        var durabilityRatio = Math.Clamp(
+            Durability / referenceDurability,
+            0M,
+            1M);
+
+        var resaleMultiplier =
+            minimumResaleMultiplier +
+            (maximumResaleMultiplier -
+             minimumResaleMultiplier) * durabilityRatio;
 
         var itemValue = Value * resaleMultiplier;
 

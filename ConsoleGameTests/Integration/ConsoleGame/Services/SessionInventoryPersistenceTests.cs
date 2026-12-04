@@ -264,7 +264,11 @@ public class SessionInventoryPersistenceTests
         };
         var session = Session(player);
         session.CurrentFloor.Monsters.Add(monster);
-        var lootService = new LootService(new MonsterDropDao(_context));
+        var randomProviderMock = new Mock<IRandomProvider>();
+        randomProviderMock
+            .Setup(r => r.NextDouble())
+            .Returns(0.0);
+        var lootService = new LootService(new MonsterDropDao(_context), randomProviderMock.Object);
 
         lootService.LootMonster(session, monster);
 

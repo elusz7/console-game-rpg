@@ -25,9 +25,17 @@ public class InventoryRune
     
     public void RemoveEquippedRune(EquippedRune rune)
     {
-        if (!EquippedRunes.Remove(rune))
-            throw new RuneNotFoundException("The equipped rune does not exist in this inventory!");
+        ArgumentNullException.ThrowIfNull(rune);
 
+        if (!EquippedRunes.Contains(rune))
+            throw new RuneNotFoundException(
+                "The equipped rune does not exist in this inventory!");
+
+        if (Quantity < EquippedRunes.Count)
+            throw new InventoryException(
+                "Rune quantity is less than the number of equipped copies.");
+
+        EquippedRunes.Remove(rune);
         Quantity--;
     }
     

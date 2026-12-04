@@ -3,67 +3,83 @@ using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes.Recipes;
 
 namespace ConsoleGame.Services;
 
-public class LootService(IMonsterDropDao monsterDropDao) : ILootService
+public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomProvider) : ILootService
 {
-    private readonly IMonsterDropDao _monsterDropDao = monsterDropDao;
+    private readonly IMonsterDropDao _monsterDropDao = monsterDropDao ?? throw new ArgumentNullException(nameof(monsterDropDao));
+    private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
-    // Transfers a monster's treasure and removes the monster
-    // from the room and floor after the attempt.
-    public void LootMonster(GameSession session, IMonster monster)
+    /// <summary>
+    /// Collects outstanding rewards from a defeated monster.
+    /// Physical treasure is collected only when requested.
+    /// Fully looted monsters are removed from their room and floor.
+    /// </summary>
+    /// <param name="session">The current game session.</param>
+    /// <param name="monster">The defeated monster to loot.</param>
+    /// <param name="collectTreasure">
+    /// Whether to collect physical treasure in addition to
+    /// gold and crafting ingredients.
+    /// </param>
+    public void LootMonster(GameSession session, IMonster monster, bool collectTreasure = true)
     {
-        ArgumentNullException.ThrowIfNull(session);
-        ArgumentNullException.ThrowIfNull(monster);
-
-        if (monster.CurrentHealth >= 1)
-            throw new TreasureException(
-                $"You think it might be better to defeat " +
-                $"{monster.Name} before trying to take its treasure.");
+        ValidateLootRequest(session, monster);
 
         try
         {
-            if (monster is BossMonster boss)
-            {
-                LootGoldFromBoss(boss, session.Player, session.CurrentFloor.IsBossOnlyFloor);
-            }
+            CollectMonsterRewards(session, monster);
 
-            if (!monster.IngredientsLooted)
+            if (collectTreasure && !monster.TreasureLooted)
             {
-                LootIngredientsFromMonster(monster, session.Player);
-
-                monster.IngredientsLooted = true;
-            }
-
-            if (!monster.TreasureLooted)
-            {
-                if (monster.Treasure is null)
-                {
-                    monster.TreasureLooted = true;
-                }
-                else
+                if (monster.Treasure is not null)
                 {
                     session.Player.Loot(monster);
-                    monster.TreasureLooted = true;
                 }
+
+                monster.TreasureLooted = true;
             }
         }
         finally
         {
-            var goldLootComplete = monster is not BossMonster boss || boss.GoldLooted;
+            RemoveMonsterIfFullyLooted(session, monster);
+        }
+    }
+    
+    private static void ValidateLootRequest(GameSession session, IMonster monster)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(monster);
 
-            if (monster is { TreasureLooted: true, IngredientsLooted: true } && goldLootComplete)
-            {
-                session.Player.CurrentRoom?.Monsters.RemoveAll(
-                    existingMonster => ReferenceEquals(existingMonster, monster));
+        if (monster.CurrentHealth > 0)
+        {
+            throw new TreasureException(
+                $"You think it might be better to defeat " +
+                $"{monster.Name} before trying to take its treasure.");
+        }
+    }
+    
+    private void CollectMonsterRewards(GameSession session, IMonster monster)
+    {
+        if (monster is BossMonster boss)
+        {
+            LootGoldFromBoss(
+                boss,
+                session.Player,
+                session.CurrentFloor.IsBossOnlyFloor);
+        }
 
-                session.CurrentFloor.Monsters.RemoveAll(
-                    existingMonster => ReferenceEquals(existingMonster, monster));
-            }
+        if (!monster.IngredientsLooted)
+        {
+            LootIngredientsFromMonster(
+                monster,
+                session.Player);
+
+            monster.IngredientsLooted = true;
         }
     }
 
@@ -87,7 +103,7 @@ public class LootService(IMonsterDropDao monsterDropDao) : ILootService
         {
             var dropChance = Math.Clamp((double)drop.DropRate + monster.Level * 2.0, 0.0, 100.0);
 
-            if (Random.Shared.NextDouble() * 100 < dropChance)
+            if (_random.NextDouble() * 100 < dropChance)
             {
                 ingredientsToAward.Add(drop.Ingredient);
             }
@@ -141,5 +157,35 @@ public class LootService(IMonsterDropDao monsterDropDao) : ILootService
         boss.GoldLooted = true;
 
         player.AddActionItem($"You collected {reward} gold from {boss.Name}!");
+    }
+    
+    private static void RemoveMonsterIfFullyLooted(
+        GameSession session,
+        IMonster monster)
+    {
+        var goldLootComplete =
+            monster is not BossMonster boss ||
+            boss.GoldLooted;
+
+        var treasureLootComplete =
+            monster.TreasureLooted ||
+            monster.Treasure is null;
+
+        if (!monster.IngredientsLooted ||
+            !treasureLootComplete ||
+            !goldLootComplete)
+        {
+            return;
+        }
+
+        monster.TreasureLooted = true;
+
+        monster.Room?.Monsters.RemoveAll(
+            existingMonster =>
+                ReferenceEquals(existingMonster, monster));
+
+        session.CurrentFloor.Monsters.RemoveAll(
+            existingMonster =>
+                ReferenceEquals(existingMonster, monster));
     }
 }

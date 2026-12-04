@@ -79,7 +79,13 @@ public class MerchantHelper(
             }
             catch (OverweightException)
             {
-                _outputManager.WriteLine($"You cannot carry {item.Name}, so the gift was skipped.", ConsoleColor.Yellow);
+                _outputManager.WriteLine($"You cannot carry {item.Name}, so the gift was skipped.",
+                    ConsoleColor.Yellow);
+            }
+            catch (ConsumableCapacityException)
+            {
+                _outputManager.WriteLine($"You cannot carry {item.Name}, so the gift was skipped.",
+                    ConsoleColor.Yellow);
             }
         }
     }

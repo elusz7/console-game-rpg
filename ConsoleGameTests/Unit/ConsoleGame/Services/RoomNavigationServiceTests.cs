@@ -14,10 +14,7 @@ public class RoomNavigationServiceTests
 {
     // Mocks the item factory used when refreshing merchant inventory.
     private readonly Mock<IItemFactory> _itemFactoryMock = new();
-    private Mock<IRandomProvider> _randomProvider = new();
-
-    // The service being tested.
-    private readonly RoomNavigationService _service = new();
+    private readonly Mock<IRandomProvider> _randomProvider = new();
 
     // Creates a player with an initialized inventory and archetype.
     private static Player CreatePlayer()
@@ -77,7 +74,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Act
-        _service.ChangeCurrentRoom(session, "North");
+        RoomNavigationService.ChangeCurrentRoom(session, "North");
 
         // Assert
         Assert.AreSame(northRoom, player.CurrentRoom);
@@ -101,7 +98,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Verify that invalid movement throws an InvalidOperationException.
-        Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
+        Assert.ThrowsException<InvalidOperationException>(() => RoomNavigationService.ChangeCurrentRoom(session, "North"));
 
         // Confirm the player remains in the original room.
         Assert.AreSame(entrance, player.CurrentRoom);
@@ -131,7 +128,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Act
-        _service.ChangeCurrentRoom(session, "North");
+        RoomNavigationService.ChangeCurrentRoom(session, "North");
 
         // Assert
         Assert.AreSame(nextRoom, player.CurrentRoom);
@@ -146,7 +143,7 @@ public class RoomNavigationServiceTests
     public void ChangeCurrentRoom_NullSession_ThrowsArgumentNullException()
     {
         // Act
-        Assert.ThrowsException<ArgumentNullException>(() => _service.ChangeCurrentRoom(null!, "North"));
+        Assert.ThrowsException<ArgumentNullException>(() => RoomNavigationService.ChangeCurrentRoom(null!, "North"));
 
         // Assert
         _itemFactoryMock.Verify(
@@ -182,7 +179,7 @@ public class RoomNavigationServiceTests
         var originalInventory = player.Inventory;
 
         // Act
-        Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
+        Assert.ThrowsException<InvalidOperationException>(() => RoomNavigationService.ChangeCurrentRoom(session, "North"));
 
         // Assert
         Assert.AreSame(originalRoom, player.CurrentRoom);
