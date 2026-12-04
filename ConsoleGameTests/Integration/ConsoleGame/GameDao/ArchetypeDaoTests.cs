@@ -125,7 +125,7 @@ public class ArchetypeDaoTests
         var archetype = CreateArchetype("Test Warrior", ArchetypeType.Martial);
         _archetypeDao.AddArchetype(archetype);
 
-        archetype.LevelUp(5);
+        archetype.LevelUpWithHealthIncrease(5);
         
         archetype.Name = "Updated Warrior";
         archetype.Description = "An updated warrior archetype.";

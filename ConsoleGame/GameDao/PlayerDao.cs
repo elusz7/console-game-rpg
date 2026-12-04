@@ -12,26 +12,125 @@ namespace ConsoleGame.GameDao;
 
 public class PlayerDao(GameContext context) : IPlayerDao
 {
-    private readonly GameContext _context = context;
+    private readonly GameContext _context = context ?? throw new ArgumentNullException(nameof(context));
 
     public void AddPlayer(Player player)
     {
-        _context.Players.Add(player);
-        _context.SaveChanges();
+        ArgumentNullException.ThrowIfNull(player);
 
-        // The runtime player is managed separately during gameplay.
-        // Detach the entire graph so generated runtime objects
-        // are not accidentally tracked by EF Core.
-        foreach (var entry in _context.ChangeTracker
-                     .Entries()
-                     .Where(e => e.Entity == player ||
-                                 e.Entity == player.Inventory ||
-                                 e.Entity is Item item &&
-                                 item.InventoryId == player.Inventory.Id)
-                     .ToList())
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(
+            player.Level);
+
+        var runtimeArchetype = player.Archetype;
+        var originalArchetypeId = player.ArchetypeId;
+
+        // Resolve the original archetype definition.
+        var archetypeId = player.ArchetypeId > 0
+            ? player.ArchetypeId
+            : runtimeArchetype?.Id ?? 0;
+
+        var existingDefinition = archetypeId > 0;
+
+        Archetype definition;
+
+        if (existingDefinition)
+        {
+            definition = _context.Archetypes
+                             .Include(a => a.Skills)
+                             .SingleOrDefault(a => a.Id == archetypeId)
+                         ?? throw new InvalidOperationException($"Archetype {archetypeId} could not be found.");
+        }
+        else
+        {
+            definition = runtimeArchetype
+                         ?? throw new InvalidOperationException("A player must have an archetype.");
+        }
+
+        // Prepare the independent runtime archetype before
+        // committing anything to the database.
+        var gameplayArchetype =
+            existingDefinition &&
+            runtimeArchetype != null &&
+            !ReferenceEquals(runtimeArchetype, definition)
+                ? runtimeArchetype
+                : definition.CreateRuntimeArchetype(player.Level);
+
+        try
+        {
+            // Only persist the original archetype definition.
+            player.Archetype = definition;
+            player.ArchetypeId = definition.Id;
+
+            _context.Players.Add(player);
+            _context.SaveChanges();
+        }
+        finally
+        {
+            DetachPlayerGraph(player);
+
+            // Restore the original runtime reference.
+            player.Archetype = runtimeArchetype ?? definition;
+            player.ArchetypeId = originalArchetypeId;
+        }
+
+        // Synchronize the generated definition ID if necessary.
+        gameplayArchetype.Id = definition.Id;
+
+        player.Archetype = gameplayArchetype;
+        player.ArchetypeId = definition.Id;
+    }
+    
+    private void DetachPlayerGraph(Player player)
+    {
+        var inventory = player.Inventory;
+
+        var entries = _context.ChangeTracker
+            .Entries()
+            .Where(entry =>
+                ReferenceEquals(entry.Entity, player) ||
+                ReferenceEquals(entry.Entity, inventory) ||
+                (
+                    entry.Entity is Item item &&
+                    (
+                        ReferenceEquals(item.Inventory, inventory) ||
+                        inventory.Id > 0 &&
+                        item.InventoryId == inventory.Id
+                    ) ||
+                    entry.Entity is InventoryRune rune &&
+                    inventory.Runes.Any(r =>
+                        ReferenceEquals(r, rune)) ||
+                    entry.Entity is InventoryIngredient ingredient &&
+                    inventory.Ingredients.Any(i =>
+                        ReferenceEquals(i, ingredient)) ||
+                    entry.Entity is EquippedRune equippedRune &&
+                    inventory.Runes.Any(r =>
+                        r.EquippedRunes.Any(e =>
+                            ReferenceEquals(e, equippedRune)))
+                ))
+            .ToList();
+
+        foreach (var entry in entries)
         {
             entry.State = EntityState.Detached;
         }
+    }
+    
+    private IQueryable<Player> PlayerGraph()
+    {
+        return _context.Players
+            .Include(p => p.Inventory)
+                .ThenInclude(i => i.Items)
+            .Include(p => p.Inventory)
+                .ThenInclude(i => i.Runes)
+                    .ThenInclude(ir => ir.Rune)
+            .Include(p => p.Inventory)
+                .ThenInclude(i => i.Runes)
+                    .ThenInclude(ir => ir.EquippedRunes)
+            .Include(p => p.Inventory)
+                .ThenInclude(i => i.Ingredients)
+                    .ThenInclude(ii => ii.Ingredient)
+            .Include(p => p.Archetype)
+                .ThenInclude(a => a.Skills);
     }
 
     public void UpdatePlayer(Player player)
@@ -42,27 +141,36 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
     public void DeletePlayer(Player player)
     {
-        _context.Players.Remove(player);
+        ArgumentNullException.ThrowIfNull(player);
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(player.Id);
+
+        // Resolve the tracked database entity rather than
+        // attaching the detached gameplay graph.
+        var dbPlayer = _context.Players.Find(player.Id)
+                       ?? throw new InvalidOperationException($"Player with ID {player.Id} could not be found.");
+
+        _context.Players.Remove(dbPlayer);
         _context.SaveChanges();
     }
 
     public Player? GetPlayerByName(string name)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
         var normalizedName = name.ToUpperInvariant();
 
-        var player = _context.Players
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Items)
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Runes)
-            .ThenInclude(ir => ir.Rune)
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Runes)
-            .ThenInclude(ir => ir.EquippedRunes)
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Ingredients)
-            .ThenInclude(ii => ii.Ingredient)
-            .FirstOrDefault(p => p.Name.ToUpper() == normalizedName);
+        var player = PlayerGraph().FirstOrDefault(p => p.Name.ToUpper() == normalizedName);
+
+        player?.RebuildEquipment();
+
+        return player;
+    }
+    
+    public Player? GetPlayerById(int id)
+    {
+        var player = PlayerGraph()
+            .FirstOrDefault(p => p.Id == id);
 
         player?.RebuildEquipment();
 
@@ -71,40 +179,39 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
     public Player? GetPlayerByIdNoTracking(int playerId)
     {
-        var player = _context.Players
+        var player = PlayerGraph()
             .AsNoTrackingWithIdentityResolution()
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Items)
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Runes)
-            .ThenInclude(ir => ir.Rune)
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Runes)
-            .ThenInclude(ir => ir.EquippedRunes)
-            .Include(p => p.Inventory)
-            .ThenInclude(i => i.Ingredients)
-            .ThenInclude(ii => ii.Ingredient)
-            .Include(p => p.Archetype)
-            .ThenInclude(a => a.Skills)
             .FirstOrDefault(p => p.Id == playerId);
 
-        player?.RebuildEquipment();
+        if (player == null)
+            return null;
+
+        // Reconstruct progression from the original
+        // archetype definition and persisted player level.
+        player.Archetype = player.Archetype.CreateRuntimeArchetype(player.Level);
+
+        player.RebuildEquipment();
 
         return player;
     }
 
     public List<Player> GetAllPlayers(string name)
     {
-        return
-        [
-            .. _context.Players
-                .Where(p => EF.Functions.Like(p.Name, $"%{name}%"))
-        ];
+        return _context.Players
+            .Include(p => p.Archetype)
+            .Include(p => p.Inventory)
+            .Where(p => EF.Functions.Like(
+                p.Name,
+                $"%{name}%"))
+            .ToList();
     }
 
     public List<Player> GetAllPlayers()
     {
-        return [.. _context.Players];
+        return _context.Players
+            .Include(p => p.Archetype)
+            .Include(p => p.Inventory)
+            .ToList();
     }
 
     public List<Archetype> GetDistinctPlayerArchetypes()
@@ -137,15 +244,20 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
     public void SavePlayerState(Player player)
     {
-        // Find the existing player, including their tracked inventory and items.
-        var dbPlayer = GetPlayerByName(player.Name);
+        ArgumentNullException.ThrowIfNull(player);
 
-        // If this is a new player, insert the complete player graph.
-        if (dbPlayer == null)
+        // A genuinely new player has not received a database ID.
+        if (player.Id == 0)
         {
             AddPlayer(player);
             return;
         }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(player.Id);
+
+        // Load the tracked persistence representation.
+        var dbPlayer = GetPlayerById(player.Id)
+                       ?? throw new InvalidOperationException($"Player with ID {player.Id} could not be found.");
 
         // Copy the player's current progression and stats.
         dbPlayer.Level = player.Level;
@@ -154,6 +266,8 @@ public class PlayerDao(GameContext context) : IPlayerDao
         // Synchronize inventory properties.
         dbPlayer.Inventory.Capacity = player.Inventory.Capacity;
         dbPlayer.Inventory.Gold = player.Inventory.Gold;
+
+        // Continue with your existing inventory synchronization.
 
         // Remove saved items that are no longer in the current inventory.
         var itemsToRemove = dbPlayer.Inventory.Items

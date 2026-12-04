@@ -15,6 +15,7 @@ public interface IPlayerDao
     void UpdatePlayer(Player player);
     void DeletePlayer(Player player);
     Player? GetPlayerByName(string name);
+    Player? GetPlayerById(int id);
     Player? GetPlayerByIdNoTracking(int playerId);
     List<Player> GetAllPlayers(string name);
     List<Player> GetAllPlayers();

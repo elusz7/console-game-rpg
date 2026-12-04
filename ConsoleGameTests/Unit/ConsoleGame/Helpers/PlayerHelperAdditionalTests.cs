@@ -77,13 +77,22 @@ public class PlayerHelperAdditionalTests
     [TestMethod]
     public void InitializePlayer_Campaign_CreatesAndPersistsCharacter()
     {
+        // Arrange
         var archetype = NewArchetype();
         archetype.Id = 7;
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))
+
+        _input.Setup(x => x.ReadString(
+                It.IsAny<string>(),
+                It.IsAny<string[]?>()))
             .Returns("New Hero");
-        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
+
+        _archetypes.Setup(x => x.GetAllArchetypes())
+            .Returns([archetype]);
+
         SelectArchetype(archetype);
+
         Player? inserted = null;
+
         _players.Setup(x => x.AddPlayer(It.IsAny<Player>()))
             .Callback<Player>(player =>
             {
@@ -92,20 +101,50 @@ public class PlayerHelperAdditionalTests
                 player.Inventory.Id = 34;
             });
 
+        // Act
         var result = _sut.InitializePlayer(campaign: true);
 
+        // Assert
         Assert.IsNotNull(result);
         Assert.AreSame(inserted, result);
+
         Assert.AreEqual("New Hero", result.Name);
         Assert.AreEqual(1, result.Level);
-        Assert.AreSame(archetype, result.Archetype);
+
+        // The runtime archetype must be independent.
+        Assert.AreNotSame(archetype, result.Archetype);
+
+        // The original archetype identity must be preserved.
         Assert.AreEqual(archetype.Id, result.ArchetypeId);
+        Assert.AreEqual(archetype.Id, result.Archetype.Id);
+
+        // Starting archetype stats must be preserved.
+        Assert.AreEqual(archetype.ArchetypeType, result.Archetype.ArchetypeType);
+        Assert.AreEqual(archetype.HealthBase, result.Archetype.HealthBase);
+        Assert.AreEqual(archetype.AttackBonus, result.Archetype.AttackBonus);
+        Assert.AreEqual(archetype.MagicBonus, result.Archetype.MagicBonus);
+        Assert.AreEqual(archetype.DefenseBonus, result.Archetype.DefenseBonus);
+        Assert.AreEqual(archetype.ResistanceBonus, result.Archetype.ResistanceBonus);
+        Assert.AreEqual(archetype.Speed, result.Archetype.Speed);
+        Assert.AreEqual(archetype.MaxResource, result.Archetype.MaxResource);
+        Assert.AreEqual(archetype.RecoveryRate, result.Archetype.RecoveryRate);
+
+        // Skill collections must also be independent.
+        Assert.AreNotSame(archetype.Skills, result.Archetype.Skills);
+        Assert.AreEqual(archetype.Skills.Count, result.Archetype.Skills.Count);
+
+        // Verify player initialization.
         Assert.AreSame(result, result.Inventory.Player);
         Assert.AreEqual(result.MaxHealth, result.CurrentHealth);
-        Assert.AreEqual(archetype.MaxResource, archetype.CurrentResource);
+        Assert.AreEqual(result.Archetype.MaxResource, result.Archetype.CurrentResource);
+
+        // Verify persistence IDs.
         Assert.AreEqual(21, result.Id);
         Assert.AreEqual(34, result.Inventory.Id);
-        _players.Verify(x => x.AddPlayer(result), Times.Once);
+
+        _players.Verify(
+            x => x.AddPlayer(result),
+            Times.Once);
     }
 
     [TestMethod]
@@ -144,7 +183,7 @@ public class PlayerHelperAdditionalTests
     }
 
     [TestMethod]
-    public void InitializePlayer_Adventure_ReconstructsArchetypeStats()
+    public void InitializePlayer_Adventure_PreservesReconstructedArchetypeStats()
     {
         var player = NewInitializedPlayer();
         player.LevelUp();

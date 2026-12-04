@@ -140,7 +140,7 @@ public class GeneralTests
         Assert.AreEqual(5, result.Level);
         Assert.AreEqual(75, result.MaxHealth);
     }
-    
+
     [TestMethod]
     public void UpdatePlayer_DetachedPlayer_DoesNotPersistChanges()
     {
@@ -844,15 +844,27 @@ public class GeneralTests
         Assert.AreEqual(0, resultList.Count);
     }
 
-    [TestMethod]
-    public void DetachedArchetype_ReconstructsProgressionWithoutChangingDatabase()
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void DetachedArchetype_ReconstructsProgressionWithoutChangingDatabase(
+        ArchetypeType archetypeType)
     {
         // Arrange
-        var archetype = CreateArchetype("Warrior", ArchetypeType.Martial);
-        var player = CreatePlayer("TestPlayer", archetype, CreateInventory(150));
+        var archetype = CreateArchetype("Test Archetype", archetypeType);
+        var player = CreatePlayer(
+            "TestPlayer", archetype, CreateInventory(150));
 
         player.Level = 5;
         player.MaxHealth = 150;
+
+        // Calculate expected progression independently of the DAO.
+        var expectedArchetype = archetype.Clone();
+
+        for (var level = 2; level <= player.Level; level++)
+        {
+            expectedArchetype.LevelUp(level);
+        }
 
         _playerDao.AddPlayer(player);
 
@@ -864,34 +876,88 @@ public class GeneralTests
         // Act
         var result = _playerDao.GetPlayerByIdNoTracking(playerId);
 
+        // Assert
         Assert.IsNotNull(result);
 
-        // Verify persisted values before reconstruction
+        // Persisted player progression must remain unchanged.
         Assert.AreEqual(5, result.Level);
         Assert.AreEqual(150, result.MaxHealth);
+        Assert.AreEqual(150M, result.Inventory.Gold);
 
-        // Reconstruct progression for the detached player
-        for (var i = 2; i <= result.Level; i++)
-            result.Archetype.LevelUp(i);
+        // The runtime archetype must be independent.
+        Assert.AreNotSame(archetype, result.Archetype);
+        Assert.AreEqual(archetypeId, result.ArchetypeId);
+        Assert.AreEqual(archetypeId, result.Archetype.Id);
 
-        // Assert: detached archetype has progressed
-        Assert.AreNotEqual(archetype.AttackBonus, result.Archetype.AttackBonus);
-        Assert.AreNotEqual(archetype.DefenseBonus, result.Archetype.DefenseBonus);
+        // Verify exact cumulative archetype progression.
+        Assert.AreEqual(
+            expectedArchetype.AttackBonus,
+            result.Archetype.AttackBonus);
 
-        // Assert: database archetype remains unchanged
+        Assert.AreEqual(
+            expectedArchetype.MagicBonus,
+            result.Archetype.MagicBonus);
+
+        Assert.AreEqual(
+            expectedArchetype.DefenseBonus,
+            result.Archetype.DefenseBonus);
+
+        Assert.AreEqual(
+            expectedArchetype.ResistanceBonus,
+            result.Archetype.ResistanceBonus);
+
+        Assert.AreEqual(
+            expectedArchetype.Speed,
+            result.Archetype.Speed);
+
+        Assert.AreEqual(
+            expectedArchetype.MaxResource,
+            result.Archetype.MaxResource);
+
+        Assert.AreEqual(
+            expectedArchetype.RecoveryRate,
+            result.Archetype.RecoveryRate);
+
+        Assert.AreEqual(
+            result.Archetype.MaxResource,
+            result.Archetype.CurrentResource);
+
+        // Simulate an unrelated database save.
+        _context.SaveChanges();
         _context.ChangeTracker.Clear();
 
         var savedArchetype = _context.Archetypes
             .AsNoTracking()
             .Single(a => a.Id == archetypeId);
 
-        Assert.AreEqual(archetype.AttackBonus, savedArchetype.AttackBonus);
-        Assert.AreEqual(archetype.MagicBonus, savedArchetype.MagicBonus);
-        Assert.AreEqual(archetype.DefenseBonus, savedArchetype.DefenseBonus);
-        Assert.AreEqual(archetype.ResistanceBonus, savedArchetype.ResistanceBonus);
-        Assert.AreEqual(archetype.Speed, savedArchetype.Speed);
-        Assert.AreEqual(archetype.MaxResource, savedArchetype.MaxResource);
-        Assert.AreEqual(archetype.RecoveryRate, savedArchetype.RecoveryRate);
+        // The original database definition must remain unchanged.
+        Assert.AreEqual(
+            archetype.AttackBonus,
+            savedArchetype.AttackBonus);
+
+        Assert.AreEqual(
+            archetype.MagicBonus,
+            savedArchetype.MagicBonus);
+
+        Assert.AreEqual(
+            archetype.DefenseBonus,
+            savedArchetype.DefenseBonus);
+
+        Assert.AreEqual(
+            archetype.ResistanceBonus,
+            savedArchetype.ResistanceBonus);
+
+        Assert.AreEqual(
+            archetype.Speed,
+            savedArchetype.Speed);
+
+        Assert.AreEqual(
+            archetype.MaxResource,
+            savedArchetype.MaxResource);
+
+        Assert.AreEqual(
+            archetype.RecoveryRate,
+            savedArchetype.RecoveryRate);
     }
 
     [TestMethod]
@@ -1173,5 +1239,99 @@ public class GeneralTests
         Assert.AreEqual(1, result.Inventory.Ingredients.Count);
         Assert.AreEqual("Fire Crystal", result.Inventory.Ingredients.Single().Ingredient.Name);
         Assert.AreEqual(5, result.Inventory.Ingredients.Single().Quantity);
+    }
+
+    [TestMethod]
+    public void DeletePlayer_DetachedPlayer_PreservesOtherPlayersSharingArchetype()
+    {
+        // Arrange
+        var archetype = CreateArchetype(
+            "Shared Warrior", ArchetypeType.Martial);
+
+        var firstPlayer = CreatePlayer(
+            "First Player", archetype, CreateInventory(100));
+
+        var secondPlayer = CreatePlayer(
+            "Second Player", archetype, CreateInventory(200));
+
+        _playerDao.AddPlayer(firstPlayer);
+        _playerDao.AddPlayer(secondPlayer);
+
+        var firstPlayerId = firstPlayer.Id;
+        var secondPlayerId = secondPlayer.Id;
+        var archetypeId = archetype.Id;
+
+        Assert.AreNotSame(
+            firstPlayer.Archetype,
+            secondPlayer.Archetype);
+
+        // Act
+        _playerDao.DeletePlayer(firstPlayer);
+
+        _context.ChangeTracker.Clear();
+
+        // Assert
+        Assert.IsFalse(_context.Players
+            .Any(p => p.Id == firstPlayerId));
+
+        var remainingPlayer = _context.Players
+            .Include(p => p.Inventory)
+            .Include(p => p.Archetype)
+            .Single(p => p.Id == secondPlayerId);
+
+        Assert.AreEqual(
+            archetypeId,
+            remainingPlayer.ArchetypeId);
+
+        Assert.AreEqual(
+            200M,
+            remainingPlayer.Inventory.Gold);
+
+        Assert.IsTrue(_context.Archetypes
+            .Any(a => a.Id == archetypeId));
+    }
+
+    [TestMethod]
+    public void DeletePlayer_MissingPlayer_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var archetype = CreateArchetype(
+            "Warrior", ArchetypeType.Martial);
+
+        var player = CreatePlayer(
+            "Missing Player", archetype, CreateInventory(100));
+
+        player.Id = 999;
+
+        // Act
+        var ex = Assert.ThrowsException<InvalidOperationException>(
+            () => _playerDao.DeletePlayer(player));
+
+        // Assert
+        StringAssert.Contains(ex.Message, "999");
+
+        Assert.AreEqual(0, _context.Players.Count());
+    }
+    
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void DeletePlayer_InvalidPlayerId_ThrowsArgumentOutOfRangeException(
+        int playerId)
+    {
+        // Arrange
+        var archetype = CreateArchetype(
+            "Warrior", ArchetypeType.Martial);
+
+        var player = CreatePlayer(
+            "Invalid Player", archetype, CreateInventory(100));
+
+        player.Id = playerId;
+
+        // Act and Assert
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => _playerDao.DeletePlayer(player));
+
+        Assert.AreEqual(0, _context.Players.Count());
     }
 }

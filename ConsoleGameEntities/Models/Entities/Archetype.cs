@@ -108,14 +108,26 @@ public class Archetype(IRandomProvider random) : IArchetype
             MaxResource,
             (long)CurrentResource + recovery);
     }
-
-    public int LevelUp(int newLevel)
+    
+    public virtual int LevelUpWithHealthIncrease(int newLevel)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
 
         if (HealthBase < 2 || HealthBase == int.MaxValue)
             throw new InvalidOperationException(
                 "Archetype HealthBase must be between 2 and int.MaxValue - 1.");
+        
+        // Generate health before committing any stat changes.
+        var healthIncrease = _random.Next(2, HealthBase + 1);
+        
+        LevelUp(newLevel);
+
+        return healthIncrease;
+    }
+
+    public void LevelUp(int newLevel)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
 
         // Calculate all new values before modifying the archetype.
         var newAttackBonus = AttackBonus;
@@ -167,9 +179,6 @@ public class Archetype(IRandomProvider random) : IArchetype
             newMaxResource / 3,
             newRecoveryRate);
 
-        // Generate health before committing any stat changes.
-        var healthIncrease = _random.Next(2, HealthBase + 1);
-
         // All operations succeeded. Commit the new stats.
         AttackBonus = newAttackBonus;
         MagicBonus = newMagicBonus;
@@ -180,7 +189,60 @@ public class Archetype(IRandomProvider random) : IArchetype
         MaxResource = newMaxResource;
         CurrentResource = MaxResource;
         RecoveryRate = newRecoveryRate;
+    }
+    
+    public Archetype CreateRuntimeArchetype(int playerLevel)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(playerLevel);
 
-        return healthIncrease;
+        var runtimeArchetype = Clone();
+
+        // Level 1 represents the original archetype stats.
+        // Apply each subsequent level's progression.
+        for (var level = 1; level < playerLevel; level++)
+        {
+            runtimeArchetype.LevelUp(level + 1);
+        }
+
+        return runtimeArchetype;
+    }
+
+    public Archetype Clone()
+    {
+        return new Archetype
+        {
+            Id = Id,
+            Name = Name,
+            Description = Description,
+            IsCore = IsCore,
+
+            ArchetypeType = ArchetypeType,
+
+            // Base stats
+            HealthBase = HealthBase,
+            AttackBonus = AttackBonus,
+            MagicBonus = MagicBonus,
+            DefenseBonus = DefenseBonus,
+            ResistanceBonus = ResistanceBonus,
+            Speed = Speed,
+
+            // Independent skill instances
+            Skills = [.. Skills.Select(s => s.Clone())],
+
+            // Resource properties
+            ResourceName = ResourceName,
+            MaxResource = MaxResource,
+            CurrentResource = MaxResource,
+            RecoveryRate = RecoveryRate,
+
+            // Progression multipliers
+            AttackMultiplier = AttackMultiplier,
+            MagicMultiplier = MagicMultiplier,
+            DefenseMultiplier = DefenseMultiplier,
+            ResistanceMultiplier = ResistanceMultiplier,
+            SpeedMultiplier = SpeedMultiplier,
+            ResourceMultiplier = ResourceMultiplier,
+            RecoveryGrowth = RecoveryGrowth
+        };
     }
 }

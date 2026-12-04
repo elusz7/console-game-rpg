@@ -38,5 +38,6 @@ public interface IArchetype
     void SetRecoveryRate(int recoveryRate);
     void UseResource(int cost);
     void RecoverResource();
-    int LevelUp(int newLevel);
+    int LevelUpWithHealthIncrease(int newLevel);
+    void LevelUp(int newLevel);
 }

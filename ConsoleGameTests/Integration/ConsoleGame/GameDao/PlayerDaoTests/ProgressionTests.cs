@@ -1,10 +1,13 @@
 ﻿using ConsoleGame.GameDao;
+using ConsoleGame.Helpers;
+using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
@@ -62,13 +65,13 @@ public class PlayerProgressionTests
             .AsNoTrackingWithIdentityResolution()
             .Include(p => p.Archetype)
             .Include(p => p.Inventory)
-                .ThenInclude(i => i.Items)
+            .ThenInclude(i => i.Items)
             .Include(p => p.Inventory)
-                .ThenInclude(i => i.Runes)
-                    .ThenInclude(ir => ir.Rune)
+            .ThenInclude(i => i.Runes)
+            .ThenInclude(ir => ir.Rune)
             .Include(p => p.Inventory)
-                .ThenInclude(i => i.Ingredients)
-                    .ThenInclude(ii => ii.Ingredient)
+            .ThenInclude(i => i.Ingredients)
+            .ThenInclude(ii => ii.Ingredient)
             .Single(p => p.Id == playerId);
     }
 
@@ -77,6 +80,22 @@ public class PlayerProgressionTests
         _playerDao.SavePlayerState(player);
         _context.ChangeTracker.Clear();
         return Reload(player.Id);
+    }
+    
+    private Player ReloadRuntimePlayer(int playerId)
+    {
+        _context.ChangeTracker.Clear();
+
+        return _playerDao.GetPlayerByIdNoTracking(playerId)
+               ?? throw new AssertFailedException(
+                   $"Failed to reload player {playerId}.");
+    }
+
+    private Player SaveAndReloadRuntimePlayer(Player player)
+    {
+        _playerDao.SavePlayerState(player);
+
+        return ReloadRuntimePlayer(player.Id);
     }
 
     [TestMethod]
@@ -222,4 +241,560 @@ public class PlayerProgressionTests
         Assert.AreEqual(3, player.Inventory.Runes.Single().Quantity);
         Assert.AreEqual(5, player.Inventory.Ingredients.Single().Quantity);
     }
+
+
+    #region Archetype Progression Persistence
+
+    private Archetype SeedCoreArchetype(
+        ArchetypeType archetypeType = ArchetypeType.Martial)
+    {
+        var archetype = CreateArchetype(
+            $"Core {archetypeType} Archetype",
+            archetypeType);
+
+        archetype.IsCore = true;
+
+        _context.Archetypes.Add(archetype);
+        _context.SaveChanges();
+
+        return archetype;
+    }
+
+    private Player CreateCharacterUsingArchetype(
+        string name,
+        int archetypeId)
+    {
+        var input = new Mock<IInputManager>();
+        var output = new Mock<IOutputManager>();
+
+        var archetypeDao = new ArchetypeDao(_context);
+
+        input
+            .Setup(i => i.ReadString(
+                It.IsAny<string>(),
+                It.IsAny<string[]?>()))
+            .Returns(name);
+
+        input
+            .Setup(i => i.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Archetype, ConsoleColor>>()))
+            .Returns((
+                List<Archetype> archetypes,
+                Func<Archetype, string> formatter,
+                string prompt,
+                Func<Archetype, ConsoleColor> colorSelector) =>
+            {
+                return archetypes.Single(archetype => archetype.Id == archetypeId);
+            });
+
+        var helper = new PlayerHelper(
+            input.Object,
+            output.Object,
+            _playerDao,
+            archetypeDao);
+
+        var player = helper.InitializePlayer(true)
+                     ?? throw new AssertFailedException(
+                         "Campaign character creation failed.");
+
+        Assert.IsTrue(player.Id > 0);
+        Assert.IsTrue(player.Inventory.Id > 0);
+
+        return player;
+    }
+
+    private Player LoadAdventureCharacter(int playerId)
+    {
+        var input = new Mock<IInputManager>();
+        var output = new Mock<IOutputManager>();
+
+        input
+            .Setup(i => i.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Player, ConsoleColor>>()))
+            .Returns((
+                List<Player> players,
+                Func<Player, string> formatter,
+                string prompt,
+                Func<Player, ConsoleColor> colorSelector) =>
+            {
+                return players.Single(player => player.Id == playerId);
+            });
+
+        var helper = new PlayerHelper(
+            input.Object,
+            output.Object,
+            _playerDao,
+            new ArchetypeDao(_context));
+
+        return helper.InitializePlayer(false)
+               ?? throw new AssertFailedException(
+                   "Adventure character initialization failed.");
+    }
+
+    private static int[] CaptureProgressionStats(
+        Archetype archetype)
+    {
+        return
+        [
+            archetype.AttackBonus,
+            archetype.MagicBonus,
+            archetype.DefenseBonus,
+            archetype.ResistanceBonus,
+            archetype.Speed,
+            archetype.MaxResource,
+            archetype.RecoveryRate
+        ];
+    }
+
+    private Archetype ReloadArchetypeDefinition(int archetypeId)
+    {
+        return _context.Archetypes
+            .AsNoTracking()
+            .Single(archetype => archetype.Id == archetypeId);
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void SavePlayerState_LevelUp_DoesNotModifyCoreArchetype(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype(archetypeType);
+        var archetypeId = archetype.Id;
+
+        var originalStats =
+            CaptureProgressionStats(archetype);
+
+        var player = CreateCharacterUsingArchetype(
+            "Campaign Character",
+            archetypeId);
+
+        // Act
+        player.LevelUp();
+        player.LevelUp();
+
+        _playerDao.SavePlayerState(player);
+        _context.ChangeTracker.Clear();
+
+        var savedDefinition =
+            ReloadArchetypeDefinition(archetypeId);
+
+        // Assert
+        Assert.AreEqual(3, player.Level);
+
+        Assert.IsTrue(savedDefinition.IsCore);
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(savedDefinition),
+            "Saving character progression modified the core archetype.");
+
+        Assert.AreEqual(
+            archetypeType,
+            savedDefinition.ArchetypeType);
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void SavePlayerState_LevelUp_DoesNotModifyOtherSavedCharacter(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype(archetypeType);
+        var archetypeId = archetype.Id;
+
+        var firstPlayer = CreateCharacterUsingArchetype(
+            "First Character",
+            archetypeId);
+
+        var secondPlayer = CreateCharacterUsingArchetype(
+            "Second Character",
+            archetypeId);
+
+        var firstPlayerId = firstPlayer.Id;
+        var secondPlayerId = secondPlayer.Id;
+
+        var originalSecondStats =
+            CaptureProgressionStats(
+                secondPlayer.Archetype);
+
+        var originalSecondLevel = secondPlayer.Level;
+        var originalSecondHealth = secondPlayer.MaxHealth;
+        var originalSecondGold = secondPlayer.Inventory.Gold;
+        var originalSecondCapacity = secondPlayer.Inventory.Capacity;
+
+        // Act
+        firstPlayer.LevelUp();
+        firstPlayer.LevelUp();
+
+        _playerDao.SavePlayerState(firstPlayer);
+        _context.ChangeTracker.Clear();
+
+        var savedFirstPlayer = Reload(firstPlayerId);
+        var savedSecondPlayer = Reload(secondPlayerId);
+
+        // Assert
+        Assert.AreEqual(3, savedFirstPlayer.Level);
+
+        Assert.AreEqual(
+            originalSecondLevel,
+            savedSecondPlayer.Level);
+
+        Assert.AreEqual(
+            originalSecondHealth,
+            savedSecondPlayer.MaxHealth);
+
+        Assert.AreEqual(
+            originalSecondGold,
+            savedSecondPlayer.Inventory.Gold);
+
+        Assert.AreEqual(
+            originalSecondCapacity,
+            savedSecondPlayer.Inventory.Capacity);
+
+        CollectionAssert.AreEqual(
+            originalSecondStats,
+            CaptureProgressionStats(
+                savedSecondPlayer.Archetype),
+            "Saving the first character modified the second character's stats.");
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void AddPlayer_AfterExperiencedCharacterSaved_UsesOriginalBaseStats(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype(archetypeType);
+        var archetypeId = archetype.Id;
+
+        var originalStats =
+            CaptureProgressionStats(archetype);
+
+        var experiencedPlayer =
+            CreateCharacterUsingArchetype(
+                "Experienced Character",
+                archetypeId);
+
+        for (var level = 2; level <= 20; level++)
+        {
+            experiencedPlayer.LevelUp();
+        }
+
+        _playerDao.SavePlayerState(experiencedPlayer);
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var newPlayer = CreateCharacterUsingArchetype(
+            "New Character",
+            archetypeId);
+
+        var newPlayerId = newPlayer.Id;
+
+        _context.ChangeTracker.Clear();
+
+        var savedNewPlayer = Reload(newPlayerId);
+
+        // Assert
+        Assert.AreEqual(1, savedNewPlayer.Level);
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(
+                newPlayer.Archetype),
+            "New character received inflated starting stats.");
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(
+                savedNewPlayer.Archetype),
+            "Persisted new character has incorrect starting stats.");
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(
+                ReloadArchetypeDefinition(archetypeId)));
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void SavePlayerState_DetachedPlayerLevelUp_PreservesProgressionAfterReload(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype(archetypeType);
+        var archetypeId = archetype.Id;
+
+        var originalStats =
+            CaptureProgressionStats(archetype);
+
+        var createdPlayer = CreateCharacterUsingArchetype(
+            "Detached Campaign Character",
+            archetypeId);
+
+        var playerId = createdPlayer.Id;
+
+        _context.ChangeTracker.Clear();
+
+        var player = ReloadRuntimePlayer(playerId);
+
+        // Act
+        player.LevelUp();
+        player.LevelUp();
+
+        var expectedStats =
+            CaptureProgressionStats(player.Archetype);
+
+        var expectedLevel = player.Level;
+        var expectedHealth = player.MaxHealth;
+        var expectedGold = player.Inventory.Gold;
+        var expectedCapacity = player.Inventory.Capacity;
+
+        CollectionAssert.AreNotEqual(
+            originalStats,
+            expectedStats,
+            "The character must actually gain archetype stats.");
+
+        var savedPlayer = SaveAndReloadRuntimePlayer(player);
+
+        // Assert
+        Assert.AreEqual(expectedLevel, savedPlayer.Level);
+        Assert.AreEqual(expectedHealth, savedPlayer.MaxHealth);
+
+        Assert.AreEqual(
+            expectedGold,
+            savedPlayer.Inventory.Gold);
+
+        Assert.AreEqual(
+            expectedCapacity,
+            savedPlayer.Inventory.Capacity);
+
+        CollectionAssert.AreEqual(
+            expectedStats,
+            CaptureProgressionStats(
+                savedPlayer.Archetype),
+            "Individual archetype progression was lost during saving.");
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(
+                ReloadArchetypeDefinition(archetypeId)),
+            "Saving individual progression changed the archetype definition.");
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void InitializePlayer_RepeatedAdventureLoads_DoNotDuplicateLevelBonuses(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype(archetypeType);
+        var archetypeId = archetype.Id;
+
+        var player = CreateCharacterUsingArchetype(
+            "Experienced Character",
+            archetypeId);
+
+        for (var level = 2; level <= 5; level++)
+        {
+            player.LevelUp();
+        }
+
+        var expectedStats =
+            CaptureProgressionStats(player.Archetype);
+
+        var expectedLevel = player.Level;
+        var expectedHealth = player.MaxHealth;
+        var expectedGold = player.Inventory.Gold;
+        var expectedCapacity = player.Inventory.Capacity;
+
+        _playerDao.SavePlayerState(player);
+        _context.ChangeTracker.Clear();
+
+        // Act and Assert
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var loadedPlayer =
+                LoadAdventureCharacter(player.Id);
+
+            Assert.AreEqual(
+                expectedLevel,
+                loadedPlayer.Level);
+
+            Assert.AreEqual(
+                expectedHealth,
+                loadedPlayer.MaxHealth);
+
+            Assert.AreEqual(
+                expectedHealth,
+                loadedPlayer.CurrentHealth);
+
+            Assert.AreEqual(
+                expectedGold,
+                loadedPlayer.Inventory.Gold);
+
+            Assert.AreEqual(
+                expectedCapacity,
+                loadedPlayer.Inventory.Capacity);
+
+            CollectionAssert.AreEqual(
+                expectedStats,
+                CaptureProgressionStats(
+                    loadedPlayer.Archetype),
+                $"Unexpected stat progression on load {attempt + 1}.");
+
+            Assert.AreEqual(
+                loadedPlayer.Archetype.MaxResource,
+                loadedPlayer.Archetype.CurrentResource);
+
+            _context.ChangeTracker.Clear();
+        }
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void InitializePlayer_TemporaryAdventureProgression_DoesNotModifySavedCharacter(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype(archetypeType);
+        var archetypeId = archetype.Id;
+
+        var originalDefinitionStats =
+            CaptureProgressionStats(archetype);
+
+        var campaignPlayer =
+            CreateCharacterUsingArchetype(
+                "Saved Campaign Character",
+                archetypeId);
+
+        var playerId = campaignPlayer.Id;
+
+        _context.ChangeTracker.Clear();
+
+        var originalPlayer = Reload(playerId);
+
+        var originalStats =
+            CaptureProgressionStats(
+                originalPlayer.Archetype);
+
+        var originalLevel = originalPlayer.Level;
+        var originalHealth = originalPlayer.MaxHealth;
+        var originalGold = originalPlayer.Inventory.Gold;
+        var originalCapacity = originalPlayer.Inventory.Capacity;
+
+        var adventurePlayer =
+            LoadAdventureCharacter(playerId);
+
+        // Act
+        adventurePlayer.LevelUp();
+        adventurePlayer.LevelUp();
+        adventurePlayer.LevelUp();
+
+        // Do not call SavePlayerState().
+        // SaveChanges simulates an unrelated database operation
+        // in the same context.
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var savedPlayer = Reload(playerId);
+
+        // Assert
+        Assert.AreEqual(
+            originalLevel + 3,
+            adventurePlayer.Level);
+
+        Assert.AreEqual(
+            originalLevel,
+            savedPlayer.Level);
+
+        Assert.AreEqual(
+            originalHealth,
+            savedPlayer.MaxHealth);
+
+        Assert.AreEqual(
+            originalGold,
+            savedPlayer.Inventory.Gold);
+
+        Assert.AreEqual(
+            originalCapacity,
+            savedPlayer.Inventory.Capacity);
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(
+                savedPlayer.Archetype));
+
+        CollectionAssert.AreEqual(
+            originalDefinitionStats,
+            CaptureProgressionStats(
+                ReloadArchetypeDefinition(archetypeId)));
+
+        CollectionAssert.AreNotEqual(
+            originalStats,
+            CaptureProgressionStats(
+                adventurePlayer.Archetype));
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void InitializePlayer_UnsavedCampaignProgression_DoesNotLeakThroughUnrelatedSave(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype(archetypeType);
+        var archetypeId = archetype.Id;
+
+        var originalStats =
+            CaptureProgressionStats(archetype);
+
+        var player = CreateCharacterUsingArchetype(
+            "Unsaved Campaign Character",
+            archetypeId);
+
+        var playerId = player.Id;
+
+        // Act
+        player.LevelUp();
+
+        // An unrelated SaveChanges must not accidentally
+        // persist runtime archetype progression.
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var savedPlayer = Reload(playerId);
+
+        var savedDefinition =
+            ReloadArchetypeDefinition(archetypeId);
+
+        // Assert
+        Assert.AreEqual(2, player.Level);
+        Assert.AreEqual(1, savedPlayer.Level);
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(
+                savedDefinition),
+            "Unsaved runtime progression leaked into the database.");
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureProgressionStats(
+                savedPlayer.Archetype));
+    }
+
+    #endregion
 }

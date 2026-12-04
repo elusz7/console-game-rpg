@@ -90,7 +90,7 @@ public class ArchetypeTests
         archetype.UseResource(5);
 
         // Act
-        var healthIncrease = archetype.LevelUp(newLevel);
+        var healthIncrease = archetype.LevelUpWithHealthIncrease(newLevel);
 
         // Assert
         Assert.IsTrue(healthIncrease is >= 2 and <= 10);
@@ -117,7 +117,7 @@ public class ArchetypeTests
         archetype.UseResource(5);
 
         // Act
-        var healthIncrease = archetype.LevelUp(newLevel);
+        var healthIncrease = archetype.LevelUpWithHealthIncrease(newLevel);
 
         // Assert
         Assert.IsTrue(healthIncrease is >= 2 and <= 10);
@@ -311,7 +311,7 @@ public class ArchetypeTests
         var archetype = CreateArchetype();
 
         Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => archetype.LevelUp(0));
+            () => archetype.LevelUpWithHealthIncrease(0));
 
         Assert.AreEqual(0, archetype.AttackBonus);
         Assert.AreEqual(10, archetype.MaxResource);
@@ -323,7 +323,7 @@ public class ArchetypeTests
         var archetype = CreateArchetype();
 
         Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => archetype.LevelUp(-1));
+            () => archetype.LevelUpWithHealthIncrease(-1));
     }
 
     [TestMethod]
@@ -333,7 +333,7 @@ public class ArchetypeTests
         archetype.HealthBase = 1;
 
         Assert.ThrowsException<InvalidOperationException>(
-            () => archetype.LevelUp(4));
+            () => archetype.LevelUpWithHealthIncrease(4));
 
         Assert.AreEqual(0, archetype.AttackBonus);
         Assert.AreEqual(10, archetype.MaxResource);
@@ -346,7 +346,7 @@ public class ArchetypeTests
         archetype.HealthBase = int.MaxValue;
 
         Assert.ThrowsException<InvalidOperationException>(
-            () => archetype.LevelUp(4));
+            () => archetype.LevelUpWithHealthIncrease(4));
     }
 
     [TestMethod]
@@ -356,7 +356,7 @@ public class ArchetypeTests
         archetype.ArchetypeType = (ArchetypeType)999;
 
         Assert.ThrowsException<InvalidOperationException>(
-            () => archetype.LevelUp(4));
+            () => archetype.LevelUpWithHealthIncrease(4));
 
         Assert.AreEqual(0, archetype.AttackBonus);
         Assert.AreEqual(0, archetype.MagicBonus);
@@ -372,7 +372,7 @@ public class ArchetypeTests
         archetype.DefenseBonus = int.MaxValue;
 
         Assert.ThrowsException<OverflowException>(
-            () => archetype.LevelUp(4));
+            () => archetype.LevelUpWithHealthIncrease(4));
 
         Assert.AreEqual(5, archetype.AttackBonus);
         Assert.AreEqual(int.MaxValue, archetype.DefenseBonus);
@@ -388,7 +388,7 @@ public class ArchetypeTests
         archetype.ResourceMultiplier = -10m;
 
         Assert.ThrowsException<InvalidOperationException>(
-            () => archetype.LevelUp(4));
+            () => archetype.LevelUpWithHealthIncrease(4));
 
         Assert.AreEqual(0, archetype.AttackBonus);
         Assert.AreEqual(10, archetype.MaxResource);
@@ -402,7 +402,7 @@ public class ArchetypeTests
         archetype.RecoveryGrowth = -5;
 
         Assert.ThrowsException<InvalidOperationException>(
-            () => archetype.LevelUp(4));
+            () => archetype.LevelUpWithHealthIncrease(4));
 
         Assert.AreEqual(0, archetype.AttackBonus);
         Assert.AreEqual(10, archetype.MaxResource);
@@ -415,7 +415,7 @@ public class ArchetypeTests
         var archetype = CreateArchetype();
         archetype.SetRecoveryRate(10);
 
-        archetype.LevelUp(4);
+        archetype.LevelUpWithHealthIncrease(4);
 
         // MaxResource: 10 + (4 * 3) = 22
         // RecoveryRate: min(22 / 3, 10 + 1) = 7
@@ -450,7 +450,7 @@ public class ArchetypeTests
         archetype.UseResource(5);
 
         Assert.ThrowsException<InvalidOperationException>(
-            () => archetype.LevelUp(4));
+            () => archetype.LevelUpWithHealthIncrease(4));
 
         Assert.AreEqual(5, archetype.AttackBonus);
         Assert.AreEqual(3, archetype.DefenseBonus);

@@ -1,10 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Items;
-using ConsoleGameEntities.Models.Runes;
 
 namespace ConsoleGame.Helpers;
 
@@ -14,26 +11,30 @@ public class PlayerHelper(
     IPlayerDao playerDao,
     IArchetypeDao archetypeDao)
 {
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly IPlayerDao _playerDao = playerDao;
-    private readonly IArchetypeDao _archetypeDao = archetypeDao;
+    private readonly IInputManager _inputManager =
+        inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+
+    private readonly IOutputManager _outputManager =
+        outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+
+    private readonly IPlayerDao _playerDao =
+        playerDao ?? throw new ArgumentNullException(nameof(playerDao));
+
+    private readonly IArchetypeDao _archetypeDao =
+        archetypeDao ?? throw new ArgumentNullException(nameof(archetypeDao));
 
     public Player? InitializePlayer(bool campaign)
     {
-        if (campaign)
-        {
-            return CreateCharacter();
-        }
-        else
-        {
-            return SelectCharacter();
-        }
+        return campaign
+            ? CreateCharacter()
+            : SelectCharacter();
     }
 
     private Player? CreateCharacter()
     {
-        var name = _inputManager.ReadString("\nWhat is the name of your character? ");
+        var name = _inputManager.ReadString(
+            "\nWhat is the name of your character? ");
+
         _outputManager.WriteLine();
 
         var archetypes = _archetypeDao.GetAllArchetypes();
@@ -45,19 +46,18 @@ public class PlayerHelper(
             ColorfulToStringHelper.GetArchetypeColor);
 
         if (archetype == null)
-        {
             return null;
-        }
 
+        // Create independent runtime archetype and skill instances.
         var player = new Player
         {
             Name = name,
             ArchetypeId = archetype.Id,
-            Archetype = archetype
+            Archetype = archetype.CreateRuntimeArchetype(1)
         };
 
         player.Initialize();
-        
+
         _playerDao.AddPlayer(player);
 
         if (player.Id <= 0 || player.Inventory.Id <= 0)
@@ -80,33 +80,33 @@ public class PlayerHelper(
         if (selection == null)
             return null;
 
+        // Load an independent player with reconstructed
+        // archetype progression.
         var player = _playerDao.GetPlayerByIdNoTracking(selection.Id);
 
         if (player == null)
             return null;
 
-        LevelUpPlayer(player);
+        InitializeRuntimeState(player);
 
         return player;
     }
 
-    private Player? SelectPlayer(string prompt, List<Player> players)
+    private Player? SelectPlayer(
+        string prompt,
+        List<Player> players)
     {
         return _inputManager.Selector(
             players,
             ColorfulToStringHelper.PlayerToString,
             prompt,
-            i => ColorfulToStringHelper.GetArchetypeColor(i.Archetype)
-        );
+            player => ColorfulToStringHelper.GetArchetypeColor(
+                player.Archetype));
     }
 
-   
-    private static void LevelUpPlayer(Player player)
+    private static void InitializeRuntimeState(Player player)
     {
-        // All level-up bonuses are already persisted.
-        // Do not call Archetype.LevelUp() again.
-
-        // Restore runtime skill state.
+        // Initialize independent runtime skill state.
         foreach (var skill in player.Archetype.Skills)
         {
             skill.InitializeSkill(player.Level);
@@ -116,7 +116,6 @@ public class PlayerHelper(
         player.CurrentHealth = player.MaxHealth;
         player.Archetype.InitializeResource();
     }
-
 
     public void SavePlayer(Player player)
     {

@@ -293,7 +293,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         _ = checked(Inventory.Capacity + maxCapacityIncrease);
 
         // Archetype.LevelUp() handles its own exception safety.
-        var boost = Archetype.LevelUp(newLevel);
+        var boost = Archetype.LevelUpWithHealthIncrease(newLevel);
 
         // Apply the level-up.
         Level = newLevel;
