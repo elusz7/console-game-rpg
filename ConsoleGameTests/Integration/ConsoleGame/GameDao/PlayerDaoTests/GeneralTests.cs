@@ -1,9 +1,14 @@
 ﻿using ConsoleGame.GameDao;
+using ConsoleGame.Helpers;
+using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Skills;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
@@ -1304,15 +1309,14 @@ public class GeneralTests
         player.Id = 999;
 
         // Act
-        var ex = Assert.ThrowsException<InvalidOperationException>(
-            () => _playerDao.DeletePlayer(player));
+        var ex = Assert.ThrowsException<InvalidOperationException>(() => _playerDao.DeletePlayer(player));
 
         // Assert
         StringAssert.Contains(ex.Message, "999");
 
         Assert.AreEqual(0, _context.Players.Count());
     }
-    
+
     [DataTestMethod]
     [DataRow(0)]
     [DataRow(-1)]
@@ -1329,9 +1333,626 @@ public class GeneralTests
         player.Id = playerId;
 
         // Act and Assert
-        Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => _playerDao.DeletePlayer(player));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _playerDao.DeletePlayer(player));
 
         Assert.AreEqual(0, _context.Players.Count());
+    }
+
+    private Archetype SeedArchetypeWithSkills()
+    {
+        var archetype = CreateArchetype(
+            "Core Test Warrior",
+            ArchetypeType.Martial);
+
+        archetype.IsCore = true;
+
+        archetype.Skills.Add(
+            CreateSkill(
+                "Power Strike",
+                TestSkillType.Martial));
+
+        archetype.Skills.Add(
+            CreateSkill(
+                "Arcane Strike",
+                TestSkillType.Magical));
+
+        var supportSkill = (SupportSkill)CreateSkill(
+            "Battle Focus",
+            TestSkillType.Support);
+
+        supportSkill.Duration = 2;
+
+        archetype.Skills.Add(supportSkill);
+
+        archetype.Skills.Add(
+            CreateSkill(
+                "Divine Cataclysm",
+                TestSkillType.Ultimate));
+
+        foreach (var skill in archetype.Skills)
+        {
+            skill.IsCore = true;
+        }
+
+        _context.Archetypes.Add(archetype);
+        _context.SaveChanges();
+
+        return archetype;
+    }
+
+    private Player CreateRuntimeCharacter(
+        string name,
+        Archetype definition)
+    {
+        var player = new Player
+        {
+            Name = name,
+            ArchetypeId = definition.Id,
+            Archetype = definition.CreateRuntimeArchetype(1)
+        };
+
+        player.Initialize();
+
+        return player;
+    }
+
+    [TestMethod]
+    public void AddPlayer_ExistingArchetype_DoesNotInsertDuplicateArchetype()
+    {
+        // Arrange
+        var archetype = SeedArchetypeWithSkills();
+        var archetypeId = archetype.Id;
+
+        var originalArchetypeCount =
+            _context.Archetypes.Count();
+
+        var firstPlayer = CreateRuntimeCharacter(
+            "First Warrior", archetype);
+
+        var secondPlayer = CreateRuntimeCharacter(
+            "Second Warrior", archetype);
+
+        var thirdPlayer = CreateRuntimeCharacter(
+            "Third Warrior", archetype);
+
+        // Act
+        _playerDao.AddPlayer(firstPlayer);
+        _playerDao.AddPlayer(secondPlayer);
+        _playerDao.AddPlayer(thirdPlayer);
+
+        _context.ChangeTracker.Clear();
+
+        // Assert
+        Assert.AreEqual(
+            originalArchetypeCount,
+            _context.Archetypes.Count());
+
+        Assert.AreEqual(
+            3,
+            _context.Players.Count(p => p.ArchetypeId == archetypeId));
+
+        var persistedArchetype = _context.Archetypes
+            .AsNoTracking()
+            .Single(a => a.Id == archetypeId);
+
+        Assert.IsTrue(persistedArchetype.IsCore);
+
+        Assert.AreEqual(
+            archetypeId,
+            firstPlayer.ArchetypeId);
+
+        Assert.AreEqual(
+            archetypeId,
+            secondPlayer.ArchetypeId);
+
+        Assert.AreEqual(
+            archetypeId,
+            thirdPlayer.ArchetypeId);
+
+        Assert.AreNotSame(
+            firstPlayer.Archetype,
+            secondPlayer.Archetype);
+
+        Assert.AreNotSame(
+            firstPlayer.Archetype,
+            thirdPlayer.Archetype);
+
+        Assert.AreNotSame(
+            secondPlayer.Archetype,
+            thirdPlayer.Archetype);
+    }
+
+    [TestMethod]
+    public void AddPlayer_ExistingArchetype_DoesNotInsertDuplicateSkills()
+    {
+        // Arrange
+        var archetype = SeedArchetypeWithSkills();
+        var archetypeId = archetype.Id;
+
+        var originalSkillCount = _context.Skills.Count();
+
+        var originalSkillIds = archetype.Skills
+            .Select(s => s.Id)
+            .OrderBy(id => id)
+            .ToArray();
+
+        var firstPlayer = CreateRuntimeCharacter(
+            "First Warrior", archetype);
+
+        var secondPlayer = CreateRuntimeCharacter(
+            "Second Warrior", archetype);
+
+        // Act
+        _playerDao.AddPlayer(firstPlayer);
+        _playerDao.AddPlayer(secondPlayer);
+
+        _context.ChangeTracker.Clear();
+
+        // Assert
+        Assert.AreEqual(
+            originalSkillCount,
+            _context.Skills.Count());
+
+        var persistedSkills = _context.Skills
+            .AsNoTracking()
+            .Where(s => s.ArchetypeId == archetypeId)
+            .ToList();
+
+        Assert.AreEqual(4, persistedSkills.Count);
+
+        CollectionAssert.AreEqual(
+            originalSkillIds,
+            persistedSkills
+                .Select(s => s.Id)
+                .OrderBy(id => id)
+                .ToArray());
+
+        foreach (var runtimeSkill in firstPlayer.Archetype.Skills)
+        {
+            Assert.AreEqual(
+                0,
+                runtimeSkill.Id,
+                "A runtime skill was assigned a database identity.");
+        }
+
+        foreach (var runtimeSkill in secondPlayer.Archetype.Skills)
+        {
+            Assert.AreEqual(0, runtimeSkill.Id);
+        }
+
+        Assert.IsTrue(persistedSkills.All(s => s.IsCore));
+    }
+
+    [TestMethod]
+    public void AddPlayer_RuntimeArchetypeAndSkills_AreNotTracked()
+    {
+        // Arrange
+        var archetype = SeedArchetypeWithSkills();
+
+        var player = CreateRuntimeCharacter(
+            "Runtime Warrior", archetype);
+
+        var runtimeArchetype = player.Archetype;
+
+        var runtimeSkills = runtimeArchetype.Skills.ToList();
+
+        // Act
+        _playerDao.AddPlayer(player);
+
+        _context.ChangeTracker.DetectChanges();
+
+        // Assert
+        Assert.AreSame(runtimeArchetype, player.Archetype);
+        Assert.AreNotSame(archetype, runtimeArchetype);
+
+        Assert.AreEqual(
+            EntityState.Detached,
+            _context.Entry(player).State);
+
+        Assert.AreEqual(
+            EntityState.Detached,
+            _context.Entry(player.Inventory).State);
+
+        // Check by reference to avoid attaching runtime clones.
+        Assert.IsFalse(
+            _context.ChangeTracker
+                .Entries<Archetype>()
+                .Any(entry => ReferenceEquals(
+                    entry.Entity,
+                    runtimeArchetype)));
+
+        foreach (var runtimeSkill in runtimeSkills)
+        {
+            Assert.IsFalse(
+                _context.ChangeTracker
+                    .Entries<Skill>()
+                    .Any(entry => ReferenceEquals(
+                        entry.Entity,
+                        runtimeSkill)));
+        }
+
+        // The actual database archetype remains tracked.
+        Assert.AreEqual(
+            EntityState.Unchanged,
+            _context.Entry(archetype).State);
+
+        foreach (var definitionSkill in archetype.Skills)
+        {
+            Assert.AreEqual(
+                EntityState.Unchanged,
+                _context.Entry(definitionSkill).State);
+        }
+    }
+
+    [TestMethod]
+    public void SavePlayerState_RuntimeSkillChanges_DoNotModifySkillDefinitions()
+    {
+        // Arrange
+        var archetype = SeedArchetypeWithSkills();
+        var archetypeId = archetype.Id;
+
+        var originalSkillCount = _context.Skills.Count();
+
+        var originalSkillDefinitions = archetype.Skills
+            .ToDictionary(
+                s => s.Id,
+                s => (
+                    s.Power,
+                    s.Cooldown,
+                    s.Cost,
+                    s.RequiredLevel,
+                    s.Name));
+
+        var player = CreateRuntimeCharacter(
+            "Campaign Warrior", archetype);
+
+        _playerDao.AddPlayer(player);
+
+        for (var level = 2; level <= 20; level++)
+        {
+            player.LevelUp();
+        }
+
+        foreach (var runtimeSkill in player.Archetype.Skills)
+        {
+            // Simulate mutable runtime skill state.
+            runtimeSkill.Power += 100;
+            runtimeSkill.Cooldown += 10;
+            runtimeSkill.Reset();
+        }
+
+        // Act
+        _playerDao.SavePlayerState(player);
+
+        _context.ChangeTracker.Clear();
+
+        // Assert
+        Assert.AreEqual(
+            originalSkillCount,
+            _context.Skills.Count());
+
+        var savedSkills = _context.Skills
+            .AsNoTracking()
+            .Where(s => s.ArchetypeId == archetypeId)
+            .ToList();
+
+        Assert.AreEqual(
+            originalSkillDefinitions.Count,
+            savedSkills.Count);
+
+        foreach (var savedSkill in savedSkills)
+        {
+            var expected =
+                originalSkillDefinitions[savedSkill.Id];
+
+            Assert.AreEqual(expected.Power, savedSkill.Power);
+            Assert.AreEqual(expected.Cooldown, savedSkill.Cooldown);
+            Assert.AreEqual(expected.Cost, savedSkill.Cost);
+
+            Assert.AreEqual(
+                expected.RequiredLevel,
+                savedSkill.RequiredLevel);
+
+            Assert.AreEqual(expected.Name, savedSkill.Name);
+        }
+
+        var savedPlayer = _context.Players
+            .AsNoTracking()
+            .Single(p => p.Id == player.Id);
+
+        Assert.AreEqual(20, savedPlayer.Level);
+        Assert.AreEqual(archetypeId, savedPlayer.ArchetypeId);
+    }
+
+    [TestMethod]
+    public void SavePlayerState_RepeatedLoadAndSave_DoesNotDuplicateDefinitions()
+    {
+        // Arrange
+        var archetype = SeedArchetypeWithSkills();
+        var archetypeId = archetype.Id;
+
+        var originalArchetypeCount =
+            _context.Archetypes.Count();
+
+        var originalSkillCount =
+            _context.Skills.Count();
+
+        var player = CreateRuntimeCharacter(
+            "Persistent Warrior", archetype);
+
+        _playerDao.AddPlayer(player);
+
+        var playerId = player.Id;
+
+        // Act
+        for (var expectedLevel = 2;
+             expectedLevel <= 10;
+             expectedLevel++)
+        {
+            _context.ChangeTracker.Clear();
+
+            var runtimePlayer =
+                _playerDao.GetPlayerByIdNoTracking(playerId);
+
+            Assert.IsNotNull(runtimePlayer);
+
+            Assert.AreEqual(
+                expectedLevel - 1,
+                runtimePlayer.Level);
+
+            Assert.AreEqual(
+                4,
+                runtimePlayer.Archetype.Skills.Count);
+
+            runtimePlayer.LevelUp();
+
+            _playerDao.SavePlayerState(runtimePlayer);
+
+            // Verify database integrity after every save.
+            Assert.AreEqual(
+                originalArchetypeCount,
+                _context.Archetypes.Count());
+
+            Assert.AreEqual(
+                originalSkillCount,
+                _context.Skills.Count());
+        }
+
+        _context.ChangeTracker.Clear();
+
+        var finalPlayer =
+            _playerDao.GetPlayerByIdNoTracking(playerId);
+
+        // Assert
+        Assert.IsNotNull(finalPlayer);
+        Assert.AreEqual(10, finalPlayer.Level);
+        Assert.AreEqual(archetypeId, finalPlayer.ArchetypeId);
+
+        Assert.AreEqual(
+            4,
+            finalPlayer.Archetype.Skills.Count);
+
+        Assert.AreEqual(
+            originalArchetypeCount,
+            _context.Archetypes.Count());
+
+        Assert.AreEqual(
+            originalSkillCount,
+            _context.Skills.Count());
+    }
+
+    [DataTestMethod]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void InitializePlayer_RepeatedLoads_PreservesUltimateScaling(
+        int playerLevel)
+    {
+        // Arrange
+        var archetype = SeedArchetypeWithSkills();
+        var archetypeId = archetype.Id;
+
+        var definitionUltimate =
+            archetype.Skills.OfType<UltimateSkill>().Single();
+
+        var originalUltimateId = definitionUltimate.Id;
+        var originalPower = definitionUltimate.Power;
+        var originalCooldown = definitionUltimate.Cooldown;
+
+        var originalSkillCount = _context.Skills.Count();
+
+        var player = CreateRuntimeCharacter(
+            "Ultimate Warrior", archetype);
+
+        _playerDao.AddPlayer(player);
+
+        for (var level = 2; level <= playerLevel; level++)
+        {
+            player.LevelUp();
+        }
+
+        _playerDao.SavePlayerState(player);
+
+        var playerId = player.Id;
+        var expectedGold = player.Inventory.Gold;
+        var expectedHealth = player.MaxHealth;
+        var expectedCapacity = player.Inventory.Capacity;
+
+        // Calculate expected values from a fresh definition.
+        var expectedUltimate = definitionUltimate.Clone();
+
+        expectedUltimate.InitializeSkill(playerLevel);
+
+        var input = new Mock<IInputManager>();
+        var output = new Mock<IOutputManager>();
+
+        input.Setup(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Player, ConsoleColor>>()))
+            .Returns((
+                    List<Player> players,
+                    Func<Player, string> formatter,
+                    string prompt,
+                    Func<Player, ConsoleColor> colorSelector) =>
+                players.Single(p => p.Id == playerId));
+
+        var helper = new PlayerHelper(
+            input.Object,
+            output.Object,
+            _playerDao,
+            new ArchetypeDao(_context));
+
+        UltimateSkill? previousRuntimeUltimate = null;
+
+        // Act and Assert
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            _context.ChangeTracker.Clear();
+
+            var loadedPlayer =
+                helper.InitializePlayer(campaign: false);
+
+            Assert.IsNotNull(loadedPlayer);
+
+            var runtimeUltimate = loadedPlayer.Archetype.Skills
+                .OfType<UltimateSkill>()
+                .Single();
+
+            Assert.AreNotSame(
+                definitionUltimate,
+                runtimeUltimate);
+
+            if (previousRuntimeUltimate != null)
+            {
+                Assert.AreNotSame(
+                    previousRuntimeUltimate,
+                    runtimeUltimate);
+            }
+
+            Assert.AreEqual(
+                expectedUltimate.Power,
+                runtimeUltimate.Power,
+                $"Incorrect ultimate power on load {attempt + 1}.");
+
+            Assert.AreEqual(
+                expectedUltimate.Cooldown,
+                runtimeUltimate.Cooldown,
+                $"Incorrect cooldown on load {attempt + 1}.");
+
+            Assert.AreEqual(0, runtimeUltimate.ElapsedTime);
+            Assert.IsFalse(runtimeUltimate.IsReady);
+
+            Assert.AreEqual(playerLevel, loadedPlayer.Level);
+
+            Assert.AreEqual(
+                expectedGold,
+                loadedPlayer.Inventory.Gold);
+
+            Assert.AreEqual(
+                expectedHealth,
+                loadedPlayer.MaxHealth);
+
+            Assert.AreEqual(
+                expectedCapacity,
+                loadedPlayer.Inventory.Capacity);
+
+            // Simulate runtime changes before the next load.
+            runtimeUltimate.Power += 100;
+            runtimeUltimate.ElapsedTime =
+                runtimeUltimate.Cooldown + 1;
+
+            previousRuntimeUltimate = runtimeUltimate;
+
+            // An unrelated save must not persist runtime changes.
+            _context.SaveChanges();
+        }
+
+        _context.ChangeTracker.Clear();
+
+        // Verify the original database skill remains intact.
+        var savedUltimate = _context.Skills
+            .AsNoTracking()
+            .OfType<UltimateSkill>()
+            .Single(s => s.Id == originalUltimateId);
+
+        Assert.AreEqual(originalPower, savedUltimate.Power);
+        Assert.AreEqual(originalCooldown, savedUltimate.Cooldown);
+        Assert.AreEqual((int?)archetypeId, savedUltimate.ArchetypeId);
+
+        Assert.AreEqual(
+            originalSkillCount,
+            _context.Skills.Count());
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_LoadsAllSkillsFromPersistedArchetype()
+    {
+        // Arrange
+        var archetype = SeedArchetypeWithSkills();
+        var archetypeId = archetype.Id;
+
+        var expectedSkillNames = archetype.Skills
+            .Select(s => s.Name)
+            .OrderBy(name => name)
+            .ToArray();
+
+        _context.ChangeTracker.Clear();
+
+        var input = new Mock<IInputManager>();
+        var output = new Mock<IOutputManager>();
+
+        input.Setup(x => x.ReadString(
+                It.IsAny<string>(),
+                It.IsAny<string[]?>()))
+            .Returns("New Campaign Warrior");
+
+        input.Setup(x => x.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Archetype, ConsoleColor>>()))
+            .Returns((
+                    List<Archetype> archetypes,
+                    Func<Archetype, string> formatter,
+                    string prompt,
+                    Func<Archetype, ConsoleColor> colorSelector) =>
+                archetypes.Single(a => a.Id == archetypeId));
+
+        var helper = new PlayerHelper(
+            input.Object,
+            output.Object,
+            _playerDao,
+            new ArchetypeDao(_context));
+
+        // Act
+        var player = helper.InitializePlayer(campaign: true);
+
+        // Assert
+        Assert.IsNotNull(player);
+        Assert.AreEqual(1, player.Level);
+        Assert.AreEqual(archetypeId, player.ArchetypeId);
+
+        CollectionAssert.AreEqual(
+            expectedSkillNames,
+            player.Archetype.Skills
+                .Select(s => s.Name)
+                .OrderBy(name => name)
+                .ToArray());
+
+        foreach (var skill in player.Archetype.Skills)
+        {
+            if (skill is UltimateSkill ultimate)
+            {
+                Assert.AreEqual(0, ultimate.ElapsedTime);
+                Assert.IsFalse(ultimate.IsReady);
+            }
+            else
+            {
+                Assert.IsFalse(skill.IsOnCooldown);
+            }
+        }
     }
 }

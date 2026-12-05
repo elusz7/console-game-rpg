@@ -160,7 +160,10 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         var updatedAttack = attack with { StandardDamage = checked(attack.StandardDamage + blindedBonus.StandardBonus), 
             ElementalDamage = checked(attack.ElementalDamage + blindedBonus.ElementalBonus) };
         
-        var result = DamageResolver.ResolvePlayerDamage(updatedAttack, modifiers, DodgeChance + (GetStat(StatType.Speed) * 0.01));
+        var result = DamageResolver.ResolvePlayerDamage(
+            updatedAttack,
+            modifiers,
+            GetEffectiveDodgeChance());
 
         if (result.IsDodged)
         {
@@ -292,7 +295,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
 
         _ = checked(Inventory.Capacity + maxCapacityIncrease);
 
-        // Archetype.LevelUp() handles its own exception safety.
+        // Calculate archetype progression and randomized health growth.
         var boost = Archetype.LevelUpWithHealthIncrease(newLevel);
 
         // Apply the level-up.
@@ -304,8 +307,6 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         Inventory.Gold = newGold;
         Inventory.Capacity = checked(
             Inventory.Capacity + Math.Round(boost * 0.8M, 2));
-
-        DodgeChance += 0.003;
 
         ActiveEffectManager.ClearAll();
     }
@@ -324,6 +325,14 @@ public class Player(IRandomProvider randomProvider) : IPlayer
             StatType.Health => CurrentHealth,
             _ => throw new StatTypeException("Player Get Stat")
         };
+    }
+    
+    public double GetEffectiveDodgeChance()
+    {
+        return Math.Clamp(
+            DodgeChance + GetStat(StatType.Speed) * 0.01,
+            0.0,
+            0.33);
     }
 
     public void Equip(Item item)
@@ -608,6 +617,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
     public void Initialize()
     {
         Level = 1;
+        DodgeChance = 0.01;
         MaxHealth = (int)Math.Round(Archetype.HealthBase * 1.5);
 
         Inventory = new Inventory

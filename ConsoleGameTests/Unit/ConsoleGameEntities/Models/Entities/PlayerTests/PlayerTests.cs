@@ -798,4 +798,114 @@ public class PlayerTests
         Assert.AreEqual(0, player.Equipment.Count);
         Assert.AreEqual(0, player.ActionItems.Count);
     }
+    
+    [DataTestMethod]
+    [DataRow(0, 0.01)]
+    [DataRow(5, 0.06)]
+    [DataRow(10, 0.11)]
+    [DataRow(20, 0.21)]
+    [DataRow(30, 0.31)]
+    [DataRow(31, 0.32)]
+    [DataRow(32, 0.33)]
+    [DataRow(33, 0.33)]
+    [DataRow(100, 0.33)]
+    [DataRow(int.MaxValue, 0.33)]
+    public void GetEffectiveDodgeChance_ReturnsExpectedChance(
+        int speed, double expected)
+    {
+        // Arrange
+        var archetype = CreateArchetype(
+            "Test Warrior", ArchetypeType.Martial);
+
+        archetype.Speed = speed;
+
+        var player = new Player
+        {
+            Archetype = archetype
+        };
+
+        // Act
+        var result = player.GetEffectiveDodgeChance();
+
+        // Assert
+        Assert.AreEqual(expected, result, 0.000001);
+    }
+    
+    [TestMethod]
+    public void GetEffectiveDodgeChance_SpeedChanges_RecalculatesChance()
+    {
+        // Arrange
+        var archetype = CreateArchetype(
+            "Test Warrior", ArchetypeType.Martial);
+
+        archetype.Speed = 10;
+
+        var player = new Player
+        {
+            Archetype = archetype
+        };
+
+        Assert.AreEqual(
+            0.11, player.GetEffectiveDodgeChance(), 0.000001);
+
+        // Act
+        archetype.Speed = 20;
+
+        // Assert
+        Assert.AreEqual(
+            0.21, player.GetEffectiveDodgeChance(), 0.000001);
+
+        Assert.AreEqual(0.01, player.DodgeChance, 0.000001);
+    }
+    
+    [TestMethod]
+    public void LevelUp_MultipleLevels_BaseDodgeChanceRemainsUnchanged()
+    {
+        // Arrange
+        var archetype = CreateArchetype(
+            "Test Warrior", ArchetypeType.Martial);
+
+        var player = new Player
+        {
+            Archetype = archetype
+        };
+
+        player.Initialize();
+
+        // Act
+        for (var level = 2; level <= 20; level++)
+        {
+            player.LevelUp();
+        }
+
+        // Assert
+        Assert.AreEqual(20, player.Level);
+
+        Assert.AreEqual(
+            0.01, player.DodgeChance, 0.000001);
+
+        Assert.IsTrue(
+            player.GetEffectiveDodgeChance() <= 0.33);
+    }
+
+    [TestMethod]
+    public void Initialize_ResetsBaseDodgeChance()
+    {
+        // Arrange
+        var archetype = CreateArchetype(
+            "Test Warrior", ArchetypeType.Martial);
+
+        var player = new Player
+        {
+            Archetype = archetype,
+            DodgeChance = 0.25
+        };
+
+        // Act
+        player.Initialize();
+
+        // Assert
+        Assert.AreEqual(
+            0.01, player.DodgeChance, 0.000001);
+    }
 }

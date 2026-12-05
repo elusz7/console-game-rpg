@@ -14,9 +14,10 @@ public class UltimateSkill : DamageSkill
     // "Cooldown" here means the charge-up time before the ultimate can be used again.
     // ElapsedTime must meet or exceed Cooldown.
     [NotMapped] public bool IsReady => ElapsedTime >= Cooldown;
-    private int _previousScaledLevel;
+    private int _previousScaledLevel = int.MinValue;
     private int _basePower;
     private int _baseCooldown;
+    private bool _baselineInitialized;
 
     public override void InitializeSkill(int level)
     {
@@ -24,12 +25,21 @@ public class UltimateSkill : DamageSkill
         ArgumentOutOfRangeException.ThrowIfNegative(Power);
         ArgumentOutOfRangeException.ThrowIfNegative(Cooldown);
 
+        // Preserve the previous state in case scaling fails.
         var previousBasePower = _basePower;
         var previousBaseCooldown = _baseCooldown;
         var previousScaledLevel = _previousScaledLevel;
+        var previousBaselineInitialized = _baselineInitialized;
 
-        _basePower = Power;
-        _baseCooldown = Cooldown;
+        // Capture the original definition values only once.
+        if (!_baselineInitialized)
+        {
+            _basePower = Power;
+            _baseCooldown = Cooldown;
+            _baselineInitialized = true;
+        }
+
+        // Force recalculation from the original baseline.
         _previousScaledLevel = int.MinValue;
 
         try
@@ -41,6 +51,8 @@ public class UltimateSkill : DamageSkill
             _basePower = previousBasePower;
             _baseCooldown = previousBaseCooldown;
             _previousScaledLevel = previousScaledLevel;
+            _baselineInitialized = previousBaselineInitialized;
+
             throw;
         }
 
@@ -155,7 +167,8 @@ public class UltimateSkill : DamageSkill
             DamageType = DamageType,
             _previousScaledLevel = _previousScaledLevel,
             _basePower = _basePower,
-            _baseCooldown = _baseCooldown
+            _baseCooldown = _baseCooldown,
+            _baselineInitialized = _baselineInitialized
         };
 
         CopyTo(clone);

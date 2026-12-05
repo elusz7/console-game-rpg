@@ -567,4 +567,221 @@ public class UltimateSkillTests
         Assert.AreEqual(0, skill.ElapsedTime);
         Assert.IsTrue(skill.IsOnCooldown);
     }
+    
+    [DataTestMethod]
+    [DataRow(1, 40, 4)]
+    [DataRow(3, 40, 4)]
+    [DataRow(5, 40, 4)]
+    [DataRow(8, 80, 3)]
+    [DataRow(10, 120, 3)]
+    [DataRow(15, 160, 4)]
+    [DataRow(20, 240, 3)]
+    public void InitializeSkill_LevelScaling_CalculatesExactPowerAndCooldown(
+        int level,
+        int expectedPower,
+        int expectedCooldown)
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill(
+            power: 40,
+            cooldown: 3);
+
+        // Act
+        skill.InitializeSkill(level);
+
+        // Assert
+        Assert.AreEqual(expectedPower, skill.Power);
+        Assert.AreEqual(expectedCooldown, skill.Cooldown);
+
+        Assert.AreEqual(0, skill.ElapsedTime);
+        Assert.IsFalse(skill.IsReady);
+        Assert.IsTrue(skill.IsOnCooldown);
+    }
+
+    [DataTestMethod]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void InitializeSkill_RepeatedInitialization_DoesNotCompoundScaling(
+        int level)
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill(
+            power: 40,
+            cooldown: 3);
+
+        skill.InitializeSkill(level);
+
+        var expectedPower = skill.Power;
+        var expectedCooldown = skill.Cooldown;
+
+        // Act and Assert
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            skill.ElapsedTime = skill.Cooldown + 1;
+
+            skill.InitializeSkill(level);
+
+            Assert.AreEqual(
+                expectedPower,
+                skill.Power,
+                $"Power compounded during initialization {attempt + 1}.");
+
+            Assert.AreEqual(
+                expectedCooldown,
+                skill.Cooldown,
+                $"Cooldown compounded during initialization {attempt + 1}.");
+
+            Assert.AreEqual(0, skill.ElapsedTime);
+            Assert.IsFalse(skill.IsReady);
+        }
+    }
+    
+    [TestMethod]
+    public void InitializeSkill_DifferentLevels_ScalesFromOriginalBaseline()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill(
+            power: 40,
+            cooldown: 3);
+
+        // Include both increasing and decreasing levels.
+        var levels = new[] { 5, 10, 15, 20, 3, 10 };
+
+        // Act and Assert
+        foreach (var level in levels)
+        {
+            // A fresh skill represents the correct baseline.
+            var expectedSkill = GetSingleEnemyUltimateSkill(
+                power: 40,
+                cooldown: 3);
+
+            expectedSkill.InitializeSkill(level);
+
+            skill.InitializeSkill(level);
+
+            Assert.AreEqual(
+                expectedSkill.Power,
+                skill.Power,
+                $"Incorrect power at level {level}.");
+
+            Assert.AreEqual(
+                expectedSkill.Cooldown,
+                skill.Cooldown,
+                $"Incorrect cooldown at level {level}.");
+
+            Assert.AreEqual(0, skill.ElapsedTime);
+            Assert.IsFalse(skill.IsReady);
+        }
+    }
+    
+    [TestMethod]
+    public void Clone_DifferentCharacterLevels_ProgressIndependently()
+    {
+        // Arrange
+        var definition = GetSingleEnemyUltimateSkill(
+            power: 40,
+            cooldown: 3);
+
+        var firstSkill = definition.Clone();
+        var secondSkill = definition.Clone();
+
+        // Act
+        firstSkill.InitializeSkill(10);
+        secondSkill.InitializeSkill(20);
+
+        // Assert
+        Assert.AreNotSame(definition, firstSkill);
+        Assert.AreNotSame(definition, secondSkill);
+        Assert.AreNotSame(firstSkill, secondSkill);
+
+        Assert.AreEqual(120, firstSkill.Power);
+        Assert.AreEqual(3, firstSkill.Cooldown);
+
+        Assert.AreEqual(240, secondSkill.Power);
+        Assert.AreEqual(3, secondSkill.Cooldown);
+
+        Assert.AreEqual(40, definition.Power);
+        Assert.AreEqual(3, definition.Cooldown);
+
+        // Charging the first ultimate cannot charge the second.
+        for (var turn = 0; turn < firstSkill.Cooldown; turn++)
+        {
+            firstSkill.UpdateElapsedTime();
+        }
+
+        Assert.IsTrue(firstSkill.IsReady);
+        Assert.IsFalse(secondSkill.IsReady);
+
+        Assert.AreEqual(0, secondSkill.ElapsedTime);
+
+        firstSkill.Reset();
+
+        Assert.AreEqual(0, firstSkill.ElapsedTime);
+        Assert.AreEqual(240, secondSkill.Power);
+        Assert.AreEqual(40, definition.Power);
+    }
+
+    [TestMethod]
+    public void Clone_InitializedUltimate_PreservesOriginalScalingBaseline()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill(
+            power: 40,
+            cooldown: 3);
+
+        skill.InitializeSkill(10);
+
+        Assert.AreEqual(120, skill.Power);
+        Assert.AreEqual(3, skill.Cooldown);
+
+        var clone = skill.Clone();
+
+        // Act
+        clone.InitializeSkill(20);
+
+        // Assert
+        Assert.AreNotSame(skill, clone);
+
+        Assert.AreEqual(240, clone.Power);
+        Assert.AreEqual(3, clone.Cooldown);
+
+        // The original runtime skill remains unchanged.
+        Assert.AreEqual(120, skill.Power);
+        Assert.AreEqual(3, skill.Cooldown);
+    }
+    
+    [TestMethod]
+    public void InitializeSkill_FirstInitializationFails_CanRetryWithCorrectedBaseline()
+    {
+        // Arrange
+        var skill = GetSingleEnemyUltimateSkill(
+            power: int.MaxValue,
+            cooldown: 3);
+
+        skill.ElapsedTime = 10;
+
+        // Act
+        Assert.ThrowsException<OverflowException>(
+            () => skill.InitializeSkill(10));
+
+        // Verify the failed initialization did not modify
+        // the visible skill state.
+        Assert.AreEqual(int.MaxValue, skill.Power);
+        Assert.AreEqual(3, skill.Cooldown);
+        Assert.AreEqual(10, skill.ElapsedTime);
+
+        // Correct the invalid definition and retry.
+        skill.Power = 40;
+
+        skill.InitializeSkill(10);
+
+        // Assert
+        Assert.AreEqual(120, skill.Power);
+        Assert.AreEqual(3, skill.Cooldown);
+        Assert.AreEqual(0, skill.ElapsedTime);
+    }
+    
+    
 }

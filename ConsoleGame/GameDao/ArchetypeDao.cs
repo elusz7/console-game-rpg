@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
+using Microsoft.EntityFrameworkCore;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.GameDao;
@@ -29,24 +30,27 @@ public class ArchetypeDao(GameContext context) : IArchetypeDao
         _context.Archetypes.Remove(archetype);
         _context.SaveChanges();
     }
-    
 
     public List<Archetype> GetArchetypesByType(ArchetypeType archetypeType)
     {
-        return
-        [
-            .. _context.Archetypes
-                .Where(a => a.ArchetypeType == archetypeType)
-        ];
+        return _context.Archetypes
+            .Include(a => a.Skills)
+            .Where(a => a.ArchetypeType == archetypeType)
+            .ToList();
     }
 
     public List<Archetype> GetAllArchetypes()
     {
-        return [.. _context.Archetypes];
+        return _context.Archetypes
+            .Include(a => a.Skills)
+            .ToList();
     }
 
     public List<Archetype> GetAllNonCoreArchetypes()
     {
-        return [.. _context.Archetypes.Where(a => !a.IsCore)];
+        return _context.Archetypes
+            .Include(a => a.Skills)
+            .Where(a => !a.IsCore)
+            .ToList();
     }
 }

@@ -501,4 +501,295 @@ public class PlayerHelperAdditionalTests
             x => x.SavePlayerState(It.IsAny<Player>()),
             Times.Never);
     }
+    
+    private (Archetype Definition, Player First, Player Second)
+        CreateCharactersWithSharedSkillDefinition(TestSkillType skillType)
+    {
+        var archetype = NewArchetype();
+        archetype.Id = 7;
+
+        archetype.Skills.Add(
+            CreateSkill("Shared Test Skill", skillType));
+
+        _input.Setup(x => x.ReadString(
+                It.IsAny<string>(),
+                It.IsAny<string[]?>()))
+            .Returns("Test Hero");
+
+        _archetypes.Setup(x => x.GetAllArchetypes())
+            .Returns([archetype]);
+
+        SelectArchetype(archetype);
+
+        var nextId = 0;
+
+        _players.Setup(x => x.AddPlayer(It.IsAny<Player>()))
+            .Callback<Player>(player =>
+            {
+                player.Id = ++nextId;
+                player.Inventory.Id = player.Id;
+            });
+
+        var first = _sut.InitializePlayer(campaign: true);
+        var second = _sut.InitializePlayer(campaign: true);
+
+        Assert.IsNotNull(first);
+        Assert.IsNotNull(second);
+
+        return (archetype, first, second);
+    }
+    
+    [DataTestMethod]
+    [DataRow(TestSkillType.Martial)]
+    [DataRow(TestSkillType.Magical)]
+    [DataRow(TestSkillType.Support)]
+    [DataRow(TestSkillType.Ultimate)]
+    [DataRow(TestSkillType.Boss)]
+    public void InitializePlayer_SharedArchetype_SkillsAreIndependentInstances(
+        TestSkillType skillType)
+    {
+        // Arrange and Act
+        var (definition, first, second) =
+            CreateCharactersWithSharedSkillDefinition(skillType);
+
+        var originalSkill = definition.Skills.Single();
+        var firstSkill = first.Archetype.Skills.Single();
+        var secondSkill = second.Archetype.Skills.Single();
+
+        // Assert
+        Assert.AreNotSame(
+            first.Archetype.Skills,
+            second.Archetype.Skills);
+
+        Assert.AreNotSame(originalSkill, firstSkill);
+        Assert.AreNotSame(originalSkill, secondSkill);
+        Assert.AreNotSame(firstSkill, secondSkill);
+
+        Assert.AreEqual(
+            originalSkill.GetType(),
+            firstSkill.GetType());
+
+        Assert.AreEqual(
+            originalSkill.GetType(),
+            secondSkill.GetType());
+
+        Assert.AreEqual(originalSkill.Name, firstSkill.Name);
+        Assert.AreEqual(originalSkill.Name, secondSkill.Name);
+
+        Assert.AreEqual(
+            originalSkill.RequiredLevel,
+            firstSkill.RequiredLevel);
+
+        Assert.AreEqual(originalSkill.Cost, firstSkill.Cost);
+
+        Assert.AreEqual(
+            originalSkill.TargetType,
+            firstSkill.TargetType);
+
+        Assert.AreEqual(
+            originalSkill.SkillCategory,
+            firstSkill.SkillCategory);
+    }
+    
+    [DataTestMethod]
+    [DataRow(TestSkillType.Martial)]
+    [DataRow(TestSkillType.Magical)]
+    [DataRow(TestSkillType.Support)]
+    [DataRow(TestSkillType.Ultimate)]
+    public void InitializePlayer_SharedArchetype_ResetDoesNotAffectOtherPlayer(
+        TestSkillType skillType)
+    {
+        // Arrange
+        var (definition, first, second) =
+            CreateCharactersWithSharedSkillDefinition(skillType);
+
+        var originalSkill = definition.Skills.Single();
+        var firstSkill = first.Archetype.Skills.Single();
+        var secondSkill = second.Archetype.Skills.Single();
+
+        // Make both runtime skills ready, including ultimates.
+        firstSkill.ElapsedTime = firstSkill.Cooldown + 1;
+        secondSkill.ElapsedTime = secondSkill.Cooldown + 1;
+
+        var originalDefinitionElapsedTime =
+            originalSkill.ElapsedTime;
+
+        var secondElapsedTime = secondSkill.ElapsedTime;
+
+        Assert.IsFalse(firstSkill.IsOnCooldown);
+        Assert.IsFalse(secondSkill.IsOnCooldown);
+
+        // Act
+        firstSkill.Reset();
+
+        // Assert
+        Assert.AreEqual(0, firstSkill.ElapsedTime);
+        Assert.IsTrue(firstSkill.IsOnCooldown);
+
+        Assert.AreEqual(
+            secondElapsedTime,
+            secondSkill.ElapsedTime);
+
+        Assert.IsFalse(secondSkill.IsOnCooldown);
+
+        Assert.AreEqual(
+            originalDefinitionElapsedTime,
+            originalSkill.ElapsedTime);
+    }
+    
+    [DataTestMethod]
+    [DataRow(TestSkillType.Martial)]
+    [DataRow(TestSkillType.Magical)]
+    [DataRow(TestSkillType.Support)]
+    [DataRow(TestSkillType.Ultimate)]
+    public void InitializePlayer_SharedArchetype_ElapsedTimeUpdatesAreIndependent(
+        TestSkillType skillType)
+    {
+        // Arrange
+        var (definition, first, second) =
+            CreateCharactersWithSharedSkillDefinition(skillType);
+
+        var originalSkill = definition.Skills.Single();
+        var firstSkill = first.Archetype.Skills.Single();
+        var secondSkill = second.Archetype.Skills.Single();
+
+        firstSkill.Reset();
+        secondSkill.Reset();
+
+        var originalElapsedTime = originalSkill.ElapsedTime;
+
+        // Act
+        for (var turn = 0; turn < firstSkill.Cooldown; turn++)
+        {
+            firstSkill.UpdateElapsedTime();
+        }
+
+        // Assert
+        Assert.AreEqual(
+            firstSkill.Cooldown,
+            firstSkill.ElapsedTime);
+
+        Assert.IsFalse(firstSkill.IsOnCooldown);
+
+        Assert.AreEqual(0, secondSkill.ElapsedTime);
+        Assert.IsTrue(secondSkill.IsOnCooldown);
+
+        Assert.AreEqual(
+            originalElapsedTime,
+            originalSkill.ElapsedTime);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_SharedArchetype_ActivatingSkillDoesNotAffectOtherPlayer()
+    {
+        // Arrange
+        var (definition, first, second) =
+            CreateCharactersWithSharedSkillDefinition(
+                TestSkillType.Support);
+
+        var originalSkill = definition.Skills.Single();
+
+        var firstSkill =
+            (SupportSkill)first.Archetype.Skills.Single();
+
+        var secondSkill =
+            (SupportSkill)second.Archetype.Skills.Single();
+
+        var firstResource = first.Archetype.CurrentResource;
+        var secondResource = second.Archetype.CurrentResource;
+        var definitionResource = definition.CurrentResource;
+
+        var secondElapsedTime = secondSkill.ElapsedTime;
+        var definitionElapsedTime = originalSkill.ElapsedTime;
+
+        Assert.IsFalse(firstSkill.IsOnCooldown);
+        Assert.IsFalse(secondSkill.IsOnCooldown);
+
+        // Act
+        firstSkill.Activate(first);
+
+        // Assert
+        Assert.AreEqual(0, firstSkill.ElapsedTime);
+        Assert.IsTrue(firstSkill.IsOnCooldown);
+
+        Assert.AreEqual(
+            firstResource - firstSkill.Cost,
+            first.Archetype.CurrentResource);
+
+        // The other player's cooldown and resources are unchanged.
+        Assert.AreEqual(
+            secondElapsedTime,
+            secondSkill.ElapsedTime);
+
+        Assert.IsFalse(secondSkill.IsOnCooldown);
+
+        Assert.AreEqual(
+            secondResource,
+            second.Archetype.CurrentResource);
+
+        // The original definition remains unchanged.
+        Assert.AreEqual(
+            definitionElapsedTime,
+            originalSkill.ElapsedTime);
+
+        Assert.AreEqual(
+            definitionResource,
+            definition.CurrentResource);
+    }
+    
+    [DataTestMethod]
+    [DataRow(TestSkillType.Martial)]
+    [DataRow(TestSkillType.Magical)]
+    [DataRow(TestSkillType.Support)]
+    [DataRow(TestSkillType.Ultimate)]
+    public void InitializePlayer_PreviousCharacterUsedSkill_NewCharacterHasFreshCooldown(
+        TestSkillType skillType)
+    {
+        // Arrange
+        var (definition, first, _) =
+            CreateCharactersWithSharedSkillDefinition(skillType);
+
+        var firstSkill = first.Archetype.Skills.Single();
+
+        // Create runtime state that should not carry over.
+        firstSkill.Power += 100;
+        firstSkill.Cooldown += 10;
+        firstSkill.Reset();
+
+        // Act
+        var newPlayer = _sut.InitializePlayer(campaign: true);
+
+        // Assert
+        Assert.IsNotNull(newPlayer);
+
+        var newSkill = newPlayer.Archetype.Skills.Single();
+        var originalSkill = definition.Skills.Single();
+
+        Assert.AreNotSame(firstSkill, newSkill);
+        Assert.AreNotSame(originalSkill, newSkill);
+
+        Assert.AreNotEqual(firstSkill.Power, newSkill.Power);
+        Assert.AreNotEqual(firstSkill.Cooldown, newSkill.Cooldown);
+
+        if (newSkill is UltimateSkill ultimate)
+        {
+            // Ultimates must charge before their first use.
+            Assert.AreEqual(0, ultimate.ElapsedTime);
+            Assert.IsFalse(ultimate.IsReady);
+        }
+        else
+        {
+            // Ordinary skills begin ready.
+            Assert.AreEqual(
+                newSkill.Cooldown + 1,
+                newSkill.ElapsedTime);
+
+            Assert.IsFalse(newSkill.IsOnCooldown);
+
+            Assert.AreEqual(originalSkill.Power, newSkill.Power);
+            Assert.AreEqual(
+                originalSkill.Cooldown,
+                newSkill.Cooldown);
+        }
+    }
 }
