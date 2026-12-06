@@ -5,6 +5,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Monsters.Strategies;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -18,7 +19,7 @@ public class CombatRoundCoordinatorTests
     [TestInitialize]
     public void Setup()
     {
-        _coordinator = new CombatRoundCoordinator(new CombatTurnScheduler());
+        _coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance);
     }
 
     // Creates a player with predictable Speed and resource values.

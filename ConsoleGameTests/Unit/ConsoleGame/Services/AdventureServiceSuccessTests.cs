@@ -130,7 +130,7 @@ public class AdventureServiceSuccessTests
             _output.Object,
             _equipmentHelper,
             new CombatRoundCoordinator(
-                new CombatTurnScheduler()),
+                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance),
             new CombatActionDisplayHelper(
                 _output.Object),
             new CombatMenuDisplayHelper(

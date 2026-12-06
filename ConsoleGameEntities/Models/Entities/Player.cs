@@ -4,7 +4,6 @@ using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using System.ComponentModel.DataAnnotations.Schema;
-using System.Diagnostics;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
@@ -16,10 +15,11 @@ using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleGameEntities.Models.Entities;
 
-public class Player(IRandomProvider randomProvider) : IPlayer
+public class Player(IRandomProvider randomProvider) : IPlayer, IDamageResolverConfigurable
 {
     private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
@@ -29,7 +29,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
 
     [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
     [NotMapped] public Dictionary<long, string> ActionItems { get; } = new();
-    [NotMapped] private readonly DamageResolver _damageResolver = new(randomProvider);
+    [NotMapped] private DamageResolver _damageResolver = new(randomProvider);
     public int Level { get; set; }
     public int Id { get; set; }
     public string Name { get; set; }
@@ -42,6 +42,13 @@ public class Player(IRandomProvider randomProvider) : IPlayer
     public int? RoomId { get; set; }
     public virtual Room? CurrentRoom { get; set; }
     [NotMapped] public List<IEquippable> Equipment { get; set; } = [];
+    
+    public void ConfigureDamageResolver(ILogger<DamageResolver> logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _damageResolver = new DamageResolver(_random, logger);
+    }
     
     public AttackResolutionResult Attack(ITargetable target)
     {
@@ -210,7 +217,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
 
         if (hasStandardDamage && hasElementalDamage)
         {
-            standardBlindedBonus = (blindedBonus + 1) / 2;
+            standardBlindedBonus = blindedBonus / 2 + blindedBonus % 2;
             elementalBlindedBonus = blindedBonus / 2;
         }
         else if (hasStandardDamage)
@@ -251,10 +258,6 @@ public class Player(IRandomProvider randomProvider) : IPlayer
 
         var frozenReduction = ActiveEffectManager.GetHealingReduction();
         
-        Debug.WriteLine($"Potion power: {regainedHealth}");
-        Debug.WriteLine($"Frozen healing reduction: {frozenReduction}");
-        Debug.WriteLine($"Player health before healing: {CurrentHealth}");
-        
         var actualHealing = Math.Max(
             0L,
             (long)regainedHealth - frozenReduction);
@@ -269,9 +272,6 @@ public class Player(IRandomProvider randomProvider) : IPlayer
 
         CurrentHealth += healedAmount;
         
-        Debug.WriteLine($"MaxHealth: {MaxHealth}");
-        Debug.WriteLine($"Heal resulting health: {CurrentHealth}");
-
         AddActionItem($"You healed for {healedAmount} health! [{CurrentHealth} / {MaxHealth}]");
     }
 

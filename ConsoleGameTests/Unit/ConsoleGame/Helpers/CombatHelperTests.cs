@@ -8,6 +8,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -39,8 +40,8 @@ public class CombatHelperTests
             _inputManagerMock.Object,
             _outputManagerMock.Object);
 
-        _turnScheduler = new CombatTurnScheduler();
-        _roundCoordinator = new CombatRoundCoordinator(_turnScheduler);
+        _turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
+        _roundCoordinator = new CombatRoundCoordinator(_turnScheduler, NullLogger<CombatRoundCoordinator>.Instance);
         _skillHelper = new CombatSkillHelper();
 
         _combatHelper = new CombatHelper(

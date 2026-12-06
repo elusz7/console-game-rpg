@@ -3,6 +3,7 @@ using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging.Abstractions;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CombatHelpers;
@@ -15,7 +16,7 @@ public class CombatTurnSchedulerTests
     [TestInitialize]
     public void Setup()
     {
-        _scheduler = new CombatTurnScheduler();
+        _scheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
     }
 
     // Creates a player with a predictable base Speed.

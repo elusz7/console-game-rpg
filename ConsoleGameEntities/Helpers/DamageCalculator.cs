@@ -11,35 +11,24 @@ public static class DamageCalculator
     /// <summary>
     /// Calculates damage after applying the appropriate defense or resistance.
     /// </summary>
-    public static int CalculateStandardDamage(
-        int incomingDamage,
-        DamageType damageType,
-        int defense,
-        int resistance)
+    public static int CalculateStandardDamage(int incomingDamage, DamageType damageType, int defense, int resistance)
     {
-        return damageType switch //damageType is validated above
+        return damageType switch
         {
-            DamageType.Martial =>
-                Math.Max(1, incomingDamage - defense),
-
-            DamageType.Magical =>
-                Math.Max(1, incomingDamage - resistance),
-
-            _ =>
-                Math.Max(1, incomingDamage -
-                            Math.Max(defense, resistance) / 2)
+            DamageType.Martial => Math.Max(1, checked(incomingDamage - defense)),
+            DamageType.Magical => Math.Max(1, checked(incomingDamage - resistance)),
+            _ => Math.Max(1, checked(incomingDamage - Math.Max(defense, resistance) / 2))
         };
     }
 
-    public static int CalculateMonsterPrimordialDamage(
-        int incomingDamage, ElementType element,
-        ElementType? resilience, ElementType? vulnverability)
+    public static int CalculateMonsterPrimordialDamage(int incomingDamage, ElementType element,
+        ElementType? resilience, ElementType? vulnerability)
     {
         if (resilience is not null && resilience.Value == element)
             return Math.Max(0, (int)(incomingDamage / 2.0));
         
-        if (vulnverability is not null && vulnverability.Value == element)
-            return (int)(incomingDamage * 1.5);
+        if (vulnerability is not null && vulnerability.Value == element)
+            return checked((int)((long)incomingDamage * 3 / 2));
 
         return incomingDamage;
     }
@@ -61,7 +50,7 @@ public static class DamageCalculator
                 nameof(attack), "Standard damage cannot be negative.");
 
         if (!Enum.IsDefined(attack.DamageType))
-            throw new ArgumentOutOfRangeException(nameof(attack), "Physical damage type is not defined.");
+            throw new ArgumentOutOfRangeException(nameof(attack), "Standard damage type is not defined.");
 
         if (attack.ElementalDamage != 0)
         {
@@ -85,7 +74,7 @@ public static class DamageCalculator
         if (modifiers.Resilience is not null && !Enum.IsDefined(modifiers.Resilience.Value))
             throw new ArgumentOutOfRangeException(nameof(modifiers), "Resilience is not defined.");
         
-        if (modifiers.Vulnverability is not null && !Enum.IsDefined(modifiers.Vulnverability.Value))
+        if (modifiers.Vulnerability is not null && !Enum.IsDefined(modifiers.Vulnerability.Value))
             throw new ArgumentOutOfRangeException(nameof(modifiers), "Vulnerability is not defined.");
     }
 

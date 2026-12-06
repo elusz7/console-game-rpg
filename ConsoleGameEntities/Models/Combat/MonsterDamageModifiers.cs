@@ -6,4 +6,4 @@ public record MonsterDamageModifiers(
     int Defense,
     int Resistance,
     ElementType? Resilience,
-    ElementType? Vulnverability);
+    ElementType? Vulnerability);

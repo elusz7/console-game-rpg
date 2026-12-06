@@ -10,14 +10,15 @@ using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleGameEntities.Models.Monsters;
 
-public class Monster(IRandomProvider randomProvider) : IMonster
+public class Monster(IRandomProvider randomProvider) : IMonster, IDamageResolverConfigurable
 {
     [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
     private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
-    [NotMapped] private readonly DamageResolver _damageResolver = new(randomProvider);
+    [NotMapped] private DamageResolver _damageResolver = new(randomProvider);
     [NotMapped] public Dictionary<long, string> ActionItems { get; } = new();
     public int Id { get; set; }
     public string Name { get; set; }
@@ -59,6 +60,13 @@ public class Monster(IRandomProvider randomProvider) : IMonster
     public Monster() : this(new RandomProvider())
     {
         
+    }
+    
+    public void ConfigureDamageResolver(ILogger<DamageResolver> logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _damageResolver = new DamageResolver(_random, logger);
     }
 
     public virtual bool MoreMartialDamageTaken() => _damageRecord[DamageType.Martial] > _damageRecord[DamageType.Magical];

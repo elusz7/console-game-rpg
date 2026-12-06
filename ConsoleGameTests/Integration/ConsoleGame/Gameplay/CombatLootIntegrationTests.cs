@@ -74,7 +74,7 @@ public class CombatLootIntegrationTests
             input.Object,
             output,
             new EquipmentHelper(input.Object, output),
-            new CombatRoundCoordinator(new CombatTurnScheduler()),
+            new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance),
             new CombatActionDisplayHelper(output),
             new CombatMenuDisplayHelper(output),
             new CombatSkillHelper());

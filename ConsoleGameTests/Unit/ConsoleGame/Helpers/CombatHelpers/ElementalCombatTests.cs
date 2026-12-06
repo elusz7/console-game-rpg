@@ -7,6 +7,7 @@ using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -243,7 +244,7 @@ public class CombatRunnerElementalEffectTests
         var input = new Mock<IInputManager>();
         var output = new Mock<IOutputManager>();
         var equipment = new EquipmentHelper(input.Object, output.Object);
-        var coordinator = new CombatRoundCoordinator(new CombatTurnScheduler());
+        var coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance);
         var combat = new CombatHelper(
             input.Object,
             output.Object,

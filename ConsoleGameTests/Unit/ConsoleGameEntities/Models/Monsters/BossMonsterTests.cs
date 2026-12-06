@@ -104,19 +104,19 @@ public class BossMonsterTests
     }
 
     [TestMethod]
-    public void TakeDamage_HybridDamage_UsesMinimumOfDefenseOrResistance()
+    public void TakeDamage_HybridDamage_UsesHalfOfGreaterDefenseOrResistance()
     {
         var boss = CreateBoss();
-        boss.DefensePower = 8;
+        boss.DefensePower = 12;
         boss.Resistance = 4;
-        boss.CurrentHealth = boss.MaxHealth;
 
         var attack = new AttackDamage(10, DamageType.Hybrid, 0, null);
 
-        boss.TakeDamage(attack);
+        var result = boss.TakeDamage(attack);
 
-        Assert.AreEqual(boss.MaxHealth - 6, boss.CurrentHealth);
-        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 6 damage")));
+        Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(4, result.FinalStandardDamage);
+        Assert.AreEqual(296, boss.CurrentHealth);
     }
 
     [TestMethod]

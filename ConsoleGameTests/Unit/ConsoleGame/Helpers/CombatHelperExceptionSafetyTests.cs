@@ -9,6 +9,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -29,7 +30,7 @@ public class CombatHelperExceptionSafetyTests
         var equipment = new EquipmentHelper(_input.Object, _output.Object);
         _sut = new CombatHelper(
             _input.Object, _output.Object, equipment,
-            new CombatRoundCoordinator(new CombatTurnScheduler()),
+            new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance),
             new CombatActionDisplayHelper(_output.Object),
             new CombatMenuDisplayHelper(_output.Object),
             new CombatSkillHelper());

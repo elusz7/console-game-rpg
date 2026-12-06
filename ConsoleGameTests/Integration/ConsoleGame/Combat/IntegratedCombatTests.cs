@@ -13,6 +13,7 @@ using ConsoleGameEntities.Models.Skills;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Entities.Inventories;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.Combat;
 
@@ -313,8 +314,8 @@ public class IntegratedCombatTests
         IOutputManager outputManager)
     {
         var equipmentHelper = new EquipmentHelper(inputManager, outputManager);
-        var turnScheduler = new CombatTurnScheduler();
-        var roundCoordinator = new CombatRoundCoordinator(turnScheduler);
+        var turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
+        var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance);
         var actionDisplayHelper = new CombatActionDisplayHelper(outputManager);
         var menuDisplayHelper = new CombatMenuDisplayHelper(outputManager);
         var skillHelper = new CombatSkillHelper();
@@ -347,7 +348,7 @@ public class IntegratedCombatTests
             output);
 
         var roundCoordinator = new CombatRoundCoordinator(
-            new CombatTurnScheduler());
+            new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance);
 
         var actionDisplayHelper = new CombatActionDisplayHelper(output);
         var menuDisplayHelper = new CombatMenuDisplayHelper(output);
