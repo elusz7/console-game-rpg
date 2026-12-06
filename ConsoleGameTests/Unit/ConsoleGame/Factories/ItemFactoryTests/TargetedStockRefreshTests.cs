@@ -2,6 +2,7 @@
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
+using Microsoft.Extensions.Logging;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -12,6 +13,7 @@ public class TargetedStockRefreshTests
 {
     private Mock<IItemDao> _itemDaoMock = null!;
     private Mock<IRandomProvider> _randomProviderMock = null!;
+    private readonly Mock<ILogger<ItemFactory>> _loggerMock = new();
     private ItemFactory _factory = null!;
 
     [TestInitialize]
@@ -20,9 +22,10 @@ public class TargetedStockRefreshTests
         _itemDaoMock = new Mock<IItemDao>();
         _randomProviderMock = new Mock<IRandomProvider>();
 
-        _factory = new ItemFactory(
-            _itemDaoMock.Object,
-            _randomProviderMock.Object);
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Debug)).Returns(true);
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(false);
+
+        _factory = new ItemFactory(_itemDaoMock.Object, _randomProviderMock.Object, _loggerMock.Object);
 
         _randomProviderMock
             .Setup(r => r.NextDouble())

@@ -12,6 +12,7 @@ using ConsoleGameEntities.Models.Skills;
 using ConsoleGameTests.TestHelpers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.Factories;
@@ -73,12 +74,17 @@ public class FloorFactoryIntegrationTests
         _skillDao = new SkillDao(_context);
         _itemDao = new ItemDao(_context);
 
-        var mapFactory = new MapFactory(_roomDao, new MapHelper(_randomProviderMock.Object));
-        var monsterFactory =
-            new MonsterFactory(_monsterDao, _skillDao, new MonsterSkillSelector(), _randomProviderMock.Object);
-        var itemFactory = new ItemFactory(_itemDao, _randomProviderMock.Object);
-
-        _floorFactory = new FloorFactory(mapFactory, monsterFactory, itemFactory, _randomProviderMock.Object);
+        var mapFactory = new MapFactory(_roomDao, new MapHelper(_randomProviderMock.Object), NullLogger<MapFactory>.Instance);
+        var monsterFactory = new MonsterFactory(_monsterDao, _skillDao, new MonsterSkillSelector(), _randomProviderMock.Object, NullLogger<MonsterFactory>.Instance);
+        var itemFactory = new ItemFactory(_itemDao, _randomProviderMock.Object, NullLogger<ItemFactory>.Instance);
+       
+        _floorFactory = new FloorFactory(
+            mapFactory,
+            monsterFactory,
+            itemFactory,
+            _randomProviderMock.Object,
+            NullLogger<FloorFactory>.Instance
+        );
 
         SeedSkills();
         SeedMonsters();

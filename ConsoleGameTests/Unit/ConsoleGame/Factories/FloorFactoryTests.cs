@@ -4,6 +4,7 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories;
@@ -12,6 +13,7 @@ namespace ConsoleGameTests.Unit.ConsoleGame.Factories;
 public class FloorFactoryTests
 {
     private readonly Mock<IRandomProvider> _randomProviderMock = new();
+    private Mock<ILogger<FloorFactory>> _loggerMock = null!;
     private Mock<IMapFactory> _mockMapFactory;
     private Mock<IMonsterFactory> _mockMonsterFactory;
     private Mock<IItemFactory> _mockItemFactory;
@@ -27,6 +29,7 @@ public class FloorFactoryTests
         _mockMapFactory = new Mock<IMapFactory>();
         _mockMonsterFactory = new Mock<IMonsterFactory>();
         _mockItemFactory = new Mock<IItemFactory>();
+        _loggerMock = new Mock<ILogger<FloorFactory>>();
         
         var elementIndex = 0;
 
@@ -42,7 +45,8 @@ public class FloorFactoryTests
             _mockMapFactory.Object,
             _mockMonsterFactory.Object,
             _mockItemFactory.Object,
-            _randomProviderMock.Object
+            _randomProviderMock.Object,
+            _loggerMock.Object
         );
 
         _rooms =
@@ -121,5 +125,67 @@ public class FloorFactoryTests
             Times.Once);
     }
     
+    [TestMethod]
+    public void CreateFloor_Success_LogsInformation()
+    {
+        // Act
+        _floorFactory.CreateFloor(2, true, false);
+
+        // Assert
+        _loggerMock.Verify(
+            logger => logger.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) =>
+                    state.ToString()!.Contains("Created floor 2")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
     
+    [TestMethod]
+    public void CreateFloor_Success_LogsGenerationDiagnostics()
+    {
+        // Act
+        _floorFactory.CreateFloor(2, true, false);
+
+        // Assert
+        _loggerMock.Verify(
+            logger => logger.Log(
+                LogLevel.Debug,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Exactly(4));
+    }
+    
+    [TestMethod]
+    public void CreateFloor_MapGenerationFails_DoesNotLogSuccess()
+    {
+        // Arrange
+        var exception = new InvalidOperationException(
+            "Map generation failed.");
+
+        _mockMapFactory
+            .Setup(m => m.GenerateMap(2, true, false))
+            .Throws(exception);
+
+        // Act
+        var actualException =
+            Assert.ThrowsException<InvalidOperationException>(
+                () => _floorFactory.CreateFloor(2, true, false));
+
+        // Assert
+        Assert.AreSame(exception, actualException);
+
+        _loggerMock.Verify(
+            logger => logger.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
+    }
 }

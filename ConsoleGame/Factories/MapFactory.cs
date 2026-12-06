@@ -2,29 +2,27 @@
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Factories;
 
-public class MapFactory(
-    IRoomDao roomDao,
-    IMapHelper mapHelper) : IMapFactory
+public class MapFactory(IRoomDao roomDao, IMapHelper mapHelper, ILogger<MapFactory> logger) : IMapFactory
 {
-    private readonly IRoomDao _roomDao =
-        roomDao ?? throw new ArgumentNullException(nameof(roomDao));
-
-    private readonly IMapHelper _mapHelper =
-        mapHelper ?? throw new ArgumentNullException(nameof(mapHelper));
-
-    public List<Room> GenerateMap(
-        int level,
-        bool campaign,
-        bool randomMap)
+    private readonly IRoomDao _roomDao = roomDao ?? throw new ArgumentNullException(nameof(roomDao));
+    private readonly IMapHelper _mapHelper = mapHelper ?? throw new ArgumentNullException(nameof(mapHelper));
+    private readonly ILogger<MapFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    
+    public List<Room> GenerateMap(int level, bool campaign, bool randomMap)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
+        var proceduralMap = campaign || randomMap;
+
+        _logger.LogDebug("Generating map for floor {FloorLevel}. Campaign: {Campaign}, Random map: {RandomMap}, Procedural: {ProceduralMap}", level, campaign, randomMap, proceduralMap);
+
         var roomTemplates = _roomDao.GetAllRooms();
 
-        var proceduralMap = campaign || randomMap;
+        _logger.LogDebug("Retrieved {RoomTemplateCount} room templates for floor {FloorLevel}.", roomTemplates.Count, level);
 
         // All gameplay rooms must be independent of
         // the original database room templates.
@@ -33,22 +31,29 @@ public class MapFactory(
             : CloneConfiguredMap(roomTemplates);
 
         var entrance = rooms.FirstOrDefault(room =>
-            room.Name.Equals("Entrance", StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException("Cannot generate a map without an entrance");
+                           room.Name.Equals("Entrance", StringComparison.OrdinalIgnoreCase))
+                       ?? throw new InvalidOperationException("Cannot generate a map without an entrance");
+
+        _logger.LogDebug("Identified entrance {RoomName} for floor {FloorLevel}.", entrance.Name, level);
 
         if (proceduralMap)
         {
             var totalRoomsAllowed = (int)Math.Min(level * 3L, rooms.Count) + 2;
 
+            _logger.LogDebug("Generating procedural map for floor {FloorLevel} with a room limit of {RoomLimit}.", level, totalRoomsAllowed);
+
             rooms = _mapHelper.CreateCampaignMap(totalRoomsAllowed, entrance, rooms);
         }
         else
         {
-            var unconnectedRooms =
-                _mapHelper.FindUnconnectedRooms(entrance, rooms);
+            var unconnectedRooms = _mapHelper.FindUnconnectedRooms(entrance, rooms);
 
-            rooms.RemoveAll(unconnectedRooms.Contains);
+            var removedRoomCount = rooms.RemoveAll(unconnectedRooms.Contains);
+
+            _logger.LogDebug("Removed {RemovedRoomCount} unconnected rooms from configured map for floor {FloorLevel}.", removedRoomCount, level);
         }
+
+        _logger.LogDebug("Completed {MapType} map generation for floor {FloorLevel} with {RoomCount} rooms.", proceduralMap ? "procedural" : "configured", level, rooms.Count);
 
         return rooms;
     }

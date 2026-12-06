@@ -15,6 +15,7 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Monsters.Strategies;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.Services;
@@ -71,7 +72,7 @@ public class MonsterLootIntegrationTests
             .Returns((int min, int _) => min);
 
         _itemFactory = new Mock<IItemFactory>();
-        _monsterFactory = new MonsterFactory(_monsterDao, _skillDao, _skillSelector, _randomProviderMock.Object);
+        _monsterFactory = new MonsterFactory(_monsterDao, _skillDao, _skillSelector, _randomProviderMock.Object, NullLogger<MonsterFactory>.Instance);
 
         //Set Up Loot Service
         _monsterDropDao = new MonsterDropDao(_context);

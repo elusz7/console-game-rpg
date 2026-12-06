@@ -3,23 +3,24 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Items;
+using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Factories;
 
-public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IItemFactory
+public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogger<ItemFactory> logger) : IItemFactory
 {
-    private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
-
     private readonly IItemDao _itemDao = itemDao ?? throw new ArgumentNullException(nameof(itemDao));
+    private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+    private readonly ILogger<ItemFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private const decimal MinimumEquipmentAllocation = 0.30M;
     private const decimal MinimumConsumableAllocation = 0.10M;
     private const decimal ValuableBudgetAllocation = 0.40M;
-    private const decimal MinimumLootCoverage = 0.60M;
-    private const decimal MaximumBudgetMultiplier = 1.25M;
+    internal const decimal MINIMUM_LOOT_COVERAGE = 0.60M;
+    internal const decimal MAXIMUM_BUDGET_MULTIPLIER = 1.25M;
     private const int MaxGenerationAttemptsPerSlot = 20;
-    
+
     private const int MaximumMerchantWeapons = 3;
     private const int MaximumMerchantArmor = 4;
     private const int MaximumMerchantConsumables = 3;
@@ -29,430 +30,127 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numMonsters);
 
-        // Temporary diagnostic call.
-        // LootDiagnosticLoop();
+        _logger.LogDebug("Generating loot for floor {FloorLevel}. Monsters: {MonsterCount}, Campaign: {Campaign}",
+            level, numMonsters, campaign);
 
         var valuablesMaxBudget = CalculateValuableBudget(level, numMonsters, campaign);
+
+        _logger.LogDebug(
+            "Calculated valuable budget for floor {FloorLevel}: {ValuableBudget:F2}. Hard budget limit: {HardBudgetLimit:F2}",
+            level, valuablesMaxBudget, valuablesMaxBudget * MAXIMUM_BUDGET_MULTIPLIER);
 
         return GenerateLoot(level, numMonsters, campaign, valuablesMaxBudget);
     }
 
-    private List<Item> GenerateLoot(int level, int numMonsters, bool campaign, decimal valuablesMaxBudget)
+
+    internal List<Item> GenerateLoot(int level, int numMonsters, bool campaign, decimal valuablesMaxBudget)
     {
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
+        _logger.LogDebug("Retrieved {AvailableTemplateCount} item templates for floor {FloorLevel}.",
+            availableItems.Count, level);
+
         if (availableItems.Count == 0)
+        {
+            _logger.LogDebug("Skipping loot generation for floor {FloorLevel}: No item templates available.", level);
             return [];
+        }
 
         var loot = GatherTribute(valuablesMaxBudget, availableItems, numMonsters);
 
         var totalValuableValue = loot.OfType<Valuable>().Sum(item => item.Value);
 
         if (totalValuableValue < valuablesMaxBudget * 0.75M && loot.Count == numMonsters)
+        {
+            _logger.LogDebug(
+                "Loot qualifies for jackpot replacement on floor {FloorLevel}. Valuable value: {ValuableValue:F2}, Jackpot threshold: {JackpotThreshold:F2}",
+                level, totalValuableValue, valuablesMaxBudget * 0.75M);
+
             TryReplaceLowestValueValuableWithJackpot(loot, [.. availableItems.OfType<Valuable>()], valuablesMaxBudget);
+        }
 
         ApplyRandomCurses(loot, campaign);
+
+        LogLootSummary(level, numMonsters, valuablesMaxBudget, loot);
 
         return loot;
     }
 
-    private void LootDiagnosticLoop()
+
+    private void LogLootSummary(int level, int numMonsters, decimal valuablesMaxBudget, List<Item> loot)
     {
-        const int iterations = 100;
+        var valuables = loot.OfType<Valuable>().ToList();
+        var actualValuableValue = valuables.Sum(item => item.Value);
+        var hardBudgetLimit = valuablesMaxBudget * MAXIMUM_BUDGET_MULTIPLIER;
 
-        var campaignMonsterCounts = new Dictionary<int, int>
+        if (actualValuableValue > hardBudgetLimit)
         {
-            { 1, 2 },
-            { 2, 4 },
-            { 3, 5 },
-            { 4, 7 },
-            { 5, 7 },
-            { 6, 8 },
-            { 7, 9 },
-            { 8, 11 },
-            { 9, 11 },
-            { 10, 1 },
-            { 11, 14 },
-            { 12, 13 },
-            { 13, 15 },
-            { 14, 15 },
-            { 15, 16 },
-            { 16, 16 },
-            { 17, 16 },
-            { 18, 16 },
-            { 19, 18 },
-            { 20, 18 }
-        };
+            _logger.LogWarning(
+                "Valuable budget exceeded hard limit for floor {FloorLevel}. Actual value: {ValuableValue:F2}, Hard budget limit: {HardBudgetLimit:F2}",
+                level, actualValuableValue, hardBudgetLimit);
+        }
 
-        for (int level = 1; level <= 20; level++)
+        if (_logger.IsEnabled(LogLevel.Debug))
         {
-            var numMonsters = campaignMonsterCounts[level];
+            var weapons = loot.OfType<Weapon>().ToList();
+            var armors = loot.OfType<Armor>().ToList();
+            var consumables = loot.OfType<Consumable>().ToList();
 
-            // Generated monetary values.
-            decimal totalTargetValuableValue = 0M;
-            decimal totalActualValuableValue = 0M;
-            decimal totalEquipmentValue = 0M;
-            decimal totalConsumableValue = 0M;
-            decimal totalLootValue = 0M;
+            var equipmentCount = weapons.Count + armors.Count;
+            var equipmentValue = weapons.Sum(item => item.Value) + armors.Sum(item => item.Value);
+            var consumableValue = consumables.Sum(item => item.Value);
+            var totalLootValue = loot.Sum(item => item.Value);
 
-            // Potential resale income.
-            decimal totalSellValue = 0M;
-            decimal totalEquipmentSellValue = 0M;
-            decimal totalConsumableSellValue = 0M;
-            decimal totalValuableSellValue = 0M;
+            var minimumLootCount = (int)Math.Ceiling(numMonsters * MINIMUM_LOOT_COVERAGE);
+            var allocations = CalculateLootAllocations(minimumLootCount);
 
-            // Loot quantities.
-            int totalLoot = 0;
-            int totalValuables = 0;
-            int totalWeapons = 0;
-            int totalArmor = 0;
-            int totalConsumables = 0;
-            int totalCursed = 0;
+            var coverage = (decimal)loot.Count / numMonsters * 100M;
+            var budgetUtilization = valuablesMaxBudget > 0M ? actualValuableValue / valuablesMaxBudget * 100M : 0M;
 
-            // Item level progression.
-            long totalItemLevels = 0;
-            long totalEquipmentLevels = 0;
-            long totalWeaponLevels = 0;
-            long totalArmorLevels = 0;
-            long totalConsumableLevels = 0;
-            long totalValuableLevels = 0;
+            var cursedCount = loot.OfType<ICursable>().Count(item => item.IsCursed());
 
-            // Allocation shortfalls.
-            int minimumCountShortfalls = 0;
-            int equipmentAllocationShortfalls = 0;
-            int consumableAllocationShortfalls = 0;
-            int valuableAllocationShortfalls = 0;
+            var averageItemLevel = loot.Count > 0 ? loot.Average(item => (decimal)item.RequiredLevel) : 0M;
 
-            int totalMissingEquipment = 0;
-            int totalMissingConsumables = 0;
-            int totalMissingValuables = 0;
+            _logger.LogDebug(
+                "Generated {LootCount} loot items for floor {FloorLevel}. Monsters: {MonsterCount}, Minimum loot: {MinimumLootCount}, Coverage: {LootCoverage:F2}%",
+                loot.Count, level, numMonsters, minimumLootCount, coverage);
 
-            // Budget and generation diagnostics.
-            int budgetOvershoots = 0;
-            int hardBudgetViolations = 0;
-            int noEquipmentDrops = 0;
-            int noWeaponDrops = 0;
-            int noArmorDrops = 0;
-            int noConsumableDrops = 0;
-            int emptyLootResults = 0;
+            _logger.LogDebug(
+                "Loot composition for floor {FloorLevel}. Weapons: {WeaponCount}, Armor: {ArmorCount}, Consumables: {ConsumableCount}, Valuables: {ValuableCount}, Cursed: {CursedCount}",
+                level, weapons.Count, armors.Count, consumables.Count, valuables.Count, cursedCount);
 
-            var minimumLootCount = (int)Math.Ceiling(
-                numMonsters * MinimumLootCoverage);
+            _logger.LogDebug(
+                "Loot allocations for floor {FloorLevel}. Equipment: {EquipmentCount}/{TargetEquipmentCount}, Consumables: {ConsumableCount}/{TargetConsumableCount}, Valuables: {ValuableCount}/{TargetValuableCount}",
+                level, equipmentCount, allocations.Equipment, consumables.Count, allocations.Consumables,
+                valuables.Count, allocations.Valuables);
 
-            var allocations =
-                CalculateLootAllocations(minimumLootCount);
+            _logger.LogDebug(
+                "Loot valuation for floor {FloorLevel}. Valuable budget: {ValuableBudget:F2}, Actual valuable value: {ValuableValue:F2}, Budget utilization: {BudgetUtilization:F2}%, Equipment value: {EquipmentValue:F2}, Consumable value: {ConsumableValue:F2}, Total loot value: {TotalLootValue:F2}",
+                level, valuablesMaxBudget, actualValuableValue, budgetUtilization, equipmentValue, consumableValue,
+                totalLootValue);
 
-            for (int iteration = 0;
-                 iteration < iterations;
-                 iteration++)
+            _logger.LogDebug("Loot progression for floor {FloorLevel}. Average item level: {AverageItemLevel:F2}",
+                level, averageItemLevel);
+
+            if (loot.Count < minimumLootCount)
             {
-                var targetValuableValue =
-                    CalculateValuableBudget(
-                        level,
-                        numMonsters,
-                        true);
-
-                // Use the same randomized budget for
-                // generation and diagnostic comparisons.
-                var loot = GenerateLoot(
-                    level,
-                    numMonsters,
-                    true,
-                    targetValuableValue);
-
-                var weapons = loot
-                    .OfType<Weapon>()
-                    .ToList();
-
-                var armors = loot
-                    .OfType<Armor>()
-                    .ToList();
-
-                var consumables = loot
-                    .OfType<Consumable>()
-                    .ToList();
-
-                var valuables = loot
-                    .OfType<Valuable>()
-                    .ToList();
-
-                var equipment = weapons
-                    .Cast<Item>()
-                    .Concat(armors)
-                    .ToList();
-
-                // Calculate generated values.
-                var actualValuableValue =
-                    valuables.Sum(item => item.Value);
-
-                var actualEquipmentValue =
-                    equipment.Sum(item => item.Value);
-
-                var actualConsumableValue =
-                    consumables.Sum(item => item.Value);
-
-                totalTargetValuableValue +=
-                    targetValuableValue;
-
-                totalActualValuableValue +=
-                    actualValuableValue;
-
-                totalEquipmentValue +=
-                    actualEquipmentValue;
-
-                totalConsumableValue +=
-                    actualConsumableValue;
-
-                totalLootValue +=
-                    loot.Sum(item => item.Value);
-
-                // Calculate potential resale income.
-                totalSellValue += loot.Sum(item => item.GetSellPrice());
-                totalEquipmentSellValue += equipment.Sum(item => item.GetSellPrice());
-                totalConsumableSellValue += consumables.Sum(item => item.GetSellPrice());
-                totalValuableSellValue += valuables.Sum(item => item.GetSellPrice());
-
-                // Track generated quantities.
-                totalLoot += loot.Count;
-                totalWeapons += weapons.Count;
-                totalArmor += armors.Count;
-                totalConsumables += consumables.Count;
-                totalValuables += valuables.Count;
-
-                totalCursed += loot
-                    .OfType<ICursable>()
-                    .Count(item => item.IsCursed());
-
-                // Track level progression.
-                totalItemLevels += loot.Sum(item => (long)item.RequiredLevel);
-
-                totalEquipmentLevels += equipment.Sum(item => (long)item.RequiredLevel);
-
-                totalWeaponLevels += weapons.Sum(item => (long)item.RequiredLevel);
-
-                totalArmorLevels += armors.Sum(item => (long)item.RequiredLevel);
-
-                totalConsumableLevels += consumables.Sum(item => (long)item.RequiredLevel);
-
-                totalValuableLevels += valuables.Sum(item => (long)item.RequiredLevel);
-
-                // Check allocation targets.
-                if (equipment.Count < allocations.Equipment)
-                {
-                    equipmentAllocationShortfalls++;
-
-                    totalMissingEquipment +=
-                        allocations.Equipment - equipment.Count;
-                }
-
-                if (consumables.Count < allocations.Consumables)
-                {
-                    consumableAllocationShortfalls++;
-
-                    totalMissingConsumables +=
-                        allocations.Consumables - consumables.Count;
-                }
-
-                if (valuables.Count < allocations.Valuables)
-                {
-                    valuableAllocationShortfalls++;
-
-                    totalMissingValuables +=
-                        allocations.Valuables - valuables.Count;
-                }
-
-                if (loot.Count < minimumLootCount)
-                    minimumCountShortfalls++;
-
-                // Only valuables are subject to the budget.
-                if (actualValuableValue > targetValuableValue)
-                    budgetOvershoots++;
-
-                if (actualValuableValue >
-                    targetValuableValue * MaximumBudgetMultiplier)
-                {
-                    hardBudgetViolations++;
-                }
-
-                // Track missing loot categories.
-                if (equipment.Count == 0)
-                    noEquipmentDrops++;
-
-                if (weapons.Count == 0)
-                    noWeaponDrops++;
-
-                if (armors.Count == 0)
-                    noArmorDrops++;
-
-                if (consumables.Count == 0)
-                    noConsumableDrops++;
-
-                if (loot.Count == 0)
-                    emptyLootResults++;
+                _logger.LogDebug(
+                    "Loot coverage shortfall for floor {FloorLevel}. Generated: {LootCount}, Required: {MinimumLootCount}, Missing: {MissingLootCount}",
+                    level, loot.Count, minimumLootCount, minimumLootCount - loot.Count);
             }
+        }
 
-            // Average quantities and coverage.
-            var averageLoot =
-                (decimal)totalLoot / iterations;
-
-            var averageCoverage =
-                averageLoot / numMonsters * 100M;
-
-            var valuableBudgetUtilization =
-                totalTargetValuableValue > 0M
-                    ? totalActualValuableValue /
-                    totalTargetValuableValue * 100M
-                    : 0M;
-
-            var totalEquipment =
-                totalWeapons + totalArmor;
-
-            // Average item levels.
-            var averageItemLevel =
-                totalLoot > 0
-                    ? (decimal)totalItemLevels / totalLoot
-                    : 0M;
-
-            var averageEquipmentLevel =
-                totalEquipment > 0
-                    ? (decimal)totalEquipmentLevels / totalEquipment
-                    : 0M;
-
-            var averageWeaponLevel =
-                totalWeapons > 0
-                    ? (decimal)totalWeaponLevels / totalWeapons
-                    : 0M;
-
-            var averageArmorLevel =
-                totalArmor > 0
-                    ? (decimal)totalArmorLevels / totalArmor
-                    : 0M;
-
-            var averageConsumableLevel =
-                totalConsumables > 0
-                    ? (decimal)totalConsumableLevels / totalConsumables
-                    : 0M;
-
-            var averageValuableLevel =
-                totalValuables > 0
-                    ? (decimal)totalValuableLevels / totalValuables
-                    : 0M;
-
-            // Percentage of potential sale income
-            // coming from each category.
-            var valuableIncomeShare =
-                totalSellValue > 0M
-                    ? totalValuableSellValue / totalSellValue * 100M
-                    : 0M;
-
-            var equipmentIncomeShare =
-                totalSellValue > 0M
-                    ? totalEquipmentSellValue / totalSellValue * 100M
-                    : 0M;
-
-            var consumableIncomeShare =
-                totalSellValue > 0M
-                    ? totalConsumableSellValue / totalSellValue * 100M
-                    : 0M;
-
-            System.Diagnostics.Debug.WriteLine(
-                $"Level {level} ({numMonsters} monsters) | " +
-
-                // Monetary values.
-                $"Target Valuable Budget: " +
-                $"{totalTargetValuableValue / iterations:F2} | " +
-                $"Actual Valuable Value: " +
-                $"{totalActualValuableValue / iterations:F2} | " +
-                $"Valuable Budget Utilization: " +
-                $"{valuableBudgetUtilization:F2}% | " +
-                $"Equipment Value: " +
-                $"{totalEquipmentValue / iterations:F2} | " +
-                $"Consumable Value: " +
-                $"{totalConsumableValue / iterations:F2} | " +
-                $"Total Loot Value: " +
-                $"{totalLootValue / iterations:F2} | " +
-
-                // Potential resale income.
-                $"Sale Value: " +
-                $"{totalSellValue / iterations:F2} | " +
-                $"Valuable Sale Value: " +
-                $"{totalValuableSellValue / iterations:F2} | " +
-                $"Equipment Sale Value: " +
-                $"{totalEquipmentSellValue / iterations:F2} | " +
-                $"Consumable Sale Value: " +
-                $"{totalConsumableSellValue / iterations:F2} | " +
-
-                // Income distribution.
-                $"Valuable Income Share: " +
-                $"{valuableIncomeShare:F2}% | " +
-                $"Equipment Income Share: " +
-                $"{equipmentIncomeShare:F2}% | " +
-                $"Consumable Income Share: " +
-                $"{consumableIncomeShare:F2}% | " +
-
-                // Loot quantities.
-                $"Loot: {averageLoot:F2} | " +
-                $"Coverage: {averageCoverage:F2}% | " +
-                $"Valuables: " +
-                $"{(decimal)totalValuables / iterations:F2} | " +
-                $"Weapons: " +
-                $"{(decimal)totalWeapons / iterations:F2} | " +
-                $"Armor: " +
-                $"{(decimal)totalArmor / iterations:F2} | " +
-                $"Consumables: " +
-                $"{(decimal)totalConsumables / iterations:F2} | " +
-                $"Cursed: " +
-                $"{(decimal)totalCursed / iterations:F2} | " +
-
-                // Allocation targets.
-                $"Target Loot: {minimumLootCount} | " +
-                $"Target Equipment: {allocations.Equipment} | " +
-                $"Target Consumables: {allocations.Consumables} | " +
-                $"Target Valuables: {allocations.Valuables} | " +
-
-                // Allocation shortfalls.
-                $"Minimum Count Shortfalls: " +
-                $"{minimumCountShortfalls}/{iterations} | " +
-                $"Equipment Allocation Shortfalls: " +
-                $"{equipmentAllocationShortfalls}/{iterations} | " +
-                $"Consumable Allocation Shortfalls: " +
-                $"{consumableAllocationShortfalls}/{iterations} | " +
-                $"Valuable Allocation Shortfalls: " +
-                $"{valuableAllocationShortfalls}/{iterations} | " +
-                $"Average Missing Equipment: " +
-                $"{(decimal)totalMissingEquipment / iterations:F2} | " +
-                $"Average Missing Consumables: " +
-                $"{(decimal)totalMissingConsumables / iterations:F2} | " +
-                $"Average Missing Valuables: " +
-                $"{(decimal)totalMissingValuables / iterations:F2} | " +
-
-                // Level progression.
-                $"Average Item Level: {averageItemLevel:F2} | " +
-                $"Average Equipment Level: {averageEquipmentLevel:F2} | " +
-                $"Average Weapon Level: {averageWeaponLevel:F2} | " +
-                $"Average Armor Level: {averageArmorLevel:F2} | " +
-                $"Average Consumable Level: {averageConsumableLevel:F2} | " +
-                $"Average Valuable Level: {averageValuableLevel:F2} | " +
-
-                // Budget enforcement.
-                $"Valuable Budget Overshoots: " +
-                $"{budgetOvershoots}/{iterations} | " +
-                $"Hard Valuable Budget Violations: " +
-                $"{hardBudgetViolations}/{iterations} | " +
-
-                // Category availability.
-                $"No Equipment Drops: " +
-                $"{noEquipmentDrops}/{iterations} | " +
-                $"No Weapon Drops: " +
-                $"{noWeaponDrops}/{iterations} | " +
-                $"No Armor Drops: " +
-                $"{noArmorDrops}/{iterations} | " +
-                $"No Consumable Drops: " +
-                $"{noConsumableDrops}/{iterations} | " +
-                $"Empty Loot Results: " +
-                $"{emptyLootResults}/{iterations}");
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            foreach (var item in loot)
+            {
+                _logger.LogTrace(
+                    "Generated loot item {ItemName} for floor {FloorLevel}. Type: {ItemType}, Required level: {RequiredLevel}, Value: {ItemValue:F2}",
+                    item.Name, level, item.ItemType, item.RequiredLevel, item.Value);
+            }
         }
     }
+
 
     private Item CreateItem(Item itemBase)
     {
@@ -495,7 +193,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         return item;
     }
 
-    private decimal CalculateValuableBudget(int level, int numMonsters, bool campaign)
+    internal decimal CalculateValuableBudget(int level, int numMonsters, bool campaign)
     {
         decimal baseGold = 0.75M * level * level + 14.25M;
 
@@ -512,8 +210,9 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         return Math.Max(total, numMonsters);
     }
-    
-    private static decimal CalculateAvailableBudget(decimal hardBudgetLimit, decimal currentValue, int remainingRequiredTreasures, decimal minimumTreasureValue)
+
+    private static decimal CalculateAvailableBudget(decimal hardBudgetLimit, decimal currentValue,
+        int remainingRequiredTreasures, decimal minimumTreasureValue)
     {
         var remainingBudget = hardBudgetLimit - currentValue;
 
@@ -522,7 +221,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         return Math.Max(0M, remainingBudget - reservedBudget);
     }
 
-    private static (int Equipment, int Consumables, int Valuables) CalculateLootAllocations(int minimumLootCount)
+    internal static (int Equipment, int Consumables, int Valuables) CalculateLootAllocations(int minimumLootCount)
     {
         var equipment = (int)Math.Round(
             minimumLootCount * MinimumEquipmentAllocation,
@@ -561,40 +260,60 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         return CreateItem(consumables[_randomProvider.Next(consumables.Count)]);
     }
-    
-    private void TryReplaceLowestValueValuableWithJackpot(List<Item> loot, List<Valuable> valuables, decimal valuablesMaxBudget)
+
+
+    private void TryReplaceLowestValueValuableWithJackpot(List<Item> loot, List<Valuable> valuables,
+        decimal valuablesMaxBudget)
     {
         if (valuables.Count == 0)
+        {
+            _logger.LogTrace("Skipping jackpot replacement: No valuable templates available.");
             return;
+        }
 
         var itemToRemove = loot.OfType<Valuable>().MinBy(item => item.Value);
 
         if (itemToRemove is null)
+        {
+            _logger.LogTrace("Skipping jackpot replacement: Loot contains no valuables.");
             return;
+        }
 
-        var remainingValuableValue = loot.OfType<Valuable>()
-            .Sum(item => item.Value) - itemToRemove.Value;
+        var remainingValuableValue = loot.OfType<Valuable>().Sum(item => item.Value) - itemToRemove.Value;
 
         var availableBudget = valuablesMaxBudget - remainingValuableValue;
 
         if (availableBudget <= itemToRemove.Value)
+        {
+            _logger.LogTrace(
+                "Skipping jackpot replacement: Available budget of {AvailableBudget:F2} cannot improve valuable worth {CurrentValue:F2}.",
+                availableBudget, itemToRemove.Value);
             return;
+        }
 
         var candidates = valuables
-            .Where(template =>
-                Valuable.CalculateMinimumValue(template.RequiredLevel) <= availableBudget)
+            .Where(template => Valuable.CalculateMinimumValue(template.RequiredLevel) <= availableBudget)
             .Select(CreateItem)
             .Where(item => item.Value > itemToRemove.Value && item.Value <= availableBudget)
             .ToList();
 
         if (candidates.Count == 0)
+        {
+            _logger.LogTrace(
+                "Skipping jackpot replacement: No suitable replacement candidates within budget of {AvailableBudget:F2}.",
+                availableBudget);
             return;
+        }
 
         var jackpot = candidates[_randomProvider.Next(candidates.Count)];
 
         var replacementIndex = loot.IndexOf(itemToRemove);
 
         loot[replacementIndex] = jackpot;
+
+        _logger.LogDebug(
+            "Jackpot replacement completed. Replaced {OriginalItemName} worth {OriginalValue:F2} with {JackpotItemName} worth {JackpotValue:F2}. Value increase: {ValueIncrease:F2}",
+            itemToRemove.Name, itemToRemove.Value, jackpot.Name, jackpot.Value, jackpot.Value - itemToRemove.Value);
     }
 
     private List<Item> GatherTribute(decimal valuablesMaxBudget, List<Item> availableItems, int numMonsters)
@@ -609,15 +328,30 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         var armors = availableItems.OfType<Armor>().ToList();
         var consumables = availableItems.OfType<Consumable>().ToList();
 
-        var minimumLootCount = (int)Math.Ceiling(numMonsters * MinimumLootCoverage);
+        _logger.LogDebug(
+            "Available loot templates. Weapons: {WeaponTemplateCount}, Armor: {ArmorTemplateCount}, Consumables: {ConsumableTemplateCount}, Valuables: {ValuableTemplateCount}",
+            weapons.Count, armors.Count, consumables.Count, valuables.Count);
+
+        var minimumLootCount = (int)Math.Ceiling(numMonsters * MINIMUM_LOOT_COVERAGE);
 
         var allocations = CalculateLootAllocations(minimumLootCount);
 
         var minimumValuableCount = allocations.Valuables;
 
-        var hardBudgetLimit = valuablesMaxBudget * MaximumBudgetMultiplier;
+        var hardBudgetLimit = valuablesMaxBudget * MAXIMUM_BUDGET_MULTIPLIER;
 
         var minimumTreasureValue = EstimateMinimumTreasureValue(valuables);
+
+        _logger.LogDebug(
+            "Loot allocation targets. Minimum loot: {MinimumLootCount}, Maximum loot: {MaximumLootCount}, Equipment: {TargetEquipmentCount}, Consumables: {TargetConsumableCount}, Valuables: {TargetValuableCount}",
+            minimumLootCount, numMonsters, allocations.Equipment, allocations.Consumables, allocations.Valuables);
+
+        _logger.LogDebug(
+            "Valuable generation budget. Target: {ValuableBudget:F2}, Hard limit: {HardBudgetLimit:F2}, Minimum treasure value: {MinimumTreasureValue:F2}",
+            valuablesMaxBudget, hardBudgetLimit, minimumTreasureValue);
+
+        int equipmentShortfall = 0;
+        int consumableShortfall = 0;
 
         // Stage 1: Generate allocated equipment.
         for (int i = 0; i < allocations.Equipment; i++)
@@ -627,10 +361,18 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             if (item is null)
             {
                 minimumValuableCount++;
+                equipmentShortfall++;
                 continue;
             }
 
             loot.Add(item);
+        }
+
+        if (equipmentShortfall > 0)
+        {
+            _logger.LogDebug(
+                "Equipment allocation shortfall. Requested: {TargetEquipmentCount}, Missing: {MissingEquipmentCount}. Missing slots reassigned to valuables.",
+                allocations.Equipment, equipmentShortfall);
         }
 
         // Stage 2: Generate allocated consumables.
@@ -641,11 +383,23 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             if (item is null)
             {
                 minimumValuableCount++;
+                consumableShortfall++;
                 continue;
             }
 
             loot.Add(item);
         }
+
+        if (consumableShortfall > 0)
+        {
+            _logger.LogDebug(
+                "Consumable allocation shortfall. Requested: {TargetConsumableCount}, Missing: {MissingConsumableCount}. Missing slots reassigned to valuables.",
+                allocations.Consumables, consumableShortfall);
+        }
+
+        _logger.LogDebug(
+            "Adjusted minimum valuable count: {MinimumValuableCount}. Equipment slots reassigned: {EquipmentShortfall}, Consumable slots reassigned: {ConsumableShortfall}",
+            minimumValuableCount, equipmentShortfall, consumableShortfall);
 
         decimal currentValuableValue = 0M;
         int currentValuableCount = 0;
@@ -656,40 +410,43 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             // Stop once both valuable targets have been met.
             if (currentValuableCount >= minimumValuableCount && currentValuableValue >= valuablesMaxBudget)
             {
+                _logger.LogDebug("Valuable generation stopped: Minimum valuable count and target budget reached.");
                 break;
             }
 
             var remainingBudget = hardBudgetLimit - currentValuableValue;
 
             if (remainingBudget <= 0M)
+            {
+                _logger.LogDebug("Valuable generation stopped: Hard budget limit reached.");
                 break;
+            }
 
-            var remainingRequiredTreasures = Math.Max(
-                0,
-                minimumValuableCount - currentValuableCount - 1);
+            var remainingRequiredTreasures = Math.Max(0, minimumValuableCount - currentValuableCount - 1);
 
-            var availableBudget = CalculateAvailableBudget(
-                hardBudgetLimit,
-                currentValuableValue,
-                remainingRequiredTreasures,
-                minimumTreasureValue);
+            var availableBudget = CalculateAvailableBudget(hardBudgetLimit, currentValuableValue,
+                remainingRequiredTreasures, minimumTreasureValue);
 
-            var item = TryGenerateAffordableValuable(
-                valuables,
-                availableBudget);
+            var item = TryGenerateAffordableValuable(valuables, availableBudget);
 
             // Relax the reservation if no affordable
             // valuable could be generated.
-            if (item is null &&
-                availableBudget < remainingBudget)
+            if (item is null && availableBudget < remainingBudget)
             {
-                item = TryGenerateAffordableValuable(
-                    valuables,
-                    remainingBudget);
+                _logger.LogTrace(
+                    "Relaxing valuable budget reservation. Reserved budget available: {AvailableBudget:F2}, Remaining budget: {RemainingBudget:F2}",
+                    availableBudget, remainingBudget);
+
+                item = TryGenerateAffordableValuable(valuables, remainingBudget);
             }
 
             if (item is null)
+            {
+                _logger.LogDebug(
+                    "Valuable generation stopped: No affordable valuable could be generated. Remaining budget: {RemainingBudget:F2}",
+                    remainingBudget);
                 break;
+            }
 
             loot.Add(item);
 
@@ -697,13 +454,34 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             currentValuableCount++;
         }
 
+        if (loot.Count >= numMonsters)
+        {
+            _logger.LogDebug("Valuable generation stopped: Maximum loot count of {MaximumLootCount} reached.",
+                numMonsters);
+        }
+
+        if (currentValuableCount < minimumValuableCount)
+        {
+            _logger.LogDebug(
+                "Valuable allocation shortfall. Generated: {ValuableCount}, Required: {MinimumValuableCount}, Missing: {MissingValuableCount}",
+                currentValuableCount, minimumValuableCount, minimumValuableCount - currentValuableCount);
+        }
+
+        _logger.LogDebug(
+            "Completed tribute generation. Loot count: {LootCount}, Valuable count: {ValuableCount}, Valuable value: {ValuableValue:F2}",
+            loot.Count, currentValuableCount, currentValuableValue);
+
         return loot;
     }
+
 
     private Valuable? TryGenerateAffordableValuable(List<Valuable> valuables, decimal availableBudget)
     {
         if (availableBudget <= 0M || valuables.Count == 0)
         {
+            _logger.LogTrace(
+                "Cannot generate affordable valuable. Available budget: {AvailableBudget:F2}, Available templates: {ValuableTemplateCount}",
+                availableBudget, valuables.Count);
             return null;
         }
 
@@ -714,7 +492,11 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             .ToList();
 
         if (affordableTemplates.Count == 0)
+        {
+            _logger.LogTrace("No valuable templates fit the available budget of {AvailableBudget:F2}.",
+                availableBudget);
             return null;
+        }
 
         // Attempt randomized generation.
         for (int attempt = 0; attempt < MaxGenerationAttemptsPerSlot; attempt++)
@@ -729,6 +511,10 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             }
         }
 
+        _logger.LogTrace(
+            "Randomized valuable generation exhausted {AttemptCount} attempts. Falling back to inexpensive templates.",
+            MaxGenerationAttemptsPerSlot);
+
         // Prefer inexpensive valuable templates
         // when randomized generation fails.
         foreach (var template in affordableTemplates.OrderBy(item => item.RequiredLevel))
@@ -737,9 +523,17 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
             if (item.Value > 0M && item.Value <= availableBudget)
             {
+                _logger.LogTrace(
+                    "Fallback generated affordable valuable {ItemName}. Value: {ItemValue:F2}, Available budget: {AvailableBudget:F2}",
+                    item.Name, item.Value, availableBudget);
+
                 return item;
             }
         }
+
+        _logger.LogTrace(
+            "Valuable generation fallback failed. Available budget: {AvailableBudget:F2}, Affordable templates: {AffordableTemplateCount}",
+            availableBudget, affordableTemplates.Count);
 
         return null;
     }
@@ -754,24 +548,27 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
         return Valuable.CalculateMinimumValue(minimumLevel);
     }
 
+
     private void ApplyRandomCurses(List<Item> loot, bool campaign)
     {
         const double normalCurseChance = 0.02;
         const double campaignCurseChance = 0.05;
         const int maxCursedItems = 2;
 
-        double curseChance = campaign
-            ? campaignCurseChance
-            : normalCurseChance;
+        double curseChance = campaign ? campaignCurseChance : normalCurseChance;
 
         var eligibleItems = loot.OfType<ICursable>().ToList();
+
+        _logger.LogDebug(
+            "Applying random curses. Campaign: {Campaign}, Curse chance: {CurseChance:P0}, Eligible items: {EligibleItemCount}, Maximum curses: {MaxCursedItems}",
+            campaign, curseChance, eligibleItems.Count, maxCursedItems);
 
         // Randomize which equipment gets considered first.
         for (int i = eligibleItems.Count - 1; i > 0; i--)
         {
             int j = _randomProvider.Next(i + 1);
-            (eligibleItems[i], eligibleItems[j]) =
-                (eligibleItems[j], eligibleItems[i]);
+
+            (eligibleItems[i], eligibleItems[j]) = (eligibleItems[j], eligibleItems[i]);
         }
 
         int cursedCount = 0;
@@ -785,24 +582,70 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             {
                 item.Curse();
                 cursedCount++;
+
+                if (_logger.IsEnabled(LogLevel.Trace) && item is Item cursedItem)
+                {
+                    _logger.LogTrace(
+                        "Applied curse to loot item {ItemName}. Item type: {ItemType}, Required level: {RequiredLevel}",
+                        cursedItem.Name, cursedItem.ItemType, cursedItem.RequiredLevel);
+                }
             }
         }
+
+        _logger.LogDebug(
+            "Completed random curse application. Cursed items: {CursedItemCount}, Eligible items: {EligibleItemCount}",
+            cursedCount, eligibleItems.Count);
     }
+
 
     public List<Item> CreateMerchantItems(int level)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
+        _logger.LogDebug("Generating merchant inventory for floor {FloorLevel}.", level);
+
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
-        return
+        var availableConsumables = availableItems.OfType<Consumable>().ToList();
+        var availableWeapons = availableItems.OfType<Weapon>().ToList();
+        var availableArmor = availableItems.OfType<Armor>().ToList();
+
+        _logger.LogDebug(
+            "Available merchant templates for floor {FloorLevel}. Weapons: {WeaponTemplateCount}, Armor: {ArmorTemplateCount}, Consumables: {ConsumableTemplateCount}",
+            level, availableWeapons.Count, availableArmor.Count, availableConsumables.Count);
+
+        List<Item> items =
         [
-            .. GenerateUniqueItems([.. availableItems.OfType<Consumable>()], MaximumMerchantConsumables),
-            .. GenerateMerchantWeapons([.. availableItems.OfType<Weapon>()]),
-            .. GenerateUniqueItems([.. availableItems.OfType<Armor>()], MaximumMerchantArmor)
+            .. GenerateUniqueItems(availableConsumables, MaximumMerchantConsumables),
+            .. GenerateMerchantWeapons(availableWeapons),
+            .. GenerateUniqueItems(availableArmor, MaximumMerchantArmor)
         ];
+
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            var weaponCount = items.OfType<Weapon>().Count();
+            var armorCount = items.OfType<Armor>().Count();
+            var consumableCount = items.OfType<Consumable>().Count();
+
+            _logger.LogDebug(
+                "Generated merchant inventory for floor {FloorLevel}. Total items: {ItemCount}, Weapons: {WeaponCount}/{MaximumWeapons}, Armor: {ArmorCount}/{MaximumArmor}, Consumables: {ConsumableCount}/{MaximumConsumables}",
+                level, items.Count, weaponCount, MaximumMerchantWeapons, armorCount, MaximumMerchantArmor,
+                consumableCount, MaximumMerchantConsumables);
+        }
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            foreach (var item in items)
+            {
+                _logger.LogTrace(
+                    "Generated merchant item {ItemName} for floor {FloorLevel}. Type: {ItemType}, Required level: {RequiredLevel}, Value: {ItemValue:F2}",
+                    item.Name, level, item.ItemType, item.RequiredLevel, item.Value);
+            }
+        }
+
+        return items;
     }
-    
+
     private T? SelectMerchantTemplate<T>(List<T> availableItems) where T : Item
     {
         if (availableItems.Count == 0)
@@ -814,7 +657,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         return selectedItem;
     }
-    
+
     private List<Item> GenerateUniqueItems<T>(List<T> availableItems, int maximumCount) where T : Item
     {
         var items = new List<Item>();
@@ -831,15 +674,14 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
 
         return items;
     }
-    
+
+
     private List<Item> GenerateMerchantWeapons(List<Weapon> availableWeapons)
     {
         var selectedWeapons = new List<Weapon>();
 
         // Guarantee one Martial weapon if available.
-        var martialWeapons = availableWeapons
-            .Where(w => w.DamageType == DamageType.Martial)
-            .ToList();
+        var martialWeapons = availableWeapons.Where(w => w.DamageType == DamageType.Martial).ToList();
 
         var martialWeapon = SelectMerchantTemplate(martialWeapons);
 
@@ -848,12 +690,16 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             selectedWeapons.Add(martialWeapon);
 
             availableWeapons.RemoveAll(w => w.Name == martialWeapon.Name);
+
+            _logger.LogTrace("Selected guaranteed Martial merchant weapon {WeaponName}.", martialWeapon.Name);
+        }
+        else
+        {
+            _logger.LogDebug("No Martial weapon templates available for guaranteed merchant selection.");
         }
 
         // Guarantee one Magical weapon if available.
-        var magicalWeapons = availableWeapons
-            .Where(w => w.DamageType == DamageType.Magical)
-            .ToList();
+        var magicalWeapons = availableWeapons.Where(w => w.DamageType == DamageType.Magical).ToList();
 
         var magicalWeapon = SelectMerchantTemplate(magicalWeapons);
 
@@ -862,6 +708,12 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             selectedWeapons.Add(magicalWeapon);
 
             availableWeapons.RemoveAll(w => w.Name == magicalWeapon.Name);
+
+            _logger.LogTrace("Selected guaranteed Magical merchant weapon {WeaponName}.", magicalWeapon.Name);
+        }
+        else
+        {
+            _logger.LogDebug("No Magical weapon templates available for guaranteed merchant selection.");
         }
 
         // Fill remaining slots randomly.
@@ -875,8 +727,21 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             selectedWeapons.Add(weapon);
         }
 
-        return [..selectedWeapons.Select(CreateItem)];
+        List<Item> items = [.. selectedWeapons.Select(CreateItem)];
+
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug(
+                "Generated {WeaponCount} merchant weapons. Martial: {MartialCount}, Magical: {MagicalCount}, Hybrid: {HybridCount}",
+                items.Count,
+                selectedWeapons.Count(w => w.DamageType == DamageType.Martial),
+                selectedWeapons.Count(w => w.DamageType == DamageType.Magical),
+                selectedWeapons.Count(w => w.DamageType == DamageType.Hybrid));
+        }
+
+        return items;
     }
+
 
     public List<Item> GetMerchantGifts(ArchetypeType type, int level)
     {
@@ -890,55 +755,104 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider) : IIt
             _ => throw new ArgumentOutOfRangeException(nameof(type), "Archetype type must be Martial or Magical.")
         };
 
+        _logger.LogDebug(
+            "Generating merchant gifts for archetype {ArchetypeType} at level {FloorLevel}. Required weapon type: {DamageType}",
+            type, level, weaponType);
+
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
-        return
+        List<Item> gifts =
         [
-            .. GenerateUniqueItems([..availableItems.OfType<Weapon>().Where(w => w.DamageType == weaponType)], 1),
+            .. GenerateUniqueItems([.. availableItems.OfType<Weapon>().Where(w => w.DamageType == weaponType)], 1),
             .. GenerateUniqueItems([.. availableItems.OfType<Armor>()], 1),
             .. GenerateUniqueItems([.. availableItems.OfType<Consumable>()], 1)
         ];
+
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug(
+                "Generated {GiftCount} merchant gifts for archetype {ArchetypeType} at level {FloorLevel}. Weapons: {WeaponCount}, Armor: {ArmorCount}, Consumables: {ConsumableCount}",
+                gifts.Count, type, level, gifts.OfType<Weapon>().Count(), gifts.OfType<Armor>().Count(),
+                gifts.OfType<Consumable>().Count());
+        }
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            foreach (var gift in gifts)
+            {
+                _logger.LogTrace(
+                    "Generated merchant gift {ItemName} for archetype {ArchetypeType}. Type: {ItemType}, Required level: {RequiredLevel}, Value: {ItemValue:F2}",
+                    gift.Name, type, gift.ItemType, gift.RequiredLevel, gift.Value);
+            }
+        }
+
+        return gifts;
     }
+
 
     public Item? TargetedStockRefresh(Item soldItem, int level)
     {
         ArgumentNullException.ThrowIfNull(soldItem);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
-        
+
+        _logger.LogDebug(
+            "Refreshing merchant stock for sold item {SoldItemName} at floor {FloorLevel}. Item type: {ItemType}",
+            soldItem.Name, level, soldItem.ItemType);
+
         if (soldItem is not (Weapon or Armor or Consumable))
+        {
+            _logger.LogDebug(
+                "Skipping targeted stock refresh for item {SoldItemName}: Item type {ItemType} is not eligible.",
+                soldItem.Name, soldItem.ItemType);
             return null;
+        }
 
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
         List<Item> matchingItems = soldItem switch
         {
-            Weapon weapon => [..availableItems.OfType<Weapon>()
-                .Where(w => w.DamageType == weapon.DamageType)],
+            Weapon weapon => [.. availableItems.OfType<Weapon>().Where(w => w.DamageType == weapon.DamageType)],
 
-            Armor => [..availableItems.OfType<Armor>()],
+            Armor => [.. availableItems.OfType<Armor>()],
 
-            Consumable => [..availableItems.OfType<Consumable>()],
+            Consumable => [.. availableItems.OfType<Consumable>()],
 
             _ => []
         };
 
+        _logger.LogDebug("Found {MatchingTemplateCount} matching merchant templates for sold item {SoldItemName}.",
+            matchingItems.Count, soldItem.Name);
+
         if (matchingItems.Count == 0)
+        {
+            _logger.LogDebug(
+                "Skipping targeted stock refresh for item {SoldItemName}: No matching templates available.",
+                soldItem.Name);
             return null;
+        }
 
         // Prefer a different item template.
         var alternativeItems = matchingItems
-            .Where(item => !string.Equals(
-                item.Name,
-                soldItem.Name,
-                StringComparison.Ordinal))
+            .Where(item => !string.Equals(item.Name, soldItem.Name, StringComparison.Ordinal))
             .ToList();
 
-        var candidates = alternativeItems.Count > 0
-            ? alternativeItems
-            : matchingItems;
+        var candidates = alternativeItems.Count > 0 ? alternativeItems : matchingItems;
+
+        if (alternativeItems.Count == 0)
+        {
+            _logger.LogDebug(
+                "No alternative templates available for sold item {SoldItemName}. Allowing original item template.",
+                soldItem.Name);
+        }
 
         var selectedItem = candidates[_randomProvider.Next(candidates.Count)];
 
-        return CreateItem(selectedItem);
+        var replacement = CreateItem(selectedItem);
+
+        _logger.LogDebug(
+            "Targeted stock refresh completed for floor {FloorLevel}. Sold item: {SoldItemName}, Replacement: {ReplacementItemName}, Replacement level: {ReplacementRequiredLevel}, Alternative selected: {AlternativeSelected}",
+            level, soldItem.Name, replacement.Name, replacement.RequiredLevel, alternativeItems.Count > 0);
+
+        return replacement;
     }
 }

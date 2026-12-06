@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -15,6 +16,7 @@ public class MonsterFactoryCampaignTests
     private readonly Mock<ISkillDao> _skillDaoMock = new();
     private readonly Mock<IMonsterSkillSelector> _skillSelectorMock = new();
     private readonly Mock<IRandomProvider> _randomProviderMock = new();
+    private Mock<ILogger<MonsterFactory>> _loggerMock = null!;
     private MonsterFactory _monsterFactory = null!;
 
     private static readonly ElementType[] ValidElements =
@@ -43,12 +45,17 @@ public class MonsterFactoryCampaignTests
         _randomProviderMock
             .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
             .Returns((int min, int _) => min);
+        
+        _loggerMock = new Mock<ILogger<MonsterFactory>>();
+        _loggerMock.Setup(logger => logger.IsEnabled(LogLevel.Debug)).Returns(true);
+        _loggerMock.Setup(logger => logger.IsEnabled(LogLevel.Trace)).Returns(true);
 
         _monsterFactory = new MonsterFactory(
             _monsterDaoMock.Object,
             _skillDaoMock.Object,
             _skillSelectorMock.Object,
-            _randomProviderMock.Object);
+            _randomProviderMock.Object,
+            _loggerMock.Object);
     }
 
     private static Monster CreateMonster(string name, int level, ThreatLevel threat,

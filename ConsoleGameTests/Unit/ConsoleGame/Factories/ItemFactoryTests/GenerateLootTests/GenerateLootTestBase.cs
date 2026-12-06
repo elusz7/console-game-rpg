@@ -2,6 +2,7 @@
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
+using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using Moq;
 
@@ -11,6 +12,7 @@ public abstract class GenerateLootTestBase
 {
     protected Mock<IItemDao> _itemDaoMock = null!;
     protected Mock<IRandomProvider> _randomProviderMock = null!;
+    private readonly Mock<ILogger<ItemFactory>> _loggerMock = new();
     protected ItemFactory _factory = null!;
 
     [TestInitialize]
@@ -19,9 +21,10 @@ public abstract class GenerateLootTestBase
         _itemDaoMock = new Mock<IItemDao>();
         _randomProviderMock = new Mock<IRandomProvider>();
 
-        _factory = new ItemFactory(
-            _itemDaoMock.Object,
-            _randomProviderMock.Object);
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Debug)).Returns(true);
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(false);
+
+        _factory = new ItemFactory(_itemDaoMock.Object, _randomProviderMock.Object, _loggerMock.Object);
 
         _randomProviderMock
             .Setup(r => r.NextDouble())
