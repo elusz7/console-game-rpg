@@ -1,6 +1,5 @@
-﻿using ConsoleGameEntities.Models.Combat;
-using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Helpers;
 
@@ -8,9 +7,9 @@ namespace ConsoleGameEntities.Helpers;
 /// Resolves incoming attacks by determining dodge outcomes
 /// and calculating damage.
 /// </summary>
-public class DamageResolver(Random? rng = null)
+public class DamageResolver(IRandomProvider randomProvider)
 {
-    private readonly Random _rng = rng ?? Random.Shared;
+    private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
     /// <summary>
     /// Resolves an incoming attack against a target.
@@ -20,8 +19,8 @@ public class DamageResolver(Random? rng = null)
         DamageCalculator.ValidateInputs(attack);
         DamageCalculator.ValidateMonsterModifiers(modifiers);
 
-        var chance = Math.Clamp(dodgeChance, 0, 33);
-        var dodged = _rng.NextDouble() * 100 < chance;
+        var chance = Math.Clamp(dodgeChance, 0.0, 0.33);
+        var dodged = _random.NextDouble() < chance;
 
         if (dodged)
         {
@@ -69,8 +68,8 @@ public class DamageResolver(Random? rng = null)
         DamageCalculator.ValidateInputs(attack);
         DamageCalculator.ValidatePlayerModifiers(modifiers);
 
-        var chance = Math.Clamp(dodgeChance, 0, 33);
-        var dodged = _rng.NextDouble() * 100 < chance;
+        var chance = Math.Clamp(dodgeChance, 0.0, 0.33);
+        var dodged = _random.NextDouble() < chance;
 
         if (dodged)
         {

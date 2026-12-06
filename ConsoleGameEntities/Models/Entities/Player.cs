@@ -29,7 +29,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
 
     [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
     [NotMapped] public Dictionary<long, string> ActionItems { get; } = new();
-    [NotMapped] private static readonly DamageResolver DamageResolver = new();
+    [NotMapped] private readonly DamageResolver _damageResolver = new(randomProvider);
     public int Level { get; set; }
     public int Id { get; set; }
     public string Name { get; set; }
@@ -160,7 +160,7 @@ public class Player(IRandomProvider randomProvider) : IPlayer
         var updatedAttack = attack with { StandardDamage = checked(attack.StandardDamage + blindedBonus.StandardBonus), 
             ElementalDamage = checked(attack.ElementalDamage + blindedBonus.ElementalBonus) };
         
-        var result = DamageResolver.ResolvePlayerDamage(
+        var result = _damageResolver.ResolvePlayerDamage(
             updatedAttack,
             modifiers,
             GetEffectiveDodgeChance());

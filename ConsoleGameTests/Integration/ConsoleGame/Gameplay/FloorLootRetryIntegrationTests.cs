@@ -9,6 +9,7 @@ using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -43,7 +44,7 @@ public class FloorLootRetryIntegrationTests
     {
         var floor = new Floor(
             Mock.Of<IItemFactory>(),
-            Mock.Of<ConsoleGameEntities.Interfaces.Attributes.IRandomProvider>())
+            Mock.Of<IRandomProvider>())
         {
             Level = level,
             Rooms = [new Room("Entrance", "Entrance room")]
@@ -121,7 +122,7 @@ public class FloorLootRetryIntegrationTests
         
         var service = new FloorProgressionService(
             factory.Object,
-            new LootService(new MonsterDropDao(_context), randomProviderMock.Object));
+            new LootService(new MonsterDropDao(_context), randomProviderMock.Object, NullLogger<LootService>.Instance), NullLogger<FloorProgressionService>.Instance);
 
         var startingLevel = player.Level;
         var startingInventory = player.Inventory;

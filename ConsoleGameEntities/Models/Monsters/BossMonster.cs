@@ -29,6 +29,11 @@ public class BossMonster(IRandomProvider randomProvider) : Monster(randomProvide
     {
         Strategy = new BossStrategy(skillSelector);
     }
+    
+    public BossMonster(IMonsterSkillSelector skillSelector, IRandomProvider randomProvider) : this(randomProvider)
+    {
+        Strategy = new BossStrategy(skillSelector);
+    }
 
     public override AttackResolutionResult Attack(IPlayer target)
     {

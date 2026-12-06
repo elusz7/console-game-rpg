@@ -1,5 +1,4 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
@@ -8,6 +7,7 @@ using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
+using Microsoft.Extensions.Logging;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -26,6 +26,7 @@ public class CraftingServiceTests
     private Mock<IRuneDao> _runeDaoMock = null!;
     private Mock<IIngredientDao> _ingredientDaoMock = null!;
     private Mock<IRecipeDao> _recipeDaoMock = null!;
+    private readonly Mock<ILogger<CraftingService>> _loggerMock = new();
     private CraftingService _service = null!;
     private Player _player = null!;
 
@@ -42,7 +43,7 @@ public class CraftingServiceTests
             }
         };
         _service = new CraftingService(_runeDaoMock.Object,
-            _ingredientDaoMock.Object, _recipeDaoMock.Object);
+            _ingredientDaoMock.Object, _recipeDaoMock.Object, _loggerMock.Object);
     }
 
     // ---------- CraftRune: validation, consumption, award ----------
@@ -524,8 +525,11 @@ public class CraftingServiceTests
 
     private static Recipe CreateRecipe(int quantity, params RecipeIngredient[] extra)
     {
-        var ingredients = new List<RecipeIngredient> { CreateRecipeIngredient(IngredientId, quantity) };
-        ingredients.AddRange(extra);
+        List<RecipeIngredient> ingredients =
+        [
+            CreateRecipeIngredient(IngredientId, quantity),
+            .. extra
+        ];
         return new Recipe
         {
             Id = RecipeId,

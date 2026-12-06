@@ -12,6 +12,7 @@ using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -123,7 +124,7 @@ public class CraftingWorkflowIntegrationTests
     private static CraftingService Crafting(GameContext context) => new(
         new RuneDao(context),
         new IngredientDao(context),
-        new RecipeDao(context));
+        new RecipeDao(context), NullLogger<CraftingService>.Instance);
 
     private static GameSession CampaignSession(Player player) => new(
         player,
@@ -137,7 +138,7 @@ public class CraftingWorkflowIntegrationTests
             Mock.Of<IInputManager>(),
             Mock.Of<IOutputManager>(),
             dao,
-            Mock.Of<IArchetypeDao>()));
+            Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
         campaign.Checkpoint(CampaignSession(player));
     }
 

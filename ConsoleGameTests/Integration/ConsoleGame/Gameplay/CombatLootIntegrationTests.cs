@@ -14,6 +14,7 @@ using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Monsters.Strategies;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -25,7 +26,7 @@ public class CombatLootIntegrationTests
 {
     private SqliteConnection _connection = null!;
     private GameContext _setupContext = null!;
-    private Mock<IRandomProvider> randomProvider = new();
+    private readonly Mock<IRandomProvider> _randomProvider = new();
 
     [TestInitialize]
     public void Initialize()
@@ -60,7 +61,7 @@ public class CombatLootIntegrationTests
             Mock.Of<IInputManager>(),
             Mock.Of<IOutputManager>(),
             dao,
-            Mock.Of<IArchetypeDao>()));
+            Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
 
     private static CombatHelper CreateCombatHelper()
     {
@@ -170,11 +171,11 @@ public class CombatLootIntegrationTests
             CreateCombatHelper().CombatRunner(player, [monster]);
             Assert.IsTrue(monster.CurrentHealth <= 0, "Combat must actually defeat the monster.");
             
-            randomProvider
+            _randomProvider
                 .Setup(r => r.NextDouble())
                 .Returns(0.0);
 
-            var lootService = new LootService(new MonsterDropDao(gameplay), randomProvider.Object);
+            var lootService = new LootService(new MonsterDropDao(gameplay), _randomProvider.Object, NullLogger<LootService>.Instance);
             lootService.LootMonster(session, monster);
 
             // Assert the runtime result, including removal from both collections.
@@ -223,10 +224,10 @@ public class CombatLootIntegrationTests
             player.CurrentRoom = floor.GetEntrance();
             var session = new GameSession(player, floor, true);
             var combat = CreateCombatHelper();
-            randomProvider
+            _randomProvider
                 .Setup(r => r.NextDouble())
                 .Returns(0.0);
-            var loot = new LootService(new MonsterDropDao(gameplay), randomProvider.Object);
+            var loot = new LootService(new MonsterDropDao(gameplay), _randomProvider.Object, NullLogger<LootService>.Instance);
 
             // Two distinct encounters: same drop definition, no duplicate-loot exploit.
             foreach (var index in Enumerable.Range(1, 2))

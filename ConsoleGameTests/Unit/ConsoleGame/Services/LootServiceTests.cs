@@ -8,6 +8,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Runes.Recipes;
+using Microsoft.Extensions.Logging;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -21,6 +22,7 @@ public class LootServiceTests
 
     private readonly Mock<IItemFactory> _itemFactory = new();
     private readonly Mock<IRandomProvider> _randomProvider = new();
+    private readonly Mock<ILogger<LootService>> _loggerMock = new();
 
     private LootService _service = null!;
 
@@ -35,9 +37,7 @@ public class LootServiceTests
             .Setup(r => r.NextDouble())
             .Returns(0.0);
 
-        _service = new LootService(
-            _monsterDropDaoMock.Object,
-            _randomProvider.Object);
+        _service = new LootService(_monsterDropDaoMock.Object, _randomProvider.Object, _loggerMock.Object);
     }
 
     // Creates a player with an initialized inventory.
@@ -130,7 +130,7 @@ public class LootServiceTests
             Assert.ThrowsException<ArgumentNullException>(() =>
                 new LootService(
                     null!,
-                    _randomProvider.Object));
+                    _randomProvider.Object, _loggerMock.Object));
 
         // Assert
         Assert.AreEqual(
@@ -146,7 +146,7 @@ public class LootServiceTests
             Assert.ThrowsException<ArgumentNullException>(() =>
                 new LootService(
                     _monsterDropDaoMock.Object,
-                    null!));
+                    null!, _loggerMock.Object));
 
         // Assert
         Assert.AreEqual(

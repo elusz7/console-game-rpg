@@ -15,6 +15,7 @@ public class AdventureService(
     IInputManager inputManager,
     PlayerHelper playerHelper,
     IMapManager mapManager,
+    IRoomNavigationService roomNavigationService,
     CombatHelper combatHelper,
     MerchantHelper merchantHelper,
     EquipmentHelper equipmentHelper,
@@ -28,6 +29,7 @@ public class AdventureService(
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
     private readonly IMapManager _mapManager = mapManager ?? throw new ArgumentNullException(nameof(mapManager));
+    private readonly IRoomNavigationService _roomNavigationService = roomNavigationService ?? throw new ArgumentNullException(nameof(roomNavigationService));
     private readonly CombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
     private readonly EquipmentHelper _equipmentHelper = equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
     private readonly MerchantHelper _merchantHelper = merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
@@ -180,7 +182,7 @@ public class AdventureService(
 
                             // Remove only defeated monsters whose applicable
                             // rewards have all been processed.
-                            RoomNavigationService.CleanUpDeadMonsters(Session);
+                            _roomNavigationService.CleanUpDeadMonsters(Session);
 
                             if (Session.Player.CurrentHealth <= 0)
                                 break;
@@ -220,7 +222,7 @@ public class AdventureService(
                         case AdventureOptions.Move:
                             var direction = choice.Key.Split(' ').Last();
                             // Delegate room movement and state updates to RoomNavigationService.
-                            RoomNavigationService.ChangeCurrentRoom(Session, direction);
+                            _roomNavigationService.ChangeCurrentRoom(Session, direction);
                             roomChanged = true;
                             _hasRested = false;
                             _outputManager.Clear();

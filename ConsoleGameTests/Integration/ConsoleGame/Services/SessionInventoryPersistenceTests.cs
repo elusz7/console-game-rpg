@@ -14,6 +14,7 @@ using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -119,7 +120,7 @@ public class SessionInventoryPersistenceTests
     private CraftingService Crafting() => new(
         new RuneDao(_context),
         new IngredientDao(_context),
-        new RecipeDao(_context));
+        new RecipeDao(_context), NullLogger<CraftingService>.Instance);
 
     private static GameSession Session(Player player, bool campaign = true)
     {
@@ -137,7 +138,7 @@ public class SessionInventoryPersistenceTests
         Mock.Of<IInputManager>(),
         Mock.Of<IOutputManager>(),
         _playerDao,
-        Mock.Of<IArchetypeDao>()));
+        Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
 
     [TestMethod]
     public void CraftRune_DoesNotPersistInventoryUntilCheckpoint()
@@ -268,7 +269,7 @@ public class SessionInventoryPersistenceTests
         randomProviderMock
             .Setup(r => r.NextDouble())
             .Returns(0.0);
-        var lootService = new LootService(new MonsterDropDao(_context), randomProviderMock.Object);
+        var lootService = new LootService(new MonsterDropDao(_context), randomProviderMock.Object, NullLogger<LootService>.Instance);
 
         lootService.LootMonster(session, monster);
 
@@ -315,9 +316,9 @@ public class SessionInventoryPersistenceTests
             AttackPower = 10,
             DamageType = DamageType.Martial,
             Durability = 10,
-            RequiredLevel = 1
+            RequiredLevel = 1,
+            Inventory = player.Inventory
         };
-        weapon.Inventory = player.Inventory;
         player.Inventory.Items.Add(weapon);
         player.AddRune(rune, 1);
         var ownedRune = player.Inventory.Runes.Single(r => r.RuneId == rune.Id);

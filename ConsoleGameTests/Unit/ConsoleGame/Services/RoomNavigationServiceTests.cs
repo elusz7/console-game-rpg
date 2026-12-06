@@ -5,6 +5,7 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services;
@@ -15,6 +16,16 @@ public class RoomNavigationServiceTests
     // Mocks the item factory used when refreshing merchant inventory.
     private readonly Mock<IItemFactory> _itemFactoryMock = new();
     private readonly Mock<IRandomProvider> _randomProvider = new();
+    private readonly Mock<ILogger<RoomNavigationService>> _loggerMock = new();
+    private RoomNavigationService _service = null!;
+
+    [TestInitialize]
+    public void Setup()
+    {
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(true);
+        
+        _service = new RoomNavigationService(_loggerMock.Object);
+    }
 
     // Creates a player with an initialized inventory and archetype.
     private static Player CreatePlayer()
@@ -74,7 +85,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Act
-        RoomNavigationService.ChangeCurrentRoom(session, "North");
+        _service.ChangeCurrentRoom(session, "North");
 
         // Assert
         Assert.AreSame(northRoom, player.CurrentRoom);
@@ -98,7 +109,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Verify that invalid movement throws an InvalidOperationException.
-        Assert.ThrowsException<InvalidOperationException>(() => RoomNavigationService.ChangeCurrentRoom(session, "North"));
+        Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
 
         // Confirm the player remains in the original room.
         Assert.AreSame(entrance, player.CurrentRoom);
@@ -128,7 +139,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Act
-        RoomNavigationService.ChangeCurrentRoom(session, "North");
+        _service.ChangeCurrentRoom(session, "North");
 
         // Assert
         Assert.AreSame(nextRoom, player.CurrentRoom);
@@ -143,7 +154,7 @@ public class RoomNavigationServiceTests
     public void ChangeCurrentRoom_NullSession_ThrowsArgumentNullException()
     {
         // Act
-        Assert.ThrowsException<ArgumentNullException>(() => RoomNavigationService.ChangeCurrentRoom(null!, "North"));
+        Assert.ThrowsException<ArgumentNullException>(() => _service.ChangeCurrentRoom(null!, "North"));
 
         // Assert
         _itemFactoryMock.Verify(
@@ -179,7 +190,7 @@ public class RoomNavigationServiceTests
         var originalInventory = player.Inventory;
 
         // Act
-        Assert.ThrowsException<InvalidOperationException>(() => RoomNavigationService.ChangeCurrentRoom(session, "North"));
+        Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
 
         // Assert
         Assert.AreSame(originalRoom, player.CurrentRoom);
@@ -224,7 +235,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Act
-        RoomNavigationService.CleanUpDeadMonsters(session);
+        _service.CleanUpDeadMonsters(session);
 
         // Assert
         Assert.AreEqual(1, entrance.Monsters.Count);
@@ -263,7 +274,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Act
-        RoomNavigationService.CleanUpDeadMonsters(session);
+        _service.CleanUpDeadMonsters(session);
 
         // Assert
         Assert.AreEqual(1, entrance.Monsters.Count);
@@ -330,7 +341,7 @@ public class RoomNavigationServiceTests
         var session = new GameSession(player, floor, false);
 
         // Act
-        RoomNavigationService.CleanUpDeadMonsters(session);
+        _service.CleanUpDeadMonsters(session);
 
         // Assert - completed monster removed from both collections.
         Assert.IsFalse(entrance.Monsters.Contains(completedMonster));
@@ -348,7 +359,7 @@ public class RoomNavigationServiceTests
         Assert.AreEqual(2, floor.Monsters.Count);
 
         // Repeated cleanup should be harmless.
-        RoomNavigationService.CleanUpDeadMonsters(session);
+        _service.CleanUpDeadMonsters(session);
 
         Assert.AreEqual(2, entrance.Monsters.Count);
         Assert.AreEqual(2, floor.Monsters.Count);

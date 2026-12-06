@@ -13,6 +13,7 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services;
@@ -31,6 +32,7 @@ public class AdventureServiceTests
     private Mock<ILootService> _lootService = null!;
     private PlayerHelper _playerHelper = null!;
     private CampaignService _campaignService = null!;
+    private RoomNavigationService _navigationService = null!;
     private FloorProgressionService _floorProgressionService = null!;
     private CombatHelper _combatHelper = null!;
     private MerchantHelper _merchantHelper = null!;
@@ -52,6 +54,7 @@ public class AdventureServiceTests
         _itemFactory = new Mock<IItemFactory>();
         _random = new Mock<IRandomProvider>();
         _mapManager = new Mock<IMapManager>();
+        _navigationService = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
         _lootService = new Mock<ILootService>();
 
         _createdPlayer = null;
@@ -112,12 +115,8 @@ public class AdventureServiceTests
             _playerDao.Object,
             _archetypeDao.Object);
 
-        _campaignService = new CampaignService(
-            _playerHelper);
-
-        _floorProgressionService = new FloorProgressionService(
-            _floorFactory.Object,
-            _lootService.Object);
+        _campaignService = new CampaignService(_playerHelper, NullLogger<CampaignService>.Instance);
+        _floorProgressionService = new FloorProgressionService(_floorFactory.Object, _lootService.Object, NullLogger<FloorProgressionService>.Instance);
 
         _service = CreateAdventureService(
             _playerHelper,
@@ -175,6 +174,7 @@ public class AdventureServiceTests
             _input.Object,
             playerHelper,
             _mapManager.Object,
+            _navigationService,
             _combatHelper,
             _merchantHelper,
             _equipmentHelper,
@@ -767,6 +767,7 @@ public class AdventureServiceTests
     [DataRow("inputManager")]
     [DataRow("playerHelper")]
     [DataRow("mapManager")]
+    [DataRow("roomNavigationService")]
     [DataRow("combatHelper")]
     [DataRow("merchantHelper")]
     [DataRow("equipmentHelper")]
@@ -784,6 +785,7 @@ public class AdventureServiceTests
                 dependency == "inputManager" ? null! : _input.Object,
                 dependency == "playerHelper" ? null! : _playerHelper,
                 dependency == "mapManager" ? null! : _mapManager.Object,
+                dependency == "roomNavigationService" ? null! : _navigationService,
                 dependency == "combatHelper" ? null! : _combatHelper,
                 dependency == "merchantHelper" ? null! : _merchantHelper,
                 dependency == "equipmentHelper" ? null! : _equipmentHelper,

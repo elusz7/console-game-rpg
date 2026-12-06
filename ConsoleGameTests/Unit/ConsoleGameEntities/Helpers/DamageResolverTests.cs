@@ -1,5 +1,6 @@
 ﻿
 using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -9,14 +10,30 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Helpers;
 public class DamageResolverTests
 {
     // Provides predictable random values for dodge tests.
-    private class FixedRandom(double value) : Random
+    // Provides predictable random values for dodge tests.
+    private class FixedRandom(double value) : IRandomProvider
     {
         public int CallCount { get; private set; }
 
-        public override double NextDouble()
+        public double NextDouble()
         {
             CallCount++;
             return value;
+        }
+        
+        public int Next()
+        {
+            return (int)value;
+        }
+
+        public int Next(int maxValue)
+        {
+            return (int)(value * maxValue);
+        }
+
+        public int Next(int minValue, int maxValue)
+        {
+            return minValue + (int)(value * (maxValue - minValue));
         }
     }
 
@@ -220,17 +237,103 @@ public class DamageResolverTests
         Assert.IsFalse(result.IsDodged);
     }
 
-    [TestMethod]
-    public void ResolveMonsterDamage_DodgeChance_ClampedTo33()
+    [DataTestMethod]
+    [DataRow(0.32, true)]
+    [DataRow(0.33, false)]
+    [DataRow(0.34, false)]
+    [DataRow(0.99, false)]
+    public void ResolveMonsterDamage_DodgeChance_ClampedTo33(double roll, bool expectedDodged)
     {
-        var resolver = new DamageResolver(new FixedRandom(0.99));
+        var resolver = new DamageResolver(new FixedRandom(roll));
         var attack = new AttackDamage(20, DamageType.Martial, 0, null);
         var modifiers = new MonsterDamageModifiers(0, 0, null, null);
 
         var result = resolver.ResolveMonsterDamage(attack, modifiers, 100);
 
-        Assert.AreEqual(20, result.FinalStandardDamage);
+        Assert.AreEqual(expectedDodged, result.IsDodged);
+        Assert.AreEqual(expectedDodged ? 0 : 20, result.FinalStandardDamage);
+    }
+    
+    [DataTestMethod]
+    [DataRow(0.32, true)]
+    [DataRow(0.33, false)]
+    [DataRow(0.34, false)]
+    [DataRow(0.99, false)]
+    public void ResolvePlayerDamage_DodgeChance_ClampedTo33(double roll, bool expectedDodged)
+    {
+        var resolver = new DamageResolver(new FixedRandom(roll));
+        var attack = new AttackDamage(20, DamageType.Martial, 0, null);
+        var modifiers = new PlayerDamageModifiers(0, 0, 0);
+
+        var result = resolver.ResolvePlayerDamage(attack, modifiers, 100);
+
+        Assert.AreEqual(expectedDodged, result.IsDodged);
+        Assert.AreEqual(expectedDodged ? 0 : 20, result.FinalStandardDamage);
+    }
+    
+    [TestMethod]
+    public void ResolveMonsterDamage_NegativeDodgeChance_ClampedToZero()
+    {
+        var resolver = new DamageResolver(new FixedRandom(0.0));
+        var attack = new AttackDamage(20, DamageType.Martial, 0, null);
+        var modifiers = new MonsterDamageModifiers(0, 0, null, null);
+
+        var result = resolver.ResolveMonsterDamage(attack, modifiers, -10);
+
         Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(20, result.FinalStandardDamage);
+    }
+    
+    [TestMethod]
+    public void ResolvePlayerDamage_NegativeDodgeChance_ClampedToZero()
+    {
+        var resolver = new DamageResolver(new FixedRandom(0.0));
+        var attack = new AttackDamage(20, DamageType.Martial, 0, null);
+        var modifiers = new PlayerDamageModifiers(0, 0, 0);
+
+        var result = resolver.ResolvePlayerDamage(attack, modifiers, -10);
+
+        Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(20, result.FinalStandardDamage);
+    }
+    
+    [TestMethod]
+    public void ResolvePlayerDamage_DodgeChance_Zero_NeverDodges()
+    {
+        var resolver = new DamageResolver(new FixedRandom(0.0));
+        var attack = new AttackDamage(20, DamageType.Martial, 0, null);
+        var modifiers = new PlayerDamageModifiers(0, 0, 0);
+
+        var result = resolver.ResolvePlayerDamage(attack, modifiers, 0);
+
+        Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(20, result.FinalStandardDamage);
+    }
+    
+    [TestMethod]
+    public void ResolveMonsterDamage_InvalidAttack_DoesNotConsumeRandomRoll()
+    {
+        var rng = new FixedRandom(0.99);
+        var resolver = new DamageResolver(rng);
+        var attack = new AttackDamage(0, DamageType.Martial, 0, null);
+        var modifiers = new MonsterDamageModifiers(0, 0, null, null);
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => resolver.ResolveMonsterDamage(attack, modifiers, 0));
+
+        Assert.AreEqual(0, rng.CallCount);
+    }
+
+    [TestMethod]
+    public void ResolvePlayerDamage_InvalidAttack_DoesNotConsumeRandomRoll()
+    {
+        var rng = new FixedRandom(0.99);
+        var resolver = new DamageResolver(rng);
+        var attack = new AttackDamage(0, DamageType.Martial, 0, null);
+        var modifiers = new PlayerDamageModifiers(0, 0, 0);
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => resolver.ResolvePlayerDamage(attack, modifiers, 0));
+
+        Assert.AreEqual(0, rng.CallCount);
     }
 
     [TestMethod]
@@ -570,5 +673,13 @@ public class DamageResolverTests
         Assert.AreEqual(0, result.FinalStandardDamage);
         Assert.AreEqual(0, result.FinalElementalDamage);
         Assert.IsTrue(result.IsDodged);
+    }
+    
+    [TestMethod]
+    public void Constructor_NullRandomProvider_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new DamageResolver(null!));
+
+        Assert.AreEqual("randomProvider", exception.ParamName);
     }
 }

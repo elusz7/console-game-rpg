@@ -6,6 +6,7 @@ using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services;
@@ -18,6 +19,7 @@ public class CampaignServiceTests
 
     private readonly Mock<IItemFactory> _itemFactory = new();
     private readonly Mock<IRandomProvider> _randomProvider = new();
+    private readonly Mock<ILogger<CampaignService>> _loggerMock = new();
 
     // The service being tested.
     private readonly CampaignService _service;
@@ -32,7 +34,7 @@ public class CampaignServiceTests
             _playerDaoMock.Object,
             new Mock<IArchetypeDao>().Object);
 
-        _service = new CampaignService(playerHelper);
+        _service = new CampaignService(playerHelper, _loggerMock.Object);
     }
 
     // Creates an initialized player with the dependencies required by Initialize().

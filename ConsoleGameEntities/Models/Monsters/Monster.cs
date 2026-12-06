@@ -17,7 +17,7 @@ public class Monster(IRandomProvider randomProvider) : IMonster
 {
     [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
     private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
-    [NotMapped] private static readonly DamageResolver DamageResolver = new();
+    [NotMapped] private readonly DamageResolver _damageResolver = new(randomProvider);
     [NotMapped] public Dictionary<long, string> ActionItems { get; } = new();
     public int Id { get; set; }
     public string Name { get; set; }
@@ -403,7 +403,7 @@ public class Monster(IRandomProvider randomProvider) : IMonster
                 attack.ElementalDamage + blindedBonus.ElementalBonus)
         };
 
-        var result = DamageResolver.ResolveMonsterDamage(
+        var result = _damageResolver.ResolveMonsterDamage(
             updatedAttack,
             modifiers,
             DodgeChance + (GetStat(StatType.Speed) * 0.01));

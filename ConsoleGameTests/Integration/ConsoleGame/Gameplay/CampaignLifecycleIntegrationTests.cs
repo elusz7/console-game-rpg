@@ -10,6 +10,7 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -93,7 +94,7 @@ public class CampaignLifecycleIntegrationTests
             Mock.Of<IInputManager>(),
             Mock.Of<IOutputManager>(),
             dao,
-            Mock.Of<IArchetypeDao>()));
+            Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
 
     private (FloorProgressionService Service, Mock<IFloorFactory> Factory)
         Progression(GameContext context)
@@ -107,8 +108,8 @@ public class CampaignLifecycleIntegrationTests
             .Setup(r => r.NextDouble())
             .Returns(0.0);
         
-        var loot = new LootService(new MonsterDropDao(context), randomProviderMock.Object);
-        return (new FloorProgressionService(factory.Object, loot), factory);
+        var loot = new LootService(new MonsterDropDao(context), randomProviderMock.Object, NullLogger<LootService>.Instance);
+        return (new FloorProgressionService(factory.Object, loot, NullLogger<FloorProgressionService>.Instance), factory);
     }
 
     [TestMethod]
@@ -273,7 +274,7 @@ public class CampaignLifecycleIntegrationTests
             });
         var progression = new FloorProgressionService(
             factory.Object,
-            new LootService(new MonsterDropDao(gameplay), randomProviderMock.Object));
+            new LootService(new MonsterDropDao(gameplay), randomProviderMock.Object, NullLogger<LootService>.Instance), NullLogger<FloorProgressionService>.Instance);
 
         Assert.ThrowsException<InvalidOperationException>(
             () => progression.AdvanceToNextFloor(session, false));

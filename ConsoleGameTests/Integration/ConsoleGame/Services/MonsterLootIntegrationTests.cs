@@ -76,7 +76,7 @@ public class MonsterLootIntegrationTests
 
         //Set Up Loot Service
         _monsterDropDao = new MonsterDropDao(_context);
-        _lootService = new LootService(_monsterDropDao, _randomProviderMock.Object);
+        _lootService = new LootService(_monsterDropDao, _randomProviderMock.Object, NullLogger<LootService>.Instance);
     }
 
     [TestCleanup]

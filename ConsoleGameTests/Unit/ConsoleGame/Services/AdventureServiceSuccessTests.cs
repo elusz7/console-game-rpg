@@ -14,6 +14,7 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -30,6 +31,7 @@ public class AdventureServiceSuccessTests
     private Mock<IItemFactory> _itemFactory = null!;
     private Mock<IRandomProvider> _random = null!;
     private Mock<IMapManager> _mapManager = null!;
+    private RoomNavigationService _navigationService = null!;
     private Mock<ILootService> _lootService = null!;
     private CombatHelper _combatHelper = null!;
     private MerchantHelper _merchantHelper = null!;
@@ -50,6 +52,7 @@ public class AdventureServiceSuccessTests
         _itemFactory = new Mock<IItemFactory>();
         _random = new Mock<IRandomProvider>();
         _mapManager = new Mock<IMapManager>();
+        _navigationService = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
         _lootService = new Mock<ILootService>();
 
         var archetype = new Archetype
@@ -96,9 +99,8 @@ public class AdventureServiceSuccessTests
             _input.Object, _output.Object,
             _playerDao.Object, _archetypeDao.Object);
 
-        var campaign = new CampaignService(playerHelper);
-        var progression = new FloorProgressionService(
-            _floorFactory.Object, _lootService.Object);
+        var campaign = new CampaignService(playerHelper, NullLogger<CampaignService>.Instance);
+        var progression = new FloorProgressionService(_floorFactory.Object, _lootService.Object, NullLogger<FloorProgressionService>.Instance);
 
         _service = CreateAdventureService(
             playerHelper,
@@ -159,6 +161,7 @@ public class AdventureServiceSuccessTests
             _input.Object,
             playerHelper,
             _mapManager.Object,
+            _navigationService,
             _combatHelper,
             _merchantHelper,
             _equipmentHelper,

@@ -1,5 +1,4 @@
-﻿using ConsoleGame.Factories;
-using ConsoleGame.Factories.Interfaces;
+﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
@@ -10,6 +9,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes.Recipes;
+using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using Moq;
 
@@ -23,6 +23,8 @@ public class FloorProgressionServiceTests
     private readonly Mock<IItemFactory> _itemFactory = new();
     private readonly Mock<ILootService> _lootService = new();
     private readonly Mock<IRandomProvider> _randomProvider = new();
+    private readonly Mock<ILogger<FloorProgressionService>> _floorProgressionLoggerMock = new();
+    private readonly Mock<ILogger<LootService>> _lootLoggerMock = new();
 
     private readonly FloorProgressionService _service;
 
@@ -30,7 +32,7 @@ public class FloorProgressionServiceTests
     {
         _service = new FloorProgressionService(
             _floorFactoryMock.Object,
-            _lootService.Object);
+            _lootService.Object, _floorProgressionLoggerMock.Object);
     }
 
     // Creates a player with the dependencies required by Player.LevelUp().
@@ -1088,7 +1090,7 @@ public class FloorProgressionServiceTests
             Assert.ThrowsException<ArgumentNullException>(() =>
                 new FloorProgressionService(
                     null!,
-                    _lootService.Object));
+                    _lootService.Object, _floorProgressionLoggerMock.Object));
 
         // Assert
         Assert.AreEqual(
@@ -1106,7 +1108,7 @@ public class FloorProgressionServiceTests
             Assert.ThrowsException<ArgumentNullException>(() =>
                 new FloorProgressionService(
                     _floorFactoryMock.Object,
-                    null!));
+                    null!, _floorProgressionLoggerMock.Object));
 
         // Assert
         Assert.AreEqual(
@@ -2777,11 +2779,11 @@ public class FloorProgressionServiceTests
 
         var lootService = new LootService(
             monsterDropDao.Object,
-            _randomProvider.Object);
+            _randomProvider.Object, _lootLoggerMock.Object);
 
         var service = new FloorProgressionService(
             _floorFactoryMock.Object,
-            lootService);
+            lootService, _floorProgressionLoggerMock.Object);
 
         var expectedException = new InvalidOperationException(
             "Simulated ingredient lookup failure.");
@@ -3096,11 +3098,11 @@ public class FloorProgressionServiceTests
 
         var lootService = new LootService(
             monsterDropDao.Object,
-            _randomProvider.Object);
+            _randomProvider.Object, _lootLoggerMock.Object);
 
         var service = new FloorProgressionService(
             _floorFactoryMock.Object,
-            lootService);
+            lootService, _floorProgressionLoggerMock.Object);
 
         var originalLevel = player.Level;
         var originalHealth = player.CurrentHealth;

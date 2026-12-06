@@ -1,6 +1,8 @@
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Monsters.Strategies;
+using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Monsters;
@@ -8,9 +10,15 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Monsters;
 [TestClass]
 public class BossMonsterTests
 {
-    private static BossMonster CreateBoss()
+    private static BossMonster CreateBoss(double randomRoll = 0.99)
     {
-        return new BossMonster(new MonsterSkillSelector())
+        var randomProviderMock = new Mock<IRandomProvider>();
+
+        randomProviderMock.Setup(r => r.NextDouble()).Returns(randomRoll);
+        randomProviderMock.Setup(r => r.Next(It.IsAny<int>())).Returns((int max) => (int)(randomRoll * max));
+        randomProviderMock.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int max) => min + (int)(randomRoll * (max - min)));
+
+        return new BossMonster(new MonsterSkillSelector(), randomProviderMock.Object)
         {
             Name = "Boss",
             Level = 1,
@@ -49,7 +57,7 @@ public class BossMonsterTests
         Assert.AreEqual("Boss", boss.Name);
         Assert.IsInstanceOfType(boss.Strategy, typeof(BossStrategy));
     }
-
+    
     [TestMethod]
     public void TakeDamage_MartialDamage_ReducesHealth()
     {
@@ -61,16 +69,8 @@ public class BossMonsterTests
 
         boss.TakeDamage(attack);
 
-        if (boss.CurrentHealth < boss.MaxHealth)
-        {
-            Assert.AreEqual(boss.MaxHealth - 10, boss.CurrentHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 10 damage")));
-        }
-        else
-        {
-            Assert.AreEqual(boss.CurrentHealth, boss.MaxHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("dodged the attack")));
-        }
+        Assert.AreEqual(boss.MaxHealth - 10, boss.CurrentHealth);
+        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 10 damage")));
     }
 
     [TestMethod]
@@ -81,18 +81,11 @@ public class BossMonsterTests
         boss.CurrentHealth = boss.MaxHealth;
 
         var attack = new AttackDamage(10, DamageType.Martial, 0, null);
+
         boss.TakeDamage(attack);
 
-        if (boss.CurrentHealth < boss.MaxHealth)
-        {
-            Assert.AreEqual(boss.MaxHealth - 5, boss.CurrentHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 5 damage")));
-        }
-        else
-        {
-            Assert.AreEqual(boss.CurrentHealth, boss.MaxHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("dodged the attack")));
-        }
+        Assert.AreEqual(boss.MaxHealth - 5, boss.CurrentHealth);
+        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 5 damage")));
     }
 
     [TestMethod]
@@ -103,22 +96,15 @@ public class BossMonsterTests
         boss.CurrentHealth = boss.MaxHealth;
 
         var attack = new AttackDamage(10, DamageType.Magical, 0, null);
+
         boss.TakeDamage(attack);
 
-        if (boss.CurrentHealth < boss.MaxHealth)
-        {
-            Assert.AreEqual(boss.MaxHealth - 3, boss.CurrentHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 3 damage")));
-        }
-        else
-        {
-            Assert.AreEqual(boss.CurrentHealth, boss.MaxHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("dodged the attack")));
-        }
+        Assert.AreEqual(boss.MaxHealth - 3, boss.CurrentHealth);
+        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 3 damage")));
     }
 
     [TestMethod]
-    public void TakeDamage_HybridDamage_UsesMaxOfDefenseOrResistance()
+    public void TakeDamage_HybridDamage_UsesMinimumOfDefenseOrResistance()
     {
         var boss = CreateBoss();
         boss.DefensePower = 8;
@@ -126,18 +112,11 @@ public class BossMonsterTests
         boss.CurrentHealth = boss.MaxHealth;
 
         var attack = new AttackDamage(10, DamageType.Hybrid, 0, null);
+
         boss.TakeDamage(attack);
 
-        if (boss.CurrentHealth < boss.MaxHealth)
-        {
-            Assert.AreEqual(boss.MaxHealth - 6, boss.CurrentHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 6 damage")));
-        }
-        else
-        {
-            Assert.AreEqual(boss.CurrentHealth, boss.MaxHealth);
-            Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("dodged the attack")));
-        }
+        Assert.AreEqual(boss.MaxHealth - 6, boss.CurrentHealth);
+        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("takes 6 damage")));
     }
 
     [TestMethod]
@@ -149,15 +128,16 @@ public class BossMonsterTests
         boss.AttackPower = 50;
         boss.DefensePower = 10;
         boss.Resistance = 5;
-        boss.AggressionLevel = 0;
         boss.DamageType = DamageType.Martial;
+
+        var originalAggression = boss.AggressionLevel;
 
         var attack = new AttackDamage(10, DamageType.Martial, 0, null);
         boss.TakeDamage(attack);
 
+        Assert.IsTrue(boss.AggressionLevel > originalAggression);
         Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("entered phase 2")));
         Assert.AreEqual(boss.MaxHealth, boss.CurrentHealth);
-        Assert.IsTrue(boss.AggressionLevel > 0);
         Assert.IsTrue(boss.DefensePower > 10);
         Assert.IsTrue(boss.Resistance > 5);
         Assert.IsTrue(boss.AttackPower < 50); // scaled down
@@ -170,13 +150,14 @@ public class BossMonsterTests
         var boss = CreateBoss();
         var originalMaxHealth = boss.MaxHealth;
 
-        var attack = new AttackDamage(10000, DamageType.Martial, 0, null);
-                boss.TakeDamage(attack);
+        var attack = new AttackDamage(100000, DamageType.Martial, 0, null);
 
+        var result = boss.TakeDamage(attack);
+
+        Assert.IsFalse(result.TargetDied);
         Assert.AreEqual((int)(originalMaxHealth * 0.75), boss.MaxHealth);
         Assert.AreEqual(boss.MaxHealth, boss.CurrentHealth);
-        Assert.IsTrue(
-            boss.ActionItems.Values.Any(a => a.Contains("entered phase 2")));
+        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("entered phase 2")));
     }
 
     [TestMethod]
@@ -185,40 +166,31 @@ public class BossMonsterTests
         var boss = CreateBoss();
         var originalMaxHealth = boss.MaxHealth;
 
-        // First lethal hit transitions to phase two.
         var attack = new AttackDamage(100000, DamageType.Martial, 0, null);
-        boss.TakeDamage(attack);
 
-        // Prevent the phase-two Speed increase from affecting the dodge roll.
-        boss.AggressionLevel = 0;
         boss.TakeDamage(attack);
+        var result = boss.TakeDamage(attack);
 
+        Assert.IsFalse(result.TargetDied);
         Assert.AreEqual((int)(originalMaxHealth * 0.50), boss.MaxHealth);
         Assert.AreEqual(boss.MaxHealth, boss.CurrentHealth);
-        Assert.IsTrue(
-            boss.ActionItems.Values.Any(a => a.Contains("entered phase 3")));
+        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("entered phase 3")));
     }
 
     [TestMethod]
-    public void TakeDamage_ThirdLethalHit_ThrowsMonsterDeathException()
+    public void TakeDamage_ThirdLethalHit_DefeatsBoss()
     {
         var boss = CreateBoss();
 
-        // Enter phase two.
         var attack = new AttackDamage(100000, DamageType.Martial, 0, null);
-        boss.TakeDamage(attack);
 
-        boss.AggressionLevel = 0;
+        var firstResult = boss.TakeDamage(attack);
+        var secondResult = boss.TakeDamage(attack);
+        var thirdResult = boss.TakeDamage(attack);
 
-        // Enter phase three.
-        boss.TakeDamage(attack);
-
-        boss.AggressionLevel = 0;
-
-        // Final lethal hit should defeat the boss.
-        var result = boss.TakeDamage(attack);
-
-        Assert.IsTrue(result.TargetDied);
+        Assert.IsFalse(firstResult.TargetDied);
+        Assert.IsFalse(secondResult.TargetDied);
+        Assert.IsTrue(thirdResult.TargetDied);
         Assert.IsTrue(boss.CurrentHealth <= 0);
     }
 
@@ -260,7 +232,6 @@ public class BossMonsterTests
     }
 
     // ── Elemental Damage: Resilience (0.5×) ──
-
     [TestMethod]
     public void TakeDamage_ElementalResilience_DamageHalved()
     {
@@ -269,9 +240,10 @@ public class BossMonsterTests
         boss.CurrentHealth = boss.MaxHealth;
 
         var attack = new AttackDamage(1, DamageType.Martial, 10, ElementType.Fire);
+
         boss.TakeDamage(attack);
 
-        Assert.AreEqual(boss.MaxHealth - 1 - 5, boss.CurrentHealth);
+        Assert.AreEqual(boss.MaxHealth - 1 - 5, boss.CurrentHealth, string.Join(Environment.NewLine, boss.ActionItems.Values));
     }
 
     [DataTestMethod]
@@ -411,14 +383,11 @@ public class BossMonsterTests
 
         // Enter phase two.
         var attack = new AttackDamage(1, DamageType.Martial, 100000, ElementType.Fire);
-        boss.TakeDamage(attack);
+        var firstResult = boss.TakeDamage(attack);
+        var secondResult = boss.TakeDamage(attack);
 
-        boss.AggressionLevel = 0;
-
-        // Enter phase three.
-        boss.TakeDamage(attack);
-
-        boss.AggressionLevel = 0;
+        Assert.IsFalse(firstResult.TargetDied);
+        Assert.IsFalse(secondResult.TargetDied);
 
         // Final lethal elemental hit should defeat the boss.
         var result = boss.TakeDamage(attack);
@@ -435,14 +404,11 @@ public class BossMonsterTests
 
         // Enter phase two.
         var attack = new AttackDamage(100000, DamageType.Martial, 0, null);
-        boss.TakeDamage(attack);
+        var firstResult = boss.TakeDamage(attack);
+        var secondResult = boss.TakeDamage(attack);
 
-        boss.AggressionLevel = 0;
-
-        // Enter phase three.
-        boss.TakeDamage(attack);
-
-        boss.AggressionLevel = 0;
+        Assert.IsFalse(firstResult.TargetDied);
+        Assert.IsFalse(secondResult.TargetDied);
 
         // Final combined hit should defeat the boss.
         var combinedAttack = new AttackDamage(50000, DamageType.Martial, 50000, ElementType.Fire);
@@ -453,10 +419,9 @@ public class BossMonsterTests
         Assert.IsTrue(boss.CurrentHealth <= 0);
     }
 
-    // ── Elemental Damage: Resilience Prevents Transition ──
-
+    // ── Elemental Damage: Resilience and Phase Transition ──
     [TestMethod]
-    public void TakeDamage_ElementalResilience_PreventsTransition()
+    public void TakeDamage_ElementalResilience_LethalDamageStillTriggersTransition()
     {
         var boss = CreateBossWithElementalProperties(resilience: ElementType.Fire);
         boss.DefensePower = 1;
@@ -488,7 +453,7 @@ public class BossMonsterTests
     }
     
     [TestMethod]
-    public void PhaseChange_AggressionOverflow_DoesNotModifyBoss()
+    public void PhaseChange_AggressionOverflow_PreservesPhaseStats()
     {
         // Arrange
         var boss = CreateBoss();
@@ -519,7 +484,7 @@ public class BossMonsterTests
     }
 
     [TestMethod]
-    public void PhaseChange_DefenseOverflow_DoesNotModifyBoss()
+    public void PhaseChange_DefenseOverflow_PreservesPhaseStats()
     {
         // Arrange
         var boss = CreateBoss();
@@ -550,7 +515,7 @@ public class BossMonsterTests
     }
     
     [TestMethod]
-    public void PhaseChange_ResistanceOverflow_DoesNotModifyBoss()
+    public void PhaseChange_ResistanceOverflow_PreservesPhaseStats()
     {
         // Arrange
         var boss = CreateBoss();
@@ -732,5 +697,36 @@ public class BossMonsterTests
 
         // Assert
         Assert.AreEqual(expectedReward, result);
+    }
+    
+    [TestMethod]
+    public void TakeDamage_SuccessfulDodge_DoesNotReduceHealth()
+    {
+        var boss = CreateBoss(0.0);
+        boss.DodgeChance = 20;
+        var originalHealth = boss.CurrentHealth;
+
+        var attack = new AttackDamage(100, DamageType.Martial, 0, null);
+
+        boss.TakeDamage(attack);
+
+        Assert.AreEqual(originalHealth, boss.CurrentHealth);
+        Assert.IsTrue(boss.ActionItems.Values.Any(a => a.Contains("dodged the attack")));
+    }
+
+    [TestMethod]
+    public void TakeDamage_FailedDodge_ReducesHealth()
+    {
+        var boss = CreateBoss();
+        boss.DodgeChance = 20;
+        boss.DefensePower = 0;
+
+        var originalHealth = boss.CurrentHealth;
+        var attack = new AttackDamage(10, DamageType.Martial, 0, null);
+
+        boss.TakeDamage(attack);
+
+        Assert.AreEqual(originalHealth - 10, boss.CurrentHealth);
+        Assert.IsFalse(boss.ActionItems.Values.Any(a => a.Contains("dodged the attack")));
     }
 }

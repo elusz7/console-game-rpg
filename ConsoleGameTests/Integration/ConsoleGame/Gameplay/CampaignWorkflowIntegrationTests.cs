@@ -12,6 +12,7 @@ using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -106,7 +107,7 @@ public class CampaignWorkflowIntegrationTests
             Mock.Of<IInputManager>(),
             Mock.Of<IOutputManager>(),
             dao,
-            Mock.Of<IArchetypeDao>()));
+            Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
 
     [TestMethod]
     public void Campaign_CraftCheckpointReloadContinue_PreservesAuthoritativeInventory()
@@ -129,7 +130,7 @@ public class CampaignWorkflowIntegrationTests
             var crafting = new CraftingService(
                 new RuneDao(gameplayContext),
                 new IngredientDao(gameplayContext),
-                new RecipeDao(gameplayContext));
+                new RecipeDao(gameplayContext), NullLogger<CraftingService>.Instance);
             crafting.CraftRune(session.Player, recipeId);
 
             Assert.AreEqual(2, session.Player.Inventory.Ingredients

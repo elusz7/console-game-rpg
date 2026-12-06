@@ -17,14 +17,24 @@ using ConsoleGameEntities.Models.Entities.Inventories;
 namespace ConsoleGameTests.Integration.ConsoleGame.Combat;
 
 /// <summary>
-/// End-to-end integration tests that exercise CombatHelper.CombatRunner from entry to exit.
-/// No mocks or fakes are used: every component is a real instance.
-/// Input is driven by a queue-based concrete IInputManager, and output is captured by a
-/// concrete IOutputManager that records WriteLine calls for assertion.
+/// End-to-end combat integration tests that exercise CombatHelper.CombatRunner from entry to exit.
+/// Uses real combat services and domain entities with deterministic random providers.
+/// Input, output, and selected combatant behavior are controlled through test doubles.
 /// </summary>
 [TestClass]
 public class IntegratedCombatTests
 {
+    private sealed class FixedRandomProvider(double value = 0.99) : IRandomProvider
+    {
+        public double NextDouble() => value;
+
+        public int Next() => (int)value;
+
+        public int Next(int maxValue) => (int)(value * maxValue);
+
+        public int Next(int minValue, int maxValue) => minValue + (int)(value * (maxValue - minValue));
+    }
+    
     // ---------------------------------------------------------------------------
     // Concrete (non-mocked) IInputManager implementation
     // ---------------------------------------------------------------------------
@@ -136,8 +146,7 @@ public class IntegratedCombatTests
     // ---------------------------------------------------------------------------
     // Helper: Monster that ends combat after its first attack (sets own health to 0)
     // ---------------------------------------------------------------------------
-
-    private class EndingCombatMonster : Monster
+    private class EndingCombatMonster() : Monster(new FixedRandomProvider())
     {
         public int HealthAtScheduledTurn { get; private set; }
 
@@ -145,6 +154,7 @@ public class IntegratedCombatTests
         {
             HealthAtScheduledTurn = CurrentHealth;
             CurrentHealth = 0;
+
             return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
         }
     }
@@ -173,7 +183,7 @@ public class IntegratedCombatTests
         }
     }
 
-    private sealed class ObservingBossMonster(IMonsterSkillSelector skillSelector) : BossMonster(skillSelector)
+    private sealed class ObservingBossMonster(IMonsterSkillSelector skillSelector) : BossMonster(skillSelector, new FixedRandomProvider())
     {
         public Action? OnPhaseTransition { get; set; }
 
@@ -353,13 +363,9 @@ public class IntegratedCombatTests
             skillHelper);
     }
 
-    private static Player CreatePlayer(
-        int speed = 10,
-        int health = 100,
-        int maxResource = 100,
-        ArchetypeType archetypeType = ArchetypeType.Martial)
+    private static Player CreatePlayer(int speed = 10, int health = 100, int maxResource = 100, ArchetypeType archetypeType = ArchetypeType.Martial)
     {
-        var player = new Player
+        var player = new Player(new FixedRandomProvider())
         {
             Name = "Test Player",
             Level = 1,
@@ -649,25 +655,20 @@ public class IntegratedCombatTests
     [TestMethod]
     public void CombatRunner_MonsterKilledByPlayerAttack_ClearsDeadMonsterEffects()
     {
-        // Arrange
         var player = CreatePlayer();
-        var monster = CreateTestMonster();
-        monster.CurrentHealth = 1;
         EquipTestWeapon(player);
 
-        monster.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 10, 3));
+        var monster = CreateEffectObservingMonster("Defeated Monster", health: 1);
 
-        var output = new CaptureOutputManager();
-        var input = new QueueInputManager(intQueue: [1]); // Attack
-        var combatHelper = CreateCombatHelper(input, output);
+        monster.ActiveEffectManager.Register(CreateElementalStatus(ElementalStatusEffectType.Charred, 5, 3));
 
-        // Act
+        var combatHelper = CreateCombatHelper(new QueueInputManager([1]), new CaptureOutputManager());
+
         combatHelper.CombatRunner(player, [monster]);
 
-        // Assert
-        Assert.IsTrue(monster.CurrentHealth <= 0, "Monster should be dead.");
-        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count,
-            "Dead monster's effects should be cleared.");
+        Assert.IsTrue(monster.CurrentHealth <= 0);
+        Assert.AreEqual(0, monster.AttackCount);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
     }
 
     /// <summary>
@@ -678,8 +679,7 @@ public class IntegratedCombatTests
     {
         // Arrange
         var player = CreatePlayer();
-        var monster = CreateTestMonster();
-        monster.CurrentHealth = 1;
+        var monster = CreateEffectObservingMonster("Defeated Monster", health: 1);
 
         var skill = new MagicSkill
         {
@@ -696,7 +696,7 @@ public class IntegratedCombatTests
         skill.InitializeSkill(1);
         player.Archetype.Skills.Add(skill);
 
-        monster.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 10, 3));
+        monster.ActiveEffectManager.Register(CreateElementalStatus(ElementalStatusEffectType.Charred, 5, 3));
 
         var output = new CaptureOutputManager();
         var input = new QueueInputManager(intQueue: [2, 1]); // Use Skill, then skill index 1
@@ -706,6 +706,7 @@ public class IntegratedCombatTests
         combatHelper.CombatRunner(player, [monster]);
 
         // Assert
+        Assert.AreEqual(0, monster.AttackCount);
         Assert.IsTrue(monster.CurrentHealth <= 0, "Monster should be dead from skill.");
         Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count,
             "Dead monster's effects should be cleared after skill kill.");
@@ -949,8 +950,7 @@ public class IntegratedCombatTests
     {
         // Arrange
         var player = CreatePlayer();
-        var monster = CreateTestMonster();
-        monster.CurrentHealth = 5;
+        var monster = CreateEffectObservingMonster("DoT Target", health: 5);
 
         // Register a DoT that will kill the monster on its first tick
         monster.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 10, 3));
@@ -963,6 +963,7 @@ public class IntegratedCombatTests
         combatHelper.CombatRunner(player, [monster]);
 
         // Assert
+        Assert.AreEqual(0, monster.AttackCount);
         Assert.IsTrue(monster.CurrentHealth <= 0, "Monster should be dead from DoT.");
         // The player should not have been attacked
         Assert.AreEqual(100, player.CurrentHealth, "Player should not have taken damage.");
@@ -1415,7 +1416,7 @@ public class IntegratedCombatTests
             "Monster should have taken 10 DoT damage on the first tick.");
     }
 
-    private sealed class ThreeTurnMonster : Monster
+    private sealed class ThreeTurnMonster() : Monster(new FixedRandomProvider())
     {
         private int _turnCount;
 
@@ -1427,11 +1428,7 @@ public class IntegratedCombatTests
             if (_turnCount == 3)
                 CurrentHealth = 0;
 
-            // The monster does not damage the player.
-            return new AttackResolutionResult(
-                0, 0, DamageType.Martial,
-                0, 0, null,
-                false, false);
+            return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
         }
     }
 
@@ -1563,56 +1560,29 @@ public class IntegratedCombatTests
     [TestMethod]
     public void CombatRunner_ZeroDamageDoTTick_StillConsumesDuration()
     {
-        // Arrange
         var player = CreatePlayer();
-
-        var affectedMonster = CreateEffectObservingMonster(
-            "Affected Monster",
-            killAfterAttack: int.MaxValue);
+        var affectedMonster = CreateEffectObservingMonster("Affected Monster");
 
         affectedMonster.Resilience = ElementType.Fire;
 
-        var observer = CreateEffectObservingMonster(
-            "Observer",
-            killAfterAttack: 1);
-
-        var dot = CreateDoT(
-            ElementType.Fire,
-            power: 10,
-            duration: 3,
-            sourceCaster: player);
-
+        var dot = CreateDoT(ElementType.Fire, 10, 3, player);
         affectedMonster.ActiveEffectManager.Register(dot);
 
         var healthAfterDotTick = -1;
         var durationAfterDotTick = -1;
 
-        observer.OnAttack = _ =>
+        affectedMonster.OnAttack = _ =>
         {
             healthAfterDotTick = affectedMonster.CurrentHealth;
             durationAfterDotTick = dot.RemainingDuration;
-
-            // End the encounter after recording the state.
-            affectedMonster.CurrentHealth = 0;
         };
 
-        var combatHelper = CreateCombatHelper(
-            new QueueInputManager([3]),
-            new CaptureOutputManager());
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
 
-        // Act
-        combatHelper.CombatRunner(player, [affectedMonster, observer]);
+        combatHelper.CombatRunner(player, [affectedMonster]);
 
-        // Assert
-        Assert.AreEqual(
-            100,
-            healthAfterDotTick,
-            "Fire resilience should prevent the DoT from damaging the affected monster.");
-
-        Assert.AreEqual(
-            2,
-            durationAfterDotTick,
-            "A zero-damage DoT tick must still consume one duration.");
+        Assert.AreEqual(100, healthAfterDotTick);
+        Assert.AreEqual(2, durationAfterDotTick);
     }
 
     /// <summary>
@@ -2005,7 +1975,7 @@ public class IntegratedCombatTests
     // 6. Elemental integration
     // ===========================================================================
 
-    private sealed class RecordingAttackingMonster : Monster
+    private sealed class RecordingAttackingMonster() : Monster(new FixedRandomProvider())
     {
         public AttackResolutionResult? LastAttackResult { get; private set; }
 
@@ -2455,7 +2425,7 @@ public class IntegratedCombatTests
             "Frozen player should receive reduced healing (20 - 10 = 10).");
     }
 
-    private sealed class RecordingMonster : Monster
+    private sealed class RecordingMonster() : Monster(new FixedRandomProvider())
     {
         public int HealthAtScheduledTurn { get; private set; }
 
@@ -2561,7 +2531,7 @@ public class IntegratedCombatTests
             DamageType = DamageType.Martial
         };
 
-        var sourceCaster = new Player
+        var sourceCaster = new Player(new FixedRandomProvider())
         {
             Name = "Source",
             Level = 1,
@@ -2665,7 +2635,7 @@ public class IntegratedCombatTests
             "The elemental damage should trigger the phase-two transition.");
     }
 
-    private sealed class LethalMonster : Monster
+    private sealed class LethalMonster() : Monster(new FixedRandomProvider())
     {
         private int AttackCount { get; set; }
 
@@ -2678,10 +2648,7 @@ public class IntegratedCombatTests
 
             target.CurrentHealth = 0;
 
-            return new AttackResolutionResult(
-                0, 0, DamageType.Martial,
-                0, 0, null,
-                false, false);
+            return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
         }
     }
 

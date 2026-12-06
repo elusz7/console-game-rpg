@@ -11,6 +11,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -64,7 +65,7 @@ public class MerchantWorkflowIntegrationTests
             Mock.Of<IInputManager>(),
             Mock.Of<IOutputManager>(),
             dao,
-            Mock.Of<IArchetypeDao>()));
+            Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
 
     private static GameSession Session(Player player, Floor floor) =>
         new(player, floor, true);
