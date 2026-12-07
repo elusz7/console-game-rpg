@@ -147,7 +147,7 @@ public class AdventureServiceSuccessTests
             _input.Object,
             _output.Object,
             _random.Object,
-            recipeDao);
+            recipeDao, NullLogger<MerchantHelper>.Instance);
 
         var recipeMenu = new RecipeMenu(
             ingredientDao,

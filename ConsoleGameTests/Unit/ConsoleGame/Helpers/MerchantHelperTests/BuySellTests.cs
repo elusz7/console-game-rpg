@@ -6,6 +6,7 @@ using ConsoleGame.Models;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -44,9 +45,12 @@ public class BuySellTests
             Name = "Test Hero",
             Level = 5,
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
-            Inventory = new Inventory { Id = 9, Gold = 100, Capacity = 100m }
+            Inventory = new Inventory
+            {
+                Id = 9, Gold = 100, Capacity = 100m,
+                Player = _player
+            }
         };
-        _player.Inventory.Player = _player;
 
         _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>()))
             .Returns(() => _stock.ToList());
@@ -59,7 +63,7 @@ public class BuySellTests
 
         _merchant = new MerchantHelper(
             _input.Object, _output.Object, random.Object,
-            Mock.Of<IRecipeDao>());
+            Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
     }
 
     private static Weapon MakeWeapon(string name = "Test Sword", decimal value = 20m, decimal weight = 1m) =>

@@ -6,6 +6,7 @@ using ConsoleGame.Models;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -50,9 +51,12 @@ public class RefreshTests
             Name = "Merchant Test Hero",
             Level = 5,
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
-            Inventory = new Inventory { Id = 9, Gold = 100, Capacity = 100m }
+            Inventory = new Inventory
+            {
+                Id = 9, Gold = 100, Capacity = 100m,
+                Player = _player
+            }
         };
-        _player.Inventory.Player = _player;
 
         _floor = new Floor(_factory.Object, _random.Object)
         {
@@ -62,7 +66,7 @@ public class RefreshTests
 
         _merchant = new MerchantHelper(
             _input.Object, _output.Object, _random.Object,
-            Mock.Of<IRecipeDao>());
+            Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
     }
 
     private static Weapon Weapon(string name, decimal value = 20m) => new()
@@ -74,7 +78,7 @@ public class RefreshTests
         AttackPower = 5,
         Durability = 10,
         DamageType = DamageType.Martial,
-        ItemType = ItemType.Weapon.ToString()
+        ItemType = nameof(ItemType.Weapon)
     };
 
     private void SetStock(params Item[] items)
@@ -254,7 +258,7 @@ public class RefreshTests
                 It.IsAny<string>(),
                 It.IsAny<List<Item>>(),
                 "buy"))
-            .Returns(() => selectedItems.Dequeue());
+            .Returns(selectedItems.Dequeue);
 
         // Buy twice, then exit.
         // Menu: Buy=1, Sell=2, Refresh=3, Exit=4.
@@ -265,7 +269,7 @@ public class RefreshTests
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns((string _, int? max, bool _) =>
+            .Returns((string _, int? _, bool _) =>
                 menuChoices.Dequeue());
 
         var initialGold = _player.Inventory.Gold;
@@ -346,7 +350,7 @@ public class RefreshTests
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns((string _, int? max, bool _) =>
+            .Returns((string _, int? _, bool _) =>
                 menuChoices.Dequeue());
 
         // Act

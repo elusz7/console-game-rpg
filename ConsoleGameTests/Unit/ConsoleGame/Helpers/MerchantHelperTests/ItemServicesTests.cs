@@ -6,6 +6,7 @@ using ConsoleGame.Models;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -47,9 +48,12 @@ public class ItemServicesTests
             Name = "Test Hero",
             Level = 5,
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
-            Inventory = new Inventory { Id = 9, Gold = 100, Capacity = 100m }
+            Inventory = new Inventory
+            {
+                Id = 9, Gold = 100, Capacity = 100m,
+                Player = _player
+            }
         };
-        _player.Inventory.Player = _player;
 
         _floor = new Floor(Mock.Of<IItemFactory>(), _random.Object)
         {
@@ -59,7 +63,7 @@ public class ItemServicesTests
 
         _merchant = new MerchantHelper(
             _input.Object, _output.Object, _random.Object,
-            Mock.Of<IRecipeDao>());
+            Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
 
         // Exit immediately unless a test explicitly selects a service.
         _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))

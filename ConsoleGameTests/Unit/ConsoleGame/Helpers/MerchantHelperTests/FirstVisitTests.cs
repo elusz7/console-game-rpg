@@ -9,6 +9,7 @@ using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -70,7 +71,7 @@ public class FirstVisitTests
 
         // Uses the updated four-parameter constructor in the user's latest source.
         _merchant = new MerchantHelper(
-            _input.Object, _output.Object, _random.Object, _recipes.Object);
+            _input.Object, _output.Object, _random.Object, _recipes.Object, NullLogger<MerchantHelper>.Instance);
     }
 
     private static Weapon GiftWeapon(string name, decimal weight = 1m) => new()
@@ -316,7 +317,7 @@ public class FirstVisitTests
                         "Physical gift generation failed.");
                 }
 
-                return new List<Item> { gift };
+                return [gift];
             });
 
         // Act - first visit

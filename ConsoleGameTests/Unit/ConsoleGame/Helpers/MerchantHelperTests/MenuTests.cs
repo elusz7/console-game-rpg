@@ -6,6 +6,7 @@ using ConsoleGame.Models;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -51,9 +52,12 @@ public class MenuTests
             Name = "Test Hero",
             Level = 5,
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
-            Inventory = new Inventory { Id = 9, Gold = 123, Capacity = 100m }
+            Inventory = new Inventory
+            {
+                Id = 9, Gold = 123, Capacity = 100m,
+                Player = _player
+            }
         };
-        _player.Inventory.Player = _player;
 
         _floor = new Floor(_itemFactory.Object, _random.Object)
         {
@@ -65,7 +69,7 @@ public class MenuTests
             _input.Object,
             _output.Object,
             _random.Object,
-            Mock.Of<IRecipeDao>());
+            Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
     }
 
     private void Meet() => _merchant.Meeting(_floor, _player);
@@ -81,7 +85,7 @@ public class MenuTests
         Assert.IsTrue(_messages.Any(m => m.Contains($". {label}", StringComparison.Ordinal)),
             $"The menu should contain '{label}'.");
 
-    private Weapon AddWeapon(int requiredLevel = 5, bool cursed = false)
+    private void AddWeapon(int requiredLevel = 5, bool cursed = false)
     {
         var weapon = new Weapon
         {
@@ -93,10 +97,9 @@ public class MenuTests
         };
         if (cursed) weapon.Curse();
         _player.Inventory.AddItem(weapon);
-        return weapon;
     }
 
-    private Armor AddArmor(int requiredLevel = 5)
+    private void AddArmor(int requiredLevel = 5)
     {
         var armor = new Armor
         {
@@ -108,7 +111,6 @@ public class MenuTests
             Resistance = 3
         };
         _player.Inventory.AddItem(armor);
-        return armor;
     }
 
     [TestMethod]
@@ -233,7 +235,7 @@ public class MenuTests
     public void Meeting_ReturnVisit_MenuOptionsAreRenumberedCorrectly()
     {
         // With armor only, the menu is Buy=1, Sell=2, Reforge=3, Exit=4.
-        // The selected service must be Reforge, not Purify or Enchant.
+        // The selected service must be Reforged, not Purify or Enchant.
         AddArmor();
         var calls = 0;
         _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
