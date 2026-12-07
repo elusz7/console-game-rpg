@@ -255,7 +255,7 @@ public class CombatRunnerElementalEffectTests
             new CombatDisplayHelper(
             new CombatActionDisplayHelper(output.Object),
             new CombatMenuDisplayHelper(output.Object)),
-            new CombatSkillHelper(),
+            new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance),
             NullLogger<CombatHelper>.Instance);
 
         combat.CombatRunner(player, [monster]);

@@ -103,10 +103,7 @@ public class CombatHelper(
     }
     finally
     {
-        player.ActiveEffectManager.ClearAll();
-
-        foreach (var monster in monsters)
-            monster.ActiveEffectManager.ClearAll();
+        CleanupEncounter(player, monsters);
 
         _logger.LogDebug("Completed combat encounter cleanup for player {PlayerName}. Monster effects cleared for {MonsterCount} monsters.",
             player.Name, monsters.Count);

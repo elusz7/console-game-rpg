@@ -320,7 +320,7 @@ public class IntegratedCombatTests
         var actionDisplayHelper = new CombatActionDisplayHelper(outputManager);
         var menuDisplayHelper = new CombatMenuDisplayHelper(outputManager);
         var combatDisplayerHelper = new CombatDisplayHelper(actionDisplayHelper, menuDisplayHelper);
-        var skillHelper = new CombatSkillHelper();
+        var skillHelper = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
 
         return new CombatHelper(
             inputManager,
@@ -356,7 +356,7 @@ public class IntegratedCombatTests
         var actionDisplayHelper = new CombatActionDisplayHelper(output);
         var menuDisplayHelper = new CombatMenuDisplayHelper(output);
         var combatDisplayerHelper = new CombatDisplayHelper(actionDisplayHelper, menuDisplayHelper);
-        var skillHelper = new CombatSkillHelper();
+        var skillHelper = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
 
         return new CombatHelper(
             inputMock.Object,

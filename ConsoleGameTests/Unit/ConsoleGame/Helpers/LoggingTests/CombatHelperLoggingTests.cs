@@ -50,7 +50,7 @@ public class CombatHelperLoggingTests
         _equipment = new EquipmentHelper(_input.Object, _output.Object);
         _round = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), _roundLogger.Object, NullLogger<DamageResolver>.Instance);
         _display = new CombatDisplayHelper(new CombatActionDisplayHelper(_output.Object), new CombatMenuDisplayHelper(_output.Object));
-        _skills = new CombatSkillHelper();
+        _skills = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
         _helper = new CombatHelper(_input.Object, _output.Object, _equipment, _round, _display, _skills, _logger.Object);
         _player = new Player(RandomProvider(0.99)) { Name = "Hero", Level = 1, MaxHealth = 100, CurrentHealth = 100, Archetype = new Archetype(100, 0) { Name = "Warrior", ResourceName = "Energy", Speed = 10, ArchetypeType = ArchetypeType.Martial, Skills = [] } };
         _player.Inventory = new Inventory { Player = _player, Items = [], Runes = [], Ingredients = [], Capacity = 100 };

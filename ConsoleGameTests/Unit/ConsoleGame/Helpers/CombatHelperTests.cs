@@ -43,7 +43,7 @@ public class CombatHelperTests
 
         _turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
         _roundCoordinator = new CombatRoundCoordinator(_turnScheduler, NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
-        _skillHelper = new CombatSkillHelper();
+        _skillHelper = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
 
         _combatHelper = new CombatHelper(
             _inputManagerMock.Object,

@@ -135,7 +135,7 @@ public class AdventureServiceSuccessTests
             new CombatDisplayHelper(
                 new CombatActionDisplayHelper(_output.Object),
                 new CombatMenuDisplayHelper(_output.Object)),
-            new CombatSkillHelper(),
+            new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance),
             NullLogger<CombatHelper>.Instance);
 
         _merchantHelper = new MerchantHelper(

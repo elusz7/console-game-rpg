@@ -1,6 +1,8 @@
 ﻿using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging;
+using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CombatHelpers;
@@ -9,11 +11,12 @@ namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CombatHelpers;
 public class CombatSkillHelperTests
 {
     private CombatSkillHelper _combatSkillHelper = null!;
+    private readonly Mock<ILogger<CombatSkillHelper>> _loggerMock = new();
 
     [TestInitialize]
     public void Setup()
     {
-        _combatSkillHelper = new CombatSkillHelper();
+        _combatSkillHelper = new CombatSkillHelper(_loggerMock.Object);
     }
 
     [TestMethod]

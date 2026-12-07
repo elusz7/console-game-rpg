@@ -80,7 +80,7 @@ public class CombatLootIntegrationTests
                 NullLogger<DamageResolver>.Instance),
             new CombatDisplayHelper(new CombatActionDisplayHelper(output),
             new CombatMenuDisplayHelper(output)),
-            new CombatSkillHelper(),
+            new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance),
             NullLogger<CombatHelper>.Instance);
     }
 
