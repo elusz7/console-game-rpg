@@ -33,6 +33,7 @@ public class Monster(IRandomProvider randomProvider) : IMonster, IDamageResolver
     public string MonsterType { get; set; }
     public bool IsCore { get; set; }
 
+    public ElementType? Affinity { get; set; }
     public ElementType? AttackElement { get; set; }
     public int? ElementalPower { get; set; }
     public ElementType? Vulnerability { get; set; }

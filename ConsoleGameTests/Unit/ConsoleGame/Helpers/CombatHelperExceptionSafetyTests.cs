@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
@@ -30,13 +31,16 @@ public class CombatHelperExceptionSafetyTests
         var equipment = new EquipmentHelper(_input.Object, _output.Object);
         _sut = new CombatHelper(
             _input.Object, _output.Object, equipment,
-            new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance),
-            new CombatActionDisplayHelper(_output.Object),
-            new CombatMenuDisplayHelper(_output.Object),
-            new CombatSkillHelper());
+            new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
+                NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
+            new CombatDisplayHelper(
+                new CombatActionDisplayHelper(_output.Object),
+                new CombatMenuDisplayHelper(_output.Object)),
+            new CombatSkillHelper(),
+            NullLogger<CombatHelper>.Instance);
     }
 
-    
+
     private static Player Player(int maxResource = 100)
     {
         var player = new Player

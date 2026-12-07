@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
@@ -41,7 +42,7 @@ public class CombatHelperTests
             _outputManagerMock.Object);
 
         _turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
-        _roundCoordinator = new CombatRoundCoordinator(_turnScheduler, NullLogger<CombatRoundCoordinator>.Instance);
+        _roundCoordinator = new CombatRoundCoordinator(_turnScheduler, NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
         _skillHelper = new CombatSkillHelper();
 
         _combatHelper = new CombatHelper(
@@ -49,9 +50,11 @@ public class CombatHelperTests
             _outputManagerMock.Object,
             _equipmentHelper,
             _roundCoordinator,
+            new CombatDisplayHelper(
             combatActionDisplayHelper,
-            combatMenuDisplayHelper,
-            _skillHelper);
+            combatMenuDisplayHelper),
+            _skillHelper,
+            NullLogger<CombatHelper>.Instance);
     }
 
     /// <summary>

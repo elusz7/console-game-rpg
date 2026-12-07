@@ -1,4 +1,5 @@
-﻿using ConsoleGameEntities.Models.Entities;
+﻿using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 using static ConsoleGame.Helpers.CombatHelpers.CombatCleanUp;
@@ -8,10 +9,11 @@ namespace ConsoleGame.Helpers.CombatHelpers;
 /// <summary>
 /// Coordinates the execution and completion of a combat round.
 /// </summary>
-public class CombatRoundCoordinator(CombatTurnScheduler turnScheduler, ILogger<CombatRoundCoordinator> logger)
+public class CombatRoundCoordinator(CombatTurnScheduler turnScheduler, ILogger<CombatRoundCoordinator> logger, ILogger<DamageResolver> damageResolverLogger)
 {
     private readonly CombatTurnScheduler _turnScheduler = turnScheduler ?? throw new ArgumentNullException(nameof(turnScheduler));
     private readonly ILogger<CombatRoundCoordinator> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly ILogger<DamageResolver> _damageResolverLogger = damageResolverLogger ?? throw new ArgumentNullException(nameof(damageResolverLogger));
 
     /// <summary>
     /// Executes one complete combat round, including turn processing
@@ -213,5 +215,22 @@ public class CombatRoundCoordinator(CombatTurnScheduler turnScheduler, ILogger<C
 
         _logger.LogTrace("Completed end-of-round time advancement for player {PlayerName}. Monster skills processed: {MonsterSkillCount}, Player skills processed: {PlayerSkillCount}",
             player.Name, monsterSkillCount, player.Archetype.Skills.Count);
+    }
+    
+    /// <summary>
+    /// Configures damage resolution for all combatants participating in an encounter.
+    /// </summary>
+    public void ConfigureDamageResolvers(Player player, List<Monster> monsters)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(monsters);
+
+        player.ConfigureDamageResolver(_damageResolverLogger);
+
+        foreach (var monster in monsters)
+            monster.ConfigureDamageResolver(_damageResolverLogger);
+
+        _logger.LogTrace("Configured damage resolution logging for player {PlayerName} and {MonsterCount} monsters.",
+            player.Name, monsters.Count);
     }
 }

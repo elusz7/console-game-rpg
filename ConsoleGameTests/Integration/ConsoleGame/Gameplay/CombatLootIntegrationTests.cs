@@ -7,6 +7,7 @@ using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -74,10 +75,13 @@ public class CombatLootIntegrationTests
             input.Object,
             output,
             new EquipmentHelper(input.Object, output),
-            new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance),
-            new CombatActionDisplayHelper(output),
-            new CombatMenuDisplayHelper(output),
-            new CombatSkillHelper());
+            new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
+                NullLogger<CombatRoundCoordinator>.Instance,
+                NullLogger<DamageResolver>.Instance),
+            new CombatDisplayHelper(new CombatActionDisplayHelper(output),
+            new CombatMenuDisplayHelper(output)),
+            new CombatSkillHelper(),
+            NullLogger<CombatHelper>.Instance);
     }
 
     private (int PlayerId, int IngredientId) SeedPlayerAndGuaranteedDrop()
@@ -125,6 +129,7 @@ public class CombatLootIntegrationTests
         AttackPower = 1,
         DodgeChance = 0,
         DamageType = DamageType.Martial,
+        Affinity = ElementType.Fire,
         AttackElement = ElementType.Fire,
         ThreatLevel = ThreatLevel.Low,
 

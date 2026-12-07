@@ -94,6 +94,7 @@ public class FloorLootRetryIntegrationTests
             Name = "Nature Monster",
             Level = 1,
             CurrentHealth = 0,
+            Affinity = ElementType.Nature,
             AttackElement = ElementType.Nature,
             ThreatLevel = ThreatLevel.Low
         };
@@ -102,6 +103,7 @@ public class FloorLootRetryIntegrationTests
             Name = "Fire Monster",
             Level = 1,
             CurrentHealth = 0,
+            Affinity = ElementType.Fire,
             AttackElement = ElementType.Fire,
             ThreatLevel = ThreatLevel.Low
         };

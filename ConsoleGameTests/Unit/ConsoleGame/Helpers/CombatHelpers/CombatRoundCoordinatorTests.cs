@@ -1,4 +1,5 @@
 ﻿using ConsoleGame.Helpers.CombatHelpers;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
@@ -19,7 +20,8 @@ public class CombatRoundCoordinatorTests
     [TestInitialize]
     public void Setup()
     {
-        _coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance);
+        _coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance)
+            , NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
     }
 
     // Creates a player with predictable Speed and resource values.

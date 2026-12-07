@@ -320,14 +320,19 @@ public class CraftingServiceLoggingTests
     }
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
-    [DataRow(3)]
-    public void DestroyRune_ValidRecipe_LogsCalculatedRefunds(int tier)
+    [DataRow(1, 1, 1, 2)]
+    [DataRow(2, 2, 2, 4)]
+    [DataRow(3, 3, 3, 6)]
+    public void DestroyRune_ValidRecipe_LogsCalculatedRefunds(int tier, int firstRefund, int secondRefund, int thirdRefund)
     {
+        // Arrange
         SetupRuneAndRecipeForDestruction(quantity: 2, tier: tier);
+
+        // Act
         _service.DestroyRune(_player, RuneId, tier);
-        foreach (var (id, original, refund) in new[] { (31, 1, tier), (32, 3, tier), (33, 5, tier + 1) })
+
+        // Assert
+        foreach (var (id, original, refund) in new[] { (31, 1, firstRefund), (32, 3, secondRefund), (33, 5, thirdRefund) })
         {
             AssertLog(LogLevel.Trace, "Calculated rune destruction refund", 1, ("IngredientId", id), ("IngredientName", $"Ingredient {id}"), ("RecipeQuantity", original), ("RuneTier", tier), ("RefundQuantity", refund));
         }

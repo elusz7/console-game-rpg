@@ -1,6 +1,7 @@
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
@@ -315,9 +316,10 @@ public class IntegratedCombatTests
     {
         var equipmentHelper = new EquipmentHelper(inputManager, outputManager);
         var turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
-        var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance);
+        var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
         var actionDisplayHelper = new CombatActionDisplayHelper(outputManager);
         var menuDisplayHelper = new CombatMenuDisplayHelper(outputManager);
+        var combatDisplayerHelper = new CombatDisplayHelper(actionDisplayHelper, menuDisplayHelper);
         var skillHelper = new CombatSkillHelper();
 
         return new CombatHelper(
@@ -325,9 +327,9 @@ public class IntegratedCombatTests
             outputManager,
             equipmentHelper,
             roundCoordinator,
-            actionDisplayHelper,
-            menuDisplayHelper,
-            skillHelper);
+            combatDisplayerHelper,
+            skillHelper,
+            NullLogger<CombatHelper>.Instance);
     }
 
     private static CombatHelper CreateThrowingCombatHelper(
@@ -348,10 +350,12 @@ public class IntegratedCombatTests
             output);
 
         var roundCoordinator = new CombatRoundCoordinator(
-            new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance);
+            new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, 
+            NullLogger<DamageResolver>.Instance);
 
         var actionDisplayHelper = new CombatActionDisplayHelper(output);
         var menuDisplayHelper = new CombatMenuDisplayHelper(output);
+        var combatDisplayerHelper = new CombatDisplayHelper(actionDisplayHelper, menuDisplayHelper);
         var skillHelper = new CombatSkillHelper();
 
         return new CombatHelper(
@@ -359,9 +363,9 @@ public class IntegratedCombatTests
             output,
             equipmentHelper,
             roundCoordinator,
-            actionDisplayHelper,
-            menuDisplayHelper,
-            skillHelper);
+            combatDisplayerHelper,
+            skillHelper,
+            NullLogger<CombatHelper>.Instance);
     }
 
     private static Player CreatePlayer(int speed = 10, int health = 100, int maxResource = 100, ArchetypeType archetypeType = ArchetypeType.Martial)

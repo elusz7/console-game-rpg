@@ -308,6 +308,9 @@ namespace ConsoleGameEntities.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("Affinity")
+                        .HasColumnType("int");
+
                     b.Property<int>("AggressionLevel")
                         .HasColumnType("int");
 

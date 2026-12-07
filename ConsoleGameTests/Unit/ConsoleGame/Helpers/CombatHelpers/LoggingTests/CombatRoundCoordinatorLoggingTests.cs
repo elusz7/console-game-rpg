@@ -1,4 +1,5 @@
 ﻿using ConsoleGame.Helpers.CombatHelpers;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
@@ -16,7 +17,8 @@ namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CombatHelpers.LoggingTests;
 [TestClass]
 public class CombatRoundCoordinatorLoggingTests
 {
-    private Mock<ILogger<CombatRoundCoordinator>> _loggerMock = null!;
+    private Mock<ILogger<CombatRoundCoordinator>> _coordinatorLoggerMock = null!;
+    private Mock<ILogger<DamageResolver>> _resolverLoggerMock = null!;
     private CombatTurnScheduler _scheduler = null!;
     private CombatRoundCoordinator _coordinator = null!;
     private const string Start = "Starting combat round for player {PlayerName}. Player health: {CurrentHealth}, Monsters present: {MonsterCount}";
@@ -46,9 +48,10 @@ public class CombatRoundCoordinatorLoggingTests
     [TestInitialize]
     public void Setup()
     {
-        _loggerMock = new Mock<ILogger<CombatRoundCoordinator>>();
+        _coordinatorLoggerMock = new Mock<ILogger<CombatRoundCoordinator>>();
+        _resolverLoggerMock = new Mock<ILogger<DamageResolver>>();
         _scheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
-        _coordinator = new CombatRoundCoordinator(_scheduler, _loggerMock.Object);
+        _coordinator = new CombatRoundCoordinator(_scheduler, _coordinatorLoggerMock.Object, _resolverLoggerMock.Object);
     }
 
     // Only the attack outcome is scripted; scheduling, effects and cooldowns are real.
@@ -96,7 +99,7 @@ public class CombatRoundCoordinatorLoggingTests
 
     private void Run(Player player, List<Monster> monsters, Action? playerTurn = null, Action<Monster>? before = null, Action? display = null) => _coordinator.ExecuteRound(player, monsters, playerTurn ?? (() => { }), before ?? (_ => { }), display ?? (() => { }));
 
-    private List<(LogLevel Level, Dictionary<string, object?> Properties)> Logs() => _loggerMock.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log)).Select(i => ((LogLevel)i.Arguments[0], ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value))).ToList();
+    private List<(LogLevel Level, Dictionary<string, object?> Properties)> Logs() => _coordinatorLoggerMock.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log)).Select(i => ((LogLevel)i.Arguments[0], ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value))).ToList();
 
     private void AssertLog(LogLevel level, string template, params (string Key, object? Value)[] properties)
     {
@@ -124,14 +127,14 @@ public class CombatRoundCoordinatorLoggingTests
     [TestMethod]
     public void Constructor_NullTurnScheduler_ThrowsArgumentNullException()
     {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() => new CombatRoundCoordinator(null!, _loggerMock.Object));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new CombatRoundCoordinator(null!, _coordinatorLoggerMock.Object, _resolverLoggerMock.Object));
         Assert.AreEqual("turnScheduler", exception.ParamName);
     }
 
     [TestMethod]
     public void Constructor_NullLogger_ThrowsArgumentNullException()
     {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() => new CombatRoundCoordinator(_scheduler, null!));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new CombatRoundCoordinator(_scheduler, null!, _resolverLoggerMock.Object));
         Assert.AreEqual("logger", exception.ParamName);
     }
 

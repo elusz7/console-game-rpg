@@ -28,7 +28,7 @@ public class CampaignLifecycleIntegrationTests
     private SqliteConnection _connection = null!;
     private GameContext _setupContext = null!;
     
-    private Mock<IRandomProvider> randomProviderMock = new();
+    private readonly Mock<IRandomProvider> _randomProviderMock = new();
 
     [TestInitialize]
     public void Initialize()
@@ -104,11 +104,11 @@ public class CampaignLifecycleIntegrationTests
                 It.IsAny<int>(), true, false))
             .Returns((int level, bool _, bool _) => CreateFloor(level));
 
-        randomProviderMock
+        _randomProviderMock
             .Setup(r => r.NextDouble())
             .Returns(0.0);
         
-        var loot = new LootService(new MonsterDropDao(context), randomProviderMock.Object, NullLogger<LootService>.Instance);
+        var loot = new LootService(new MonsterDropDao(context), _randomProviderMock.Object, NullLogger<LootService>.Instance);
         return (new FloorProgressionService(factory.Object, loot, NullLogger<FloorProgressionService>.Instance), factory);
     }
 
@@ -274,7 +274,7 @@ public class CampaignLifecycleIntegrationTests
             });
         var progression = new FloorProgressionService(
             factory.Object,
-            new LootService(new MonsterDropDao(gameplay), randomProviderMock.Object, NullLogger<LootService>.Instance), NullLogger<FloorProgressionService>.Instance);
+            new LootService(new MonsterDropDao(gameplay), _randomProviderMock.Object, NullLogger<LootService>.Instance), NullLogger<FloorProgressionService>.Instance);
 
         Assert.ThrowsException<InvalidOperationException>(
             () => progression.AdvanceToNextFloor(session, false));

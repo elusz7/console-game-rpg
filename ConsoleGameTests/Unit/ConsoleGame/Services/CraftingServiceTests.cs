@@ -324,8 +324,8 @@ public class CraftingServiceTests
 
     [DataTestMethod]
     [DataRow(1, 1, 1, 2)]
-    [DataRow(2, 2, 2, 3)]
-    [DataRow(3, 3, 3, 4)]
+    [DataRow(2, 2, 2, 4)]
+    [DataRow(3, 3, 3, 6)]
     public void DestroyRune_WhenDestroyed_ReturnsCorrectIngredientQuantities(
         int tier, int first, int second, int third)
     {
@@ -365,7 +365,7 @@ public class CraftingServiceTests
         Assert.AreEqual(3, result.IngredientsReturned.Count);
         Assert.AreEqual(2, result.IngredientsReturned.Single(x => x.Ingredient.Id == 31).Quantity);
         Assert.AreEqual(2, result.IngredientsReturned.Single(x => x.Ingredient.Id == 32).Quantity);
-        Assert.AreEqual(3, result.IngredientsReturned.Single(x => x.Ingredient.Id == 33).Quantity);
+        Assert.AreEqual(4, result.IngredientsReturned.Single(x => x.Ingredient.Id == 33).Quantity);
     }
 
     [TestMethod]

@@ -296,7 +296,7 @@ public class CraftingService(
 
         foreach (var ingredient in ingredients)
         {
-            var returnedQuantity = checked(Math.Max(1, ingredient.Quantity / 2) + (tier - 1));
+            var returnedQuantity = checked(Math.Max(1, ingredient.Quantity / 2) * tier);
 
             // Validate each destination before awarding anything.
             ValidateIngredientAward(player, ingredient.Ingredient, returnedQuantity);

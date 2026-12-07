@@ -11,8 +11,10 @@ using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
 
-public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomProvider, ILogger<LootService> logger)
-    : ILootService
+public class LootService(
+    IMonsterDropDao monsterDropDao,
+    IRandomProvider randomProvider,
+    ILogger<LootService> logger) : ILootService
 {
     private readonly IMonsterDropDao _monsterDropDao =
         monsterDropDao ?? throw new ArgumentNullException(nameof(monsterDropDao));
@@ -21,6 +23,9 @@ public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomP
         _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
     private readonly ILogger<LootService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+    private const double IngredientDropLevelDivisor = 3.0;
+
 
     /// <summary>
     /// Collects outstanding rewards from a defeated monster.
@@ -111,7 +116,6 @@ public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomP
         if (!monster.IngredientsLooted)
         {
             LootIngredientsFromMonster(monster, session.Player);
-
             monster.IngredientsLooted = true;
         }
         else
@@ -121,12 +125,11 @@ public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomP
         }
     }
 
-
     private void LootIngredientsFromMonster(IMonster monster, Player player)
     {
-        if (monster.AttackElement is not { } element)
+        if (monster.Affinity is not { } element)
         {
-            _logger.LogTrace("Skipping ingredient drops for monster {MonsterName}: Monster has no attack element.",
+            _logger.LogTrace("Skipping ingredient drops for monster {MonsterName}: Monster has no elemental affinity.",
                 monster.Name);
             return;
         }
@@ -134,28 +137,27 @@ public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomP
         var monsterDrops = _monsterDropDao.GetDropsByElementTypeAndThreatLevel(element, monster.ThreatLevel);
 
         _logger.LogDebug(
-            "Retrieved {DropTemplateCount} ingredient drop templates for monster {MonsterName}. Element: {ElementType}, Threat: {ThreatLevel}, Level: {MonsterLevel}",
+            "Retrieved {DropTemplateCount} ingredient drop templates for monster {MonsterName}. Element: {ElementType}, Threat level: {ThreatLevel}, Monster level: {MonsterLevel}",
             monsterDrops.Count, monster.Name, element, monster.ThreatLevel, monster.Level);
 
         if (monsterDrops.Count == 0)
         {
-            _logger.LogTrace("No matching ingredient drop templates available for monster {MonsterName}.",
-                monster.Name);
+            _logger.LogTrace("No matching ingredient drop templates found for monster {MonsterName}.", monster.Name);
             return;
         }
 
         // Determine all successful drops before modifying inventory.
         var ingredientsToAward = new List<Ingredient>();
+        var levelBonus = monster.Level / IngredientDropLevelDivisor;
 
         foreach (var drop in monsterDrops)
         {
-            var dropChance = Math.Clamp((double)drop.DropRate + monster.Level * 2.0, 0.0, 100.0);
+            var dropChance = Math.Clamp((double)drop.DropRate + levelBonus, 0.0, 100.0);
             var roll = _random.NextDouble() * 100;
-
             var successful = roll < dropChance;
 
             _logger.LogTrace(
-                "Ingredient drop roll for monster {MonsterName}. Ingredient: {IngredientName}, Base chance: {BaseDropChance:F2}%, Effective chance: {EffectiveDropChance:F2}%, Roll: {DropRoll:F2}, Successful: {Successful}",
+                "Ingredient drop roll for monster {MonsterName} and ingredient {IngredientName}. Base chance: {BaseDropChance}, Effective chance: {EffectiveDropChance}, Roll: {DropRoll}, Successful: {Successful}",
                 monster.Name, drop.Ingredient.Name, drop.DropRate, dropChance, roll, successful);
 
             if (successful)
@@ -177,8 +179,8 @@ public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomP
         // Validate every award before changing the inventory.
         foreach (var award in awards)
         {
-            var existingIngredient =
-                player.Inventory.Ingredients.SingleOrDefault(i => i.IngredientId == award.Ingredient.Id);
+            var existingIngredient = player.Inventory.Ingredients
+                .SingleOrDefault(i => i.IngredientId == award.Ingredient.Id);
 
             if (existingIngredient != null)
             {
@@ -197,7 +199,7 @@ public class LootService(IMonsterDropDao monsterDropDao, IRandomProvider randomP
         }
 
         _logger.LogDebug(
-            "Completed ingredient collection for monster {MonsterName}. Drop templates evaluated: {DropTemplateCount}, Successful drops: {SuccessfulDropCount}, Unique ingredients awarded: {UniqueIngredientCount}",
+            "Completed ingredient collection for monster {MonsterName}. Drop templates: {DropTemplateCount}, Successful drops: {SuccessfulDropCount}, Unique ingredients: {UniqueIngredientCount}",
             monster.Name, monsterDrops.Count, ingredientsToAward.Count, awards.Count);
     }
 

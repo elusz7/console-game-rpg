@@ -9,6 +9,7 @@ using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -143,12 +144,12 @@ public class AdventureServiceTests
             _output.Object,
             _equipmentHelper,
             new CombatRoundCoordinator(
-                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance),
-            new CombatActionDisplayHelper(
-                _output.Object),
-            new CombatMenuDisplayHelper(
-                _output.Object),
-            new CombatSkillHelper());
+                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
+            new CombatDisplayHelper(
+                new CombatActionDisplayHelper(_output.Object),
+                new CombatMenuDisplayHelper(_output.Object)),
+            new CombatSkillHelper(),
+            NullLogger<CombatHelper>.Instance);
 
         _merchantHelper = new MerchantHelper(
             _input.Object,

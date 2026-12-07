@@ -259,6 +259,7 @@ public class SessionInventoryPersistenceTests
             Name = "Loot Test Monster",
             Level = 1,
             CurrentHealth = 0,
+            Affinity = ElementType.Fire,
             AttackElement = ElementType.Fire,
             ThreatLevel = ThreatLevel.Low,
             Treasure = null

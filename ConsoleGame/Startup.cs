@@ -132,12 +132,14 @@ public static class Startup
         services.AddTransient<ILootService, LootService>();
         // Handles saving campaign progress when a campaign ends.
         services.AddTransient<CampaignService>();
+        services.AddTransient<IRoomNavigationService, RoomNavigationService>();
         
         // Handles gameplay crafting mechanisms
         services.AddScoped<ICraftingService, CraftingService>();
         // Handles commits to the database
         services.AddScoped<ITransactionManager, TransactionManager>();
-        
+
+        services.AddTransient<CombatDisplayHelper>();
         services.AddTransient<CombatActionDisplayHelper>();
         services.AddTransient<CombatMenuDisplayHelper>();
         services.AddTransient<CombatTurnScheduler>();

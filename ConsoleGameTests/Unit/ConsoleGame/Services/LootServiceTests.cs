@@ -19,7 +19,6 @@ public class LootServiceTests
 {
     // The service being tested.
     private readonly Mock<IMonsterDropDao> _monsterDropDaoMock = new();
-
     private readonly Mock<IItemFactory> _itemFactory = new();
     private readonly Mock<IRandomProvider> _randomProvider = new();
     private readonly Mock<ILogger<LootService>> _loggerMock = new();
@@ -78,6 +77,7 @@ public class LootServiceTests
     {
         var monster = CreateMonster();
 
+        monster.Affinity = ElementType.Fire;
         monster.AttackElement = ElementType.Fire;
         monster.ThreatLevel = ThreatLevel.Low;
         monster.Level = 5;
@@ -232,11 +232,11 @@ public class LootServiceTests
     [DataRow(true, 0.00)]
     [DataRow(true, 0.10)]
     [DataRow(true, 0.25)]
-    [DataRow(true, 0.3499)]
+    [DataRow(true, 0.2666)]
     [DataRow(false, 0.00)]
     [DataRow(false, 0.10)]
     [DataRow(false, 0.25)]
-    [DataRow(false, 0.3499)]
+    [DataRow(false, 0.2666)]
     public void LootMonster_WhenIngredientDropSucceeds_AwardsIngredient(
         bool collectTreasure,
         double randomRoll)
@@ -1613,6 +1613,7 @@ public class LootServiceTests
             Name = "Fire Boss",
             Level = 10,
             CurrentHealth = 0,
+            Affinity = ElementType.Fire,
             AttackElement = ElementType.Fire,
             ThreatLevel = ThreatLevel.Boss,
             Treasure = treasure
@@ -1814,6 +1815,7 @@ public class LootServiceTests
             Name = "Fire Boss",
             Level = 10,
             CurrentHealth = 0,
+            Affinity = ElementType.Fire,
             AttackElement = ElementType.Fire,
             ThreatLevel = ThreatLevel.Boss,
             Treasure = treasure
@@ -2276,6 +2278,7 @@ public class LootServiceTests
             Name = "Fire Boss",
             Level = 10,
             CurrentHealth = 0,
+            Affinity = ElementType.Fire,
             AttackElement = ElementType.Fire,
             ThreatLevel = ThreatLevel.Boss,
             Treasure = treasure
@@ -2466,6 +2469,7 @@ public class LootServiceTests
             Name = "Fire Boss",
             Level = 10,
             CurrentHealth = 0,
+            Affinity = ElementType.Fire,
             AttackElement = ElementType.Fire,
             ThreatLevel = ThreatLevel.Boss,
             Treasure = treasure
@@ -2564,6 +2568,7 @@ public class LootServiceTests
             Name = "Fire Boss",
             Level = 10,
             CurrentHealth = 0,
+            Affinity = ElementType.Fire,
             AttackElement = ElementType.Fire,
             ThreatLevel = ThreatLevel.Boss,
             Treasure = treasure
@@ -2741,11 +2746,13 @@ public class LootServiceTests
     [DataTestMethod]
     [DataRow(1, false)]
     [DataRow(5, false)]
-    [DataRow(9, false)]
-    [DataRow(10, true)]
-    [DataRow(15, true)]
-    [DataRow(20, true)]
-    [DataRow(40, true)]
+    [DataRow(10, false)]
+    [DataRow(15, false)]
+    [DataRow(20, false)]
+    [DataRow(40, false)]
+    [DataRow(57, false)]
+    [DataRow(58, true)]
+    [DataRow(60, true)]
     public void LootMonster_IngredientDropChance_AccountsForMonsterLevel(
         int monsterLevel,
         bool expectedDrop)
@@ -2820,18 +2827,16 @@ public class LootServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(15, 0.25)]
-    [DataRow(40, 0.50)]
-    [DataRow(65, 0.75)]
-    public void LootMonster_IngredientRollAtExactThreshold_DoesNotAwardIngredient(
-        int baseDropRate,
-        double randomRoll)
+    [DataRow(15, 3, 0.16)]
+    [DataRow(40, 30, 0.50)]
+    [DataRow(65, 30, 0.75)]
+    public void LootMonster_IngredientRollAtExactThreshold_DoesNotAwardIngredient(int baseDropRate, int monsterLevel, double randomRoll)
     {
         // Arrange
         var player = CreatePlayer();
         var monster = CreateElementalMonster();
 
-        monster.Level = 5;
+        monster.Level = monsterLevel;
         monster.Treasure = null;
 
         var session = CreateSession(player, monster);
@@ -2878,10 +2883,11 @@ public class LootServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(95, 5)]
+    [DataRow(99, 5)]
     [DataRow(100, 5)]
-    [DataRow(80, 20)]
-    [DataRow(25, 100)]
+    [DataRow(95, 15)]
+    [DataRow(80, 60)]
+    [DataRow(25, 225)]
     [DataRow(100, int.MaxValue)]
     public void LootMonster_IngredientDropChanceAboveOneHundred_ClampsToMaximum(
         int baseDropRate,

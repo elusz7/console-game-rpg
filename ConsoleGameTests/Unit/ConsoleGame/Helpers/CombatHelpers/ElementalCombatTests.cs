@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
@@ -244,15 +245,18 @@ public class CombatRunnerElementalEffectTests
         var input = new Mock<IInputManager>();
         var output = new Mock<IOutputManager>();
         var equipment = new EquipmentHelper(input.Object, output.Object);
-        var coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance);
+        var coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), 
+            NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
         var combat = new CombatHelper(
             input.Object,
             output.Object,
             equipment,
             coordinator,
+            new CombatDisplayHelper(
             new CombatActionDisplayHelper(output.Object),
-            new CombatMenuDisplayHelper(output.Object),
-            new CombatSkillHelper());
+            new CombatMenuDisplayHelper(output.Object)),
+            new CombatSkillHelper(),
+            NullLogger<CombatHelper>.Instance);
 
         combat.CombatRunner(player, [monster]);
 

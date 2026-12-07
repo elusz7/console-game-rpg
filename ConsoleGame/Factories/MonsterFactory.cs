@@ -271,49 +271,44 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
 
     private void SetElementalProperties(Monster monster)
     {
-        //set up random elements so that even if the base monster is pulled several times, the elements will be different
-        //the only difference requirements: vulnerability can't equal resilience or attack element
-        var attackElement = GetRandomElement();
+        // Every monster receives an elemental affinity for ingredient drops.
+        var affinity = GetRandomElement();
+        monster.Affinity = affinity;
+
+        // Low-threat monsters do not deal elemental damage.
+        if (monster.ThreatLevel == ThreatLevel.Low)
+            return;
+
+        var elementalPower = Math.Max(1, (int)Math.Round(monster.AttackPower * 0.15, MidpointRounding.AwayFromZero));
+
+        monster.AttackElement = affinity;
+        monster.ElementalPower = elementalPower;
+
+        // Medium-threat monsters do not have vulnerabilities.
+        if (monster.ThreatLevel == ThreatLevel.Medium)
+            return;
 
         var vulnerability = GetRandomElement();
-        while (attackElement == vulnerability)
+
+        while (vulnerability == affinity)
         {
-            vulnerability = GetRandomElement(); //vulnerability can't equal attack element
+            vulnerability = GetRandomElement();
         }
+
+        monster.Vulnerability = vulnerability;
+
+        // High-threat monsters do not have elemental resilience.
+        if (monster.ThreatLevel == ThreatLevel.High)
+            return;
 
         var resilience = GetRandomElement();
-        while (vulnerability == resilience)
+
+        while (resilience == vulnerability)
         {
-            resilience = GetRandomElement(); //resilience can't equal vulnerability, but attack element is fine
+            resilience = GetRandomElement();
         }
 
-        // ElementalPower = 15% of AttackPower, minimum 1
-        var elementalPower = Math.Max(
-            1,
-            (int)Math.Round(monster.AttackPower * 0.15,
-                MidpointRounding.AwayFromZero));
-
-        //add elemental properties to monsters based on their threat level
-        switch (monster.ThreatLevel)
-        {
-            case ThreatLevel.Boss:
-            case ThreatLevel.Elite:
-                monster.Resilience = resilience;
-                goto case ThreatLevel.High;
-
-            case ThreatLevel.High:
-                monster.Vulnerability = vulnerability;
-                goto case ThreatLevel.Medium;
-
-            case ThreatLevel.Medium:
-                monster.AttackElement = attackElement;
-                monster.ElementalPower = elementalPower;
-                break;
-
-            case ThreatLevel.Low:
-            default:
-                break;
-        }
+        monster.Resilience = resilience;
     }
 
     private ElementType GetRandomElement()

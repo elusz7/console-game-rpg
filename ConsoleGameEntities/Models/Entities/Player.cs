@@ -736,7 +736,12 @@ public class Player(IRandomProvider randomProvider) : IPlayer, IDamageResolverCo
 
     public List<InventoryRune> GetFuseableRunes()
     {
-        return [.. Inventory.Runes.Where(ir => ir.GetNumberOfUnequippedCopies() >= 3)];
+        return
+        [
+            .. Inventory.Runes.Where(ir =>
+                ir.GetNumberOfUnequippedCopies() >= 3 &&
+                (ir.Rune.Rarity != RarityLevel.Mythic || ir.Tier != 3))
+        ];
     }
 
     public List<InventoryIngredient> GetTransmutableEssence()
@@ -744,10 +749,12 @@ public class Player(IRandomProvider randomProvider) : IPlayer, IDamageResolverCo
         return
         [
             .. Inventory.Ingredients.Where(ii =>
-                ii.Ingredient.ComponentType == ComponentType.Essence && ii.Quantity >= 5)
+                ii.Ingredient.ComponentType == ComponentType.Essence &&
+                ii.Quantity >= 5 &&
+                ii.Ingredient.EssenceRarity != null &&
+                ii.Ingredient.EssenceRarity != RarityLevel.Mythic)
         ];
     }
-    
     
     public InventoryRune? GetRune(int runeId, int tier)
     {

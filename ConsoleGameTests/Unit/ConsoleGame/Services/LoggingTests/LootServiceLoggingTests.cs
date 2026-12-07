@@ -43,7 +43,7 @@ public class LootServiceLoggingTests
     {
         var monster = new Monster { Name = "Test Goblin", CurrentHealth = 0, Level = 5, ThreatLevel = ThreatLevel.Low, Treasure = new Weapon { Name = "Goblin Sword", Weight = 5M, Value = 10M } };
         if (elemental)
-            monster.AttackElement = ElementType.Fire;
+            monster.Affinity = ElementType.Fire;
         return monster;
     }
 
@@ -213,14 +213,82 @@ public class LootServiceLoggingTests
     }
 
     [TestMethod]
-    public void LootMonster_NoAttackElement_LogsSkippedIngredients()
+    public void LootMonster_NoAffinity_LogsSkippedIngredients()
     {
+        // Arrange
         var monster = CreateMonster();
+        monster.Affinity = null;
+
         var session = CreateSession(monster);
+
+        // Act
         _service.LootMonster(session, monster);
+
+        // Assert
         Assert.IsTrue(monster.IngredientsLooted);
+
         AssertLog(LogLevel.Trace, "Skipping ingredient drops", Times.Once(), ("MonsterName", monster.Name));
+
         _monsterDropDaoMock.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void LootMonster_AffinityWithoutAttackElement_StillCollectsIngredients()
+    {
+        // Arrange
+        var monster = CreateMonster(true);
+        monster.AttackElement = null;
+
+        var session = CreateSession(monster);
+        var ingredient = CreateIngredient();
+
+        SetupDrops(CreateDrop(ingredient, 100M));
+
+        // Act
+        _service.LootMonster(session, monster);
+
+        // Assert
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.AreEqual(1, session.Player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity);
+
+        _monsterDropDaoMock.Verify(d => d.GetDropsByElementTypeAndThreatLevel(ElementType.Fire, ThreatLevel.Low), Times.Once());
+
+        AssertLog(LogLevel.Trace, "Skipping ingredient drops", Times.Never());
+
+        AssertLog(LogLevel.Debug, "Awarded {Quantity}", Times.Once(),
+            ("IngredientId", ingredient.Id),
+            ("Quantity", 1),
+            ("MonsterName", monster.Name));
+    }
+    
+    [TestMethod]
+    public void LootMonster_AffinityDiffersFromAttackElement_UsesAffinityForDrops()
+    {
+        // Arrange
+        var monster = CreateMonster(true);
+        monster.Affinity = ElementType.Fire;
+        monster.AttackElement = ElementType.Ice;
+
+        var session = CreateSession(monster);
+        var ingredient = CreateIngredient();
+
+        SetupDrops(CreateDrop(ingredient, 100M));
+
+        // Act
+        _service.LootMonster(session, monster);
+
+        // Assert
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.AreEqual(1, session.Player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity);
+
+        _monsterDropDaoMock.Verify(d => d.GetDropsByElementTypeAndThreatLevel(ElementType.Fire, ThreatLevel.Low), Times.Once());
+        _monsterDropDaoMock.Verify(d => d.GetDropsByElementTypeAndThreatLevel(ElementType.Ice, It.IsAny<ThreatLevel>()), Times.Never());
+
+        AssertLog(LogLevel.Debug, "Retrieved {DropTemplateCount}", Times.Once(),
+            ("MonsterName", monster.Name),
+            ("ElementType", ElementType.Fire),
+            ("ThreatLevel", ThreatLevel.Low),
+            ("DropTemplateCount", 1));
     }
 
     [TestMethod]
@@ -257,20 +325,40 @@ public class LootServiceLoggingTests
     }
 
     [TestMethod]
-    [DataRow(0.0, true)]
-    [DataRow(0.25, true)]
-    [DataRow(0.35, false)]
-    [DataRow(0.9, false)]
+    [DataRow(0.0000, true)]
+    [DataRow(0.2500, true)]
+    [DataRow(0.2666, true)]
+    [DataRow(0.2667, false)]
+    [DataRow(0.3500, false)]
+    [DataRow(0.9000, false)]
     public void LootMonster_IngredientDropRoll_LogsEffectiveChanceAndResult(double randomRoll, bool successful)
     {
+        // Arrange
         var monster = CreateMonster(true);
         var session = CreateSession(monster);
         var ingredient = CreateIngredient();
+
+        const double expectedDropChance = 26.666666666666668;
+
         SetupDrops(CreateDrop(ingredient));
+
         _randomProviderMock.Setup(r => r.NextDouble()).Returns(randomRoll);
+        _randomProviderMock.Invocations.Clear();
+
+        // Act
         _service.LootMonster(session, monster, false);
-        AssertLog(LogLevel.Trace, "Ingredient drop roll", Times.Once(), ("MonsterName", monster.Name), ("IngredientName", ingredient.Name), ("BaseDropChance", 25M), ("EffectiveDropChance", 35.0), ("DropRoll", randomRoll * 100), ("Successful", successful));
+
+        // Assert
+        AssertLog(LogLevel.Trace, "Ingredient drop roll", Times.Once(),
+            ("MonsterName", monster.Name),
+            ("IngredientName", ingredient.Name),
+            ("BaseDropChance", 25M),
+            ("EffectiveDropChance", expectedDropChance),
+            ("DropRoll", randomRoll * 100),
+            ("Successful", successful));
+
         Assert.AreEqual(successful, session.Player.Inventory.Ingredients.Any(i => i.IngredientId == ingredient.Id));
+
         _randomProviderMock.Verify(r => r.NextDouble(), Times.Once());
     }
 
