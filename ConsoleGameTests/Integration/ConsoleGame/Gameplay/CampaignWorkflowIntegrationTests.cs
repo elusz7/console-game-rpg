@@ -107,7 +107,7 @@ public class CampaignWorkflowIntegrationTests
             Mock.Of<IInputManager>(),
             Mock.Of<IOutputManager>(),
             dao,
-            Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
+            Mock.Of<IArchetypeDao>(), NullLogger<PlayerHelper>.Instance), NullLogger<CampaignService>.Instance);
 
     [TestMethod]
     public void Campaign_CraftCheckpointReloadContinue_PreservesAuthoritativeInventory()

@@ -116,7 +116,7 @@ public class AdventureServiceTests
             _input.Object,
             _output.Object,
             _playerDao.Object,
-            _archetypeDao.Object);
+            _archetypeDao.Object, NullLogger<PlayerHelper>.Instance);
 
         _campaignService = new CampaignService(_playerHelper, NullLogger<CampaignService>.Instance);
         _floorProgressionService = new FloorProgressionService(_floorFactory.Object, _lootService.Object, NullLogger<FloorProgressionService>.Instance);

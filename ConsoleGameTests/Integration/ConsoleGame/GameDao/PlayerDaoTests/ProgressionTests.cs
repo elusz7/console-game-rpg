@@ -7,6 +7,7 @@ using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -283,9 +284,9 @@ public class PlayerProgressionTests
                 It.IsAny<Func<Archetype, ConsoleColor>>()))
             .Returns((
                 List<Archetype> archetypes,
-                Func<Archetype, string> formatter,
-                string prompt,
-                Func<Archetype, ConsoleColor> colorSelector) =>
+                Func<Archetype, string> _,
+                string _,
+                Func<Archetype, ConsoleColor> _) =>
             {
                 return archetypes.Single(archetype => archetype.Id == archetypeId);
             });
@@ -294,7 +295,7 @@ public class PlayerProgressionTests
             input.Object,
             output.Object,
             _playerDao,
-            archetypeDao);
+            archetypeDao, NullLogger<PlayerHelper>.Instance);
 
         var player = helper.InitializePlayer(true)
                      ?? throw new AssertFailedException(
@@ -319,9 +320,9 @@ public class PlayerProgressionTests
                 It.IsAny<Func<Player, ConsoleColor>>()))
             .Returns((
                 List<Player> players,
-                Func<Player, string> formatter,
-                string prompt,
-                Func<Player, ConsoleColor> colorSelector) =>
+                Func<Player, string> _,
+                string _,
+                Func<Player, ConsoleColor> _) =>
             {
                 return players.Single(player => player.Id == playerId);
             });
@@ -330,7 +331,7 @@ public class PlayerProgressionTests
             input.Object,
             output.Object,
             _playerDao,
-            new ArchetypeDao(_context));
+            new ArchetypeDao(_context), NullLogger<PlayerHelper>.Instance);
 
         return helper.InitializePlayer(false)
                ?? throw new AssertFailedException(

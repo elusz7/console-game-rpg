@@ -7,6 +7,7 @@ using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services;
@@ -32,7 +33,7 @@ public class CampaignServiceTests
             new Mock<IInputManager>().Object,
             new Mock<IOutputManager>().Object,
             _playerDaoMock.Object,
-            new Mock<IArchetypeDao>().Object);
+            new Mock<IArchetypeDao>().Object, NullLogger<PlayerHelper>.Instance);
 
         _service = new CampaignService(playerHelper, _loggerMock.Object);
     }

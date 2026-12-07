@@ -4,6 +4,7 @@ using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -26,7 +27,7 @@ public class PlayerHelperAdditionalTests
         _output = new Mock<IOutputManager>();
         _players = new Mock<IPlayerDao>();
         _archetypes = new Mock<IArchetypeDao>();
-        _sut = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object);
+        _sut = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object, NullLogger<PlayerHelper>.Instance);
     }
 
     private static Archetype NewArchetype() => CreateArchetype("Test Martial", ArchetypeType.Martial, 30);

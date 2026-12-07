@@ -100,7 +100,7 @@ public class AdventureServiceSuccessTests
 
         var playerHelper = new PlayerHelper(
             _input.Object, _output.Object,
-            _playerDao.Object, _archetypeDao.Object);
+            _playerDao.Object, _archetypeDao.Object, NullLogger<PlayerHelper>.Instance);
 
         var campaign = new CampaignService(playerHelper, NullLogger<CampaignService>.Instance);
         var progression = new FloorProgressionService(_floorFactory.Object, _lootService.Object, NullLogger<FloorProgressionService>.Instance);

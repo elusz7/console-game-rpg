@@ -7,6 +7,7 @@ using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services.LoggingTests;
@@ -25,7 +26,7 @@ public class CampaignPersistenceLoggingTests
     [TestInitialize]
     public void Setup()
     {
-        _playerHelper = new PlayerHelper(new Mock<IInputManager>().Object, new Mock<IOutputManager>().Object, _playerDaoMock.Object, new Mock<IArchetypeDao>().Object);
+        _playerHelper = new PlayerHelper(new Mock<IInputManager>().Object, new Mock<IOutputManager>().Object, _playerDaoMock.Object, new Mock<IArchetypeDao>().Object, NullLogger<PlayerHelper>.Instance);
         _service = new CampaignService(_playerHelper, _loggerMock.Object);
     }
 

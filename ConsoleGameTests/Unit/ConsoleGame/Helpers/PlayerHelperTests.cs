@@ -2,6 +2,7 @@
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
+using Microsoft.Extensions.Logging.Abstractions;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 using Moq;
@@ -30,7 +31,7 @@ public class PlayerHelperTests
             _inputManager.Object,
             _outputManager.Object,
             _playerDao.Object,
-            _archetypeDao.Object);
+            _archetypeDao.Object, NullLogger<PlayerHelper>.Instance);
     }
 
     [TestMethod]

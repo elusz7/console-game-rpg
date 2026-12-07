@@ -138,7 +138,7 @@ public class CraftingWorkflowIntegrationTests
             Mock.Of<IInputManager>(),
             Mock.Of<IOutputManager>(),
             dao,
-            Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
+            Mock.Of<IArchetypeDao>(), NullLogger<PlayerHelper>.Instance), NullLogger<CampaignService>.Instance);
         campaign.Checkpoint(CampaignSession(player));
     }
 

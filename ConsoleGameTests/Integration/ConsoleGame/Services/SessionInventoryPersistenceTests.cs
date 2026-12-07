@@ -138,7 +138,7 @@ public class SessionInventoryPersistenceTests
         Mock.Of<IInputManager>(),
         Mock.Of<IOutputManager>(),
         _playerDao,
-        Mock.Of<IArchetypeDao>()), NullLogger<CampaignService>.Instance);
+        Mock.Of<IArchetypeDao>(), NullLogger<PlayerHelper>.Instance), NullLogger<CampaignService>.Instance);
 
     [TestMethod]
     public void CraftRune_DoesNotPersistInventoryUntilCheckpoint()

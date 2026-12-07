@@ -7,6 +7,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers;
@@ -53,7 +54,7 @@ public class PlayerHelperTestsWithDao
             _inputManager.Object,
             _outputManager.Object,
             _playerDao,
-            _archetypeDao.Object);
+            _archetypeDao.Object, NullLogger<PlayerHelper>.Instance);
     }
 
     [TestCleanup]

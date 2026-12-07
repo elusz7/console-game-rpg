@@ -8,6 +8,7 @@ using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -1794,16 +1795,16 @@ public class GeneralTests
                 It.IsAny<Func<Player, ConsoleColor>>()))
             .Returns((
                     List<Player> players,
-                    Func<Player, string> formatter,
-                    string prompt,
-                    Func<Player, ConsoleColor> colorSelector) =>
+                    Func<Player, string> _,
+                    string _,
+                    Func<Player, ConsoleColor> _) =>
                 players.Single(p => p.Id == playerId));
 
         var helper = new PlayerHelper(
             input.Object,
             output.Object,
             _playerDao,
-            new ArchetypeDao(_context));
+            new ArchetypeDao(_context), NullLogger<PlayerHelper>.Instance);
 
         UltimateSkill? previousRuntimeUltimate = null;
 
@@ -1880,7 +1881,7 @@ public class GeneralTests
 
         Assert.AreEqual(originalPower, savedUltimate.Power);
         Assert.AreEqual(originalCooldown, savedUltimate.Cooldown);
-        Assert.AreEqual((int?)archetypeId, savedUltimate.ArchetypeId);
+        Assert.AreEqual(archetypeId, savedUltimate.ArchetypeId);
 
         Assert.AreEqual(
             originalSkillCount,
@@ -1896,7 +1897,7 @@ public class GeneralTests
 
         var expectedSkillNames = archetype.Skills
             .Select(s => s.Name)
-            .OrderBy(name => name)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         _context.ChangeTracker.Clear();
@@ -1916,16 +1917,16 @@ public class GeneralTests
                 It.IsAny<Func<Archetype, ConsoleColor>>()))
             .Returns((
                     List<Archetype> archetypes,
-                    Func<Archetype, string> formatter,
-                    string prompt,
-                    Func<Archetype, ConsoleColor> colorSelector) =>
+                    Func<Archetype, string> _,
+                    string _,
+                    Func<Archetype, ConsoleColor> _) =>
                 archetypes.Single(a => a.Id == archetypeId));
 
         var helper = new PlayerHelper(
             input.Object,
             output.Object,
             _playerDao,
-            new ArchetypeDao(_context));
+            new ArchetypeDao(_context), NullLogger<PlayerHelper>.Instance);
 
         // Act
         var player = helper.InitializePlayer(campaign: true);
@@ -1939,7 +1940,7 @@ public class GeneralTests
             expectedSkillNames,
             player.Archetype.Skills
                 .Select(s => s.Name)
-                .OrderBy(name => name)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                 .ToArray());
 
         foreach (var skill in player.Archetype.Skills)

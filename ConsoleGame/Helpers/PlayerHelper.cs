@@ -2,6 +2,7 @@
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Helpers;
 
@@ -9,22 +10,27 @@ public class PlayerHelper(
     IInputManager inputManager,
     IOutputManager outputManager,
     IPlayerDao playerDao,
-    IArchetypeDao archetypeDao)
+    IArchetypeDao archetypeDao,
+    ILogger<PlayerHelper> logger)
 {
-    private readonly IInputManager _inputManager =
-        inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IInputManager
+        _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
 
     private readonly IOutputManager _outputManager =
         outputManager ?? throw new ArgumentNullException(nameof(outputManager));
 
-    private readonly IPlayerDao _playerDao =
-        playerDao ?? throw new ArgumentNullException(nameof(playerDao));
+    private readonly IPlayerDao _playerDao = playerDao ?? throw new ArgumentNullException(nameof(playerDao));
 
-    private readonly IArchetypeDao _archetypeDao =
-        archetypeDao ?? throw new ArgumentNullException(nameof(archetypeDao));
+    private readonly IArchetypeDao
+        _archetypeDao = archetypeDao ?? throw new ArgumentNullException(nameof(archetypeDao));
+
+    private readonly ILogger<PlayerHelper> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public Player? InitializePlayer(bool campaign)
     {
+        _logger.LogDebug("Player initialization requested. Campaign mode: {IsCampaign}",
+            campaign);
+
         return campaign
             ? CreateCharacter()
             : SelectCharacter();
@@ -32,12 +38,19 @@ public class PlayerHelper(
 
     private Player? CreateCharacter()
     {
+        _logger.LogDebug("Starting creation of a new campaign character.");
+
         var name = _inputManager.ReadString(
             "\nWhat is the name of your character? ");
+
+        _logger.LogTrace("Entered name {PlayerName} for new campaign character.", name);
 
         _outputManager.WriteLine();
 
         var archetypes = _archetypeDao.GetAllArchetypes();
+
+        _logger.LogTrace("Retrieved archetypes for character creation. Available archetypes: {ArchetypeCount}",
+            archetypes.Count);
 
         var archetype = _inputManager.Selector(
             archetypes,
@@ -46,7 +59,16 @@ public class PlayerHelper(
             ColorfulToStringHelper.GetArchetypeColor);
 
         if (archetype == null)
+        {
+            _logger.LogDebug("Archetype selection cancelled during creation of character {PlayerName}.",
+                name);
+
             return null;
+        }
+
+        _logger.LogDebug(
+            "Selected archetype {ArchetypeName} for new character {PlayerName}. Archetype ID: {ArchetypeId}, Archetype type: {ArchetypeType}",
+            archetype.Name, name, archetype.Id, archetype.ArchetypeType);
 
         // Create independent runtime archetype and skill instances.
         var player = new Player
@@ -56,15 +78,35 @@ public class PlayerHelper(
             Archetype = archetype.CreateRuntimeArchetype(1)
         };
 
+        _logger.LogTrace(
+            "Created runtime archetype for player {PlayerName}. Archetype ID: {ArchetypeId}, Runtime skills: {SkillCount}",
+            player.Name, player.ArchetypeId, player.Archetype.Skills.Count);
+
         player.Initialize();
+
+        _logger.LogDebug(
+            "Initialized new player {PlayerName}. Level: {PlayerLevel}, Maximum health: {MaxHealth}, Current health: {CurrentHealth}, Maximum resource: {MaxResource}, Current resource: {CurrentResource}",
+            player.Name, player.Level, player.MaxHealth, player.CurrentHealth,
+            player.Archetype.MaxResource, player.Archetype.CurrentResource);
+
+        _logger.LogTrace("Persisting new campaign player {PlayerName}. Archetype ID: {ArchetypeId}",
+            player.Name, player.ArchetypeId);
 
         _playerDao.AddPlayer(player);
 
         if (player.Id <= 0 || player.Inventory.Id <= 0)
         {
+            _logger.LogError(
+                "Persistence validation failed for new campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}",
+                player.Name, player.Id, player.Inventory.Id);
+
             throw new InvalidOperationException(
                 "Failed to persist the new campaign player and inventory.");
         }
+
+        _logger.LogInformation(
+            "Created campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}",
+            player.Name, player.Id, player.Inventory.Id, player.ArchetypeId, player.Level);
 
         return player;
     }
@@ -73,21 +115,49 @@ public class PlayerHelper(
     {
         var availableCharacters = _playerDao.GetAllPlayers();
 
+        _logger.LogTrace("Retrieved available characters for player selection. Available characters: {CharacterCount}",
+            availableCharacters.Count);
+
+        if (availableCharacters.Count == 0)
+        {
+            _logger.LogDebug("No existing characters are available for selection.");
+        }
+
         var selection = SelectPlayer(
             "Select a character to play with",
             availableCharacters);
 
         if (selection == null)
-            return null;
+        {
+            _logger.LogDebug("Existing character selection cancelled or unavailable.");
 
-        // Load an independent player with reconstructed
-        // archetype progression.
+            return null;
+        }
+
+        _logger.LogDebug("Selected existing character {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}",
+            selection.Name, selection.Id, selection.Level);
+
+        // Load an independent player with reconstructed archetype progression.
         var player = _playerDao.GetPlayerByIdNoTracking(selection.Id);
 
         if (player == null)
+        {
+            _logger.LogWarning("Unable to load selected character {PlayerName}. Player ID: {PlayerId}",
+                selection.Name, selection.Id);
+
             return null;
+        }
+
+        _logger.LogTrace(
+            "Loaded independent player state for {PlayerName}. Player ID: {PlayerId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}",
+            player.Name, player.Id, player.ArchetypeId, player.Level);
 
         InitializeRuntimeState(player);
+
+        _logger.LogInformation(
+            "Loaded existing character {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Current health: {CurrentHealth}, Current resource: {CurrentResource}",
+            player.Name, player.Id, player.Level, player.CurrentHealth,
+            player.Archetype.CurrentResource);
 
         return player;
     }
@@ -104,21 +174,58 @@ public class PlayerHelper(
                 player.Archetype));
     }
 
-    private static void InitializeRuntimeState(Player player)
+    private void InitializeRuntimeState(Player player)
     {
+        _logger.LogTrace(
+            "Initializing runtime state for player {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Skills: {SkillCount}",
+            player.Name, player.Id, player.Level, player.Archetype.Skills.Count);
+
         // Initialize independent runtime skill state.
         foreach (var skill in player.Archetype.Skills)
         {
             skill.InitializeSkill(player.Level);
+
+            _logger.LogTrace(
+                "Initialized runtime skill {SkillName} for player {PlayerName}. Player level: {PlayerLevel}, Required level: {RequiredLevel}",
+                skill.Name, player.Name, player.Level, skill.RequiredLevel);
         }
 
-        // Restore runtime-only health and resources.
+        // Restore runtime-only health.
+        var healthBefore = player.CurrentHealth;
+
         player.CurrentHealth = player.MaxHealth;
+
+        _logger.LogTrace(
+            "Restored runtime health for player {PlayerName}. Health before: {HealthBefore}, Health after: {HealthAfter}, Maximum health: {MaxHealth}",
+            player.Name, healthBefore, player.CurrentHealth, player.MaxHealth);
+
+        // Restore runtime-only resources.
+        var resourceBefore = player.Archetype.CurrentResource;
+
         player.Archetype.InitializeResource();
+
+        _logger.LogTrace(
+            "Restored runtime resources for player {PlayerName}. Resource before: {ResourceBefore}, Resource after: {ResourceAfter}, Maximum resource: {MaxResource}",
+            player.Name, resourceBefore, player.Archetype.CurrentResource,
+            player.Archetype.MaxResource);
+
+        _logger.LogDebug(
+            "Completed runtime initialization for player {PlayerName}. Player ID: {PlayerId}, Initialized skills: {SkillCount}",
+            player.Name, player.Id, player.Archetype.Skills.Count);
     }
 
     public void SavePlayer(Player player)
     {
+        ArgumentNullException.ThrowIfNull(player);
+
+        _logger.LogDebug(
+            "Saving player state for {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Gold: {CurrentGold}, Inventory items: {ItemCount}",
+            player.Name, player.Id, player.Level, player.Inventory.Gold,
+            player.Inventory.Items.Count);
+
         _playerDao.SavePlayerState(player);
+
+        _logger.LogDebug("Successfully saved player state for {PlayerName}. Player ID: {PlayerId}",
+            player.Name, player.Id);
     }
 }
