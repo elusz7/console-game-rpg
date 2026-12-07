@@ -26,26 +26,46 @@ public class Consumable(IRandomProvider random) : Item(random)
 
     public void UseOn(Item item)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        
-        if (Durability <= 0)
-            throw new ItemDurabilityException("This consumable has been used up.");
-        
-        if (Power < 0)
-            throw new ArgumentOutOfRangeException(nameof(Power), "Consumable power cannot be negative.");
-        
-        if (ConsumableType != ConsumableType.Durability)
-            throw new InvalidTargetException($"{Name} cannot be used on {item.GetType().Name}.");
+        ValidateDurabilityConsumable(item);
+
+        var previousDurability = item.Durability;
 
         item.RecoverDurability(Power);
-        item.Inventory?.Player?.AddActionItem($"{item.Name} has been repaired by {Power} durability!");
+
+        var recoveredDurability = item.Durability - previousDurability;
+
+        item.Inventory?.Player?.AddActionItem($"{item.Name} has been repaired by {recoveredDurability} durability!");
 
         Durability--;
-        if (Durability < 1)
+
+        if (Durability == 0)
         {
             item.Inventory?.Player?.AddActionItem($"{Name} has been used up.");
             Inventory?.RemoveItem(this);
         }
+    }
+
+    private void ValidateDurabilityConsumable(Item item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (Durability <= 0)
+            throw new ItemDurabilityException("This consumable has been used up.");
+
+        if (Power < 0)
+            throw new ArgumentOutOfRangeException(nameof(Power), "Consumable power cannot be negative.");
+
+        if (ConsumableType != ConsumableType.Durability)
+            throw new InvalidTargetException($"{Name} cannot be used on {item.GetType().Name}.");
+
+        if (item is not Weapon && item is not Armor)
+            throw new InvalidTargetException("Only weapons and armor can be repaired.");
+
+        if (item.Durability <= 0)
+            throw new ItemDurabilityException("Broken equipment cannot be repaired.");
+
+        if (item.Durability >= MaxDurability)
+            throw new ItemDurabilityException("This item is already at maximum durability.");
     }
 
     public void UseOn(Player player)

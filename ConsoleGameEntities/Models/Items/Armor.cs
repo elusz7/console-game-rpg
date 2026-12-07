@@ -146,7 +146,8 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     private decimal CalculateArmorValue(int requiredLevel, int defensePower, int resistance)
     {
         var baseValue = (decimal)Math.Pow(requiredLevel, 1.15) * 1.5M;
-        var durabilityValue = Durability * 1.5M;
+        var normalizedDurability = Durability / (decimal)MaxDurability * 5.5M;
+        var durabilityValue = normalizedDurability * 1.5M;
         var armorValue = defensePower * 0.5M + resistance * 0.5M;
 
         var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
@@ -155,7 +156,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
 
         var bonus = defensePower * 0.3M
                     + resistance * 0.3M
-                    + Durability * 0.2M
+                    + normalizedDurability * 0.2M
                     + requiredLevel * 0.5M;
 
         return Math.Round(calculation, 2) + bonus;
@@ -170,7 +171,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
         var defense = _random.Next(0, checked(total + 1));
         var resistance = total - defense;
 
-        Durability = _random.Next(3, 9);
+        Durability = MaxDurability;
         DefensePower = defense;
         Resistance = resistance;
     }
@@ -188,7 +189,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     {
         const decimal minimumResaleMultiplier = 0.35M;
         const decimal maximumResaleMultiplier = 0.75M;
-        const decimal referenceDurability = 8M;
+        const decimal referenceDurability = MaxDurability;
 
         var durabilityRatio = Math.Clamp(
             Durability / referenceDurability,

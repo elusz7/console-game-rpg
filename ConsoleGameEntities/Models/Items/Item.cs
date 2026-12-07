@@ -34,6 +34,8 @@ public class Item(IRandomProvider random) : IItem
     public virtual Inventory? Inventory { get; set; }
     public int? MonsterId { get; set; }
     public virtual Monster? Monster { get; set; }
+    
+    public const int MaxDurability = 50;
 
     public virtual void Use()
     {
@@ -50,8 +52,11 @@ public class Item(IRandomProvider random) : IItem
     {
         if (power < 0)
             throw new ArgumentOutOfRangeException(nameof(power));
-    
-        Durability = (int)Math.Min(100L, (long)Durability + power);
+
+        if (Durability <= 0)
+            throw new ItemDurabilityException("This item is broken and cannot be repaired.");
+
+        Durability = (int)Math.Min(MaxDurability, (long)Durability + power);
     }
 
     public virtual void CalculateValue()
@@ -68,7 +73,7 @@ public class Item(IRandomProvider random) : IItem
 
     public virtual void CalculateStatsByLevel()
     {
-        Durability = _random.Next(3, 9);
+        Durability = MaxDurability;
     }
 
     public virtual void CalculateLevelByStats()

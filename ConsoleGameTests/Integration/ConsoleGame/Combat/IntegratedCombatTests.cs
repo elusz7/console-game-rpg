@@ -314,7 +314,8 @@ public class IntegratedCombatTests
         IInputManager inputManager,
         IOutputManager outputManager)
     {
-        var equipmentHelper = new EquipmentHelper(inputManager, outputManager);
+        var equipmentHelper = new EquipmentHelper(inputManager, outputManager, NullLogger<EquipmentHelper>.Instance);
+        var consumableHelper = new CombatConsumableHelper(inputManager, outputManager, NullLogger<CombatConsumableHelper>.Instance);
         var turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
         var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
         var actionDisplayHelper = new CombatActionDisplayHelper(outputManager);
@@ -325,7 +326,7 @@ public class IntegratedCombatTests
         return new CombatHelper(
             inputManager,
             outputManager,
-            equipmentHelper,
+            new CombatItemHelper(equipmentHelper, consumableHelper),
             roundCoordinator,
             combatDisplayerHelper,
             skillHelper,
@@ -347,7 +348,10 @@ public class IntegratedCombatTests
 
         var equipmentHelper = new EquipmentHelper(
             inputMock.Object,
-            output);
+            output, NullLogger<EquipmentHelper>.Instance);
+        
+        var consumableHelper = new CombatConsumableHelper(inputMock.Object,
+            output, NullLogger<CombatConsumableHelper>.Instance);
 
         var roundCoordinator = new CombatRoundCoordinator(
             new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, 
@@ -361,7 +365,7 @@ public class IntegratedCombatTests
         return new CombatHelper(
             inputMock.Object,
             output,
-            equipmentHelper,
+            new CombatItemHelper(equipmentHelper, consumableHelper),
             roundCoordinator,
             combatDisplayerHelper,
             skillHelper,

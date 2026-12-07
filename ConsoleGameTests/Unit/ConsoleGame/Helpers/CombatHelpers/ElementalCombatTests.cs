@@ -244,13 +244,16 @@ public class CombatRunnerElementalEffectTests
 
         var input = new Mock<IInputManager>();
         var output = new Mock<IOutputManager>();
-        var equipment = new EquipmentHelper(input.Object, output.Object);
+        var equipmentHelper = new EquipmentHelper(input.Object, output.Object, NullLogger<EquipmentHelper>.Instance);
+        var consumableHelper = new CombatConsumableHelper(input.Object,
+            output.Object, NullLogger<CombatConsumableHelper>.Instance);
+        var itemHelper = new CombatItemHelper(equipmentHelper, consumableHelper);
         var coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), 
             NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
         var combat = new CombatHelper(
             input.Object,
             output.Object,
-            equipment,
+            itemHelper,
             coordinator,
             new CombatDisplayHelper(
             new CombatActionDisplayHelper(output.Object),

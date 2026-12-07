@@ -37,6 +37,8 @@ public class AdventureServiceSuccessTests
     private CombatHelper _combatHelper = null!;
     private MerchantHelper _merchantHelper = null!;
     private EquipmentHelper _equipmentHelper = null!;
+    private CombatConsumableHelper _consumableHelper = null!;
+    private CombatItemHelper _itemHelper = null!;
     private CraftMenu _craftMenu = null!;
 
     private AdventureService _service = null!;
@@ -124,12 +126,15 @@ public class AdventureServiceSuccessTests
 
         _equipmentHelper = new EquipmentHelper(
             _input.Object,
-            _output.Object);
+            _output.Object, NullLogger<EquipmentHelper>.Instance);
+        _consumableHelper = new CombatConsumableHelper(_input.Object,
+            _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+        _itemHelper = new CombatItemHelper(_equipmentHelper, _consumableHelper);
 
         _combatHelper = new CombatHelper(
             _input.Object,
             _output.Object,
-            _equipmentHelper,
+            _itemHelper,
             new CombatRoundCoordinator(
                 new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
             new CombatDisplayHelper(

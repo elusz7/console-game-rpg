@@ -28,7 +28,9 @@ public class CombatHelperLoggingTests
     private Mock<IOutputManager> _output = null!;
     private Mock<ILogger<CombatHelper>> _logger = null!;
     private Mock<ILogger<CombatRoundCoordinator>> _roundLogger = null!;
-    private EquipmentHelper _equipment = null!;
+    private EquipmentHelper _equipmentHelper = null!;
+    private CombatConsumableHelper _consumableHelper = null!;
+    private CombatItemHelper _itemHelper = null!;
     private CombatRoundCoordinator _round = null!;
     private CombatDisplayHelper _display = null!;
     private CombatSkillHelper _skills = null!;
@@ -47,11 +49,16 @@ public class CombatHelperLoggingTests
         _choices.Clear();
         _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Returns(() => _choices.Dequeue());
         _input.Setup(i => i.ReadString(It.IsAny<string>(), It.IsAny<string[]>())).Returns("n");
-        _equipment = new EquipmentHelper(_input.Object, _output.Object);
+        _equipmentHelper = new EquipmentHelper(
+            _input.Object,
+            _output.Object, NullLogger<EquipmentHelper>.Instance);
+        _consumableHelper = new CombatConsumableHelper(_input.Object,
+            _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+        _itemHelper = new CombatItemHelper(_equipmentHelper, _consumableHelper);
         _round = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), _roundLogger.Object, NullLogger<DamageResolver>.Instance);
         _display = new CombatDisplayHelper(new CombatActionDisplayHelper(_output.Object), new CombatMenuDisplayHelper(_output.Object));
         _skills = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
-        _helper = new CombatHelper(_input.Object, _output.Object, _equipment, _round, _display, _skills, _logger.Object);
+        _helper = new CombatHelper(_input.Object, _output.Object, _itemHelper, _round, _display, _skills, _logger.Object);
         _player = new Player(RandomProvider(0.99)) { Name = "Hero", Level = 1, MaxHealth = 100, CurrentHealth = 100, Archetype = new Archetype(100, 0) { Name = "Warrior", ResourceName = "Energy", Speed = 10, ArchetypeType = ArchetypeType.Martial, Skills = [] } };
         _player.Inventory = new Inventory { Player = _player, Items = [], Runes = [], Ingredients = [], Capacity = 100 };
     }
@@ -186,49 +193,49 @@ public class CombatHelperLoggingTests
     [TestMethod]
     public void Constructor_NullInputManager_ThrowsArgumentNullException()
     {
-        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(null!, _output.Object, _equipment, _round, _display, _skills, _logger.Object));
+        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(null!, _output.Object, _itemHelper, _round, _display, _skills, _logger.Object));
         Assert.AreEqual("inputManager", ex.ParamName);
     }
 
     [TestMethod]
     public void Constructor_NullOutputManager_ThrowsArgumentNullException()
     {
-        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, null!, _equipment, _round, _display, _skills, _logger.Object));
+        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, null!, _itemHelper, _round, _display, _skills, _logger.Object));
         Assert.AreEqual("outputManager", ex.ParamName);
     }
 
     [TestMethod]
-    public void Constructor_NullEquipmentHelper_ThrowsArgumentNullException()
+    public void Constructor_NullItemHelper_ThrowsArgumentNullException()
     {
         var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, null!, _round, _display, _skills, _logger.Object));
-        Assert.AreEqual("equipmentHelper", ex.ParamName);
+        Assert.AreEqual("itemHelper", ex.ParamName);
     }
 
     [TestMethod]
     public void Constructor_NullRoundCoordinator_ThrowsArgumentNullException()
     {
-        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _equipment, null!, _display, _skills, _logger.Object));
+        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _itemHelper, null!, _display, _skills, _logger.Object));
         Assert.AreEqual("roundCoordinator", ex.ParamName);
     }
 
     [TestMethod]
     public void Constructor_NullDisplayHelper_ThrowsArgumentNullException()
     {
-        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _equipment, _round, null!, _skills, _logger.Object));
+        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _itemHelper, _round, null!, _skills, _logger.Object));
         Assert.AreEqual("displayHelper", ex.ParamName);
     }
 
     [TestMethod]
     public void Constructor_NullCombatSkillHelper_ThrowsArgumentNullException()
     {
-        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _equipment, _round, _display, null!, _logger.Object));
+        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _itemHelper, _round, _display, null!, _logger.Object));
         Assert.AreEqual("combatSkillHelper", ex.ParamName);
     }
 
     [TestMethod]
     public void Constructor_NullLogger_ThrowsArgumentNullException()
     {
-        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _equipment, _round, _display, _skills, null!));
+        var ex = Assert.ThrowsException<ArgumentNullException>(() => new CombatHelper(_input.Object, _output.Object, _itemHelper, _round, _display, _skills, null!));
         Assert.AreEqual("logger", ex.ParamName);
     }
 
@@ -496,7 +503,7 @@ public class CombatHelperLoggingTests
         Run([CreateMonster()], 1, 3);
         var log = AssertLog(LogLevel.Debug, EquipmentReject, ("PlayerName", "Hero"));
         Assert.IsInstanceOfType(log.Exception, typeof(EquipmentException));
-        Assert.AreEqual(log.Exception!.Message, log.Properties["Reason"]);
+        Assert.AreEqual(log.Exception.Message, log.Properties["Reason"]);
         NoLog(AttackDone);
     }
 

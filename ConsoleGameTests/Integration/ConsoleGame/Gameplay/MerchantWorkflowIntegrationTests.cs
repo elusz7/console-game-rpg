@@ -176,7 +176,7 @@ public class MerchantWorkflowIntegrationTests
             SelectItem(input, ownedWeapon, "sell");
             merchant.Meeting(floor, player);
 
-            Assert.AreEqual(190, player.AvailableGold()); // 40 * 0.75 = 30
+            Assert.AreEqual(177.20M, player.AvailableGold()); // 40 * 0.75 = 30
             Assert.IsFalse(player.Inventory.Items.Contains(ownedWeapon));
             Assert.IsNull(ownedWeapon.Inventory);
 
@@ -195,7 +195,7 @@ public class MerchantWorkflowIntegrationTests
 
         using var verified = NewContext();
         var finalPlayer = new PlayerDao(verified).GetPlayerByIdNoTracking(playerId)!;
-        Assert.AreEqual(190, finalPlayer.AvailableGold());
+        Assert.AreEqual(177.2M, finalPlayer.AvailableGold());
         Assert.IsFalse(finalPlayer.Inventory.Items.Any(i => i.Id == purchasedItemId));
         Assert.IsFalse(verified.Items.AsNoTracking().Any(i =>
             i.Id == purchasedItemId && i.InventoryId == finalPlayer.Inventory.Id));

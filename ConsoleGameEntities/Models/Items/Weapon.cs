@@ -105,14 +105,17 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     private decimal CalculateWeaponValue(int requiredLevel, int attackPower)
     {
         var baseValue = (decimal)Math.Pow(requiredLevel, 1.15) * 1.5M;
-        var durabilityValue = Durability * 1.5M;
+
+        var normalizedDurability = Durability / (decimal)MaxDurability * 5.5M;
+        var durabilityValue = normalizedDurability * 1.5M;
+
         var attackValue = attackPower * 1.2M;
 
         var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue + attackValue) * variance;
 
-        var bonus = attackPower * 0.5M + Durability * 0.2M + requiredLevel * 0.5M;
+        var bonus = attackPower * 0.5M + normalizedDurability * 0.2M + requiredLevel * 0.5M;
 
         return Math.Round(calculation, 2) + bonus;
     }
@@ -122,11 +125,8 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
         var minimum = checked(RequiredLevel * 6);
         var maximum = checked(RequiredLevel * 9);
 
-        var attackPower = _random.Next(minimum, maximum);
-        var durability = _random.Next(3, 9);
-
-        AttackPower = attackPower;
-        Durability = durability;
+        AttackPower = _random.Next(minimum, maximum);
+        Durability = MaxDurability;
     }
 
     public override void CalculateLevelByStats()
@@ -140,7 +140,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     {
         const decimal minimumResaleMultiplier = 0.35M;
         const decimal maximumResaleMultiplier = 0.75M;
-        const decimal referenceDurability = 8M;
+        const decimal referenceDurability = MaxDurability;
 
         var durabilityRatio = Math.Clamp(
             Durability / referenceDurability,

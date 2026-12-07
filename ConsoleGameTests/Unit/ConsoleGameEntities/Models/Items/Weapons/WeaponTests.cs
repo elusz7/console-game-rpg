@@ -192,13 +192,72 @@ public class WeaponTests
         Assert.IsTrue(weapon.Value > 0);
     }
 
-    [TestMethod]
-    public void CalculateStatsByLevel_SetsDurabilityAndAttackPower()
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void CalculateStatsByLevel_SetsDurabilityAndAttackPower(int level)
     {
-        var weapon = CreateWeapon(requiredLevel: 2);
+        var weapon = CreateWeapon(requiredLevel: level);
+
         weapon.CalculateStatsByLevel();
-        Assert.IsTrue(weapon.Durability is >= 3 and < 9);
-        Assert.IsTrue(weapon.AttackPower >= weapon.RequiredLevel * 6);
+
+        Assert.AreEqual(50, weapon.Durability);
+        Assert.IsTrue(weapon.AttackPower >= level * 6);
+        Assert.IsTrue(weapon.AttackPower < level * 9);
+    }
+    
+    [DataTestMethod]
+    [DataRow(0, 19.00)]
+    [DataRow(25, 23.67)]
+    [DataRow(50, 28.35)]
+    public void CalculateValue_NormalizesDurability(int durability, double expectedValue)
+    {
+        var randomMock = CreateRandomMock();
+        randomMock.Setup(r => r.NextDouble()).Returns(0.5);
+
+        var weapon = new Weapon(randomMock.Object)
+        {
+            RequiredLevel = 1,
+            AttackPower = 10,
+            Durability = durability
+        };
+
+        weapon.CalculateValue();
+
+        Assert.AreEqual((decimal)expectedValue, weapon.Value);
+    }
+    
+    [DataTestMethod]
+    [DataRow(-1, 35.00)]
+    [DataRow(0, 35.00)]
+    [DataRow(1, 35.80)]
+    [DataRow(5, 39.00)]
+    [DataRow(10, 43.00)]
+    [DataRow(20, 51.00)]
+    [DataRow(25, 55.00)]
+    [DataRow(30, 59.00)]
+    [DataRow(40, 67.00)]
+    [DataRow(49, 74.20)]
+    [DataRow(50, 75.00)]
+    [DataRow(51, 75.00)]
+    [DataRow(100, 75.00)]
+    [DataRow(int.MaxValue, 75.00)]
+    public void GetSellPrice_DurabilityDeterminesResaleValue(int durability, double expectedPrice)
+    {
+        var weapon = CreateWeapon(value: 100M, durability: durability);
+
+        Assert.AreEqual((decimal)expectedPrice, weapon.GetSellPrice());
+    }
+
+    [TestMethod]
+    public void GetSellPrice_FractionalValue_RoundsToTwoDecimalPlaces()
+    {
+        var weapon = CreateWeapon(value: 123.45M, durability: 25);
+
+        Assert.AreEqual(67.90M, weapon.GetSellPrice());
     }
 
     [TestMethod]

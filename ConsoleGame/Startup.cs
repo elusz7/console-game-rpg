@@ -145,6 +145,8 @@ public static class Startup
         services.AddTransient<CombatTurnScheduler>();
         services.AddTransient<CombatRoundCoordinator>();
         services.AddTransient<CombatSkillHelper>();
+        services.AddTransient<CombatItemHelper>();
+        services.AddTransient<CombatConsumableHelper>();
         services.AddTransient<CombatHelper>();
         
         services.AddTransient<MerchantHelper>();

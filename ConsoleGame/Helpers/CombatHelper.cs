@@ -18,7 +18,7 @@ namespace ConsoleGame.Helpers;
 public class CombatHelper(
     IInputManager inputManager,
     IOutputManager outputManager,
-    EquipmentHelper equipmentHelper,
+    CombatItemHelper itemHelper,
     CombatRoundCoordinator roundCoordinator,
     CombatDisplayHelper displayHelper,
     CombatSkillHelper combatSkillHelper,
@@ -26,7 +26,7 @@ public class CombatHelper(
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
-    private readonly EquipmentHelper _equipmentHelper = equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
+    private readonly CombatItemHelper _itemHelper = itemHelper ?? throw new ArgumentNullException(nameof(itemHelper));
     private readonly CombatRoundCoordinator _roundCoordinator = roundCoordinator ?? throw new ArgumentNullException(nameof(roundCoordinator));
     private readonly CombatDisplayHelper _displayHelper = displayHelper ?? throw new ArgumentNullException(nameof(displayHelper));
     private readonly CombatSkillHelper _skillHelper = combatSkillHelper ?? throw new ArgumentNullException(nameof(combatSkillHelper));
@@ -350,7 +350,7 @@ public class CombatHelper(
 
             _outputManager.WriteLine("\nYou cannot attack with your bare hands!", ConsoleColor.Red);
 
-            _equipmentHelper.EquipItem(player, true);
+            _itemHelper.EquipWeapon(player);
             _outputManager.WriteLine();
 
             return CombatActionResult.Failed();
@@ -474,7 +474,7 @@ public class CombatHelper(
         var healthBefore = player.CurrentHealth;
         var resourceBefore = player.Archetype.CurrentResource;
 
-        var used = _equipmentHelper.UseConsumable(player);
+        var used = _itemHelper.UseConsumable(player);
 
         if (!used)
         {

@@ -194,13 +194,47 @@ public class ArmorTests
         Assert.IsTrue(armor.Value > 0);
     }
 
-    [TestMethod]
-    public void CalculateStatsByLevel_SetsDurabilityAndDefensiveStats()
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(20)]
+    public void CalculateStatsByLevel_SetsDurabilityAndDefensiveStats(int level)
     {
-        var armor = CreateArmor(requiredLevel: 2);
+        var armor = CreateArmor(requiredLevel: level);
+
         armor.CalculateStatsByLevel();
-        Assert.IsTrue(armor.Durability is >= 3 and < 9);
-        Assert.IsTrue(armor.DefensePower + armor.Resistance > 0);
+
+        var totalPower = armor.DefensePower + armor.Resistance;
+
+        Assert.AreEqual(50, armor.Durability);
+        Assert.IsTrue(totalPower >= level * 5);
+        Assert.IsTrue(totalPower < level * 8);
+        Assert.IsTrue(armor.DefensePower >= 0);
+        Assert.IsTrue(armor.Resistance >= 0);
+    }
+    
+    [DataTestMethod]
+    [DataRow(0, 18.00)]
+    [DataRow(25, 22.67)]
+    [DataRow(50, 27.35)]
+    public void CalculateValue_NormalizesDurability(int durability, double expectedValue)
+    {
+        var randomMock = CreateRandomMock();
+        randomMock.Setup(r => r.NextDouble()).Returns(0.5);
+
+        var armor = new Armor(randomMock.Object)
+        {
+            RequiredLevel = 1,
+            DefensePower = 10,
+            Resistance = 10,
+            Durability = durability
+        };
+
+        armor.CalculateValue();
+
+        Assert.AreEqual((decimal)expectedValue, armor.Value);
     }
 
     [TestMethod]
@@ -532,52 +566,33 @@ public void Reforge_ExtremeStatDistribution_Succeeds(
 }
 
 [DataTestMethod]
-[DataRow(-1, 35)]
-[DataRow(0, 35)]
-[DataRow(1, 40)]
-[DataRow(2, 45)]
-[DataRow(3, 50)]
-[DataRow(4, 55)]
-[DataRow(5, 60)]
-[DataRow(6, 65)]
-[DataRow(7, 70)]
-[DataRow(8, 75)]
-[DataRow(9, 75)]
-[DataRow(10, 75)]
-[DataRow(50, 75)]
-[DataRow(100, 75)]
-[DataRow(int.MaxValue, 75)]
-public void GetSellPrice_DurabilityDeterminesResaleValue(
-    int durability,
-    int expectedPrice)
+[DataRow(-1, 35.00)]
+[DataRow(0, 35.00)]
+[DataRow(1, 35.80)]
+[DataRow(5, 39.00)]
+[DataRow(10, 43.00)]
+[DataRow(20, 51.00)]
+[DataRow(25, 55.00)]
+[DataRow(30, 59.00)]
+[DataRow(40, 67.00)]
+[DataRow(49, 74.20)]
+[DataRow(50, 75.00)]
+[DataRow(51, 75.00)]
+[DataRow(100, 75.00)]
+[DataRow(int.MaxValue, 75.00)]
+public void GetSellPrice_DurabilityDeterminesResaleValue(int durability, double expectedPrice)
 {
-    // Arrange
-    var armor = CreateArmor(
-        value: 100M,
-        durability: durability);
+    var armor = CreateArmor(value: 100M, durability: durability);
 
-    // Act
-    var result = armor.GetSellPrice();
-
-    // Assert
-    Assert.AreEqual(expectedPrice, result);
+    Assert.AreEqual((decimal)expectedPrice, armor.GetSellPrice());
 }
 
 [TestMethod]
 public void GetSellPrice_FractionalValue_RoundsToTwoDecimalPlaces()
 {
-    // Arrange
-    var armor = CreateArmor(
-        value: 123.45M,
-        durability: 5);
+    var armor = CreateArmor(value: 123.45M, durability: 25);
 
-    // 123.45 * 0.60 = 74.07
-
-    // Act
-    var result = armor.GetSellPrice();
-
-    // Assert
-    Assert.AreEqual(74.07M, result);
+    Assert.AreEqual(67.90M, armor.GetSellPrice());
 }
 
 [DataTestMethod]
@@ -601,44 +616,28 @@ public void GetSellPrice_ZeroValue_ReturnsZero(
 }
 
 [DataTestMethod]
-[DataRow(0, 35)]
-[DataRow(1, 40)]
-[DataRow(4, 55)]
-[DataRow(8, 75)]
-[DataRow(100, 75)]
-public void GetSellPrice_WithEquippedRune_IncludesRuneValue(
-    int durability,
-    int expectedArmorPrice)
+[DataRow(0, 35.00)]
+[DataRow(1, 35.80)]
+[DataRow(10, 43.00)]
+[DataRow(25, 55.00)]
+[DataRow(50, 75.00)]
+[DataRow(100, 75.00)]
+public void GetSellPrice_WithEquippedRune_IncludesRuneValue(int durability, double expectedArmorPrice)
 {
-    // Arrange
-    var armor = CreateArmor(
-        value: 100M,
-        durability: durability);
+    var armor = CreateArmor(value: 100M, durability: durability);
 
     var rune = CreateArmorRune();
     rune.InventoryRune.Rune.Power = 10;
 
     armor.EquipRune(rune);
 
-    var expectedRuneValue =
-        rune.GetSaleValue() * 0.75M;
+    var expectedRuneValue = rune.GetSaleValue() * 0.75M;
 
     Assert.IsTrue(expectedRuneValue > 0M);
 
-    var expectedPrice =
-        GoldCalculator.Round(
-            expectedArmorPrice + expectedRuneValue);
+    var expectedPrice = GoldCalculator.Round((decimal)expectedArmorPrice + expectedRuneValue);
 
-    // Act
-    var result = armor.GetSellPrice();
-
-    // Assert
-    Assert.AreEqual(expectedPrice, result);
-
-    // Calculating the sale price must not remove the rune.
+    Assert.AreEqual(expectedPrice, armor.GetSellPrice());
     Assert.AreSame(rune, armor.EquippedRune);
 }
-
-
-
 }

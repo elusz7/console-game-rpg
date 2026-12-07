@@ -28,9 +28,12 @@ public class CombatHelperExceptionSafetyTests
     {
         _input = new Mock<IInputManager>();
         _output = new Mock<IOutputManager>();
-        var equipment = new EquipmentHelper(_input.Object, _output.Object);
+        var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
+        var consumableHelper = new CombatConsumableHelper(_input.Object,
+            _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+        var itemHelper = new CombatItemHelper(equipmentHelper, consumableHelper);
         _sut = new CombatHelper(
-            _input.Object, _output.Object, equipment,
+            _input.Object, _output.Object, itemHelper,
             new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
                 NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
             new CombatDisplayHelper(

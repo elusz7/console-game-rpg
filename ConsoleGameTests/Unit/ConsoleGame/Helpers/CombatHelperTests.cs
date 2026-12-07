@@ -22,6 +22,8 @@ public class CombatHelperTests
     private Mock<IOutputManager> _outputManagerMock = null!;
 
     private EquipmentHelper _equipmentHelper = null!;
+    private CombatConsumableHelper _consumableHelper = null!;
+    private CombatItemHelper _itemHelper = null!;
     private CombatTurnScheduler _turnScheduler = null!;
     private CombatRoundCoordinator _roundCoordinator = null!;
     private CombatSkillHelper _skillHelper = null!;
@@ -39,7 +41,10 @@ public class CombatHelperTests
         // Create the helpers required by CombatHelper.
         _equipmentHelper = new EquipmentHelper(
             _inputManagerMock.Object,
-            _outputManagerMock.Object);
+            _outputManagerMock.Object, NullLogger<EquipmentHelper>.Instance);
+        _consumableHelper = new CombatConsumableHelper(_inputManagerMock.Object,
+            _outputManagerMock.Object, NullLogger<CombatConsumableHelper>.Instance);
+        _itemHelper = new CombatItemHelper(_equipmentHelper, _consumableHelper);
 
         _turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
         _roundCoordinator = new CombatRoundCoordinator(_turnScheduler, NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
@@ -48,7 +53,7 @@ public class CombatHelperTests
         _combatHelper = new CombatHelper(
             _inputManagerMock.Object,
             _outputManagerMock.Object,
-            _equipmentHelper,
+            _itemHelper,
             _roundCoordinator,
             new CombatDisplayHelper(
             combatActionDisplayHelper,
@@ -810,7 +815,7 @@ public class CombatHelperTests
         Assert.IsFalse(player.Inventory.Items.Contains(potion));
 
         // Using the potion consumed the turn even though
-        // the optional follow-up attack was cancelled.
+        // the optional follow-up attack was canceled.
         _inputManagerMock.Verify(x => x.ReadInt(
             It.IsAny<string>(),
             It.IsAny<int>(),

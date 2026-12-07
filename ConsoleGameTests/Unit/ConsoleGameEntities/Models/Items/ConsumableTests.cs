@@ -40,18 +40,17 @@ public class ConsumableTests
         public override void RemoveItem(Item item) => Items.Remove(item);
     }
 
-    private class MockItem : Item
+    private static Consumable CreateRepairConsumable(int power = 5, int durability = 3)
     {
-        private int RecoveredDurability { get; set; }
-
-        public override void RecoverDurability(int power)
+        return new Consumable
         {
-            RecoveredDurability += power;
-            Durability += power; // to make assertion pass
-        }
+            Name = "Repair Kit",
+            Power = power,
+            Durability = durability,
+            ConsumableType = ConsumableType.Durability
+        };
     }
-
-
+    
     [TestMethod]
     public void Use_ThrowsInvalidTargetException()
     {
@@ -60,47 +59,63 @@ public class ConsumableTests
     }
 
     [TestMethod]
-    public void UseOn_Item_WithDurability_RepairsAndConsumes()
+    public void UseOn_Weapon_WithDurability_RepairsAndConsumes()
     {
         var player = new MockPlayer();
         var inventory = new MockInventory { Player = player };
-        var item = new MockItem { Name = "Sword", Inventory = inventory };
-        var consumable = new Consumable
+
+        var weapon = new Weapon
         {
-            Name = "Repair Kit",
-            Power = 5,
-            Durability = 1,
-            ConsumableType = ConsumableType.Durability,
+            Name = "Sword",
+            Durability = 20,
             Inventory = inventory
         };
 
+        var consumable = CreateRepairConsumable(power: 5, durability: 1);
+        consumable.Inventory = inventory;
+
         inventory.Items.Add(consumable);
 
-        consumable.UseOn(item);
+        consumable.UseOn(weapon);
 
-        Assert.AreEqual(5, item.Durability);
+        Assert.AreEqual(25, weapon.Durability);
+        Assert.AreEqual(0, consumable.Durability);
+
         CollectionAssert.Contains(player.Actions, "Sword has been repaired by 5 durability!");
         CollectionAssert.Contains(player.Actions, "Repair Kit has been used up.");
         CollectionAssert.DoesNotContain(inventory.Items, consumable);
     }
-
+    
     [TestMethod]
-    public void UseOn_Item_WithWrongType_Throws()
+    public void UseOn_Armor_WithDurability_RepairsAndConsumes()
     {
-        var item = new MockItem();
+        var armor = new Armor { Durability = 20 };
+        var consumable = CreateRepairConsumable(power: 10, durability: 3);
+
+        consumable.UseOn(armor);
+
+        Assert.AreEqual(30, armor.Durability);
+        Assert.AreEqual(2, consumable.Durability);
+    }
+    
+    [DataTestMethod]
+    [DataRow(ConsumableType.Health)]
+    [DataRow(ConsumableType.Resource)]
+    public void UseOn_Equipment_WithWrongConsumableType_ThrowsWithoutConsuming(ConsumableType type)
+    {
+        var weapon = new Weapon { Durability = 25 };
 
         var consumable = new Consumable
         {
-            Name = "Potion",
             Power = 10,
-            Durability = 1,
-            ConsumableType = ConsumableType.Health
+            Durability = 2,
+            ConsumableType = type
         };
 
-        Assert.ThrowsException<InvalidTargetException>(
-            () => consumable.UseOn(item));
+        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(weapon));
 
-        Assert.AreEqual(1, consumable.Durability);
+        Assert.AreEqual(25, weapon.Durability);
+        Assert.AreEqual(2, consumable.Durability);
     }
 
     [TestMethod]
@@ -216,22 +231,101 @@ public class ConsumableTests
         Assert.AreEqual(expectedLevel, consumable.RequiredLevel);
     }
 
-    [TestMethod]
-    public void UseOn_Item_AtMaximumDurability_DoesNotExceedMaximum()
+    [DataTestMethod]
+    [DataRow(45, 10)]
+    [DataRow(49, 5)]
+    [DataRow(49, int.MaxValue)]
+    public void UseOn_Equipment_RepairExceedsMaximum_ClampsTo50(int durability, int power)
     {
-        var item = new Item { Name = "Sword", Durability = 100 };
-        var consumable = new Consumable
-        {
-            Name = "Repair Kit",
-            Power = 10,
-            Durability = 2,
-            ConsumableType = ConsumableType.Durability
-        };
+        var weapon = new Weapon { Durability = durability };
+        var consumable = CreateRepairConsumable(power: power, durability: 2);
 
-        consumable.UseOn(item);
+        consumable.UseOn(weapon);
 
-        Assert.AreEqual(100, item.Durability);
+        Assert.AreEqual(50, weapon.Durability);
         Assert.AreEqual(1, consumable.Durability);
+    }
+    
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UseOn_FullDurabilityEquipment_ThrowsWithoutConsuming(bool isWeapon)
+    {
+        Item item = isWeapon ? new Weapon() : new Armor();
+        item.Durability = 50;
+
+        var consumable = CreateRepairConsumable(durability: 2);
+
+        Assert.ThrowsException<ItemDurabilityException>(() => consumable.UseOn(item));
+
+        Assert.AreEqual(50, item.Durability);
+        Assert.AreEqual(2, consumable.Durability);
+    }
+    
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UseOn_BrokenEquipment_ThrowsWithoutConsuming(bool isWeapon)
+    {
+        Item item = isWeapon ? new Weapon() : new Armor();
+        item.Durability = 0;
+
+        var consumable = CreateRepairConsumable(power: 50, durability: 2);
+
+        Assert.ThrowsException<ItemDurabilityException>(() => consumable.UseOn(item));
+
+        Assert.AreEqual(0, item.Durability);
+        Assert.AreEqual(2, consumable.Durability);
+    }
+    
+    [TestMethod]
+    public void UseOn_OtherConsumable_ThrowsWithoutConsuming()
+    {
+        var target = new Consumable { Durability = 1 };
+        var consumable = CreateRepairConsumable();
+
+        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(target));
+
+        Assert.AreEqual(1, target.Durability);
+        Assert.AreEqual(3, consumable.Durability);
+    }
+
+    [TestMethod]
+    public void UseOn_Valuable_ThrowsWithoutConsuming()
+    {
+        var valuable = new Valuable { Durability = 1 };
+        var consumable = CreateRepairConsumable();
+
+        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(valuable));
+
+        Assert.AreEqual(1, valuable.Durability);
+        Assert.AreEqual(3, consumable.Durability);
+    }
+
+    [TestMethod]
+    public void UseOn_GenericItem_ThrowsWithoutConsuming()
+    {
+        var item = new Item { Durability = 25 };
+        var consumable = CreateRepairConsumable();
+
+        Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(item));
+
+        Assert.AreEqual(25, item.Durability);
+        Assert.AreEqual(3, consumable.Durability);
+    }
+    
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void UseOn_Equipment_ExhaustedConsumable_ThrowsWithoutRepairing(int durability)
+    {
+        var weapon = new Weapon { Durability = 25 };
+        var consumable = CreateRepairConsumable(power: 10, durability: durability);
+
+        Assert.ThrowsException<ItemDurabilityException>(() => consumable.UseOn(weapon));
+
+        Assert.AreEqual(25, weapon.Durability);
+        Assert.AreEqual(durability, consumable.Durability);
     }
 
     [TestMethod]
@@ -248,28 +342,6 @@ public class ConsumableTests
         Assert.ThrowsException<InvalidTargetException>(() => consumable.UseOn(item));
 
         Assert.AreEqual(2, consumable.Durability);
-    }
-
-    [TestMethod]
-    public void UseOn_Item_ExhaustedConsumable_ThrowsWithoutRepairing()
-    {
-        var item = new Item
-        {
-            Name = "Sword",
-            Durability = 50
-        };
-
-        var consumable = new Consumable
-        {
-            Power = 10,
-            Durability = 0,
-            ConsumableType = ConsumableType.Durability
-        };
-
-        Assert.ThrowsException<ItemDurabilityException>(() => consumable.UseOn(item));
-
-        Assert.AreEqual(50, item.Durability);
-        Assert.AreEqual(0, consumable.Durability);
     }
 
     [TestMethod]
@@ -291,23 +363,75 @@ public class ConsumableTests
         Assert.AreEqual(originalHealth, player.CurrentHealth);
         Assert.AreEqual(0, consumable.Durability);
     }
-
+    
     [TestMethod]
-    public void UseOn_Item_NegativePower_ThrowsWithoutConsuming()
+    public void UseOn_Equipment_NegativePower_ThrowsWithoutConsuming()
     {
-        var item = new Item { Durability = 50 };
+        var weapon = new Weapon { Durability = 25 };
+        var consumable = CreateRepairConsumable(power: -5, durability: 2);
 
-        var consumable = new Consumable
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => consumable.UseOn(weapon));
+
+        Assert.AreEqual(nameof(Consumable.Power), exception.ParamName);
+        Assert.AreEqual(25, weapon.Durability);
+        Assert.AreEqual(2, consumable.Durability);
+    }
+    
+    [TestMethod]
+    public void UseOn_Equipment_CappedRepair_ReportsActualDurabilityRecovered()
+    {
+        var player = new MockPlayer();
+        var inventory = new MockInventory { Player = player };
+
+        var weapon = new Weapon
         {
-            Power = -5,
-            Durability = 2,
-            ConsumableType = ConsumableType.Durability
+            Name = "Sword",
+            Durability = 48,
+            Inventory = inventory
         };
 
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => consumable.UseOn(item));
+        var consumable = CreateRepairConsumable(power: 10, durability: 2);
 
-        Assert.AreEqual(50, item.Durability);
+        consumable.UseOn(weapon);
+
+        Assert.AreEqual(50, weapon.Durability);
+        Assert.AreEqual(1, consumable.Durability);
+
+        CollectionAssert.Contains(player.Actions, "Sword has been repaired by 2 durability!");
+    }
+    
+    [TestMethod]
+    public void UseOn_Equipment_MultipleRepairs_ConsumesOneChargePerUse()
+    {
+        var inventory = new MockInventory();
+        var weapon = new Weapon { Durability = 10 };
+
+        var consumable = CreateRepairConsumable(power: 5, durability: 3);
+        consumable.Inventory = inventory;
+
+        inventory.Items.Add(consumable);
+
+        consumable.UseOn(weapon);
+
+        Assert.AreEqual(15, weapon.Durability);
         Assert.AreEqual(2, consumable.Durability);
+        CollectionAssert.Contains(inventory.Items, consumable);
+
+        consumable.UseOn(weapon);
+
+        Assert.AreEqual(20, weapon.Durability);
+        Assert.AreEqual(1, consumable.Durability);
+        CollectionAssert.Contains(inventory.Items, consumable);
+
+        consumable.UseOn(weapon);
+
+        Assert.AreEqual(25, weapon.Durability);
+        Assert.AreEqual(0, consumable.Durability);
+        CollectionAssert.DoesNotContain(inventory.Items, consumable);
+
+        Assert.ThrowsException<ItemDurabilityException>(() => consumable.UseOn(weapon));
+
+        Assert.AreEqual(25, weapon.Durability);
     }
 
     [TestMethod]

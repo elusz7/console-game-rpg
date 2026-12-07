@@ -71,10 +71,13 @@ public class CombatLootIntegrationTests
             .Returns(1); // Always choose Attack; exactly one target.
         var output = Mock.Of<IOutputManager>();
 
+        var equipmentHelper = new EquipmentHelper(input.Object, output, NullLogger<EquipmentHelper>.Instance);
+        var consumableHelper = new CombatConsumableHelper(input.Object, output, NullLogger<CombatConsumableHelper>.Instance);
+
         return new CombatHelper(
             input.Object,
             output,
-            new EquipmentHelper(input.Object, output),
+            new CombatItemHelper(equipmentHelper, consumableHelper),
             new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
                 NullLogger<CombatRoundCoordinator>.Instance,
                 NullLogger<DamageResolver>.Instance),
