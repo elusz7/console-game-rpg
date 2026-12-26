@@ -23,11 +23,13 @@ public class InventoryMenu(IInputManager inputManager, IOutputManager outputMana
             _outputManager.WriteLine("\n=== Inventory Management ===", ConsoleColor.Cyan);
             _outputManager.WriteLine("1. Browse Items"
                                      + "\n2. Search by Name"
-                                     + "\n3. Manage Items"
-                                     + "\n4. Manage Player Inventory"
+                                     + "\n3. Create Item"
+                                     + "\n4. Edit Item"
+                                     + "\n5. Delete Item"
+                                     + "\n6. Manage Player Inventory"
                                      + "\n0. Back");
 
-            switch (_inputManager.ReadMenuChoice(4, allowBack: true))
+            switch (_inputManager.ReadMenuChoice(6, allowBack: true))
             {
                 case 1:
                     BrowseItems();
@@ -36,9 +38,15 @@ public class InventoryMenu(IInputManager inputManager, IOutputManager outputMana
                     SearchByName();
                     break;
                 case 3:
-                    _itemManagement.Menu();
+                    _itemManagement.CreateItem();
                     break;
                 case 4:
+                    _itemManagement.EditItem();
+                    break;
+                case 5:
+                    _itemManagement.DeleteItem();
+                    break;
+                case 6:
                     _inventoryManagement.Menu();
                     break;
                 case 0:
@@ -55,7 +63,7 @@ public class InventoryMenu(IInputManager inputManager, IOutputManager outputMana
 
     private void SearchByName()
     {
-        var name = _inputManager.ReadOptionalString("Enter item name to find", null);
+        var name = _inputManager.ReadOptionalString("Enter item name to find");
 
         if (name == null)
         {

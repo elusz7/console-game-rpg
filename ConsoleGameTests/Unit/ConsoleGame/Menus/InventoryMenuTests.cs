@@ -88,6 +88,236 @@ public class InventoryMenuTests
     #endregion
 
     #region Menu Navigation Tests
+    
+    [TestMethod]
+    public void InventoryMainMenu_CreateItem_TypeSelectionCancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(3, 0);
+
+        _input.Setup(i => i.GetOptionalEnumChoice<ItemType>("Select item type to create"))
+            .Returns((ItemType?)null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item creation cancelled. No item was created.");
+
+        _input.Verify(i => i.GetOptionalEnumChoice<ItemType>("Select item type to create"), Times.Once);
+
+        _itemDao.Verify(d => d.AddItem(It.IsAny<Item>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void InventoryMainMenu_CreateItem_CreationMethodCancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(3, 0);
+
+        _input.Setup(i => i.GetOptionalEnumChoice<ItemType>("Select item type to create"))
+            .Returns(ItemType.Weapon);
+
+        _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(0);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item creation cancelled. No item was created.");
+
+        _input.Verify(i => i.GetOptionalEnumChoice<ItemType>("Select item type to create"), Times.Once);
+
+        _input.Verify(i => i.ReadMenuChoice(2, true), Times.Once);
+
+        _itemDao.Verify(d => d.AddItem(It.IsAny<Item>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void InventoryMainMenu_EditItem_NoItems_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(4, 0);
+
+        _itemDao.Setup(d => d.GetAllNonCoreItems()).Returns([]);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("No items available to edit.");
+
+        _itemDao.Verify(d => d.GetAllNonCoreItems(), Times.Once);
+        _itemDao.Verify(d => d.UpdateItem(It.IsAny<Item>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void InventoryMainMenu_EditItem_SelectionCancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        var items = CreateItems();
+
+        SetupChoices(4, 0);
+
+        _itemDao.Setup(d => d.GetAllNonCoreItems()).Returns(items);
+
+        _input.Setup(i => i.Selector(
+                items,
+                It.IsAny<Func<Item, string>>(),
+                "Select item to edit",
+                It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Returns((Item?)null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item selection cancelled.");
+
+        _itemDao.Verify(d => d.GetAllNonCoreItems(), Times.Once);
+        _itemDao.Verify(d => d.UpdateItem(It.IsAny<Item>()), Times.Never);
+
+        _input.Verify(i => i.Selector(
+            items,
+            It.IsAny<Func<Item, string>>(),
+            "Select item to edit",
+            It.IsAny<Func<Item, ConsoleColor>?>()), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void InventoryMainMenu_DeleteItem_NoItems_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(5, 0);
+
+        _itemDao.Setup(d => d.GetAllNonCoreItems()).Returns([]);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("No items available to delete.");
+
+        _itemDao.Verify(d => d.GetAllNonCoreItems(), Times.Once);
+        _itemDao.Verify(d => d.DeleteItem(It.IsAny<Item>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void InventoryMainMenu_DeleteItem_SelectionCancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        var items = CreateItems();
+
+        SetupChoices(5, 0);
+
+        _itemDao.Setup(d => d.GetAllNonCoreItems()).Returns(items);
+
+        _input.Setup(i => i.Selector(
+                items,
+                It.IsAny<Func<Item, string>>(),
+                "Select item to delete",
+                It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Returns((Item?)null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item selection cancelled.");
+
+        _itemDao.Verify(d => d.GetAllNonCoreItems(), Times.Once);
+        _itemDao.Verify(d => d.DeleteItem(It.IsAny<Item>()), Times.Never);
+
+        _input.Verify(i => i.Selector(
+            items,
+            It.IsAny<Func<Item, string>>(),
+            "Select item to delete",
+            It.IsAny<Func<Item, ConsoleColor>?>()), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void InventoryMainMenu_MultipleManagementActions_ReturnToParentMenu()
+    {
+        // Arrange
+        SetupChoices(3, 4, 5, 6, 0);
+
+        _input.Setup(i => i.GetOptionalEnumChoice<ItemType>("Select item type to create"))
+            .Returns((ItemType?)null);
+
+        _itemDao.Setup(d => d.GetAllNonCoreItems()).Returns([]);
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item creation cancelled. No item was created.");
+        VerifyMessage("No items available to edit.");
+        VerifyMessage("No items available to delete.");
+        VerifyMessage("No players available for inventory management.");
+
+        _input.Verify(i => i.GetOptionalEnumChoice<ItemType>("Select item type to create"), Times.Once);
+
+        _itemDao.Verify(d => d.GetAllNonCoreItems(), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+
+        VerifyChoices(5);
+        VerifyMenuHeading(5);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void InventoryMainMenu_DoesNotDisplayRemovedItemManagementSubmenu()
+    {
+        // Arrange
+        SetupChoices(0);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.Contains("Manage Items")),
+            It.IsAny<ConsoleColor>()), Times.Never);
+
+        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        VerifyChoices(1);
+        VerifyMenuHeading(1);
+
+        VerifyNoUnexpectedCalls();
+    }
 
     [TestMethod]
     public void InventoryMainMenu_Back_ReturnsImmediately()
@@ -119,8 +349,10 @@ public class InventoryMenuTests
         // Assert
         VerifyMessage("1. Browse Items");
         VerifyMessage("2. Search by Name");
-        VerifyMessage("3. Manage Items");
-        VerifyMessage("4. Manage Player Inventory");
+        VerifyMessage("3. Create Item");
+        VerifyMessage("4. Edit Item");
+        VerifyMessage("5. Delete Item");
+        VerifyMessage("6. Manage Player Inventory");
         VerifyMessage("0. Back");
 
         VerifyChoices(1);
@@ -129,32 +361,10 @@ public class InventoryMenuTests
     }
 
     [TestMethod]
-    public void InventoryMainMenu_ManageItems_ReturnsToParentMenu()
-    {
-        // Arrange
-        SetupChoices(3, 0);
-
-        _input.Setup(i => i.ReadMenuKey(4)).Returns(4);
-
-        // Act
-        _menu.InventoryMainMenu();
-
-        // Assert
-        VerifyMessage("Item Management Menu");
-
-        _input.Verify(i => i.ReadMenuKey(4), Times.Once);
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
     public void InventoryMainMenu_ManagePlayerInventory_NoPlayers_ReturnsToParentMenu()
     {
         // Arrange
-        SetupChoices(4, 0);
+        SetupChoices(6, 0);
 
         _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
 
@@ -178,10 +388,10 @@ public class InventoryMenuTests
         // Arrange
         var players = new List<Player>
         {
-            new() { Id = 1, Name = "Test Player" }
+            CreatePlayer(1, "Test Player")
         };
 
-        SetupChoices(4, 0);
+        SetupChoices(6, 0);
 
         _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
 
@@ -221,7 +431,7 @@ public class InventoryMenuTests
         var player = CreatePlayer(1, "Test Player");
         var players = new List<Player> { player };
 
-        SetupChoices(4, 0);
+        SetupChoices(6, 0);
 
         _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
         _playerDao.Setup(d => d.GetPlayerById(player.Id)).Returns(player);
@@ -418,7 +628,7 @@ public class InventoryMenuTests
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
 
-        _input.Setup(i => i.ReadMenuChoice(4, true))
+        _input.Setup(i => i.ReadMenuChoice(6, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -681,7 +891,7 @@ public class InventoryMenuTests
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
 
-        _input.Setup(i => i.ReadMenuChoice(4, true))
+        _input.Setup(i => i.ReadMenuChoice(6, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -802,7 +1012,7 @@ public class InventoryMenuTests
 
         var items = CreateItems();
 
-        SetupChoices(4, 1, 0);
+        SetupChoices(6, 1, 0);
         SetupViewer(items);
 
         _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
@@ -848,7 +1058,7 @@ public class InventoryMenuTests
 
         var players = new List<Player> { firstPlayer, secondPlayer };
 
-        SetupChoices(4, 4, 0);
+        SetupChoices(6, 6, 0);
 
         _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
         _playerDao.Setup(d => d.GetPlayerById(firstPlayer.Id)).Returns(firstPlayer);
@@ -897,7 +1107,7 @@ public class InventoryMenuTests
 
     private void SetupChoices(params int[] choices)
     {
-        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(4, true));
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(6, true));
 
         foreach (var choice in choices)
             sequence.Returns(choice);
@@ -907,7 +1117,7 @@ public class InventoryMenuTests
 
     private void VerifyChoices(int count)
     {
-        _input.Verify(i => i.ReadMenuChoice(4, true), Times.Exactly(count));
+        _input.Verify(i => i.ReadMenuChoice(6, true), Times.Exactly(count));
     }
 
     private void SetupSearch(string? name)
