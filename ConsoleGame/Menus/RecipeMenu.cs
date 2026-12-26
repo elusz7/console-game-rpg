@@ -8,13 +8,11 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Menus;
 
-public class RecipeMenu(IIngredientDao ingredientDao, IRecipeDao recipeDao,
-    IInputManager inputManager, IOutputManager outputManager)
+public class RecipeMenu(IRecipeDao recipeDao, IInputManager inputManager, IOutputManager outputManager)
 {
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IRecipeDao _recipeDao = recipeDao;
-    private readonly IIngredientDao _ingredientDao = ingredientDao;
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IRecipeDao _recipeDao = recipeDao ?? throw new ArgumentNullException(nameof(recipeDao));
 
     public void RecipeMainMenu(Player player)
     {
@@ -94,7 +92,7 @@ public class RecipeMenu(IIngredientDao ingredientDao, IRecipeDao recipeDao,
         if (recipes.Count == 0)
         {
             _outputManager.WriteLine(
-                $"\nNo recipes found for {criteria.ToLower()}.\n",
+                $"\nNo recipes found for {criteria.ToLowerInvariant()}.\n",
                 ConsoleColor.Red);
             return;
         }

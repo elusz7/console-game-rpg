@@ -33,10 +33,9 @@ public class CraftingHelperTests
         _recipeDaoMock = new Mock<IRecipeDao>();
         _craftingServiceMock = new Mock<ICraftingService>(MockBehavior.Strict);
 
-        _recipeDaoMock.Setup(x => x.GetAllRecipes()).Returns(new List<Recipe>());
+        _recipeDaoMock.Setup(x => x.GetAllRecipes()).Returns([]);
 
-        var ingredientDaoMock = new Mock<IIngredientDao>();
-        var recipeMenu = new RecipeMenu(ingredientDaoMock.Object, _recipeDaoMock.Object, _inputMock.Object, _outputMock.Object);
+        var recipeMenu = new RecipeMenu(_recipeDaoMock.Object, _inputMock.Object, _outputMock.Object);
         _helper = new CraftMenu(_outputMock.Object, _inputMock.Object, _recipeDaoMock.Object, _craftingServiceMock.Object, recipeMenu);
 
         _player = new Player { Id = 1, Name = "Crafting Tester" };

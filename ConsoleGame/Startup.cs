@@ -93,29 +93,23 @@ public static class Startup
         services.AddTransient<InventoryMenu>();
         services.AddTransient<InventoryManagement>();
         services.AddTransient<ItemManagement>();
-        services.AddTransient<ItemDisplay>();
 
         services.AddTransient<PlayerMenu>();
-        services.AddTransient<PlayerDisplay>();
         services.AddTransient<PlayerManagement>();
 
         services.AddTransient<RoomMenu>();
-        services.AddTransient<RoomDisplay>();
         services.AddTransient<IMapManager, MapManager>();
         services.AddTransient<IMapHelper, MapHelper>();
         services.AddTransient<RoomManagement>();
         services.AddTransient<RoomConnectionManagement>();
 
         services.AddTransient<MonsterMenu>();
-        services.AddTransient<MonsterDisplay>();
         services.AddTransient<MonsterManagement>();
 
         services.AddTransient<SkillMenu>();
-        services.AddTransient<SkillDisplay>();
         services.AddTransient<SkillManagement>();
 
         services.AddTransient<ArchetypeMenu>();
-        services.AddTransient<ArchetypeDisplay>();
         services.AddTransient<ArchetypeManagement>();
         
         services.AddTransient<CraftMenu>();

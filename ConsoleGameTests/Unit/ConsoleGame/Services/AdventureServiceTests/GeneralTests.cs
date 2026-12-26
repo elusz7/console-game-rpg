@@ -44,7 +44,7 @@ public partial class AdventureServiceTests
     private CombatItemHelper _itemHelper = null!;
     private CraftMenu _craftMenu = null!;
 
-    private global::ConsoleGame.Services.AdventureService _service = null!;
+    private AdventureService _service = null!;
     private Archetype _archetype = null!;
     private Player? _createdPlayer;
 
@@ -133,14 +133,13 @@ public partial class AdventureServiceTests
             _campaignService);
     }
 
-    private global::ConsoleGame.Services.AdventureService CreateAdventureService(
+    private AdventureService CreateAdventureService(
         PlayerHelper playerHelper,
         FloorProgressionService progressionService,
         ILootService lootService,
         CampaignService campaignService)
     {
         var recipeDao = Mock.Of<IRecipeDao>();
-        var ingredientDao = Mock.Of<IIngredientDao>();
 
         _equipmentHelper = new EquipmentHelper(
             _input.Object,
@@ -168,7 +167,6 @@ public partial class AdventureServiceTests
             recipeDao, NullLogger<MerchantHelper>.Instance);
 
         var recipeMenu = new RecipeMenu(
-            ingredientDao,
             recipeDao,
             _input.Object,
             _output.Object);
@@ -180,7 +178,7 @@ public partial class AdventureServiceTests
             Mock.Of<ICraftingService>(),
             recipeMenu);
 
-        return new global::ConsoleGame.Services.AdventureService(
+        return new AdventureService(
             _output.Object,
             _input.Object,
             playerHelper,
@@ -195,7 +193,7 @@ public partial class AdventureServiceTests
             campaignService,
             _craftMenu,
             _scalingService.Object,
-            NullLogger<global::ConsoleGame.Services.AdventureService>.Instance);
+            NullLogger<AdventureService>.Instance);
     }
 
     private Floor CreateFloor(
@@ -294,7 +292,7 @@ public partial class AdventureServiceTests
 
     private GameSession? GetSession()
     {
-        var field = typeof(global::ConsoleGame.Services.AdventureService).GetField(
+        var field = typeof(AdventureService).GetField(
             "_session",
             BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -506,7 +504,7 @@ public partial class AdventureServiceTests
     {
         // Act
         var exception = Assert.ThrowsException<ArgumentNullException>(() =>
-            new global::ConsoleGame.Services.AdventureService(
+            new AdventureService(
                 dependency == "outputManager" ? null! : _output.Object,
                 dependency == "inputManager" ? null! : _input.Object,
                 dependency == "playerHelper" ? null! : _playerHelper,
@@ -521,7 +519,7 @@ public partial class AdventureServiceTests
                 dependency == "campaignService" ? null! : _campaignService,
                 dependency == "craftMenu" ? null! : _craftMenu,
                 dependency == "monsterScalingProfileService" ? null! : _scalingService.Object,
-                dependency == "logger" ? null! : NullLogger<global::ConsoleGame.Services.AdventureService>.Instance));
+                dependency == "logger" ? null! : NullLogger<AdventureService>.Instance));
 
         // Assert
         Assert.AreEqual(dependency, exception.ParamName);

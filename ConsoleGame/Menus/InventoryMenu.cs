@@ -1,50 +1,85 @@
-﻿using ConsoleGame.Helpers.CrudHelpers;
+﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Models.Items;
 
 namespace ConsoleGame.Menus;
 
-public class InventoryMenu(
-    IInputManager inputManager,
-    IOutputManager outputManager,
-    ItemDisplay itemDisplay,
-    ItemManagement itemManagement,
-    InventoryManagement inventoryManagement)
+public class InventoryMenu(IInputManager inputManager, IOutputManager outputManager, ItemManagement itemManagement, InventoryManagement inventoryManagement, IItemDao itemDao)
 {
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly ItemDisplay _itemDisplay = itemDisplay;
-    private readonly ItemManagement _itemManagement = itemManagement;
-    private readonly InventoryManagement _inventoryManagement = inventoryManagement;
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly ItemManagement _itemManagement = itemManagement ?? throw new ArgumentNullException(nameof(itemManagement));
+    private readonly InventoryManagement _inventoryManagement = inventoryManagement ?? throw new ArgumentNullException(nameof(inventoryManagement));
+    private readonly IItemDao _itemDao = itemDao ?? throw new ArgumentNullException(nameof(itemDao));
 
     public void InventoryMainMenu()
     {
         _outputManager.Clear();
+
         while (true)
         {
-            _outputManager.WriteLine("=== Inventory Main Menu ===", ConsoleColor.Cyan);
-            _outputManager.WriteLine("1. View Items"
-                                     + "\n2. Manage Items"
-                                     + "\n3. Manage Character's Inventory"
-                                     + $"\n4. Return to Admin Menu");
+            _outputManager.WriteLine("\n=== Inventory Management ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine("1. Browse Items"
+                                     + "\n2. Search by Name"
+                                     + "\n3. Manage Items"
+                                     + "\n4. Manage Player Inventory"
+                                     + "\n0. Back");
 
-            var input = _inputManager.ReadMenuKey(4);
-
-            switch (input)
+            switch (_inputManager.ReadMenuChoice(4, allowBack: true))
             {
                 case 1:
-                    _itemDisplay.Menu();
+                    BrowseItems();
                     break;
                 case 2:
-                    _itemManagement.Menu();
+                    SearchByName();
                     break;
                 case 3:
-                    _inventoryManagement.Menu();
+                    _itemManagement.Menu();
                     break;
                 case 4:
+                    _inventoryManagement.Menu();
+                    break;
+                case 0:
                     _outputManager.Clear();
                     return;
             }
         }
+    }
+    
+    private void BrowseItems()
+    {
+        DisplayItems(_itemDao.GetAllItems(), "All Items");
+    }
+
+    private void SearchByName()
+    {
+        var name = _inputManager.ReadOptionalString("Enter item name to find", null);
+
+        if (name == null)
+        {
+            _outputManager.WriteLine("Item search cancelled.");
+            return;
+        }
+
+        DisplayItems(_itemDao.GetItemsByName(name), $"Items Matching [{name}]");
+    }
+
+    private void DisplayItems(List<Item> items, string heading)
+    {
+        _outputManager.WriteLine($"\n=== {heading} ===", ConsoleColor.Cyan);
+
+        if (items.Count == 0)
+        {
+            _outputManager.WriteLine("No items found.", ConsoleColor.Yellow);
+            return;
+        }
+
+        _outputManager.WriteLine($"Items found: {items.Count}");
+
+        _inputManager.Viewer(items,
+            ColorfulToStringHelper.ItemToString, "",
+            ColorfulToStringHelper.GetItemColor);
     }
 }

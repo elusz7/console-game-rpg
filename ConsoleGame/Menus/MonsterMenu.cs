@@ -1,43 +1,83 @@
-﻿using ConsoleGame.Managers.Interfaces;
+﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
-using ConsoleGameEntities.Data;
 using ConsoleGame.Helpers.CrudHelpers;
+using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGame.Menus;
 
 public class MonsterMenu(
     IInputManager inputManager,
     IOutputManager outputManager,
-    MonsterDisplay monsterDisplay,
-    MonsterManagement monsterManagement)
+    MonsterManagement monsterManagement, IMonsterDao monsterDao)
 {
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly MonsterDisplay _monsterDisplay = monsterDisplay;
-    private readonly MonsterManagement _monsterManagement = monsterManagement;
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly MonsterManagement _monsterManagement = monsterManagement ?? throw new ArgumentNullException(nameof(monsterManagement));
+    private readonly IMonsterDao _monsterDao = monsterDao ?? throw new ArgumentNullException(nameof(monsterDao));
 
     public void MonsterMainMenu()
     {
         _outputManager.Clear();
+
         while (true)
         {
-            _outputManager.WriteLine("=== Monster Main Menu ===", ConsoleColor.Cyan);
-            _outputManager.WriteLine("1. View Monsters"
-                                     + "\n2. Manage Monsters"
-                                     + "\n3. Return to Admin Menu");
-            var input = _inputManager.ReadMenuKey(3);
-            switch (input)
+            _outputManager.WriteLine("\n=== Monster Management ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine("1. Browse Monsters"
+                                     + "\n2. Search by Name"
+                                     + "\n3. Manage Monsters"
+                                     + "\n0. Back");
+
+            switch (_inputManager.ReadMenuChoice(3, allowBack: true))
             {
                 case 1:
-                    _monsterDisplay.Menu();
+                    BrowseMonsters();
                     break;
                 case 2:
-                    _monsterManagement.Menu();
+                    SearchByName();
                     break;
                 case 3:
+                    _monsterManagement.Menu();
+                    break;
+                case 0:
                     _outputManager.Clear();
                     return;
             }
         }
+    }
+    
+    private void BrowseMonsters()
+    {
+        DisplayMonsters(_monsterDao.GetAllMonsters(), "All Monsters");
+    }
+
+    private void SearchByName()
+    {
+        var name = _inputManager.ReadOptionalString("Enter monster name to find", null);
+
+        if (name == null)
+        {
+            _outputManager.WriteLine("Monster search cancelled.");
+            return;
+        }
+
+        DisplayMonsters(_monsterDao.GetMonstersByName(name), $"Monsters Matching [{name}]");
+    }
+
+    private void DisplayMonsters(List<Monster> monsters, string heading)
+    {
+        _outputManager.WriteLine($"\n=== {heading} ===", ConsoleColor.Cyan);
+
+        if (monsters.Count == 0)
+        {
+            _outputManager.WriteLine("No monsters found.", ConsoleColor.Yellow);
+            return;
+        }
+
+        _outputManager.WriteLine($"Monsters found: {monsters.Count}");
+
+        _inputManager.Viewer(monsters,
+            ColorfulToStringHelper.MonsterToString, "",
+            ColorfulToStringHelper.GetMonsterColor);
     }
 }

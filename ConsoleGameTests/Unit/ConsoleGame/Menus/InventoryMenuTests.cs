@@ -1,0 +1,881 @@
+﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Helpers.CrudHelpers;
+using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Menus;
+using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
+using Moq;
+
+namespace ConsoleGameTests.Unit.ConsoleGame.Menus;
+
+[TestClass]
+public class InventoryMenuTests
+{
+    private Mock<IInputManager> _input = null!;
+    private Mock<IOutputManager> _output = null!;
+    private Mock<IItemDao> _itemDao = null!;
+    private Mock<IPlayerDao> _playerDao = null!;
+    private Mock<IInventoryDao> _inventoryDao = null!;
+
+    private ItemManagement _itemManagement = null!;
+    private InventoryManagement _inventoryManagement = null!;
+    private InventoryMenu _menu = null!;
+
+    [TestInitialize]
+    public void Initialize()
+    {
+        _input = new Mock<IInputManager>(MockBehavior.Strict);
+        _output = new Mock<IOutputManager>();
+        _itemDao = new Mock<IItemDao>(MockBehavior.Strict);
+        _playerDao = new Mock<IPlayerDao>(MockBehavior.Strict);
+        _inventoryDao = new Mock<IInventoryDao>(MockBehavior.Strict);
+
+        _itemManagement = new ItemManagement(_input.Object, _output.Object, _itemDao.Object);
+        _inventoryManagement = new InventoryManagement(_input.Object, _output.Object, _playerDao.Object, _inventoryDao.Object);
+
+        _menu = new InventoryMenu(_input.Object, _output.Object, _itemManagement, _inventoryManagement, _itemDao.Object);
+    }
+
+    #region Constructor Tests
+
+    [TestMethod]
+    public void Constructor_NullInputManager_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new InventoryMenu(null!, _output.Object, _itemManagement, _inventoryManagement, _itemDao.Object));
+
+        Assert.AreEqual("inputManager", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void Constructor_NullOutputManager_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new InventoryMenu(_input.Object, null!, _itemManagement, _inventoryManagement, _itemDao.Object));
+
+        Assert.AreEqual("outputManager", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void Constructor_NullItemManagement_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new InventoryMenu(_input.Object, _output.Object, null!, _inventoryManagement, _itemDao.Object));
+
+        Assert.AreEqual("itemManagement", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void Constructor_NullInventoryManagement_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new InventoryMenu(_input.Object, _output.Object, _itemManagement, null!, _itemDao.Object));
+
+        Assert.AreEqual("inventoryManagement", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void Constructor_NullItemDao_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new InventoryMenu(_input.Object, _output.Object, _itemManagement, _inventoryManagement, null!));
+
+        Assert.AreEqual("itemDao", exception.ParamName);
+    }
+
+    #endregion
+
+    #region Menu Navigation Tests
+
+    [TestMethod]
+    public void InventoryMainMenu_Back_ReturnsImmediately()
+    {
+        // Arrange
+        SetupChoices(0);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyChoices(1);
+        VerifyMenuHeading(1);
+
+        _output.Verify(o => o.Clear(), Times.Exactly(2));
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_DisplaysAvailableOptions()
+    {
+        // Arrange
+        SetupChoices(0);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("1. Browse Items");
+        VerifyMessage("2. Search by Name");
+        VerifyMessage("3. Manage Items");
+        VerifyMessage("4. Manage Player Inventory");
+        VerifyMessage("0. Back");
+
+        VerifyChoices(1);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_ManageItems_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(3, 0);
+
+        _input.Setup(i => i.ReadMenuKey(4)).Returns(4);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item Management Menu");
+
+        _input.Verify(i => i.ReadMenuKey(4), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_ManagePlayerInventory_NoPlayers_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(4, 0);
+
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("No player available or selected. Returning to previous menu.");
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_ManagePlayerInventory_SelectionCancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        var players = new List<Player>
+        {
+            new() { Id = 1, Name = "Test Player" }
+        };
+
+        SetupChoices(4, 0);
+
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
+
+        _input.Setup(i => i.Selector(
+                players,
+                It.IsAny<Func<Player, string>>(),
+                "Select a player to manage their inventory",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((Player?)null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("No player available or selected. Returning to previous menu.");
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+
+        _input.Verify(i => i.Selector(
+                players,
+                It.IsAny<Func<Player, string>>(),
+                "Select a player to manage their inventory",
+                It.IsAny<Func<Player, ConsoleColor>?>()), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_ManagePlayerInventory_SelectedPlayer_ReturnsToParentMenu()
+    {
+        // Arrange
+        var player = new Player { Id = 1, Name = "Test Player" };
+        var players = new List<Player> { player };
+
+        SetupChoices(4, 0);
+
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
+        _playerDao.Setup(d => d.GetPlayerById(player.Id)).Returns(player);
+
+        _input.Setup(i => i.Selector(
+                players,
+                It.IsAny<Func<Player, string>>(),
+                "Select a player to manage their inventory",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns(player);
+
+        _input.Setup(i => i.ReadMenuKey(3)).Returns(3);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("=== Test Player's Inventory Management ===");
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerById(player.Id), Times.Once);
+
+        _input.Verify(i => i.Selector(
+                players,
+                It.IsAny<Func<Player, string>>(),
+                "Select a player to manage their inventory",
+                It.IsAny<Func<Player, ConsoleColor>?>()), Times.Once);
+
+        _input.Verify(i => i.ReadMenuKey(3), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    #endregion
+
+    #region Browsing Tests
+
+    [TestMethod]
+    public void InventoryMainMenu_BrowseEmptyCollection_DisplaysMessage()
+    {
+        // Arrange
+        SetupChoices(1, 0);
+
+        _itemDao.Setup(d => d.GetAllItems()).Returns([]);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("=== All Items ===");
+
+        _output.Verify(o => o.WriteLine("No items found.", ConsoleColor.Yellow), Times.Once);
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Once);
+
+        VerifyViewerNotCalled();
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_BrowseExistingItems_DisplaysCollection()
+    {
+        // Arrange
+        var items = CreateItems();
+
+        SetupChoices(1, 0);
+        SetupViewer(items);
+
+        _itemDao.Setup(d => d.GetAllItems()).Returns(items);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("=== All Items ===");
+        VerifyMessage($"Items found: {items.Count}");
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Once);
+
+        VerifyViewer(items);
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_BrowseExistingItems_UsesExpectedFormatting()
+    {
+        // Arrange
+        var items = CreateItems();
+
+        SetupChoices(1, 0);
+
+        _itemDao.Setup(d => d.GetAllItems()).Returns(items);
+
+        Func<Item, string>? displayFormatter = null;
+        Func<Item, ConsoleColor>? colorFormatter = null;
+
+        _input.Setup(i => i.Viewer(
+                items,
+                It.IsAny<Func<Item, string>>(),
+                "",
+                It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Callback<List<Item>, Func<Item, string>, string, Func<Item, ConsoleColor>?>(
+                (_, formatter, _, color) =>
+                {
+                    displayFormatter = formatter;
+                    colorFormatter = color;
+                })
+            .Returns((Item?)null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        Assert.IsNotNull(displayFormatter);
+        Assert.IsNotNull(colorFormatter);
+
+        Assert.AreEqual(
+            (Func<Item, string>)ColorfulToStringHelper.ItemToString,
+            displayFormatter);
+
+        Assert.AreEqual(
+            (Func<Item, ConsoleColor>)ColorfulToStringHelper.GetItemColor,
+            colorFormatter);
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Once);
+
+        VerifyViewer(items);
+        VerifyChoices(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_BrowseMultipleTimes_RetrievesCurrentCollection()
+    {
+        // Arrange
+        var firstCollection = new List<Item>
+        {
+            new Weapon { Id = 1, Name = "Iron Sword" }
+        };
+
+        var secondCollection = new List<Item>
+        {
+            new Weapon { Id = 1, Name = "Iron Sword" },
+            new Armor { Id = 2, Name = "Iron Helmet" }
+        };
+
+        SetupChoices(1, 1, 0);
+
+        SetupViewer(firstCollection);
+        SetupViewer(secondCollection);
+
+        _itemDao.SetupSequence(d => d.GetAllItems())
+            .Returns(firstCollection)
+            .Returns(secondCollection)
+            .Throws(new InvalidOperationException("Unexpected additional DAO query."));
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Items found: 1");
+        VerifyMessage("Items found: 2");
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Exactly(2));
+
+        VerifyViewer(firstCollection);
+        VerifyViewer(secondCollection);
+        VerifyChoices(3);
+        VerifyMenuHeading(3);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_BrowseExistingItems_DoesNotClearResultsBeforeNextMenu()
+    {
+        // Arrange
+        var items = CreateItems();
+        var operations = new List<string>();
+        var choices = new Queue<int>([1, 0]);
+
+        _itemDao.Setup(d => d.GetAllItems()).Returns(items);
+
+        _output.Setup(o => o.Clear())
+            .Callback(() => operations.Add("Clear"));
+
+        _input.Setup(i => i.ReadMenuChoice(4, true))
+            .Returns(() =>
+            {
+                operations.Add("ReadMenuChoice");
+
+                if (choices.Count == 0)
+                    throw new InvalidOperationException("Unexpected additional menu input.");
+
+                return choices.Dequeue();
+            });
+
+        _input.Setup(i => i.Viewer(
+                items,
+                It.IsAny<Func<Item, string>>(),
+                "",
+                It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Callback(() => operations.Add("Viewer"))
+            .Returns((Item?)null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Clear",
+                "ReadMenuChoice",
+                "Viewer",
+                "ReadMenuChoice",
+                "Clear"
+            },
+            operations.ToArray(),
+            "Browsing results should not be cleared before the next menu selection.");
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Once);
+
+        VerifyViewer(items);
+        VerifyChoices(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    #endregion
+
+    #region Search Tests
+
+    [TestMethod]
+    public void InventoryMainMenu_SearchMatchingName_DisplaysResults()
+    {
+        // Arrange
+        var items = new List<Item>
+        {
+            new Weapon { Id = 1, Name = "Iron Sword" },
+            new Weapon { Id = 2, Name = "Steel Sword" }
+        };
+
+        SetupChoices(2, 0);
+        SetupSearch("Sword");
+        SetupViewer(items);
+
+        _itemDao.Setup(d => d.GetItemsByName("Sword")).Returns(items);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("=== Items Matching [Sword] ===");
+        VerifyMessage("Items found: 2");
+
+        _itemDao.Verify(d => d.GetItemsByName("Sword"), Times.Once);
+
+        VerifySearch();
+        VerifyViewer(items);
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_SearchNoMatches_DisplaysMessage()
+    {
+        // Arrange
+        SetupChoices(2, 0);
+        SetupSearch("Missing");
+
+        _itemDao.Setup(d => d.GetItemsByName("Missing")).Returns([]);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("=== Items Matching [Missing] ===");
+
+        _output.Verify(o => o.WriteLine("No items found.", ConsoleColor.Yellow), Times.Once);
+
+        _itemDao.Verify(d => d.GetItemsByName("Missing"), Times.Once);
+
+        VerifySearch();
+        VerifyViewerNotCalled();
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_SearchCancelled_DoesNotQueryDao()
+    {
+        // Arrange
+        SetupChoices(2, 0);
+        SetupSearch(null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item search cancelled.");
+
+        VerifySearch();
+        VerifyViewerNotCalled();
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_SearchMultipleTimes_UsesCurrentSearchCriteria()
+    {
+        // Arrange
+        var swords = new List<Item>
+        {
+            new Weapon { Id = 1, Name = "Iron Sword" }
+        };
+
+        var helmets = new List<Item>
+        {
+            new Armor { Id = 2, Name = "Iron Helmet" }
+        };
+
+        SetupChoices(2, 2, 0);
+
+        _input.SetupSequence(i => i.ReadOptionalString("Enter item name to find", null))
+            .Returns("Sword")
+            .Returns("Helmet")
+            .Throws(new InvalidOperationException("Unexpected additional search input."));
+
+        _itemDao.Setup(d => d.GetItemsByName("Sword")).Returns(swords);
+        _itemDao.Setup(d => d.GetItemsByName("Helmet")).Returns(helmets);
+
+        SetupViewer(swords);
+        SetupViewer(helmets);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("=== Items Matching [Sword] ===");
+        VerifyMessage("=== Items Matching [Helmet] ===");
+        VerifyMessage("Items found: 1", 2);
+
+        _itemDao.Verify(d => d.GetItemsByName("Sword"), Times.Once);
+        _itemDao.Verify(d => d.GetItemsByName("Helmet"), Times.Once);
+
+        VerifySearch(2);
+        VerifyViewer(swords);
+        VerifyViewer(helmets);
+        VerifyChoices(3);
+        VerifyMenuHeading(3);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_SearchCancelledThenBrowse_DisplaysCollection()
+    {
+        // Arrange
+        var items = CreateItems();
+
+        SetupChoices(2, 1, 0);
+        SetupSearch(null);
+        SetupViewer(items);
+
+        _itemDao.Setup(d => d.GetAllItems()).Returns(items);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("Item search cancelled.");
+        VerifyMessage("=== All Items ===");
+        VerifyMessage($"Items found: {items.Count}");
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Once);
+
+        VerifySearch();
+        VerifyViewer(items);
+        VerifyChoices(3);
+        VerifyMenuHeading(3);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_BrowseThenSearch_DisplaysCorrectCollections()
+    {
+        // Arrange
+        var allItems = CreateItems();
+
+        var matchingItems = new List<Item>
+        {
+            allItems[0]
+        };
+
+        SetupChoices(1, 2, 0);
+        SetupSearch("Sword");
+
+        _itemDao.Setup(d => d.GetAllItems()).Returns(allItems);
+        _itemDao.Setup(d => d.GetItemsByName("Sword")).Returns(matchingItems);
+
+        SetupViewer(allItems);
+        SetupViewer(matchingItems);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        VerifyMessage("=== All Items ===");
+        VerifyMessage("=== Items Matching [Sword] ===");
+        VerifyMessage($"Items found: {allItems.Count}");
+        VerifyMessage("Items found: 1");
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Once);
+        _itemDao.Verify(d => d.GetItemsByName("Sword"), Times.Once);
+
+        VerifySearch();
+        VerifyViewer(allItems);
+        VerifyViewer(matchingItems);
+        VerifyChoices(3);
+        VerifyMenuHeading(3);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_SearchResults_DoesNotClearResultsBeforeNextMenu()
+    {
+        // Arrange
+        var items = new List<Item>
+        {
+            new Weapon { Id = 1, Name = "Iron Sword" }
+        };
+
+        var operations = new List<string>();
+        var choices = new Queue<int>([2, 0]);
+
+        _itemDao.Setup(d => d.GetItemsByName("Sword")).Returns(items);
+
+        _output.Setup(o => o.Clear())
+            .Callback(() => operations.Add("Clear"));
+
+        _input.Setup(i => i.ReadMenuChoice(4, true))
+            .Returns(() =>
+            {
+                operations.Add("ReadMenuChoice");
+
+                if (choices.Count == 0)
+                    throw new InvalidOperationException("Unexpected additional menu input.");
+
+                return choices.Dequeue();
+            });
+
+        _input.Setup(i => i.ReadOptionalString("Enter item name to find", null))
+            .Returns(() =>
+            {
+                operations.Add("Search");
+                return "Sword";
+            });
+
+        _input.Setup(i => i.Viewer(
+                items,
+                It.IsAny<Func<Item, string>>(),
+                "",
+                It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Callback(() => operations.Add("Viewer"))
+            .Returns((Item?)null);
+
+        // Act
+        _menu.InventoryMainMenu();
+
+        // Assert
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Clear",
+                "ReadMenuChoice",
+                "Search",
+                "Viewer",
+                "ReadMenuChoice",
+                "Clear"
+            },
+            operations.ToArray(),
+            "Search results should not be cleared before the next menu selection.");
+
+        _itemDao.Verify(d => d.GetItemsByName("Sword"), Times.Once);
+
+        VerifySearch();
+        VerifyViewer(items);
+        VerifyChoices(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    #endregion
+
+    #region Exception Handling Tests
+
+    [TestMethod]
+    public void InventoryMainMenu_BrowseDaoFailure_PropagatesException()
+    {
+        // Arrange
+        SetupChoices(1);
+
+        var expectedException = new InvalidOperationException("Database unavailable.");
+
+        _itemDao.Setup(d => d.GetAllItems()).Throws(expectedException);
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _menu.InventoryMainMenu());
+
+        // Assert
+        Assert.AreSame(expectedException, exception);
+
+        _itemDao.Verify(d => d.GetAllItems(), Times.Once);
+
+        VerifyViewerNotCalled();
+        VerifyChoices(1);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void InventoryMainMenu_SearchDaoFailure_PropagatesException()
+    {
+        // Arrange
+        SetupChoices(2);
+        SetupSearch("Sword");
+
+        var expectedException = new InvalidOperationException("Database unavailable.");
+
+        _itemDao.Setup(d => d.GetItemsByName("Sword")).Throws(expectedException);
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _menu.InventoryMainMenu());
+
+        // Assert
+        Assert.AreSame(expectedException, exception);
+
+        _itemDao.Verify(d => d.GetItemsByName("Sword"), Times.Once);
+
+        VerifySearch();
+        VerifyViewerNotCalled();
+        VerifyChoices(1);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    #endregion
+
+    #region Helpers
+
+    private void SetupChoices(params int[] choices)
+    {
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(4, true));
+
+        foreach (int choice in choices)
+            sequence.Returns(choice);
+
+        sequence.Throws(new InvalidOperationException("Unexpected additional menu input."));
+    }
+
+    private void VerifyChoices(int count)
+    {
+        _input.Verify(i => i.ReadMenuChoice(4, true), Times.Exactly(count));
+    }
+
+    private void SetupSearch(string? name)
+    {
+        _input.Setup(i => i.ReadOptionalString("Enter item name to find", null))
+            .Returns(name);
+    }
+
+    private void VerifySearch(int count = 1)
+    {
+        _input.Verify(i => i.ReadOptionalString("Enter item name to find", null), Times.Exactly(count));
+    }
+
+    private void SetupViewer(List<Item> items)
+    {
+        _input.Setup(i => i.Viewer(
+                items,
+                It.IsAny<Func<Item, string>>(),
+                "",
+                It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Returns((Item?)null);
+    }
+
+    private void VerifyViewer(List<Item> items)
+    {
+        _input.Verify(i => i.Viewer(
+                items,
+                It.IsAny<Func<Item, string>>(),
+                "",
+                It.IsAny<Func<Item, ConsoleColor>?>()), Times.Once);
+    }
+
+    private void VerifyViewerNotCalled()
+    {
+        _input.Verify(i => i.Viewer(
+                It.IsAny<List<Item>>(),
+                It.IsAny<Func<Item, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Item, ConsoleColor>?>()), Times.Never);
+    }
+
+    private void VerifyMenuHeading(int count)
+    {
+        _output.Verify(o => o.WriteLine(
+            "\n=== Inventory Management ===",
+            ConsoleColor.Cyan), Times.Exactly(count));
+    }
+
+    private void VerifyMessage(string expected, int count = 1)
+    {
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.Contains(expected)),
+            It.IsAny<ConsoleColor>()), Times.Exactly(count));
+    }
+
+    private void VerifyNoUnexpectedCalls()
+    {
+        _input.VerifyNoOtherCalls();
+        _itemDao.VerifyNoOtherCalls();
+        _playerDao.VerifyNoOtherCalls();
+        _inventoryDao.VerifyNoOtherCalls();
+    }
+
+    private static List<Item> CreateItems()
+    {
+        return
+        [
+            new Weapon { Id = 1, Name = "Iron Sword" },
+            new Armor { Id = 2, Name = "Iron Helmet" },
+            new Consumable { Id = 3, Name = "Health Potion" },
+            new Valuable { Id = 4, Name = "Ruby" }
+        ];
+    }
+
+    #endregion
+}

@@ -42,7 +42,7 @@ public partial class AdventureServiceSuccessTests
     private CombatItemHelper _itemHelper = null!;
     private CraftMenu _craftMenu = null!;
 
-    private global::ConsoleGame.Services.AdventureService _service = null!;
+    private AdventureService _service = null!;
     private Player? _createdPlayer;
 
     [TestInitialize]
@@ -119,14 +119,13 @@ public partial class AdventureServiceSuccessTests
             .Returns(true);
     }
 
-    private global::ConsoleGame.Services.AdventureService CreateAdventureService(
+    private AdventureService CreateAdventureService(
         PlayerHelper playerHelper,
         FloorProgressionService progressionService,
         ILootService lootService,
         CampaignService campaignService)
     {
         var recipeDao = Mock.Of<IRecipeDao>();
-        var ingredientDao = Mock.Of<IIngredientDao>();
 
         _equipmentHelper = new EquipmentHelper(
             _input.Object,
@@ -154,7 +153,6 @@ public partial class AdventureServiceSuccessTests
             recipeDao, NullLogger<MerchantHelper>.Instance);
 
         var recipeMenu = new RecipeMenu(
-            ingredientDao,
             recipeDao,
             _input.Object,
             _output.Object);
@@ -166,7 +164,7 @@ public partial class AdventureServiceSuccessTests
             Mock.Of<ICraftingService>(),
             recipeMenu);
 
-        return new global::ConsoleGame.Services.AdventureService(
+        return new AdventureService(
             _output.Object,
             _input.Object,
             playerHelper,
@@ -181,7 +179,7 @@ public partial class AdventureServiceSuccessTests
             campaignService,
             _craftMenu,
             _scalingService.Object,
-            NullLogger<global::ConsoleGame.Services.AdventureService>.Instance);
+            NullLogger<AdventureService>.Instance);
     }
 
     private Floor CreateFloor(int level)
@@ -214,7 +212,7 @@ public partial class AdventureServiceSuccessTests
 
         Assert.IsNotNull(_createdPlayer);
 
-        var sessionField = typeof(global::ConsoleGame.Services.AdventureService).GetField(
+        var sessionField = typeof(AdventureService).GetField(
             "_session",
             BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -368,7 +366,7 @@ public partial class AdventureServiceSuccessTests
         _input.Setup(i => i.ConfirmAction("Quit Adventure")).Returns(true);
 
         Assert.IsTrue(_service.SetUpAdventure());
-        var field = typeof(global::ConsoleGame.Services.AdventureService).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic);
+        var field = typeof(AdventureService).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.IsNotNull(field);
         var session = field.GetValue(_service) as GameSession;
         Assert.IsNotNull(session);

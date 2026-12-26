@@ -319,7 +319,6 @@ public class AdventureServiceLoggingTests
         var output = _outputManagerMock.Object;
         var random = _randomProviderMock.Object;
         var recipeDao = new Mock<IRecipeDao>().Object;
-        var ingredientDao = new Mock<IIngredientDao>().Object;
 
         // These concrete helpers are non-virtual. Use real instances with
         // mocked external dependencies and silent loggers to isolate the SUT.
@@ -333,7 +332,7 @@ public class AdventureServiceLoggingTests
         var combatSkillHelper = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
         var combatHelper = new CombatHelper(input, output, combatItemHelper, roundCoordinator, combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         var merchantHelper = new MerchantHelper(input, output, random, recipeDao, NullLogger<MerchantHelper>.Instance);
-        var recipeMenu = new RecipeMenu(ingredientDao, recipeDao, input, output);
+        var recipeMenu = new RecipeMenu(recipeDao, input, output);
         var craftMenu = new CraftMenu(output, input, recipeDao, new Mock<ICraftingService>().Object, recipeMenu);
         var campaignService = new CampaignService(playerHelper, NullLogger<CampaignService>.Instance);
         var floorProgressionService = new FloorProgressionService(_floorFactoryMock.Object, _lootServiceMock.Object, NullLogger<FloorProgressionService>.Instance, _scalingProfileMock.Object);
@@ -457,7 +456,7 @@ public class AdventureServiceLoggingTests
     {
         Assert.IsNotNull(_createdCampaignPlayer, "The campaign player was not created.");
 
-        return _createdCampaignPlayer!;
+        return _createdCampaignPlayer;
     }
 
     private void AssertAdvancementFailure(Exception exception, bool failDuringRewardCollection = false)
