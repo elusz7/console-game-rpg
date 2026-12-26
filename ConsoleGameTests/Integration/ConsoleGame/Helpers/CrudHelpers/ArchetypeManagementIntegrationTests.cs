@@ -339,39 +339,72 @@ public class ArchetypeManagementIntegrationTests
     }
 
     [TestMethod]
-    public void EditArchetype_DatabaseRejectsUpdate_RestoresTrackedValuesAndPersistedDefinition()
+    public void EditArchetype_DatabaseRejectsUpdate_RestoresDefinitionAndClearsChangeTracker()
     {
+        // Arrange
         var archetype = SeedDefinition();
         int id = archetype.Id;
+
         _context.ChangeTracker.Clear();
 
         // Produce a genuine relational save failure without changing production mappings.
         _context.Database.ExecuteSqlRaw("""
-            CREATE TRIGGER RejectArchetypeResourceName
-            BEFORE UPDATE ON Archetypes
-            WHEN NEW.ResourceName = 'Rejected'
-            BEGIN
-                SELECT RAISE(ABORT, 'Rejected test update');
-            END;
-            """);
+                                        CREATE TRIGGER RejectArchetypeResourceName
+                                        BEFORE UPDATE ON Archetypes
+                                        WHEN NEW.ResourceName = 'Rejected'
+                                        BEGIN
+                                            SELECT RAISE(ABORT, 'Rejected test update');
+                                        END;
+                                        """);
 
-        SetupSelection("edit", id);
+        Archetype? selectedArchetype = null;
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                "Select an archetype to edit",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((List<Archetype> items,
+                Func<Archetype, string> _,
+                string _,
+                Func<Archetype, ConsoleColor>? _) =>
+            {
+                selectedArchetype = items.Single(a => a.Id == id);
+                return selectedArchetype;
+            });
+
         SetupEditChoices(12, 3, 9, 12);
         SetupText("Enter new resource name", "Rejected");
         SetupText("Enter new max resource", "4");
-        _input.Setup(i => i.ConfirmAction(SavePrompt(archetype))).Returns(true);
 
-        // Unexpected provider errors should propagate, but the staged mutation must be restored.
-        Assert.ThrowsException<DbUpdateException>(() => _management.EditArchetype());
+        _input.Setup(i => i.ConfirmAction(SavePrompt(archetype)))
+            .Returns(true);
 
-        var tracked = _context.Archetypes.Local.Single(a => a.Id == id);
-        AssertOriginal(tracked);
+        // Act
+        Assert.ThrowsException<DbUpdateException>(() =>
+            _management.EditArchetype());
 
-        // The trigger remains active. A later save may write the original values,
-        // but must never retry the rejected staged values.
+        // Assert: management restores the original in-memory definition.
+        Assert.IsNotNull(selectedArchetype);
+        AssertOriginal(selectedArchetype);
+
+        // The DAO clears tracking following a failed persistence operation.
+        Assert.AreEqual(
+            EntityState.Detached,
+            _context.Entry(selectedArchetype).State);
+
+        Assert.IsFalse(_context.ChangeTracker.Entries().Any());
+        Assert.IsFalse(_context.ChangeTracker.HasChanges());
+
+        // The trigger remains active. A later save must not retry the rejected values.
         _context.SaveChanges();
+
         using var verification = OpenVerificationContext();
-        AssertOriginal(verification.Archetypes.Single(a => a.Id == id));
+
+        var persisted = verification.Archetypes.Single(a => a.Id == id);
+
+        AssertOriginal(persisted);
+
         VerifyMessage("updated successfully", ConsoleColor.Green, 0);
     }
 
@@ -495,7 +528,8 @@ public class ArchetypeManagementIntegrationTests
         Assert.AreEqual(id, verification.Players.Single(p => p.Id == playerId).ArchetypeId);
         Assert.AreEqual(id, verification.Skills.Single(s => s.Id == skillId).ArchetypeId);
         Assert.IsTrue(verification.Inventories.Any(i => i.Id == inventoryId && i.PlayerId == playerId));
-        VerifyMessage("Archetype deletion failed: An archetype assigned to a player cannot be deleted.", ConsoleColor.Red);
+        VerifyMessage("Archetype deletion failed: An archetype assigned to a player cannot be deleted.",
+            ConsoleColor.Red);
         VerifyMessage("deleted successfully", ConsoleColor.Green, 0);
     }
 
@@ -522,7 +556,8 @@ public class ArchetypeManagementIntegrationTests
 
     private GameContext OpenVerificationContext() => new(_options);
 
-    private Archetype SeedDefinition(ArchetypeType type = ArchetypeType.Martial, string name = "Original", bool isCore = false)
+    private Archetype SeedDefinition(ArchetypeType type = ArchetypeType.Martial, string name = "Original",
+        bool isCore = false)
     {
         var archetype = new Archetype(24, 5)
         {
@@ -536,7 +571,8 @@ public class ArchetypeManagementIntegrationTests
             DefenseMultiplier = 0.4M, ResistanceMultiplier = 0.3M, SpeedMultiplier = 0.2M,
             ResourceMultiplier = 0.6M, RecoveryGrowth = 0.7M
         };
-        _dao.AddArchetype(archetype);
+        _context.Archetypes.Add(archetype);
+        _context.SaveChanges();
         return archetype;
     }
 
@@ -611,8 +647,12 @@ public class ArchetypeManagementIntegrationTests
                 items.Single(a => a.Id == archetypeId));
     }
 
-    private static string SavePrompt(Archetype archetype) => $"saving changes to archetype [{archetype.Name}] (ID: {archetype.Id})";
-    private static string DeletePrompt(Archetype archetype) => $"deletion of archetype [{archetype.Name}] (ID: {archetype.Id})";
+    private static string SavePrompt(Archetype archetype) =>
+        $"saving changes to archetype [{archetype.Name}] (ID: {archetype.Id})";
+
+    private static string DeletePrompt(Archetype archetype) =>
+        $"deletion of archetype [{archetype.Name}] (ID: {archetype.Id})";
+
     private static string Number(decimal value) => value.ToString(CultureInfo.CurrentCulture);
 
     private void VerifyMessage(string message, ConsoleColor color = ConsoleColor.White, int count = 1) =>

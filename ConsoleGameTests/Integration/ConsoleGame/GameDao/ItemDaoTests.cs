@@ -1,6 +1,8 @@
 ﻿using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.Runes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -41,7 +43,7 @@ public class ItemDaoTests
     public void Initialize()
     {
         // Create and open an isolated in-memory SQLite database.
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
 
         // Configure the real GameContext to use SQLite.
@@ -72,6 +74,16 @@ public class ItemDaoTests
         item.IsCore = true;
 
         return item;
+    }
+
+    private void SeedCoreItem(Item item)
+    {
+        // Core definitions are created through trusted database initialization,
+        // not through the administrative DAO.
+        Assert.IsTrue(item.IsCore, "The fixture must be marked as core.");
+
+        _context.Items.Add(item);
+        _context.SaveChanges();
     }
 
     [TestMethod]
@@ -328,25 +340,30 @@ public class ItemDaoTests
     }
 
     [TestMethod]
-    public void UpdateItem_PersistsIsCoreChanges()
+    public void UpdateItem_CustomFlagChangedToTrue_RejectsModification()
     {
         // Arrange
         var item = CreateItem("Test Item", 1, 10, TestItemType.Valuable);
         _itemDao.AddItem(item);
-        _context.SaveChanges();
-
-        Assert.IsFalse(item.IsCore);
+        int itemId = item.Id;
 
         item.IsCore = true;
+        item.Name = "Rejected Item";
 
         // Act
-        _itemDao.UpdateItem(item);
-        _context.ChangeTracker.Clear();
-
-        var result = _context.Items.Single(i => i.Id == item.Id);
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _itemDao.UpdateItem(item));
 
         // Assert
-        Assert.IsTrue(result.IsCore);
+        Assert.AreEqual("Custom items cannot be converted into core game items.", exception.Message);
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var result = _context.Items.Single(i => i.Id == itemId);
+
+        Assert.IsFalse(result.IsCore);
+        Assert.AreEqual("Test Item", result.Name);
     }
 
     [TestMethod]
@@ -372,7 +389,7 @@ public class ItemDaoTests
         var item = CreateItem("Core Item", 1, 10, TestItemType.Valuable);
         item.IsCore = true;
 
-        _itemDao.AddItem(item);
+        SeedCoreItem(item);
 
         var itemId = item.Id;
 
@@ -381,6 +398,7 @@ public class ItemDaoTests
 
         Assert.AreEqual("Core game items cannot be deleted.", exception.Message);
 
+        _context.SaveChanges();
         _context.ChangeTracker.Clear();
 
         var result = _context.Items.SingleOrDefault(i => i.Id == itemId);
@@ -390,6 +408,290 @@ public class ItemDaoTests
         Assert.IsTrue(result.IsCore);
         Assert.AreEqual("Core Item", result.Name);
     }
+
+    #region Core definition protection and write contracts
+
+    [DataTestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    [DataRow(TestItemType.Consumable)]
+    [DataRow(TestItemType.Valuable)]
+    public void AddItem_CoreItem_RejectsCreation(TestItemType type)
+    {
+        var item = CreateCoreItem("Core Item", 1, 10, type);
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _itemDao.AddItem(item));
+
+        Assert.AreEqual("Core game items cannot be created through administration.", exception.Message);
+        _context.SaveChanges();
+        Assert.AreEqual(0, _context.Items.Count());
+    }
+
+    [DataTestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    [DataRow(TestItemType.Consumable)]
+    [DataRow(TestItemType.Valuable)]
+    public void UpdateItem_CoreItem_RejectsModification(TestItemType type)
+    {
+        var item = CreateCoreItem("Core Item", 1, 10, type);
+        SeedCoreItem(item);
+        int itemId = item.Id;
+        decimal originalValue = item.Value;
+
+        item.Name = "Rejected Item";
+        item.Value = 99M;
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _itemDao.UpdateItem(item));
+
+        Assert.AreEqual("Core game items cannot be modified.", exception.Message);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Items.Single(i => i.Id == itemId);
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual("Core Item", persisted.Name);
+        Assert.AreEqual(originalValue, persisted.Value);
+    }
+
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void UpdateItem_CoreFlagChangedToFalse_RejectsModification(bool detached)
+    {
+        var item = CreateCoreItem("Core Item", 1, 10, TestItemType.Weapon);
+        SeedCoreItem(item);
+        int itemId = item.Id;
+
+        if (detached)
+            _context.ChangeTracker.Clear();
+
+        item.IsCore = false;
+        item.Name = "Rejected Item";
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _itemDao.UpdateItem(item));
+
+        Assert.AreEqual("Core game items cannot be modified.", exception.Message);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Items.Single(i => i.Id == itemId);
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual("Core Item", persisted.Name);
+    }
+
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DeleteItem_CoreFlagChangedToFalse_RejectsDeletion(bool detached)
+    {
+        var item = CreateCoreItem("Core Item", 1, 10, TestItemType.Weapon);
+        SeedCoreItem(item);
+        int itemId = item.Id;
+
+        if (detached)
+            _context.ChangeTracker.Clear();
+
+        item.IsCore = false;
+        item.Name = "Rejected Item";
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _itemDao.DeleteItem(item));
+
+        Assert.AreEqual("Core game items cannot be deleted.", exception.Message);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Items.Single(i => i.Id == itemId);
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual("Core Item", persisted.Name);
+    }
+
+    [TestMethod]
+    public void UpdateItem_RejectedCoreModification_DoesNotLeakThroughLaterSaveChanges()
+    {
+        var item = CreateCoreItem("Core Item", 1, 10, TestItemType.Weapon);
+        SeedCoreItem(item);
+        int itemId = item.Id;
+        decimal originalValue = item.Value;
+
+        item.Name = "Rejected Item";
+        item.Value = 99M;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _itemDao.UpdateItem(item));
+
+        // Exercise a successful subsequent administrative save in the same context.
+        var custom = CreateItem("Custom Item", 1, 10, TestItemType.Armor);
+        _itemDao.AddItem(custom);
+
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Items.Single(i => i.Id == itemId);
+        Assert.AreEqual("Core Item", persisted.Name);
+        Assert.AreEqual(originalValue, persisted.Value);
+        Assert.IsTrue(persisted.IsCore);
+        Assert.IsTrue(_context.Items.Any(i => i.Id == custom.Id && !i.IsCore));
+        Assert.AreEqual(2, _context.Items.Count());
+    }
+
+    [DataTestMethod]
+    [DataRow("add")]
+    [DataRow("update")]
+    [DataRow("delete")]
+    public void AdministrativeWrite_WithPendingUnrelatedCoreMutation_RejectsEntireSave(string operation)
+    {
+        var core = CreateCoreItem("Core Item", 1, 10, TestItemType.Weapon);
+        SeedCoreItem(core);
+        int coreId = core.Id;
+        decimal originalValue = core.Value;
+
+        var custom = CreateItem("Custom Item", 1, 10, TestItemType.Armor);
+        _itemDao.AddItem(custom);
+        int customId = custom.Id;
+
+        // The target of the administrative operation is custom, but a different
+        // protected row has also been modified in this context.
+        core.IsCore = false;
+        core.Value = 99M;
+
+        Action write = operation switch
+        {
+            "add" => () => _itemDao.AddItem(CreateItem("New Item", 1, 10, TestItemType.Valuable)),
+            "update" => () =>
+            {
+                custom.Name = "Rejected Update";
+                _itemDao.UpdateItem(custom);
+            },
+            "delete" => () => _itemDao.DeleteItem(custom),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+
+        Assert.ThrowsException<InvalidOperationException>(write);
+
+        // Do not clear tracking ourselves before the subsequent save.
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persistedCore = _context.Items.Single(i => i.Id == coreId);
+        Assert.IsTrue(persistedCore.IsCore);
+        Assert.AreEqual(originalValue, persistedCore.Value);
+
+        var persistedCustom = _context.Items.Single(i => i.Id == customId);
+        Assert.AreEqual("Custom Item", persistedCustom.Name);
+        Assert.AreEqual(2, _context.Items.Count());
+    }
+
+    [TestMethod]
+    public void DeleteItem_RejectedCoreDeletion_PreservesRuneAttachments()
+    {
+        // Seed a deliberately protected equipment row with an attachment
+        // to prove rejected administrative deletion cannot consume the rune.
+        var weapon = (Weapon)CreateCoreItem("Core Sword", 1, 10, TestItemType.Weapon);
+        var inventory = CreateInventory(100);
+        inventory.Capacity = 100M;
+        inventory.Items.Add(weapon);
+
+        var player = CreatePlayer("Hero",
+            CreateArchetype("Warrior", ArchetypeType.Martial), inventory);
+
+        _context.Players.Add(player);
+        _context.SaveChanges();
+
+        var rune = CreateRune("Fire Rune", 2, ElementType.Fire,
+            RarityLevel.Common, TestRuneType.Weapon);
+
+        var stack = new InventoryRune
+        {
+            Inventory = inventory,
+            Rune = rune,
+            Tier = 1,
+            Quantity = 2
+        };
+        _context.InventoryRunes.Add(stack);
+        _context.SaveChanges();
+
+        var attachment = new EquippedRune
+        {
+            InventoryId = stack.InventoryId,
+            RuneId = stack.RuneId,
+            Tier = stack.Tier,
+            InventoryRune = stack,
+            Weapon = weapon
+        };
+        _context.EquippedRunes.Add(attachment);
+        _context.SaveChanges();
+
+        int weaponId = weapon.Id;
+        int inventoryId = inventory.Id;
+        int runeId = rune.Id;
+        int attachmentId = attachment.Id;
+        _context.ChangeTracker.Clear();
+
+        var selected = _context.Items.OfType<Weapon>().Single(w => w.Id == weaponId);
+        selected.IsCore = false;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _itemDao.DeleteItem(selected));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persistedWeapon = _context.Items.OfType<Weapon>().Single(w => w.Id == weaponId);
+        Assert.IsTrue(persistedWeapon.IsCore);
+        Assert.AreEqual(inventoryId, persistedWeapon.InventoryId);
+        var persistedStack = _context.InventoryRunes.Include(r => r.EquippedRunes)
+            .Single(r => r.InventoryId == inventoryId && r.RuneId == runeId && r.Tier == 1);
+
+        Assert.AreEqual(2, persistedStack.Quantity);
+        Assert.AreEqual(attachmentId, persistedStack.EquippedRunes.Single().Id);
+        Assert.AreEqual(weaponId, persistedStack.EquippedRunes.Single().WeaponId);
+        Assert.IsTrue(_context.Runes.Any(r => r.Id == runeId));
+    }
+
+    [TestMethod]
+    public void UpdateItem_UnsavedItem_RejectsImplicitInsertion()
+    {
+        var item = CreateItem("Unsaved Item", 1, 10, TestItemType.Weapon);
+
+        Assert.AreEqual(0, item.Id);
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _itemDao.UpdateItem(item));
+
+        _context.SaveChanges();
+        Assert.AreEqual(0, _context.Items.Count());
+    }
+
+    [TestMethod]
+    public void UpdateItem_MissingPersistedItem_RejectsModification()
+    {
+        var item = CreateItem("Missing Item", 1, 10, TestItemType.Weapon);
+        item.Id = 999;
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _itemDao.UpdateItem(item));
+
+        Assert.AreEqual("Item 999 could not be found.", exception.Message);
+        _context.SaveChanges();
+        Assert.AreEqual(0, _context.Items.Count());
+    }
+
+    [TestMethod]
+    public void DeleteItem_MissingPersistedItem_RejectsDeletion()
+    {
+        var item = CreateItem("Missing Item", 1, 10, TestItemType.Weapon);
+        item.Id = 999;
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _itemDao.DeleteItem(item));
+
+        Assert.AreEqual("Item 999 could not be found.", exception.Message);
+        _context.SaveChanges();
+        Assert.AreEqual(0, _context.Items.Count());
+    }
+
+    #endregion
 
     [TestMethod]
     public void GetItemsByName_ReturnsMatchingItems()
@@ -640,7 +942,7 @@ public class ItemDaoTests
 
         _itemDao.AddItem(nonCoreItem1);
         _itemDao.AddItem(nonCoreItem2);
-        _itemDao.AddItem(coreItem);
+        SeedCoreItem(coreItem);
 
         // Act
         var result = _itemDao.GetAllNonCoreItems();
@@ -743,8 +1045,8 @@ public class ItemDaoTests
         coreItem1.IsCore = true;
         coreItem2.IsCore = true;
 
-        _itemDao.AddItem(coreItem1);
-        _itemDao.AddItem(coreItem2);
+        SeedCoreItem(coreItem1);
+        SeedCoreItem(coreItem2);
 
         // Act
         var result = _itemDao.GetAllNonCoreItems();
@@ -1026,11 +1328,11 @@ public class ItemDaoTests
         TestItemType type)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem("Below Minimum", 4, 10, type));
-        _itemDao.AddItem(CreateCoreItem("Minimum Level", 5, 10, type));
-        _itemDao.AddItem(CreateCoreItem("Middle Level", 7, 10, type));
-        _itemDao.AddItem(CreateCoreItem("Maximum Level", 10, 10, type));
-        _itemDao.AddItem(CreateCoreItem("Above Maximum", 11, 10, type));
+        SeedCoreItem(CreateCoreItem("Below Minimum", 4, 10, type));
+        SeedCoreItem(CreateCoreItem("Minimum Level", 5, 10, type));
+        SeedCoreItem(CreateCoreItem("Middle Level", 7, 10, type));
+        SeedCoreItem(CreateCoreItem("Maximum Level", 10, 10, type));
+        SeedCoreItem(CreateCoreItem("Above Maximum", 11, 10, type));
 
         _context.ChangeTracker.Clear();
 
@@ -1059,19 +1361,19 @@ public class ItemDaoTests
     public void GetItemsAvailableAtLevel_WithoutFunctionalItems_ReturnsValuablesAtOrBelowLevel()
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Low Level Gem", 1, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Gem", 7, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Recent Gem", 15, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Current Gem", 20, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Gem", 21, 10, TestItemType.Valuable));
 
         _context.ChangeTracker.Clear();
@@ -1106,10 +1408,10 @@ public class ItemDaoTests
         TestItemType type)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Current Item", 10, 10, type));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Item", 11, 10, type));
 
         _context.ChangeTracker.Clear();
@@ -1132,7 +1434,7 @@ public class ItemDaoTests
         TestItemType type)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem("Core Item", 10, 10, type));
+        SeedCoreItem(CreateCoreItem("Core Item", 10, 10, type));
 
         _itemDao.AddItem(CreateItem("Non-Core Item", 10, 10, type));
 
@@ -1153,37 +1455,37 @@ public class ItemDaoTests
         // Arrange
 
         // Eligible functional items.
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Eligible Weapon", 7, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Eligible Armor", 5, 10, TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Eligible Consumable", 10, 10, TestItemType.Consumable));
 
         // Valuables inside and below the permitted range.
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Valuable", 1, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Current Valuable", 10, 10, TestItemType.Valuable));
 
         // Functional items below the permitted range.
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Weapon", 4, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Armor", 4, 10, TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Consumable", 4, 10, TestItemType.Consumable));
 
         // Items above the requested level.
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Weapon", 11, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Valuable", 11, 10, TestItemType.Valuable));
 
         // Non-core items.
@@ -1235,19 +1537,19 @@ public class ItemDaoTests
         int level)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Starting Weapon", 1, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Starting Armor", 1, 10, TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Starting Consumable", 1, 10, TestItemType.Consumable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Starting Valuable", 1, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Weapon", level + 1, 10, TestItemType.Weapon));
 
         _context.ChangeTracker.Clear();
@@ -1283,16 +1585,16 @@ public class ItemDaoTests
     public void GetItemsAvailableAtLevel_NoItemsQualify_ReturnsEmptyList()
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Weapon", 1, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Armor", 4, 10, TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Consumable", 11, 10, TestItemType.Consumable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Valuable", 15, 10, TestItemType.Valuable));
 
         _context.ChangeTracker.Clear();
@@ -1351,13 +1653,13 @@ public class ItemDaoTests
         TestItemType type)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Negative Level Item", -1, 10, type));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Zero Level Item", 0, 10, type));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Valid Item", 1, 10, type));
 
         _context.ChangeTracker.Clear();
@@ -1378,7 +1680,7 @@ public class ItemDaoTests
         var item = CreateCoreItem(
             "Core Weapon", 5, 20, TestItemType.Weapon);
 
-        _itemDao.AddItem(item);
+        SeedCoreItem(item);
 
         var itemId = item.Id;
         var originalValue = item.Value;
@@ -1413,7 +1715,7 @@ public class ItemDaoTests
     public void GetItemsAvailableAtLevel_ReturnsUntrackedCoreTemplates()
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Core Weapon", 5, 10, TestItemType.Weapon));
 
         _context.ChangeTracker.Clear();
@@ -1441,16 +1743,16 @@ public class ItemDaoTests
         TestItemType type)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Item", 10, 10, type));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Eligible Item 1", 15, 10, type));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Eligible Item 2", 17, 10, type));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Highest Level Item", 19, 10, type));
 
         _context.ChangeTracker.Clear();
@@ -1493,19 +1795,19 @@ public class ItemDaoTests
         // Arrange
         for (int level = 1; level <= 19; level++)
         {
-            _itemDao.AddItem(CreateCoreItem(
+            SeedCoreItem(CreateCoreItem(
                 $"Weapon Level {level}",
                 level,
                 10,
                 TestItemType.Weapon));
 
-            _itemDao.AddItem(CreateCoreItem(
+            SeedCoreItem(CreateCoreItem(
                 $"Armor Level {level}",
                 level,
                 10,
                 TestItemType.Armor));
 
-            _itemDao.AddItem(CreateCoreItem(
+            SeedCoreItem(CreateCoreItem(
                 $"Consumable Level {level}",
                 level,
                 10,
@@ -1558,32 +1860,32 @@ public class ItemDaoTests
     public void GetItemsAvailableAtLevel_BeyondMaximumLevel_StillIncludesEligibleValuables()
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Old Weapon", 10, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Highest Weapon", 19, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Highest Armor", 19, 10, TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Highest Consumable", 19, 10,
             TestItemType.Consumable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Common Gem", 1, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Rare Gem", 10, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Epic Gem", 19, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Legendary Gem", 25, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Future Gem", 26, 10, TestItemType.Valuable));
 
         _context.ChangeTracker.Clear();
@@ -1631,13 +1933,13 @@ public class ItemDaoTests
         TestItemType nonCoreType)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Core Weapon", 15, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Core Armor", 17, 10, TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Core Consumable", 19, 10,
             TestItemType.Consumable));
 
@@ -1687,17 +1989,17 @@ public class ItemDaoTests
         int valuableLevel)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Core Weapon", 15, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Core Armor", 17, 10, TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Core Consumable", 19, 10,
             TestItemType.Consumable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "High Level Gem",
             valuableLevel,
             10,
@@ -1778,19 +2080,19 @@ public class ItemDaoTests
         int expectedCount)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Common Gem", 1, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Uncommon Gem", 5, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Rare Gem", 10, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Epic Gem", 19, 10, TestItemType.Valuable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Legendary Gem", 25, 10, TestItemType.Valuable));
 
         var nonCoreValuable = CreateItem(
@@ -1846,27 +2148,27 @@ public class ItemDaoTests
         int requestedLevel)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Excluded Weapon", 13, 10,
             TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Minimum Level Weapon", 14, 10,
             TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "High Level Weapon", 19, 10,
             TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "High Level Armor", 19, 10,
             TestItemType.Armor));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "High Level Consumable", 19, 10,
             TestItemType.Consumable));
 
-        _itemDao.AddItem(CreateCoreItem(
+        SeedCoreItem(CreateCoreItem(
             "Common Gem", 1, 10,
             TestItemType.Valuable));
 
@@ -1910,13 +2212,13 @@ public class ItemDaoTests
     public void GetItemsAvailableAtLevel_Valuables_PreservesSevenLevelWindow(int requestedLevel)
     {
         // Arrange
-        _itemDao.AddItem(CreateCoreItem("Highest Weapon", 19, 10, TestItemType.Weapon));
+        SeedCoreItem(CreateCoreItem("Highest Weapon", 19, 10, TestItemType.Weapon));
 
-        _itemDao.AddItem(CreateCoreItem("Below Minimum Gem", 11, 10, TestItemType.Valuable));
-        _itemDao.AddItem(CreateCoreItem("Minimum Level Gem", 12, 10, TestItemType.Valuable));
-        _itemDao.AddItem(CreateCoreItem("Older Gem", 13, 10, TestItemType.Valuable));
-        _itemDao.AddItem(CreateCoreItem("Middle Level Gem", 15, 10, TestItemType.Valuable));
-        _itemDao.AddItem(CreateCoreItem("Highest Level Gem", 19, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Below Minimum Gem", 11, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Minimum Level Gem", 12, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Older Gem", 13, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Middle Level Gem", 15, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Highest Level Gem", 19, 10, TestItemType.Valuable));
 
         _context.ChangeTracker.Clear();
 
@@ -1943,6 +2245,4 @@ public class ItemDaoTests
         Assert.IsTrue(result.All(item => item.IsCore));
         Assert.IsFalse(result.Any(item => item.Name == "Below Minimum Gem"));
     }
-    
-    
 }

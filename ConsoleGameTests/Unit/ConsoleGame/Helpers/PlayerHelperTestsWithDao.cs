@@ -243,21 +243,30 @@ public class PlayerHelperTestsWithDao
     private Archetype SeedArchetype()
     {
         var definition = CreateArchetype("Campaign Warrior", ArchetypeType.Martial, 20);
+
         definition.IsCore = true;
-        definition.AttackBonus = 10m;
-        definition.DefenseBonus = 5m;
-        definition.ResistanceBonus = 4m;
-        definition.Speed = 3m;
+        definition.AttackBonus = 10M;
+        definition.DefenseBonus = 5M;
+        definition.ResistanceBonus = 4M;
+        definition.Speed = 3M;
+
         var basic = CreateSkill("Strike", TestSkillType.Martial);
         var ultimate = CreateSkill("Final Strike", TestSkillType.Ultimate);
         var locked = CreateSkill("Future Strike", TestSkillType.Martial);
+
         ultimate.RequiredLevel = 3;
         locked.RequiredLevel = 8;
+
         definition.Skills.Add(basic);
         definition.Skills.Add(ultimate);
         definition.Skills.Add(locked);
-        _archetypeDao.AddArchetype(definition);
+
+        // Seed trusted core content directly, bypassing administrative creation restrictions.
+        _context.Archetypes.Add(definition);
+        _context.SaveChanges();
+
         _context.ChangeTracker.Clear();
+
         return definition;
     }
 
@@ -363,6 +372,14 @@ public class PlayerHelperTestsWithDao
         Assert.AreEqual(1, reloadedSecond.Level);
         Assert.AreEqual(10m, reloadedSecond.Archetype.AttackBonus);
         Assert.AreEqual(secondGold, reloadedSecond.Inventory.Gold);
+        
+        Assert.IsTrue(persistedDefinition.IsCore);
+        Assert.AreEqual(definition.Id, persistedDefinition.Id);
+        Assert.AreEqual(definition.DefenseBonus, persistedDefinition.DefenseBonus);
+        Assert.AreEqual(definition.ResistanceBonus, persistedDefinition.ResistanceBonus);
+        Assert.AreEqual(definition.Speed, persistedDefinition.Speed);
+        Assert.AreEqual(definition.RecoveryRate, persistedDefinition.RecoveryRate);
+        Assert.AreEqual(definition.RecoveryGrowth, persistedDefinition.RecoveryGrowth);
     }
 
     [TestMethod]

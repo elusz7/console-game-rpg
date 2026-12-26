@@ -16,16 +16,12 @@ public class MonsterDaoTests
 
     private MonsterDao _monsterDao = null!;
 
-    //private static readonly string[] AddSkillNames = ["Power Strike", "Shield Bash"];
-    //private static readonly string[] UpdateSkillNames = ["Power Strike", "Whirlwind"];
-    //private static readonly string[] MartialArchetypeNames = ["Warrior", "Knight"];
-    //private static readonly string[] MagicalArchetypeNames = ["Mage", "Sorcerer"];
 
     [TestInitialize]
     public void Initialize()
     {
         // Create and open an isolated in-memory SQLite database.
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
 
         // Configure the real GameContext to use SQLite.
@@ -169,22 +165,20 @@ public class MonsterDaoTests
 
 
     [TestMethod]
-    public void AddMonster_PersistsIsCore()
+    [DataRow(ThreatLevel.Low)]
+    [DataRow(ThreatLevel.Elite)]
+    [DataRow(ThreatLevel.Boss)]
+    public void AddMonster_RejectsCoreDefinitions(ThreatLevel threat)
     {
-        // Arrange
-        var monster = CreateMonster("Core Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
+        var monster = NewDefinition("Core monster", threat);
         monster.IsCore = true;
 
-        // Act
-        _monsterDao.AddMonster(monster);
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.AddMonster(monster));
 
+        _context.SaveChanges();
         _context.ChangeTracker.Clear();
 
-        var persisted = _context.Monsters
-            .Single(m => m.Id == monster.Id);
-
-        // Assert
-        Assert.IsTrue(persisted.IsCore);
+        Assert.IsFalse(_context.Monsters.Any());
     }
 
     [TestMethod]
@@ -265,24 +259,22 @@ public class MonsterDaoTests
     }
 
     [TestMethod]
-    public void UpdateMonster_PersistsUpdatedIsCore()
+    public void UpdateMonster_RejectsPromotionToCore()
     {
-        // Arrange
         var monster = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
         _monsterDao.AddMonster(monster);
+        int id = monster.Id;
 
         monster.IsCore = true;
 
-        // Act
-        _monsterDao.UpdateMonster(monster);
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(monster));
 
+        _context.SaveChanges();
         _context.ChangeTracker.Clear();
 
-        var persisted = _context.Monsters
-            .Single(m => m.Id == monster.Id);
-
-        // Assert
-        Assert.IsTrue(persisted.IsCore);
+        var persisted = _context.Monsters.Single(m => m.Id == id);
+        Assert.IsFalse(persisted.IsCore);
+        Assert.AreEqual("Goblin", persisted.Name);
     }
 
     [TestMethod]
@@ -455,7 +447,7 @@ public class MonsterDaoTests
         var monster = CreateMonster("Core Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
         monster.IsCore = true;
 
-        _monsterDao.AddMonster(monster);
+        SeedCoreMonster(monster);
 
         // Act
         Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.DeleteMonster(monster));
@@ -599,7 +591,7 @@ public class MonsterDaoTests
         var nonCoreMonster =
             CreateMonster("Custom Goblin", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
 
-        _monsterDao.AddMonster(coreMonster);
+        SeedCoreMonster(coreMonster);
         _monsterDao.AddMonster(nonCoreMonster);
 
         // Act
@@ -744,7 +736,7 @@ public class MonsterDaoTests
 
         _monsterDao.AddMonster(monster1);
         _monsterDao.AddMonster(monster2);
-        _monsterDao.AddMonster(monster3);
+        SeedCoreMonster(monster3);
 
         // Act
         var monsters = _monsterDao.GetAllNonCoreMonsters();
@@ -771,8 +763,8 @@ public class MonsterDaoTests
         var nonCoreMonster =
             CreateMonster("Custom Troll", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
 
-        _monsterDao.AddMonster(coreMonster1);
-        _monsterDao.AddMonster(coreMonster2);
+        SeedCoreMonster(coreMonster1);
+        SeedCoreMonster(coreMonster2);
         _monsterDao.AddMonster(nonCoreMonster);
 
         // Act
@@ -794,8 +786,8 @@ public class MonsterDaoTests
         coreMonster1.IsCore = true;
         coreMonster2.IsCore = true;
 
-        _monsterDao.AddMonster(coreMonster1);
-        _monsterDao.AddMonster(coreMonster2);
+        SeedCoreMonster(coreMonster1);
+        SeedCoreMonster(coreMonster2);
 
         // Act
         var monsters = _monsterDao.GetAllNonCoreMonsters();
@@ -1156,4 +1148,414 @@ public class MonsterDaoTests
         Assert.AreEqual(0M, persisted.Resistance);
         Assert.AreEqual(0M, persisted.AggressionLevel);
     }
+
+    #region Core protection, validation and relationship regression tests
+
+    private static Monster NewDefinition(string name, ThreatLevel threat = ThreatLevel.Low)
+    {
+        var monster = MonsterDefinitionRules.Create(threat);
+        monster.Name = name;
+        monster.Description = $"Definition for {name}.";
+        monster.Level = 1;
+        monster.DamageType = DamageType.Martial;
+        monster.Mythos = MythosType.Primordial;
+        monster.CreatureFamily = CreatureFamily.Beast;
+        return monster;
+    }
+
+    private void SeedCoreMonster(Monster monster)
+    {
+        Assert.IsTrue(monster.IsCore, "The fixture must be marked as core.");
+        // Trusted initialization bypasses the administrative DAO.
+        _context.Monsters.Add(monster);
+        _context.SaveChanges();
+    }
+
+    [TestMethod]
+    [DataRow(ThreatLevel.Low)]
+    [DataRow(ThreatLevel.Elite)]
+    [DataRow(ThreatLevel.Boss)]
+    public void UpdateMonster_CoreDefinition_RejectsChanges(ThreatLevel threat)
+    {
+        var monster = NewDefinition("Core monster", threat);
+        monster.IsCore = true;
+        SeedCoreMonster(monster);
+        int id = monster.Id;
+
+        monster.Name = "Unauthorized rename";
+        monster.Level = 8;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(monster));
+
+        // A subsequent legitimate save must not flush the rejected mutation.
+        _monsterDao.AddMonster(NewDefinition("Custom monster"));
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Monsters.Single(m => m.Id == id);
+        Assert.AreEqual("Core monster", persisted.Name);
+        Assert.AreEqual(1, persisted.Level);
+        Assert.IsTrue(persisted.IsCore);
+        Assert.IsTrue(_context.Monsters.Any(m => m.Name == "Custom monster"));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateMonster_CoreFlagCleared_RejectsTrackedAndDetachedBypass(bool tracked)
+    {
+        var monster = NewDefinition("Protected monster");
+        monster.IsCore = true;
+        SeedCoreMonster(monster);
+        int id = monster.Id;
+
+        if (!tracked)
+            _context.ChangeTracker.Clear();
+
+        monster.IsCore = false;
+        monster.Name = "Unauthorized rename";
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        var persisted = _context.Monsters.Single(m => m.Id == id);
+
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual("Protected monster", persisted.Name);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DeleteMonster_CoreFlagCleared_RejectsTrackedAndDetachedBypass(bool tracked)
+    {
+        var monster = NewDefinition("Protected monster");
+        monster.IsCore = true;
+        SeedCoreMonster(monster);
+        int id = monster.Id;
+
+        if (!tracked)
+            _context.ChangeTracker.Clear();
+
+        monster.IsCore = false;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.DeleteMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.IsTrue(_context.Monsters.Single(m => m.Id == id).IsCore);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void AddMonster_InvalidLevel_RejectsDefinition(int level)
+    {
+        var monster = NewDefinition("Invalid level");
+        monster.Level = level;
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _monsterDao.AddMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.IsFalse(_context.Monsters.Any());
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void UpdateMonster_InvalidLevel_PreservesPersistedLevel(int level)
+    {
+        var monster = NewDefinition("Custom monster");
+        _monsterDao.AddMonster(monster);
+        int id = monster.Id;
+        monster.Level = level;
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _monsterDao.UpdateMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.AreEqual(1, _context.Monsters.Single(m => m.Id == id).Level);
+    }
+
+    [TestMethod]
+    [DataRow(ThreatLevel.Low, ThreatLevel.Elite)]
+    [DataRow(ThreatLevel.Low, ThreatLevel.Boss)]
+    [DataRow(ThreatLevel.Elite, ThreatLevel.Boss)]
+    [DataRow(ThreatLevel.Boss, ThreatLevel.Low)]
+    public void UpdateMonster_DifferentConcreteType_RejectsReplacement(ThreatLevel originalThreat, ThreatLevel replacementThreat)
+    {
+        var original = NewDefinition("Original monster", originalThreat);
+        _monsterDao.AddMonster(original);
+        int id = original.Id;
+        _context.ChangeTracker.Clear();
+
+        var replacement = NewDefinition("Replacement monster", replacementThreat);
+        replacement.Id = id;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(replacement));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Monsters.Single(m => m.Id == id);
+        Assert.AreEqual(original.GetType(), persisted.GetType());
+        Assert.AreEqual(originalThreat, persisted.ThreatLevel);
+        Assert.AreEqual("Original monster", persisted.Name);
+    }
+
+    [TestMethod]
+    public void UpdateMonster_IncompatibleThreatLevel_RejectsChange()
+    {
+        var monster = NewDefinition("Common monster");
+        _monsterDao.AddMonster(monster);
+        int id = monster.Id;
+        monster.ThreatLevel = ThreatLevel.Boss;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        var persisted = _context.Monsters.Single(m => m.Id == id);
+        Assert.AreEqual(ThreatLevel.Low, persisted.ThreatLevel);
+        Assert.AreEqual(nameof(Monster), persisted.MonsterType);
+    }
+
+    [TestMethod]
+    public void AddMonster_RejectsUnrelatedPendingCoreMutation()
+    {
+        var core = NewDefinition("Core monster");
+        core.IsCore = true;
+        SeedCoreMonster(core);
+        int id = core.Id;
+
+        core.Name = "Unauthorized rename";
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.AddMonster(NewDefinition("Custom monster")));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.AreEqual("Core monster", _context.Monsters.Single(m => m.Id == id).Name);
+        Assert.AreEqual(1, _context.Monsters.Count());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DeleteMonster_AssignedCoreSkill_RejectsDeletion(bool loadRelationship)
+    {
+        var monster = NewDefinition("Custom monster");
+        var skill = CreateSkill("Core skill", TestSkillType.Martial);
+        skill.IsCore = true;
+        monster.Skills.Add(skill);
+
+        // Seed this relationship through trusted initialization.
+        _context.Monsters.Add(monster);
+        _context.SaveChanges();
+        int id = monster.Id;
+        int skillId = skill.Id;
+        _context.ChangeTracker.Clear();
+
+        IQueryable<Monster> query = _context.Monsters;
+        if (loadRelationship)
+            query = query.Include(m => m.Skills);
+
+        var selected = query.Single(m => m.Id == id);
+        Assert.AreEqual(loadRelationship, _context.Entry(selected).Collection(m => m.Skills).IsLoaded);
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.DeleteMonster(selected));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.IsTrue(_context.Monsters.Any(m => m.Id == id));
+        var persisted = _context.Skills.Single(s => s.Id == skillId);
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual(id, persisted.MonsterId);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DeleteMonster_AssignedCoreTreasure_RejectsDeletion(bool loadRelationship)
+    {
+        var monster = NewDefinition("Custom monster");
+        var treasure = CreateItem("Core sword", 1, 5, TestItemType.Weapon);
+        treasure.IsCore = true;
+        monster.SetLoot(treasure);
+
+        _context.Monsters.Add(monster);
+        _context.SaveChanges();
+        int id = monster.Id;
+        int treasureId = treasure.Id;
+        _context.ChangeTracker.Clear();
+
+        IQueryable<Monster> query = _context.Monsters;
+        if (loadRelationship)
+            query = query.Include(m => m.Treasure);
+
+        var selected = query.Single(m => m.Id == id);
+        Assert.AreEqual(loadRelationship, _context.Entry(selected).Reference(m => m.Treasure).IsLoaded);
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.DeleteMonster(selected));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.IsTrue(_context.Monsters.Any(m => m.Id == id));
+        var persisted = _context.Items.Single(i => i.Id == treasureId);
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual(id, persisted.MonsterId);
+    }
+
+    [TestMethod]
+    public void UpdateMonster_RemovingCoreSkill_RejectsRelationshipChange()
+    {
+        var monster = NewDefinition("Custom monster");
+        var skill = CreateSkill("Core skill", TestSkillType.Martial);
+        skill.IsCore = true;
+        monster.Skills.Add(skill);
+        _context.Monsters.Add(monster);
+        _context.SaveChanges();
+        int id = monster.Id;
+        int skillId = skill.Id;
+
+        monster.Skills.Remove(skill);
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.AreEqual(id, _context.Skills.Single(s => s.Id == skillId).MonsterId);
+    }
+
+    [TestMethod]
+    public void UpdateMonster_RemovingCoreTreasure_RejectsRelationshipChange()
+    {
+        var monster = NewDefinition("Custom monster");
+        var treasure = CreateItem("Core sword", 1, 5, TestItemType.Weapon);
+        treasure.IsCore = true;
+        monster.SetLoot(treasure);
+        _context.Monsters.Add(monster);
+        _context.SaveChanges();
+        int id = monster.Id;
+        int treasureId = treasure.Id;
+
+        monster.Treasure = null;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.AreEqual(id, _context.Items.Single(i => i.Id == treasureId).MonsterId);
+    }
+
+    [TestMethod]
+    public void GetAllNonCoreMonsters_LoadsRelationships()
+    {
+        var monster = NewDefinition("Custom monster");
+        var skill = CreateSkill("Custom skill", TestSkillType.Martial);
+        var treasure = CreateItem("Custom sword", 1, 5, TestItemType.Weapon);
+        var room = CreateRoom("Test room");
+        monster.Skills.Add(skill);
+        monster.SetLoot(treasure);
+        monster.Room = room;
+
+        _monsterDao.AddMonster(monster);
+        _context.ChangeTracker.Clear();
+
+        var persisted = _monsterDao.GetAllNonCoreMonsters().Single();
+
+        Assert.IsTrue(_context.Entry(persisted).Collection(m => m.Skills).IsLoaded);
+        Assert.IsTrue(_context.Entry(persisted).Reference(m => m.Treasure).IsLoaded);
+        Assert.IsTrue(_context.Entry(persisted).Reference(m => m.Room).IsLoaded);
+        Assert.AreEqual(skill.Id, persisted.Skills.Single().Id);
+        Assert.AreEqual(treasure.Id, persisted.Treasure!.Id);
+        Assert.AreEqual(room.Id, persisted.Room!.Id);
+    }
+
+    [TestMethod]
+    public void GenerationQueries_IncludeCoreAndCustomDefinitions_WithoutTracking()
+    {
+        var core = NewDefinition("Core monster");
+        core.IsCore = true;
+        core.Mythos = MythosType.Sunborn;
+        var custom = NewDefinition("Custom monster");
+        SeedCoreMonster(core);
+        _monsterDao.AddMonster(custom);
+        _context.ChangeTracker.Clear();
+
+        var nonBoss = _monsterDao.GetNonBossMonstersByMaxLevel(1);
+        var matchingThreat = _monsterDao.GetMonstersByMaxLevelAndThreatLevel(1, ThreatLevel.Low);
+        var expected = new[] { core.Id, custom.Id };
+
+        CollectionAssert.AreEquivalent(expected, nonBoss.Select(m => m.Id).ToArray());
+        CollectionAssert.AreEquivalent(expected, matchingThreat.Select(m => m.Id).ToArray());
+        Assert.IsFalse(_context.ChangeTracker.Entries<Monster>().Any());
+    }
+
+    [TestMethod]
+    public void DeleteMonster_UnloadedNonCoreRelationships_PreservesDependents()
+    {
+        var monster = NewDefinition("Custom monster");
+        var skill = CreateSkill("Custom skill", TestSkillType.Martial);
+        var treasure = CreateItem("Custom sword", 1, 5, TestItemType.Weapon);
+        monster.Skills.Add(skill);
+        monster.SetLoot(treasure);
+        _monsterDao.AddMonster(monster);
+        int id = monster.Id;
+        int skillId = skill.Id;
+        int treasureId = treasure.Id;
+        _context.ChangeTracker.Clear();
+
+        var selected = _context.Monsters.Single(m => m.Id == id);
+        Assert.IsFalse(_context.Entry(selected).Collection(m => m.Skills).IsLoaded);
+        Assert.IsFalse(_context.Entry(selected).Reference(m => m.Treasure).IsLoaded);
+
+        _monsterDao.DeleteMonster(selected);
+        _context.ChangeTracker.Clear();
+
+        Assert.IsFalse(_context.Monsters.Any(m => m.Id == id));
+        Assert.IsNull(_context.Skills.Single(s => s.Id == skillId).MonsterId);
+        Assert.IsNull(_context.Items.Single(i => i.Id == treasureId).MonsterId);
+    }
+
+    [TestMethod]
+    public void AddMonster_IncompatibleThreatLevel_RejectsDefinition()
+    {
+        var monster = NewDefinition("Common monster");
+        monster.ThreatLevel = ThreatLevel.Boss;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.AddMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.IsFalse(_context.Monsters.Any());
+    }
+
+    [TestMethod]
+    public void UpdateMonster_MissingDefinition_RejectsUpdate()
+    {
+        var monster = NewDefinition("Missing monster");
+        monster.Id = 999;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.UpdateMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.IsFalse(_context.Monsters.Any());
+    }
+
+    [TestMethod]
+    public void DeleteMonster_MissingDefinition_RejectsDeletion()
+    {
+        var monster = NewDefinition("Missing monster");
+        monster.Id = 999;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.DeleteMonster(monster));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+        Assert.IsFalse(_context.Monsters.Any());
+    }
+
+    #endregion
 }

@@ -23,12 +23,15 @@ public class MonsterMenu(
         while (true)
         {
             _outputManager.WriteLine("\n=== Monster Management ===", ConsoleColor.Cyan);
+
             _outputManager.WriteLine("1. Browse Monsters"
                                      + "\n2. Search by Name"
-                                     + "\n3. Manage Monsters"
+                                     + "\n3. Create Monster"
+                                     + "\n4. Edit Monster"
+                                     + "\n5. Delete Monster"
                                      + "\n0. Back");
 
-            switch (_inputManager.ReadMenuChoice(3, allowBack: true))
+            switch (_inputManager.ReadMenuChoice(5, allowBack: true))
             {
                 case 1:
                     BrowseMonsters();
@@ -37,7 +40,13 @@ public class MonsterMenu(
                     SearchByName();
                     break;
                 case 3:
-                    _monsterManagement.Menu();
+                    _monsterManagement.CreateMonster();
+                    break;
+                case 4:
+                    _monsterManagement.EditMonster();
+                    break;
+                case 5:
+                    _monsterManagement.DeleteMonster();
                     break;
                 case 0:
                     _outputManager.Clear();

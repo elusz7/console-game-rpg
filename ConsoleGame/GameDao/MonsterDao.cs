@@ -13,11 +13,21 @@ public class MonsterDao(GameContext context) : IMonsterDao
 
     public void AddMonster(Monster monster)
     {
+        ArgumentNullException.ThrowIfNull(monster);
+
         try
         {
+            if (monster.IsCore)
+                throw new InvalidOperationException(
+                    "Core game monsters cannot be created through administration.");
+
             MonsterDefinitionRules.ValidateForPersistence(monster);
+
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monster.Level);
+
             _context.Monsters.Add(monster);
-            _context.SaveChanges();
+
+            CoreDefinitionProtection.SaveChanges(_context);
         }
         catch
         {
@@ -44,22 +54,40 @@ public class MonsterDao(GameContext context) : IMonsterDao
 
         try
         {
-            MonsterDefinitionRules.ValidateForPersistence(monster);
-
-            // Reject attempts to replace an existing TPH row with another CLR subtype.
-            var persistedType = _context.Monsters.AsNoTracking()
+            var persisted = _context.Monsters
+                .AsNoTracking()
                 .Where(m => m.Id == monster.Id)
-                .Select(m => m.MonsterType)
+                .Select(m => new
+                {
+                    m.MonsterType,
+                    m.IsCore
+                })
                 .SingleOrDefault();
 
-            if (persistedType == null)
-                throw new InvalidOperationException($"Monster {monster.Id} could not be found.");
+            if (persisted == null)
+                throw new InvalidOperationException(
+                    $"Monster {monster.Id} could not be found.");
 
-            if (persistedType != MonsterDefinitionRules.GetDiscriminator(monster))
-                throw new InvalidOperationException("An existing monster cannot change its concrete entity type.");
+            if (persisted.IsCore)
+                throw new InvalidOperationException(
+                    "Core game monsters cannot be modified.");
+
+            if (monster.IsCore)
+                throw new InvalidOperationException(
+                    "Custom monsters cannot be converted into core game monsters.");
+
+            MonsterDefinitionRules.ValidateForPersistence(monster);
+
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monster.Level);
+
+            // Reject attempts to replace an existing TPH row with another CLR subtype.
+            if (persisted.MonsterType != MonsterDefinitionRules.GetDiscriminator(monster))
+                throw new InvalidOperationException(
+                    "An existing monster cannot change its concrete entity type.");
 
             _context.Monsters.Update(monster);
-            _context.SaveChanges();
+
+            CoreDefinitionProtection.SaveChanges(_context);
         }
         catch
         {
@@ -70,16 +98,71 @@ public class MonsterDao(GameContext context) : IMonsterDao
 
     public void DeleteMonster(Monster monster)
     {
-        if (monster.IsCore)
-            throw new InvalidOperationException("Core game monsters cannot be deleted.");
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monster.Id);
 
-        _context.Monsters.Remove(monster);
-        _context.SaveChanges();
+        try
+        {
+            bool? isCore = _context.Monsters
+                .AsNoTracking()
+                .Where(m => m.Id == monster.Id)
+                .Select(m => (bool?)m.IsCore)
+                .SingleOrDefault();
+
+            if (!isCore.HasValue)
+                throw new InvalidOperationException(
+                    $"Monster {monster.Id} could not be found.");
+
+            if (isCore.Value)
+                throw new InvalidOperationException(
+                    "Core game monsters cannot be deleted.");
+
+            var dbMonster = _context.Monsters.Find(monster.Id)
+                            ?? throw new InvalidOperationException(
+                                $"Monster {monster.Id} could not be found.");
+
+            if (dbMonster.IsCore)
+                throw new InvalidOperationException(
+                    "Core game monsters cannot be deleted.");
+
+            // Check persisted relationships, regardless of navigation loading.
+            if (_context.Skills.Any(skill =>
+                    skill.MonsterId == dbMonster.Id && skill.IsCore))
+            {
+                throw new InvalidOperationException(
+                    "Monsters with assigned core skills cannot be deleted.");
+            }
+
+            if (_context.Items.Any(item =>
+                    item.MonsterId == dbMonster.Id && item.IsCore))
+            {
+                throw new InvalidOperationException(
+                    "Monsters with assigned core treasure cannot be deleted.");
+            }
+
+            // EF Core manages the configured relationship behavior.
+            // Do not manually delete associated skills, treasure, or rooms.
+            _context.Monsters.Remove(dbMonster);
+
+            CoreDefinitionProtection.SaveChanges(_context);
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public List<Monster> GetAllNonCoreMonsters()
     {
-        return [.. _context.Monsters.Where(m => !m.IsCore)];
+        return
+        [
+            .. _context.Monsters
+                .Where(m => !m.IsCore)
+                .Include(m => m.Skills)
+                .Include(m => m.Room)
+                .Include(m => m.Treasure)
+        ];
     }
 
     public List<Monster> GetMonstersByThreatLevel(ThreatLevel threatLevel)

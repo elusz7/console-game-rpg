@@ -177,6 +177,9 @@ public class ItemManagement(IInputManager inputManager, IOutputManager outputMan
             _ => throw new ArgumentOutOfRangeException(nameof(type))
         };
 
+        // Items created through administration are always custom content.
+        item.IsCore = false;
+
         var name = _inputManager.ReadOptionalString("Enter item name");
         if (name == null)
             return null;

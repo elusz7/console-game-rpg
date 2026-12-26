@@ -25,7 +25,7 @@ public class ArchetypeDaoTests
     public void Initialize()
     {
         // Create and open an isolated in-memory SQLite database.
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
 
         // Configure the real GameContext to use SQLite.
@@ -129,7 +129,6 @@ public class ArchetypeDaoTests
         
         archetype.Name = "Updated Warrior";
         archetype.Description = "An updated warrior archetype.";
-        archetype.IsCore = true;
         archetype.HealthBase = 200;
         archetype.AttackBonus = 35;
         archetype.MagicBonus = 15;
@@ -155,29 +154,37 @@ public class ArchetypeDaoTests
 
         // Assert
         AssertArchetypePropertiesAreEqual(archetype, result);
+        Assert.IsFalse(result.IsCore);
     }
 
     [TestMethod]
-    public void UpdateArchetype_PersistsUpdatedIsCore()
+    public void UpdateArchetype_CustomFlagChangedToTrue_RejectsModification()
     {
         // Arrange
         var archetype = CreateArchetype("Warrior", ArchetypeType.Martial);
         _archetypeDao.AddArchetype(archetype);
 
-        Assert.IsFalse(archetype.IsCore);
+        int archetypeId = archetype.Id;
 
         archetype.IsCore = true;
+        archetype.Name = "Modified Warrior";
 
         // Act
-        _archetypeDao.UpdateArchetype(archetype);
-        var archetypeId = archetype.Id;
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.UpdateArchetype(archetype));
 
+        // Assert
+        StringAssert.Contains(exception.Message,
+            "Custom archetypes cannot be converted into core archetypes.");
+
+        // A subsequent save must not persist the rejected changes.
+        _context.SaveChanges();
         _context.ChangeTracker.Clear();
 
         var result = _context.Archetypes.Single(a => a.Id == archetypeId);
 
-        // Assert
-        Assert.IsTrue(result.IsCore);
+        Assert.IsFalse(result.IsCore);
+        Assert.AreEqual("Warrior", result.Name);
     }
 
     [TestMethod]
@@ -244,42 +251,47 @@ public class ArchetypeDaoTests
         Assert.IsFalse(_context.Archetypes.Any(a => a.Id == archetypeId));
 
         // The skill definition must survive archetype deletion.
-        Assert.IsTrue(_context.Skills.Any(s => s.Id == skillId));
+        var persistedSkill = _context.Skills.SingleOrDefault(s => s.Id == skillId);
+
+        Assert.IsNotNull(persistedSkill);
+        Assert.IsNull(persistedSkill.ArchetypeId);
+        Assert.AreEqual("Power Strike", persistedSkill.Name);
     }
 
     [TestMethod]
     public void DeleteArchetype_ThrowsWhenArchetypeIsCore()
     {
         // Arrange
-        var archetype = CreateArchetype("Warrior", ArchetypeType.Martial);
-        archetype.IsCore = true;
+        var archetype = SeedCoreArchetype();
 
-        _archetypeDao.AddArchetype(archetype);
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.DeleteArchetype(archetype));
 
-        // Act & Assert
-        Assert.ThrowsException<InvalidOperationException>(() => _archetypeDao.DeleteArchetype(archetype));
+        // Assert
+        Assert.AreEqual("Core archetypes cannot be deleted.", exception.Message);
     }
 
     [TestMethod]
     public void DeleteArchetype_DoesNotRemoveCoreArchetype()
     {
         // Arrange
-        var archetype = CreateArchetype("Warrior", ArchetypeType.Martial);
-        archetype.IsCore = true;
-
-        _archetypeDao.AddArchetype(archetype);
-        var archetypeId = archetype.Id;
+        var archetype = SeedCoreArchetype();
+        int archetypeId = archetype.Id;
 
         // Act
-        Assert.ThrowsException<InvalidOperationException>(() => _archetypeDao.DeleteArchetype(archetype));
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.DeleteArchetype(archetype));
 
+        // Assert
+        _context.SaveChanges();
         _context.ChangeTracker.Clear();
 
         var result = _context.Archetypes.SingleOrDefault(a => a.Id == archetypeId);
 
-        // Assert
         Assert.IsNotNull(result);
         Assert.IsTrue(result.IsCore);
+        Assert.AreEqual("Warrior", result.Name);
     }
 
     [TestMethod]
@@ -392,6 +404,18 @@ public class ArchetypeDaoTests
         Assert.AreEqual(2.0M, retrieved.ResourceMultiplier);
     }
     
+    private Archetype SeedCoreArchetype(string name = "Warrior")
+    {
+        var archetype = CreateArchetype(name, ArchetypeType.Martial);
+        archetype.IsCore = true;
+
+        // Core definitions are inserted through trusted database initialization.
+        _context.Archetypes.Add(archetype);
+        _context.SaveChanges();
+
+        return archetype;
+    }
+    
     private static void AssertArchetypePropertiesAreEqual(Archetype expected, Archetype actual)
     {
         Assert.AreEqual(expected.Name, actual.Name);
@@ -414,5 +438,276 @@ public class ArchetypeDaoTests
         Assert.AreEqual(expected.ResistanceMultiplier, actual.ResistanceMultiplier);
         Assert.AreEqual(expected.SpeedMultiplier, actual.SpeedMultiplier);
         Assert.AreEqual(expected.ResourceMultiplier, actual.ResourceMultiplier);
+    }
+    
+    [TestMethod]
+    public void AddArchetype_CoreArchetype_RejectsCreation()
+    {
+        // Arrange
+        var archetype = CreateArchetype("Core Warrior", ArchetypeType.Martial);
+        archetype.IsCore = true;
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.AddArchetype(archetype));
+
+        // Assert
+        Assert.AreEqual(
+            "Core archetypes cannot be created through administration.",
+            exception.Message);
+
+        _context.SaveChanges();
+
+        Assert.AreEqual(0, _context.Archetypes.Count());
+    }
+    
+    [TestMethod]
+    public void UpdateArchetype_CoreArchetype_RejectsModification()
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype();
+        int archetypeId = archetype.Id;
+
+        var originalAttack = archetype.AttackBonus;
+        var originalHealth = archetype.HealthBase;
+
+        archetype.Name = "Modified Warrior";
+        archetype.AttackBonus = 999M;
+        archetype.HealthBase = 500;
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.UpdateArchetype(archetype));
+
+        // Assert
+        Assert.AreEqual("Core archetypes cannot be modified.", exception.Message);
+
+        _context.ChangeTracker.Clear();
+
+        var result = _context.Archetypes.Single(a => a.Id == archetypeId);
+
+        Assert.IsTrue(result.IsCore);
+        Assert.AreEqual("Warrior", result.Name);
+        Assert.AreEqual(originalAttack, result.AttackBonus);
+        Assert.AreEqual(originalHealth, result.HealthBase);
+    }
+    
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void UpdateArchetype_CoreFlagChangedToFalse_RejectsModification(bool detached)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype();
+        int archetypeId = archetype.Id;
+
+        if (detached)
+            _context.ChangeTracker.Clear();
+
+        archetype.IsCore = false;
+        archetype.Name = "Modified Warrior";
+
+        // Act
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.UpdateArchetype(archetype));
+
+        // Assert
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var result = _context.Archetypes.Single(a => a.Id == archetypeId);
+
+        Assert.IsTrue(result.IsCore);
+        Assert.AreEqual("Warrior", result.Name);
+    }
+    
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DeleteArchetype_CoreFlagChangedToFalse_RejectsDeletion(bool detached)
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype();
+        int archetypeId = archetype.Id;
+
+        if (detached)
+            _context.ChangeTracker.Clear();
+
+        archetype.IsCore = false;
+
+        // Act
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.DeleteArchetype(archetype));
+
+        // Assert
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var result = _context.Archetypes.SingleOrDefault(a => a.Id == archetypeId);
+
+        Assert.IsNotNull(result);
+        Assert.IsTrue(result.IsCore);
+        Assert.AreEqual("Warrior", result.Name);
+    }
+    
+    [TestMethod]
+    public void UpdateArchetype_RejectedCoreModification_DoesNotLeakThroughLaterSaveChanges()
+    {
+        // Arrange
+        var archetype = SeedCoreArchetype();
+        int archetypeId = archetype.Id;
+        var originalAttack = archetype.AttackBonus;
+
+        archetype.AttackBonus = 100M;
+        archetype.Name = "Rejected Warrior";
+
+        // Act
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.UpdateArchetype(archetype));
+
+        // Create a valid custom archetype using the same context.
+        var custom = CreateArchetype("Custom Warrior", ArchetypeType.Martial);
+        _archetypeDao.AddArchetype(custom);
+
+        // Assert
+        _context.ChangeTracker.Clear();
+
+        var result = _context.Archetypes.Single(a => a.Id == archetypeId);
+
+        Assert.IsTrue(result.IsCore);
+        Assert.AreEqual("Warrior", result.Name);
+        Assert.AreEqual(originalAttack, result.AttackBonus);
+
+        Assert.IsTrue(_context.Archetypes.Any(a =>
+            a.Name == "Custom Warrior" && !a.IsCore));
+
+        Assert.AreEqual(2, _context.Archetypes.Count());
+    }
+    
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DeleteArchetype_WithAssignedCoreSkill_RejectsDeletion(bool loadSkills)
+    {
+        // Arrange
+        var archetype = CreateArchetype("Custom Warrior", ArchetypeType.Martial);
+
+        var skill = CreateSkill("Core Strike", TestSkillType.Martial);
+        skill.IsCore = true;
+
+        archetype.Skills.Add(skill);
+
+        // Seed this relationship directly.
+        _context.Archetypes.Add(archetype);
+        _context.SaveChanges();
+
+        int archetypeId = archetype.Id;
+        int skillId = skill.Id;
+
+        _context.ChangeTracker.Clear();
+
+        var selected = loadSkills
+            ? _context.Archetypes.Include(a => a.Skills)
+                .Single(a => a.Id == archetypeId)
+            : _context.Archetypes.Single(a => a.Id == archetypeId);
+
+        Assert.AreEqual(loadSkills,
+            _context.Entry(selected).Collection(a => a.Skills).IsLoaded);
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.DeleteArchetype(selected));
+
+        // Assert
+        Assert.AreEqual(
+            "Archetypes with assigned core skills cannot be deleted.",
+            exception.Message);
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        Assert.IsTrue(_context.Archetypes.Any(a => a.Id == archetypeId));
+
+        var persistedSkill = _context.Skills.Single(s => s.Id == skillId);
+
+        Assert.IsTrue(persistedSkill.IsCore);
+        Assert.AreEqual(archetypeId, persistedSkill.ArchetypeId);
+    }
+    
+    [TestMethod]
+    public void UpdateArchetype_RemovingAssignedCoreSkill_RejectsModification()
+    {
+        // Arrange
+        var archetype = CreateArchetype("Custom Warrior", ArchetypeType.Martial);
+
+        var skill = CreateSkill("Core Strike", TestSkillType.Martial);
+        skill.IsCore = true;
+
+        archetype.Skills.Add(skill);
+
+        _context.Archetypes.Add(archetype);
+        _context.SaveChanges();
+
+        int archetypeId = archetype.Id;
+        int skillId = skill.Id;
+
+        archetype.Skills.Remove(skill);
+
+        // Act
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.UpdateArchetype(archetype));
+
+        // Assert
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persistedSkill = _context.Skills.Single(s => s.Id == skillId);
+
+        Assert.IsTrue(persistedSkill.IsCore);
+        Assert.AreEqual(archetypeId, persistedSkill.ArchetypeId);
+
+        var persistedArchetype = _context.Archetypes
+            .Include(a => a.Skills)
+            .Single(a => a.Id == archetypeId);
+
+        Assert.AreEqual(1, persistedArchetype.Skills.Count);
+    }
+
+    [TestMethod]
+    public void UpdateArchetype_AssigningUnassignedCoreSkill_RejectsModification()
+    {
+        // Arrange
+        var archetype = CreateArchetype("Custom Warrior", ArchetypeType.Martial);
+        _archetypeDao.AddArchetype(archetype);
+
+        var skill = CreateSkill("Core Strike", TestSkillType.Martial);
+        skill.IsCore = true;
+
+        _context.Skills.Add(skill);
+        _context.SaveChanges();
+
+        int archetypeId = archetype.Id;
+        int skillId = skill.Id;
+
+        archetype.Skills.Add(skill);
+
+        // Act
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _archetypeDao.UpdateArchetype(archetype));
+
+        // Assert
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var persistedSkill = _context.Skills.Single(s => s.Id == skillId);
+
+        Assert.IsTrue(persistedSkill.IsCore);
+        Assert.IsNull(persistedSkill.ArchetypeId);
+
+        var persistedArchetype = _context.Archetypes
+            .Include(a => a.Skills)
+            .Single(a => a.Id == archetypeId);
+
+        Assert.AreEqual(0, persistedArchetype.Skills.Count);
     }
 }

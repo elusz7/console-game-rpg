@@ -87,6 +87,7 @@ public class MonsterMenuTests
         _output.Verify(o => o.Clear(), Times.Exactly(2));
 
         VerifyNoUnexpectedCalls();
+        VerifyNoUnexpectedCalls();
     }
 
     [TestMethod]
@@ -101,7 +102,9 @@ public class MonsterMenuTests
         // Assert
         VerifyMessage("1. Browse Monsters");
         VerifyMessage("2. Search by Name");
-        VerifyMessage("3. Manage Monsters");
+        VerifyMessage("3. Create Monster");
+        VerifyMessage("4. Edit Monster");
+        VerifyMessage("5. Delete Monster");
         VerifyMessage("0. Back");
 
         VerifyChoices(1);
@@ -128,28 +131,6 @@ public class MonsterMenuTests
             It.IsAny<ConsoleColor>()), Times.Never);
 
         VerifyChoices(1);
-
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void MonsterMainMenu_ManageMonsters_ReturnsToParentMenu()
-    {
-        // Arrange
-        SetupChoices(3, 0);
-
-        _input.Setup(i => i.ReadMenuKey(4)).Returns(4);
-
-        // Act
-        _menu.MonsterMainMenu();
-
-        // Assert
-        VerifyMessage("=== Monster Management Menu ===");
-
-        _input.Verify(i => i.ReadMenuKey(4), Times.Once);
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
 
         VerifyNoUnexpectedCalls();
     }
@@ -228,12 +209,12 @@ public class MonsterMenuTests
                 It.IsAny<Func<Monster, string>>(),
                 "",
                 It.IsAny<Func<Monster, ConsoleColor>?>()))
-            .Callback<List<Monster>, Func<Monster, string>, string, Func<Monster, ConsoleColor>?>(
-                (_, formatter, _, color) =>
-                {
-                    displayFormatter = formatter;
-                    colorFormatter = color;
-                })
+            .Callback<List<Monster>, Func<Monster, string>, string, Func<Monster, ConsoleColor>?>((_, formatter, _,
+                color) =>
+            {
+                displayFormatter = formatter;
+                colorFormatter = color;
+            })
             .Returns((Monster?)null);
 
         // Act
@@ -314,7 +295,7 @@ public class MonsterMenuTests
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
 
-        _input.Setup(i => i.ReadMenuChoice(3, true))
+        _input.Setup(i => i.ReadMenuChoice(5, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -577,7 +558,7 @@ public class MonsterMenuTests
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
 
-        _input.Setup(i => i.ReadMenuChoice(3, true))
+        _input.Setup(i => i.ReadMenuChoice(5, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -691,7 +672,7 @@ public class MonsterMenuTests
 
     private void SetupChoices(params int[] choices)
     {
-        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(3, true));
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(5, true));
 
         foreach (int choice in choices)
             sequence.Returns(choice);
@@ -701,7 +682,7 @@ public class MonsterMenuTests
 
     private void VerifyChoices(int count)
     {
-        _input.Verify(i => i.ReadMenuChoice(3, true), Times.Exactly(count));
+        _input.Verify(i => i.ReadMenuChoice(5, true), Times.Exactly(count));
     }
 
     private void SetupSearch(string? name)
@@ -728,19 +709,19 @@ public class MonsterMenuTests
     private void VerifyViewer(List<Monster> monsters)
     {
         _input.Verify(i => i.Viewer(
-                monsters,
-                It.IsAny<Func<Monster, string>>(),
-                "",
-                It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Once);
+            monsters,
+            It.IsAny<Func<Monster, string>>(),
+            "",
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Once);
     }
 
     private void VerifyViewerNotCalled()
     {
         _input.Verify(i => i.Viewer(
-                It.IsAny<List<Monster>>(),
-                It.IsAny<Func<Monster, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Never);
+            It.IsAny<List<Monster>>(),
+            It.IsAny<Func<Monster, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Never);
     }
 
     private void VerifyMenuHeading(int count)
@@ -774,4 +755,310 @@ public class MonsterMenuTests
     }
 
     #endregion
+
+    [TestMethod]
+    public void MonsterMainMenu_CreateMonster_Cancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(3, 0);
+
+        _input.Setup(i => i.ReadOptionalString("Enter monster name", null))
+            .Returns((string?)null);
+
+        // Act
+        _menu.MonsterMainMenu();
+
+        // Assert
+        VerifyMessage("Monster creation cancelled.");
+
+        _input.Verify(i => i.ReadOptionalString("Enter monster name", null), Times.Once);
+
+        _dao.Verify(d => d.AddMonster(It.IsAny<Monster>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    [DataRow(4, "edit")]
+    [DataRow(5, "delete")]
+    public void MonsterMainMenu_ManagementAction_NoCustomMonsters_ReturnsToParentMenu(
+        int managementChoice, string action)
+    {
+        // Arrange
+        SetupChoices(managementChoice, 0);
+
+        _dao.Setup(d => d.GetAllNonCoreMonsters()).Returns([]);
+
+        // Act
+        _menu.MonsterMainMenu();
+
+        // Assert
+        VerifyMessage($"No monsters available to {action}.");
+
+        _dao.Verify(d => d.GetAllNonCoreMonsters(), Times.Once);
+        _dao.Verify(d => d.UpdateMonster(It.IsAny<Monster>()), Times.Never);
+        _dao.Verify(d => d.DeleteMonster(It.IsAny<Monster>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    [DataRow(4, "edit")]
+    [DataRow(5, "delete")]
+    public void MonsterMainMenu_ManagementAction_SelectionCancelled_ReturnsToParentMenu(
+        int managementChoice, string action)
+    {
+        // Arrange
+        var monsters = CreateMonsters();
+
+        SetupChoices(managementChoice, 0);
+
+        _dao.Setup(d => d.GetAllNonCoreMonsters()).Returns(monsters);
+
+        _input.Setup(i => i.Selector(
+                monsters,
+                It.IsAny<Func<Monster, string>>(),
+                $"Select a monster to {action}",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
+            .Returns((Monster?)null);
+
+        // Act
+        _menu.MonsterMainMenu();
+
+        // Assert
+        VerifyMessage("Monster selection cancelled.");
+
+        _dao.Verify(d => d.GetAllNonCoreMonsters(), Times.Once);
+
+        _input.Verify(i => i.Selector(
+            monsters,
+            It.IsAny<Func<Monster, string>>(),
+            $"Select a monster to {action}",
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Once);
+
+        _dao.Verify(d => d.UpdateMonster(It.IsAny<Monster>()), Times.Never);
+        _dao.Verify(d => d.DeleteMonster(It.IsAny<Monster>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void MonsterMainMenu_BrowseMonsters_IncludesCoreAndCustomMonsters()
+    {
+        // Arrange
+        var monsters = new List<Monster>
+        {
+            new() { Id = 1, Name = "Core Goblin", IsCore = true },
+            new() { Id = 2, Name = "Custom Goblin", IsCore = false }
+        };
+
+        SetupChoices(1, 0);
+        SetupViewer(monsters);
+
+        _dao.Setup(d => d.GetAllMonsters()).Returns(monsters);
+
+        // Act
+        _menu.MonsterMainMenu();
+
+        // Assert
+        VerifyMessage("=== All Monsters ===");
+        VerifyMessage("Monsters found: 2");
+
+        _dao.Verify(d => d.GetAllMonsters(), Times.Once);
+        _dao.Verify(d => d.GetAllNonCoreMonsters(), Times.Never);
+
+        VerifyViewer(monsters);
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void MonsterMainMenu_SearchMonsters_IncludesCoreAndCustomMonsters()
+    {
+        // Arrange
+        var monsters = new List<Monster>
+        {
+            new() { Id = 1, Name = "Core Goblin", IsCore = true },
+            new() { Id = 2, Name = "Custom Goblin", IsCore = false }
+        };
+
+        SetupChoices(2, 0);
+        SetupSearch("Goblin");
+        SetupViewer(monsters);
+
+        _dao.Setup(d => d.GetMonstersByName("Goblin")).Returns(monsters);
+
+        // Act
+        _menu.MonsterMainMenu();
+
+        // Assert
+        VerifyMessage("=== Monsters Matching [Goblin] ===");
+        VerifyMessage("Monsters found: 2");
+
+        _dao.Verify(d => d.GetMonstersByName("Goblin"), Times.Once);
+        _dao.Verify(d => d.GetAllNonCoreMonsters(), Times.Never);
+
+        VerifySearch();
+        VerifyViewer(monsters);
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    [DataRow(4, "edit")]
+    [DataRow(5, "delete")]
+    public void MonsterMainMenu_ManagementAction_CoreMonsterSelected_RejectsAction(
+        int managementChoice, string action)
+    {
+        // Arrange
+        var monster = new Monster
+        {
+            Id = 1,
+            Name = "Protected Goblin",
+            IsCore = true
+        };
+
+        var monsters = new List<Monster> { monster };
+
+        SetupChoices(managementChoice, 0);
+
+        // Simulate an incorrect DAO response.
+        _dao.Setup(d => d.GetAllNonCoreMonsters()).Returns(monsters);
+
+        _input.Setup(i => i.Selector(
+                monsters,
+                It.IsAny<Func<Monster, string>>(),
+                $"Select a monster to {action}",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
+            .Returns(monster);
+
+        // Act
+        _menu.MonsterMainMenu();
+
+        // Assert
+        VerifyMessage("Core game monsters cannot be modified.");
+
+        Assert.IsTrue(monster.IsCore);
+        Assert.AreEqual("Protected Goblin", monster.Name);
+
+        _dao.Verify(d => d.GetAllNonCoreMonsters(), Times.Once);
+        _dao.Verify(d => d.UpdateMonster(It.IsAny<Monster>()), Times.Never);
+        _dao.Verify(d => d.DeleteMonster(It.IsAny<Monster>()), Times.Never);
+
+        _input.Verify(i => i.Selector(
+            monsters,
+            It.IsAny<Func<Monster, string>>(),
+            $"Select a monster to {action}",
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Once);
+
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void MonsterMainMenu_DeleteMonster_ThenBrowse_DisplaysCurrentCollection(
+        bool confirmDeletion)
+    {
+        // Arrange
+        var monster = new Monster
+        {
+            Id = 1,
+            Name = "Custom Goblin",
+            Description = "A custom monster definition.",
+            Level = 1
+        };
+
+        var monsters = new List<Monster> { monster };
+
+        SetupChoices(5, 1, 0);
+
+        _dao.Setup(d => d.GetAllNonCoreMonsters()).Returns(monsters);
+
+        _input.Setup(i => i.Selector(
+                monsters,
+                It.IsAny<Func<Monster, string>>(),
+                "Select a monster to delete",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
+            .Returns(monster);
+
+        string confirmation = $"deletion of monster [{monster.Name}] (ID: {monster.Id})";
+
+        _input.Setup(i => i.ConfirmAction(confirmation))
+            .Returns(confirmDeletion);
+
+        if (confirmDeletion)
+        {
+            _dao.Setup(d => d.DeleteMonster(monster))
+                .Callback(() => monsters.Remove(monster));
+        }
+        else
+        {
+            SetupViewer(monsters);
+        }
+
+        _dao.Setup(d => d.GetAllMonsters()).Returns(() => monsters);
+
+        // Act
+        _menu.MonsterMainMenu();
+
+        // Assert
+        VerifyMessage("=== All Monsters ===");
+
+        if (confirmDeletion)
+        {
+            VerifyMessage("Monster [Custom Goblin] deleted successfully.");
+            VerifyMessage("No monsters found.");
+
+            Assert.AreEqual(0, monsters.Count);
+
+            VerifyViewerNotCalled();
+        }
+        else
+        {
+            VerifyMessage("Monster deletion cancelled. No monster was deleted.");
+            VerifyMessage("Monsters found: 1");
+
+            Assert.AreEqual(1, monsters.Count);
+
+            VerifyViewer(monsters);
+        }
+
+        _dao.Verify(d => d.GetAllNonCoreMonsters(), Times.Once);
+        _dao.Verify(d => d.GetAllMonsters(), Times.Once);
+
+        _dao.Verify(d => d.DeleteMonster(monster),
+            confirmDeletion ? Times.Once() : Times.Never());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Monster>>(),
+            It.IsAny<Func<Monster, string>>(),
+            "Select a monster to delete",
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Once);
+
+        _input.Verify(i => i.ConfirmAction(confirmation), Times.Once);
+
+        VerifyChoices(3);
+        VerifyMenuHeading(3);
+
+        VerifyNoUnexpectedCalls();
+    }
 }

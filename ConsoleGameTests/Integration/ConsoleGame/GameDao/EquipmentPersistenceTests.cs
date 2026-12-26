@@ -20,7 +20,7 @@ public class EquipmentPersistenceTests
     public void Initialize()
     {
         // Create and open an isolated in-memory SQLite database.
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
 
         // Configure the real GameContext to use SQLite.
@@ -48,72 +48,106 @@ public class EquipmentPersistenceTests
     [TestMethod]
     public void EquippedWeapon_RemainsEquippedAfterDatabaseReload()
     {
-        var weapon = CreateItem("Sword", 1, 5, TestItemType.Weapon) as Weapon;
-        weapon!.Equip();
+        // Arrange
+        var weapon = (Weapon)CreateItem("Sword", 1, 5, TestItemType.Weapon);
+        _itemDao.AddItem(weapon);
+
+        // Act
+        weapon.Equip();
         _itemDao.UpdateItem(weapon);
+
         _context.ChangeTracker.Clear();
 
-        var result = _itemDao.GetItemsByName(weapon.Name)
-            .OfType<Weapon>()
-            .Single();
+        // Assert
+        var result = _context.Items.OfType<Weapon>()
+            .Single(w => w.Id == weapon.Id);
+
         Assert.IsTrue(result.IsEquipped());
     }
     
     [TestMethod]
     public void EquippedArmor_RemainsEquippedAfterDatabaseReload()
     {
-        var armor = CreateItem("Helmet", 5, 10, TestItemType.Armor) as Armor;
-        armor!.Equip();
+        // Arrange
+        var armor = (Armor)CreateItem("Helmet", 5, 10, TestItemType.Armor);
+        _itemDao.AddItem(armor);
+
+        // Act
+        armor.Equip();
         _itemDao.UpdateItem(armor);
+
         _context.ChangeTracker.Clear();
 
-        var result = _itemDao.GetItemsByName(armor.Name)
-            .OfType<Armor>()
-            .Single();
+        // Assert
+        var result = _context.Items.OfType<Armor>()
+            .Single(a => a.Id == armor.Id);
+
         Assert.IsTrue(result.IsEquipped());
     }
 
     [TestMethod]
     public void UnequippedWeapon_RemainsUnequippedAfterDatabaseReload()
     {
-        var weapon = CreateItem("Sword", 1, 6, TestItemType.Weapon) as Weapon;
-        weapon!.Equip();
-        _itemDao.UpdateItem(weapon);
-        _context.ChangeTracker.Clear();
-        
-        var weaponToUnequip = _itemDao.GetItemsByName(weapon.Name)
-            .OfType<Weapon>()
-            .Single();
+        // Arrange
+        var weapon = (Weapon)CreateItem("Sword", 1, 6, TestItemType.Weapon);
+        _itemDao.AddItem(weapon);
 
+        weapon.Equip();
+        _itemDao.UpdateItem(weapon);
+
+        int weaponId = weapon.Id;
+
+        _context.ChangeTracker.Clear();
+
+        var weaponToUnequip = _context.Items.OfType<Weapon>()
+            .Single(w => w.Id == weaponId);
+
+        Assert.IsTrue(weaponToUnequip.IsEquipped(),
+            "The weapon should be equipped before testing unequipping.");
+
+        // Act
         weaponToUnequip.Unequip();
         _itemDao.UpdateItem(weaponToUnequip);
+
         _context.ChangeTracker.Clear();
-        
-        var result = _itemDao.GetItemsByName(weapon.Name)
-            .OfType<Weapon>()
-            .Single();
+
+        // Assert
+        var result = _context.Items.OfType<Weapon>()
+            .Single(w => w.Id == weaponId);
+
         Assert.IsFalse(result.IsEquipped());
     }
     
     [TestMethod]
     public void UnequippedArmor_RemainsUnequippedAfterDatabaseReload()
     {
-        var armor = CreateItem("Vambrace", 1, 5, TestItemType.Armor, ArmorType.Arms) as Armor;
-        armor!.Equip();
-        _itemDao.UpdateItem(armor);
-        _context.ChangeTracker.Clear();
-        
-        var armorToUnequip = _itemDao.GetItemsByName(armor.Name)
-            .OfType<Armor>()
-            .Single();
+        // Arrange
+        var armor = (Armor)CreateItem("Vambrace", 1, 5, TestItemType.Armor, ArmorType.Arms);
+        _itemDao.AddItem(armor);
 
+        armor.Equip();
+        _itemDao.UpdateItem(armor);
+
+        int armorId = armor.Id;
+
+        _context.ChangeTracker.Clear();
+
+        var armorToUnequip = _context.Items.OfType<Armor>()
+            .Single(a => a.Id == armorId);
+
+        Assert.IsTrue(armorToUnequip.IsEquipped(),
+            "The armor should be equipped before testing unequipping.");
+
+        // Act
         armorToUnequip.Unequip();
         _itemDao.UpdateItem(armorToUnequip);
+
         _context.ChangeTracker.Clear();
 
-        var result = _itemDao.GetItemsByName(armor.Name)
-            .OfType<Armor>()
-            .Single();
+        // Assert
+        var result = _context.Items.OfType<Armor>()
+            .Single(a => a.Id == armorId);
+
         Assert.IsFalse(result.IsEquipped());
     }
 

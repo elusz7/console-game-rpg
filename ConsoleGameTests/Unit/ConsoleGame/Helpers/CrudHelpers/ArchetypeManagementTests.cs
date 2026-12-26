@@ -889,4 +889,37 @@ public class ArchetypeManagementTests
     }
 
     #endregion
+    
+    [TestMethod]
+    public void DeleteArchetype_WithAssignedCoreSkill_DoesNotDelete()
+    {
+        // Arrange
+        var archetype = CreateDefinition();
+
+        var skill = new MartialSkill
+        {
+            Name = "Core Strike",
+            IsCore = true
+        };
+
+        archetype.Skills.Add(skill);
+
+        SetupSelection("delete", archetype);
+
+        // Act
+        _management.DeleteArchetype();
+
+        // Assert
+        VerifyMessage(
+            "Archetypes with assigned core skills cannot be deleted.",
+            ConsoleColor.Yellow);
+
+        Assert.AreEqual(1, archetype.Skills.Count);
+        Assert.AreSame(skill, archetype.Skills.Single());
+        Assert.IsTrue(skill.IsCore);
+
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
+
+        VerifyNoWrites();
+    }
 }

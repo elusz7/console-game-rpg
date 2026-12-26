@@ -59,7 +59,8 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
 
         var archetype = new Archetype(draft.MaxResource, draft.RecoveryRate)
         {
-            ArchetypeType = type.Value
+            ArchetypeType = type.Value,
+            IsCore = false
         };
 
         draft.ApplyTo(archetype);
@@ -298,13 +299,28 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
         if (archetype == null)
             return;
 
-        _outputManager.WriteLine(ColorfulToStringHelper.ArchetypeToString(archetype),
+        _outputManager.WriteLine(
+            ColorfulToStringHelper.ArchetypeToString(archetype),
             ColorfulToStringHelper.GetArchetypeColor(archetype));
 
-        _outputManager.WriteLine("Archetypes assigned to players cannot be deleted.", ConsoleColor.Yellow);
+        // Deleting this archetype would indirectly modify protected skill definitions.
+        if (archetype.Skills.Any(skill => skill.IsCore))
+        {
+            _outputManager.WriteLine(
+                "Archetypes with assigned core skills cannot be deleted.",
+                ConsoleColor.Yellow);
+
+            return;
+        }
+
+        _outputManager.WriteLine(
+            "Archetypes assigned to players cannot be deleted.",
+            ConsoleColor.Yellow);
 
         if (archetype.Skills.Count > 0)
-            _outputManager.WriteLine($"Warning: {archetype.Skills.Count} assigned skill(s) will become unassigned if deletion succeeds.", ConsoleColor.Yellow);
+            _outputManager.WriteLine(
+                $"Warning: {archetype.Skills.Count} assigned skill(s) will become unassigned if deletion succeeds.",
+                ConsoleColor.Yellow);
 
         if (!_inputManager.ConfirmAction($"deletion of archetype [{archetype.Name}] (ID: {archetype.Id})"))
         {
@@ -317,11 +333,16 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
             // The DAO and configured relationship behavior enforce Step 15.
             // Do not remove player references or skills in the management layer.
             _archetypeDao.DeleteArchetype(archetype);
-            _outputManager.WriteLine($"Archetype [{archetype.Name}] deleted successfully.", ConsoleColor.Green);
+
+            _outputManager.WriteLine(
+                $"Archetype [{archetype.Name}] deleted successfully.",
+                ConsoleColor.Green);
         }
         catch (InvalidOperationException ex)
         {
-            _outputManager.WriteLine($"Archetype deletion failed: {ex.Message}", ConsoleColor.Red);
+            _outputManager.WriteLine(
+                $"Archetype deletion failed: {ex.Message}",
+                ConsoleColor.Red);
         }
     }
 
