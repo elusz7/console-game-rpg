@@ -127,14 +127,15 @@ public class ItemDao(GameContext context) : IItemDao
 
         var effectiveLevel = Math.Min(level, maximumFunctionalLevel);
 
-        var minimumLevel = Math.Max(1, effectiveLevel - 5);
+        var minimumItemLevel = Math.Max(1, effectiveLevel - 5);
+        var minimumValuableLevel = Math.Max(1, effectiveLevel - 7);
 
         return
         [
             .. coreItems.Where(item =>
                 item.RequiredLevel <= level &&
-                (item is Valuable ||
-                 item.RequiredLevel >= minimumLevel))
+                ((item is Valuable && item.RequiredLevel >= minimumValuableLevel) ||
+                 item.RequiredLevel >= minimumItemLevel))
         ];
     }
 }

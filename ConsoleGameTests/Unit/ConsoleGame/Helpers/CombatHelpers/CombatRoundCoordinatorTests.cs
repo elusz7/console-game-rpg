@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -20,19 +21,28 @@ public class CombatRoundCoordinatorTests
     [TestInitialize]
     public void Setup()
     {
-        _coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance)
-            , NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
+        _coordinator = new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
+    }
+
+    private static IRandomProvider CreateRandom()
+    {
+        var random = new Mock<IRandomProvider>(MockBehavior.Strict);
+        random.Setup(r => r.NextDouble()).Returns(0.9);
+        return random.Object;
     }
 
     // Creates a player with predictable Speed and resource values.
     private static Player CreatePlayer(
-        int speed = 10,
+        decimal speed = 10M,
         int currentResource = 5,
         int maxResource = 10,
         int recoveryRate = 2)
     {
-        var player = new Player
+        var player = new Player(CreateRandom())
         {
+            Name = "Test player",
+            Level = 5,
+            DodgeChance = 0M,
             MaxHealth = 100,
             CurrentHealth = 100,
             Archetype = new Archetype(maxResource, recoveryRate)
@@ -46,13 +56,16 @@ public class CombatRoundCoordinatorTests
     }
 
     // Creates a monster with predictable Speed and health.
-    private static Monster CreateMonster(string name, int speed, int health = 100)
+    private static Monster CreateMonster(string name, decimal speed, int health = 100)
     {
         var skillSelector = new Mock<IMonsterSkillSelector>().Object;
 
-        return new Monster
+        return new Monster(CreateRandom())
         {
             Name = name,
+            Level = 5,
+            MaxHealth = 100,
+            DodgeChance = 0M,
             AggressionLevel = speed,
             CurrentHealth = health,
             AttackPower = 1,
@@ -70,7 +83,7 @@ public class CombatRoundCoordinatorTests
             Name = "Speed Boost",
             Duration = 3,
             Cooldown = 5,
-            Power = 4,
+            Power = 80,
             StatAffected = StatType.Speed,
             SupportEffect = SupportEffectType.Boost,
             TargetType = TargetType.Self,
@@ -156,7 +169,7 @@ public class CombatRoundCoordinatorTests
             },
             displayActions: () => { });
 
-        // The callback still runs for the scheduled monster, but its attack is skipped.
+        // The slower monster is defeated before its turn, so its callback is skipped.
         CollectionAssert.AreEqual(
             new[] { fasterMonster },
             processedMonsters);
@@ -186,7 +199,7 @@ public class CombatRoundCoordinatorTests
         player.Archetype.Skills.Add(playerSkill);
         monster.Skills.Add(monsterSkill);
 
-        ExecuteRoundWithoutAttacks(player, [monster]);
+        _coordinator.ExecuteRound(player, [monster], () => { }, _ => { }, () => { });
 
         Assert.AreEqual(2, playerSkill.ElapsedTime);
         Assert.AreEqual(3, monsterSkill.ElapsedTime);
@@ -239,13 +252,13 @@ public class CombatRoundCoordinatorTests
             beforeMonsterTurn: m => m.CurrentHealth = 0,
             displayActions: () => displayCount++);
 
-        // Once after the player turn and once at the end of the round.
-        Assert.AreEqual(2, displayCount);
+        // After the player turn, monster defeat cleanup, and round completion.
+        Assert.AreEqual(3, displayCount);
     }
 
-    // Defeated monsters have their active support effects reset.
+    // Monsters already defeated before scheduling are excluded; cleanup is handled by the death path.
     [TestMethod]
-    public void ExecuteRound_DefeatedMonster_ResetsItsSupportSkills()
+    public void ExecuteRound_AlreadyDefeatedMonster_ExcludedWithoutAdvancingEffects()
     {
         var player = CreatePlayer();
         var defeatedMonster = CreateMonster("Defeated Monster", 8);
@@ -256,7 +269,7 @@ public class CombatRoundCoordinatorTests
             Name = "Speed Boost",
             Duration = 3,
             Cooldown = 5,
-            Power = 4,
+            Power = 50,
             StatAffected = StatType.Speed,
             SupportEffect = SupportEffectType.Boost,
             TargetType = TargetType.Self,
@@ -270,7 +283,7 @@ public class CombatRoundCoordinatorTests
 
         // Verify the effect was registered and applied.
         Assert.AreEqual(1, defeatedMonster.ActiveEffectManager.ActiveEffects.Count);
-        Assert.AreEqual(12, defeatedMonster.GetStat(StatType.Speed));
+        Assert.AreEqual(12M, defeatedMonster.GetStat(StatType.Speed));
 
         // Defeat the monster before the round executes.
         defeatedMonster.CurrentHealth = 0;
@@ -282,13 +295,15 @@ public class CombatRoundCoordinatorTests
             beforeMonsterTurn: monster => monster.CurrentHealth = 0,
             displayActions: () => { });
 
-        // Verify the living monster remains unaffected.
+        // The previously defeated monster was not processed for round-based effects.
+        Assert.AreEqual(1, defeatedMonster.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(3, defeatedMonster.ActiveEffectManager.ActiveEffects.Single().RemainingDuration);
         Assert.AreEqual(0, livingMonster.ActiveEffectManager.ActiveEffects.Count);
-        Assert.AreEqual(5, livingMonster.GetStat(StatType.Speed));
+        Assert.AreEqual(5M, livingMonster.GetStat(StatType.Speed));
     }
     
     [TestMethod]
-    public void ExecuteRound_PlayerEffect_DecrementsAfterPlayerTurn()
+    public void ExecuteRound_PlayerSupportEffect_DecrementsAtEndOfRound()
     {
         var player = CreatePlayer(speed: 10);
         var monster = CreateMonster("Monster A", 5);
@@ -306,14 +321,18 @@ public class CombatRoundCoordinatorTests
                 // The effect hasn't expired or decremented before the turn completes.
                 Assert.AreEqual(3, effect.RemainingDuration);
             },
-            beforeMonsterTurn: m => m.CurrentHealth = 0,
+            beforeMonsterTurn: m =>
+            {
+                Assert.AreEqual(3, effect.RemainingDuration);
+                m.CurrentHealth = 0;
+            },
             displayActions: () => { });
 
         Assert.AreEqual(2, effect.RemainingDuration);
     }
     
     [TestMethod]
-    public void ExecuteRound_MonsterEffect_DecrementsAfterMonsterTurn()
+    public void ExecuteRound_MonsterSupportEffect_DecrementsAtEndOfRound()
     {
         var player = CreatePlayer(speed: 1);
         player.MaxHealth = 1000;
@@ -328,7 +347,7 @@ public class CombatRoundCoordinatorTests
         _coordinator.ExecuteRound(
             player,
             [monster],
-            playerTurn: () => { },
+            playerTurn: () => Assert.AreEqual(3, effect.RemainingDuration),
             beforeMonsterTurn: _ =>
             {
                 // The effect hasn't decremented before the monster acts.
@@ -340,7 +359,7 @@ public class CombatRoundCoordinatorTests
     }
     
     [TestMethod]
-    public void ExecuteRound_MultipleCombatants_EachEffectDecrementsAfterItsOwnersTurn()
+    public void ExecuteRound_MultipleCombatants_SupportEffectsDecrementOnlyAtRoundEnd()
     {
         var player = CreatePlayer(speed: 10);
         var monster = CreateMonster("Monster A", 5);
@@ -364,19 +383,17 @@ public class CombatRoundCoordinatorTests
             },
             beforeMonsterTurn: m =>
             {
-                Assert.AreEqual(2, playerEffect.RemainingDuration);
+                Assert.AreEqual(3, playerEffect.RemainingDuration);
                 Assert.AreEqual(3, monsterEffect.RemainingDuration);
-
-                m.CurrentHealth = 0;
             },
             displayActions: () => { });
 
         Assert.AreEqual(2, playerEffect.RemainingDuration);
-        Assert.AreEqual(3, monsterEffect.RemainingDuration);
+        Assert.AreEqual(2, monsterEffect.RemainingDuration);
     }
     
     [TestMethod]
-    public void ExecuteRound_MonsterKilledBeforeAction_DoesNotDecrementEffect()
+    public void ExecuteRound_MonsterKilledBeforeAction_ClearsEffectsWithoutDecrementingThem()
     {
         var player = CreatePlayer(speed: 1);
         var monster = CreateMonster("Monster A", 10);
@@ -394,13 +411,13 @@ public class CombatRoundCoordinatorTests
             displayActions: () => { });
 
         Assert.AreEqual(3, effect.RemainingDuration);
-        Assert.AreEqual(1, monster.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
     }
     
     // ---- DOT Ticks
     private static ActiveEffect CreateDoT(
         ElementType element,
-        int power,
+        decimal power,
         int duration)
     {
         return new ActiveEffect(
@@ -411,7 +428,7 @@ public class CombatRoundCoordinatorTests
     }
     
     [TestMethod]
-    public void ExecuteRound_PlayerDoT_ProcessesAtBeginningOfPlayerTurn()
+    public void ExecuteRound_PlayerTurnCallback_ProcessesDoTBeforePlayerAction()
     {
         var player = CreatePlayer(speed: 10);
         var monster = CreateMonster("Monster A", 5);
@@ -439,7 +456,7 @@ public class CombatRoundCoordinatorTests
     }
 
     [TestMethod]
-    public void ExecuteRound_PlayerDoT_KillsPlayer_SkipsPlayerActionAndStopsRound()
+    public void ExecuteRound_PlayerTurnCallback_LethalDoT_SkipsPlayerActionAndStopsRound()
     {
         var player = CreatePlayer(speed: 10);
         player.CurrentHealth = 5;
@@ -508,6 +525,12 @@ public class CombatRoundCoordinatorTests
 
         int playerTurnCount = 0;
         int monsterTurnCount = 0;
+        var startedTurns = 0;
+        var executingActions = 0;
+        var preventedTurns = 0;
+        _coordinator.MonsterTurnStarted += _ => startedTurns++;
+        _coordinator.MonsterActionExecuting += _ => executingActions++;
+        _coordinator.MonsterTurnPreventedByDefeat += _ => preventedTurns++;
 
         _coordinator.ExecuteRound(
             player,
@@ -523,6 +546,9 @@ public class CombatRoundCoordinatorTests
 
         // A monster killed by its DoT never reaches its pre-action callback.
         Assert.AreEqual(0, monsterTurnCount);
+        Assert.AreEqual(1, startedTurns);
+        Assert.AreEqual(0, executingActions);
+        Assert.AreEqual(1, preventedTurns);
     }
 
     [TestMethod]
@@ -545,13 +571,46 @@ public class CombatRoundCoordinatorTests
         Assert.AreEqual(3, effect.RemainingDuration);
         Assert.AreEqual(1, monster.ActiveEffectManager.ActiveEffects.Count);
     }
-    
-    private static BossMonster CreateBoss(int speed = 10)
+
+    [TestMethod]
+    public void ExecuteRound_PlayerDefeatsScheduledMonster_ReportsSnapshotAndSkippedTurn()
     {
-        return new BossMonster(new MonsterSkillSelector())
+        var player = CreatePlayer(speed: 10);
+        var monster = CreateMonster("Monster A", 5);
+        IReadOnlyList<CombatTurn>? scheduled = null;
+        var startedTurns = 0;
+        var executingActions = 0;
+        var skippedTurns = 0;
+        _coordinator.RoundScheduled += turns => scheduled = turns;
+        _coordinator.MonsterTurnStarted += _ => startedTurns++;
+        _coordinator.MonsterActionExecuting += _ => executingActions++;
+        _coordinator.MonsterTurnSkipped += _ => skippedTurns++;
+
+        _coordinator.ExecuteRound(
+            player,
+            [monster],
+            playerTurn: () => monster.CurrentHealth = 0,
+            beforeMonsterTurn: _ => Assert.Fail("A defeated scheduled monster should not execute its action."),
+            displayActions: () => { });
+
+        Assert.IsNotNull(scheduled);
+        Assert.AreEqual(CombatantType.Player, scheduled[0].Type);
+        Assert.AreEqual(player.GetStat(StatType.Speed), scheduled[0].EffectiveSpeed);
+        Assert.AreEqual(monster.GetStat(StatType.Speed), scheduled[1].EffectiveSpeed);
+        Assert.AreEqual(0, startedTurns);
+        Assert.AreEqual(0, executingActions);
+        Assert.AreEqual(1, skippedTurns);
+    }
+    
+    private static BossMonster CreateBoss(decimal speed = 10M)
+    {
+        return new BossMonster(new Mock<IMonsterSkillSelector>().Object, CreateRandom())
         {
             Name = "Boss",
             Level = 1,
+            ThreatLevel = ThreatLevel.Boss,
+            AttackElement = ElementType.Fire,
+            ElementalPower = 2,
             AttackPower = 10,
             DefensePower = 0,
             Resistance = 0,
@@ -576,17 +635,29 @@ public class CombatRoundCoordinatorTests
         boss.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 10, 3));
 
         int bossTurnCount = 0;
+        ActiveEffectDoTDamageResults? received = null;
 
         _coordinator.ExecuteRound(
             player,
             [boss],
             playerTurn: () => { },
             beforeMonsterTurn: _ => bossTurnCount++,
-            displayActions: () => { });
+            displayActions: () => { },
+            onMonsterDoT: (monster, results) =>
+            {
+                Assert.AreSame(boss, monster);
+                received = results;
+            });
 
         Assert.IsTrue(boss.CurrentHealth > 0);
-        Assert.AreEqual(225, boss.MaxHealth);
+        Assert.AreEqual(210, boss.MaxHealth);
+        Assert.AreEqual(2, boss.CurrentPhase);
         Assert.AreEqual(1, bossTurnCount);
+        Assert.IsNotNull(received);
+        Assert.IsFalse(received.TargetDied);
+        Assert.IsTrue(received.EffectResults.Single().BossPhaseTransitioned);
+        Assert.AreEqual<int?>(1, received.EffectResults.Single().BossPhaseBefore);
+        Assert.AreEqual<int?>(2, received.EffectResults.Single().BossPhaseAfter);
     }
 
     [TestMethod]
@@ -643,7 +714,7 @@ public class CombatRoundCoordinatorTests
                     var skill = CreateSelfSupportSkill();
                     skill.Activate(player);
 
-                    Assert.AreEqual(9, player.GetStat(StatType.Speed));
+                    Assert.AreEqual(9M, player.GetStat(StatType.Speed));
                 }
 
                 monster.CurrentHealth = 0;
@@ -678,7 +749,7 @@ public class CombatRoundCoordinatorTests
                     var skill = CreateSelfSupportSkill();
                     skill.Activate(monsterB);
 
-                    Assert.AreEqual(11, monsterB.GetStat(StatType.Speed));
+                    Assert.AreEqual(12.6M, monsterB.GetStat(StatType.Speed));
                 }
 
                 monster.CurrentHealth = 0;
@@ -691,7 +762,7 @@ public class CombatRoundCoordinatorTests
     }
 
     [TestMethod]
-    public void ExecuteRound_SpeedEffectExpiresDuringRound_AffectsNextRoundOnly()
+    public void ExecuteRound_SpeedEffectExpiresAtRoundEnd_AffectsNextRoundOnly()
     {
         var player = CreatePlayer(speed: 5);
         var monster = CreateMonster("Monster A", 7);
@@ -721,9 +792,9 @@ public class CombatRoundCoordinatorTests
             new[] { "Player", "Monster A" },
             firstRoundOrder);
 
-        // The Speed effect expired after the player's turn.
+        // The Speed effect expired at the end of the completed round.
         Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
-        Assert.AreEqual(5, player.GetStat(StatType.Speed));
+        Assert.AreEqual(5M, player.GetStat(StatType.Speed));
 
         // Restore the monster for the next round.
         monster.CurrentHealth = 100;
@@ -745,5 +816,355 @@ public class CombatRoundCoordinatorTests
         CollectionAssert.AreEqual(
             new[] { "Monster A", "Player" },
             secondRoundOrder);
+    }
+
+    private static ActiveEffect RegisterStatus(ITargetable target, ElementalStatusEffectType status, decimal power, int duration = 3, ITargetable? source = null)
+    {
+        var effect = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(status), power, duration, sourceCaster: source);
+        target.ActiveEffectManager.Register(effect);
+        return effect;
+    }
+
+    private static ActiveEffect RegisterSupport(ITargetable target, ITargetable source, decimal power = 1M, int duration = 3)
+    {
+        var skill = CreateSelfSupportSkill();
+        var effect = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), power, duration, sourceCaster: source, sourceSkill: skill);
+        target.ActiveEffectManager.Register(effect);
+        return effect;
+    }
+
+    [TestMethod]
+    public void ExecuteRound_NewPlayerSupportEffect_RetainsFullDurationUntilNextRound()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster("Monster", 5);
+        var skill = CreateSelfSupportSkill();
+        ActiveEffect? effect = null;
+
+        _coordinator.ExecuteRound(player, [monster], () =>
+        {
+            skill.Activate(player);
+            effect = player.ActiveEffectManager.ActiveEffects.Single();
+            Assert.AreEqual(3, effect.RemainingDuration);
+        }, _ => Assert.AreEqual(3, effect!.RemainingDuration), () => { });
+
+        Assert.IsNotNull(effect);
+        Assert.AreEqual(3, effect.RemainingDuration);
+
+        _coordinator.ExecuteRound(player, [monster], () => { }, _ => { }, () => { });
+
+        Assert.AreEqual(2, effect.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_NewMonsterSupportEffect_RetainsFullDurationUntilNextRound()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster("Monster", 5);
+        var existing = RegisterSupport(monster, monster);
+        ActiveEffect? added = null;
+
+        _coordinator.ExecuteRound(player, [monster], () => { }, m =>
+        {
+            added = RegisterSupport(m, m);
+        }, () => { });
+
+        Assert.AreEqual(2, existing.RemainingDuration);
+        Assert.IsNotNull(added);
+        Assert.AreEqual(3, added.RemainingDuration);
+
+        _coordinator.ExecuteRound(player, [monster], () => { }, _ => { }, () => { });
+
+        Assert.AreEqual(1, existing.RemainingDuration);
+        Assert.AreEqual(2, added.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_ReplacementEffectWithNewIdentity_DoesNotAdvanceNewDuration()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster("Monster", 5);
+        var previous = RegisterSupport(player, player);
+        ActiveEffect? replacement = null;
+
+        _coordinator.ExecuteRound(player, [monster], () =>
+        {
+            player.ActiveEffectManager.RemoveById(previous.EffectId);
+            replacement = RegisterSupport(player, player);
+        }, _ => { }, () => { });
+
+        Assert.IsNotNull(replacement);
+        Assert.AreNotEqual(previous.EffectId, replacement.EffectId);
+        Assert.AreEqual(3, replacement.RemainingDuration);
+        Assert.AreEqual(3, previous.RemainingDuration);
+        Assert.AreSame(replacement, player.ActiveEffectManager.ActiveEffects.Single());
+    }
+
+    [TestMethod]
+    public void ExecuteRound_ElementalStatusesAdvanceAfterTheirOwnersTurn_SupportEffectsWaitUntilRoundEnd()
+    {
+        var player = CreatePlayer(speed: 10);
+        var monster = CreateMonster("Monster", 5);
+        var playerStatus = RegisterStatus(player, ElementalStatusEffectType.Snared, 1M);
+        var monsterStatus = RegisterStatus(monster, ElementalStatusEffectType.Snared, 1M);
+        var playerSupport = RegisterSupport(player, player);
+        var monsterSupport = RegisterSupport(monster, monster);
+
+        _coordinator.ExecuteRound(player, [monster], () =>
+        {
+            Assert.AreEqual(3, playerStatus.RemainingDuration);
+            Assert.AreEqual(3, playerSupport.RemainingDuration);
+        }, _ =>
+        {
+            Assert.AreEqual(2, playerStatus.RemainingDuration);
+            Assert.AreEqual(3, monsterStatus.RemainingDuration);
+            Assert.AreEqual(3, playerSupport.RemainingDuration);
+            Assert.AreEqual(3, monsterSupport.RemainingDuration);
+        }, () => { });
+
+        Assert.AreEqual(2, playerStatus.RemainingDuration);
+        Assert.AreEqual(2, monsterStatus.RemainingDuration);
+        Assert.AreEqual(2, playerSupport.RemainingDuration);
+        Assert.AreEqual(2, monsterSupport.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_MonsterKilledBeforeAction_RemovesItsSupportEffectsFromSurvivorsOnly()
+    {
+        var player = CreatePlayer(speed: 1);
+        var defeated = CreateMonster("Defeated", 10);
+        var survivor = CreateMonster("Survivor", 5);
+        var ownSupport = RegisterSupport(defeated, defeated);
+        var playerDebuff = RegisterSupport(player, defeated);
+        var allyBuff = RegisterSupport(survivor, defeated);
+        var independent = RegisterSupport(survivor, survivor);
+        var status = RegisterStatus(survivor, ElementalStatusEffectType.Snared, 1M, source: defeated);
+        var prevented = new List<Monster>();
+        _coordinator.MonsterTurnPreventedByDefeat += prevented.Add;
+
+        _coordinator.ExecuteRound(player, [defeated, survivor], () => { }, m =>
+        {
+            if (ReferenceEquals(defeated, m))
+                m.CurrentHealth = 0;
+            else
+            {
+                Assert.IsNull(player.ActiveEffectManager.GetById(playerDebuff.EffectId));
+                Assert.IsNull(survivor.ActiveEffectManager.GetById(allyBuff.EffectId));
+                Assert.AreSame(independent, survivor.ActiveEffectManager.GetById(independent.EffectId));
+                Assert.AreSame(status, survivor.ActiveEffectManager.GetById(status.EffectId));
+            }
+        }, () => { });
+
+        CollectionAssert.AreEqual(new[] { defeated }, prevented);
+        Assert.AreEqual(0, defeated.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(3, ownSupport.RemainingDuration);
+        Assert.AreEqual(2, independent.RemainingDuration);
+        Assert.AreEqual(2, status.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_PlayerDiesDuringCallback_DoesNotAdvanceRoundState()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster("Monster", 5);
+        var support = RegisterSupport(player, player);
+        var status = RegisterStatus(player, ElementalStatusEffectType.Snared, 1M);
+        var skill = new MartialSkill { Cooldown = 5, ElapsedTime = 1 };
+        player.Archetype.Skills.Add(skill);
+        var displays = 0;
+
+        _coordinator.ExecuteRound(player, [monster], () => player.CurrentHealth = 0,
+            _ => Assert.Fail("Later monster must not act."), () => displays++);
+
+        Assert.AreEqual(3, support.RemainingDuration);
+        Assert.AreEqual(3, status.RemainingDuration);
+        Assert.AreEqual(1, skill.ElapsedTime);
+        Assert.AreEqual(5, player.Archetype.CurrentResource);
+        Assert.AreEqual(0, displays);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_MonsterLethalAttack_ReportsResolutionAndStopsLaterTurnsAndRoundAdvancement()
+    {
+        var player = CreatePlayer(speed: 1);
+        player.CurrentHealth = 5;
+        var monster = CreateMonster("Lethal monster", 10);
+        monster.AttackPower = 10M;
+        var later = CreateMonster("Later monster", 5);
+        var support = RegisterSupport(monster, monster);
+        var status = RegisterStatus(monster, ElementalStatusEffectType.Snared, 1M);
+        var skill = new MartialSkill { Cooldown = 5, ElapsedTime = 1 };
+        monster.Skills.Add(skill);
+        var resolved = 0;
+        var displays = 0;
+
+        _coordinator.MonsterAttackResolved += (caster, result, monsterHealthBefore, playerHealthBefore) =>
+        {
+            resolved++;
+            Assert.AreSame(monster, caster);
+            Assert.AreEqual(100, monsterHealthBefore);
+            Assert.AreEqual(5, playerHealthBefore);
+            Assert.AreEqual(10, result.FinalStandardDamage);
+            Assert.IsTrue(result.TargetDied);
+        };
+
+        _coordinator.ExecuteRound(player, [monster, later], () => Assert.Fail("Player must not act after defeat."),
+            m => Assert.AreSame(monster, m), () => displays++);
+
+        Assert.IsTrue(player.CurrentHealth <= 0);
+        Assert.AreEqual(1, resolved);
+        Assert.AreEqual(3, support.RemainingDuration);
+        Assert.AreEqual(3, status.RemainingDuration);
+        Assert.AreEqual(1, skill.ElapsedTime);
+        Assert.AreEqual(5, player.Archetype.CurrentResource);
+        Assert.AreEqual(0, displays);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_LethalMonsterDoT_CallbackReportsResolvedDamageAndActualHealthRemoved()
+    {
+        var player = CreatePlayer(speed: 1);
+        var monster = CreateMonster("Monster", 10, health: 5);
+        var first = CreateDoT(ElementType.Fire, 10M, 3);
+        var second = CreateDoT(ElementType.Ice, 20M, 3);
+        monster.ActiveEffectManager.Register(first);
+        monster.ActiveEffectManager.Register(second);
+        ActiveEffectDoTDamageResults? received = null;
+
+        _coordinator.ExecuteRound(player, [monster], () => { }, _ => Assert.Fail("Defeated monster cannot attack."), () => { },
+            (target, results) =>
+            {
+                Assert.AreSame(monster, target);
+                received = results;
+            });
+
+        Assert.IsNotNull(received);
+        Assert.AreEqual(1, received.TickCount);
+        Assert.AreEqual(10L, received.TotalFinalDamage);
+        Assert.AreEqual(5L, received.TotalActualHealthRemoved);
+        Assert.AreEqual(5L, received.TotalOverkill);
+        Assert.IsTrue(received.TargetDied);
+        Assert.AreEqual(2, first.RemainingDuration);
+        Assert.AreEqual(3, second.RemainingDuration);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_SurvivingMonster_ReportsOrderedTurnEventsAndAttackResolution()
+    {
+        var player = CreatePlayer(speed: 1);
+        var monster = CreateMonster("Monster", 10);
+        monster.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 2.5M, 3));
+        var events = new List<string>();
+
+        _coordinator.RoundScheduled += _ => events.Add("Scheduled");
+        _coordinator.MonsterTurnStarted += _ => events.Add("Started");
+        _coordinator.MonsterActionExecuting += _ => events.Add("Executing");
+        _coordinator.MonsterAttackResolved += (caster, result, monsterHealthBefore, playerHealthBefore) =>
+        {
+            events.Add("Resolved");
+            Assert.AreSame(monster, caster);
+            Assert.AreEqual(97, monsterHealthBefore);
+            Assert.AreEqual(100, playerHealthBefore);
+            Assert.AreEqual(1, result.FinalStandardDamage);
+            Assert.IsFalse(result.IsDodged);
+        };
+        _coordinator.MonsterTurnSkipped += _ => Assert.Fail("Monster survived.");
+        _coordinator.MonsterTurnPreventedByDefeat += _ => Assert.Fail("Monster survived.");
+
+        _coordinator.ExecuteRound(player, [monster], () => events.Add("Player"), _ => events.Add("Before"), () => events.Add("Display"),
+            (_, results) =>
+            {
+                events.Add("DoT");
+                Assert.AreEqual(3L, results.TotalFinalDamage);
+            });
+
+        CollectionAssert.AreEqual(new[] { "Scheduled", "Started", "DoT", "Before", "Executing", "Resolved", "Display", "Player", "Display", "Display" }, events);
+        Assert.AreEqual(99, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_MonsterSupportResolution_ForwardedOnceAndSubscriptionRemovedAfterAttack()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster("Monster", 5);
+        var skill = CreateSelfSupportSkill();
+        monster.Skills.Add(skill);
+        var selector = new Mock<IMonsterSkillSelector>();
+        selector.Setup(s => s.GetBuffSkill(monster, null)).Returns(skill);
+        monster.Strategy = Monster.GetStrategyFor(MonsterBehaviorType.Default, selector.Object);
+        var supportResults = new List<SkillResolutionResult>();
+        AttackResolutionResult? attack = null;
+
+        _coordinator.MonsterSupportResolved += (caster, result) =>
+        {
+            Assert.AreSame(monster, caster);
+            supportResults.Add(result);
+        };
+        _coordinator.MonsterAttackResolved += (_, result, _, _) => attack = result;
+
+        _coordinator.ExecuteRound(player, [monster], () => { }, _ => { }, () => { });
+
+        Assert.AreEqual(1, supportResults.Count);
+        Assert.AreSame(skill, supportResults[0].Skill);
+        Assert.IsTrue(supportResults[0].HasSupportResults);
+        Assert.IsNotNull(attack);
+        Assert.AreSame(supportResults[0], attack.SkillResult);
+        Assert.AreEqual(3, monster.ActiveEffectManager.ActiveEffects.Single().RemainingDuration);
+
+        // A later direct activation outside the coordinator must not be forwarded.
+        monster.ActiveEffectManager.ClearAll();
+        skill.ElapsedTime = skill.Cooldown;
+        skill.Activate(monster);
+
+        Assert.AreEqual(1, supportResults.Count);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_MonsterSupportSubscriberThrows_TemporarySubscriptionStillRemoved()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster("Monster", 5);
+        var skill = CreateSelfSupportSkill();
+        monster.Skills.Add(skill);
+        var selector = new Mock<IMonsterSkillSelector>();
+        selector.Setup(s => s.GetBuffSkill(monster, null)).Returns(skill);
+        monster.Strategy = Monster.GetStrategyFor(MonsterBehaviorType.Default, selector.Object);
+        var calls = 0;
+        _coordinator.MonsterSupportResolved += (_, _) =>
+        {
+            calls++;
+            throw new InvalidOperationException("Simulated support observer failure.");
+        };
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _coordinator.ExecuteRound(player, [monster], () => { }, _ => { }, () => { }));
+
+        StringAssert.Contains(exception.Message, "Simulated support observer failure");
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual(0, skill.ElapsedTime);
+        Assert.AreEqual(5, player.Archetype.CurrentResource);
+
+        monster.ActiveEffectManager.ClearAll();
+        skill.ElapsedTime = skill.Cooldown;
+        skill.Activate(monster);
+
+        Assert.AreEqual(1, calls);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_EmptySchedule_DoesNotInvokePlayerOrMonsterTurnsOrTickSupport()
+    {
+        var player = CreatePlayer();
+        var support = RegisterSupport(player, player);
+        IReadOnlyList<CombatTurn>? scheduled = null;
+        _coordinator.RoundScheduled += turns => scheduled = turns;
+
+        _coordinator.ExecuteRound(player, [], () => Assert.Fail("No player turn should be scheduled."),
+            _ => Assert.Fail("No monster turn should be scheduled."), () => { });
+
+        Assert.IsNotNull(scheduled);
+        Assert.AreEqual(0, scheduled.Count);
+        Assert.AreEqual(3, support.RemainingDuration);
     }
 }

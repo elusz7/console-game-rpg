@@ -1,8 +1,9 @@
-﻿using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Items;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
+[TestClass]
 public class AffordabilityTests : GenerateLootTestBase
 {
     [TestMethod]

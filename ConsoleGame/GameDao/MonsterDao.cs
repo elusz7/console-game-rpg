@@ -1,4 +1,5 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+﻿using ConsoleGame.Diagnostics.Profiling;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ namespace ConsoleGame.GameDao;
 
 public class MonsterDao(GameContext context) : IMonsterDao
 {
-    private readonly GameContext _context = context;
+    private readonly GameContext _context = context ?? throw new ArgumentNullException(nameof(context));
 
     public void AddMonster(Monster monster)
     {
@@ -37,7 +38,7 @@ public class MonsterDao(GameContext context) : IMonsterDao
     {
         if (monster.IsCore)
             throw new InvalidOperationException("Core game monsters cannot be deleted.");
-        
+
         _context.Monsters.Remove(monster);
         _context.SaveChanges();
     }
@@ -60,14 +61,18 @@ public class MonsterDao(GameContext context) : IMonsterDao
     public List<Monster> GetNonBossMonstersByMaxLevel(int level)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
-        
-        return [.. _context.Monsters.Where(m => m.Level <= level && m.ThreatLevel != ThreatLevel.Boss)];
+
+        using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterNonBossTemplateQuery);
+
+        return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.ThreatLevel != ThreatLevel.Boss)];
     }
 
     public List<Monster> GetMonstersByMaxLevelAndThreatLevel(int level, ThreatLevel threatLevel)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
-        
-        return [.. _context.Monsters.Where(m => m.Level <= level && m.ThreatLevel == threatLevel)];
+
+        using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterThreatTemplateQuery);
+
+        return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.ThreatLevel == threatLevel)];
     }
 }

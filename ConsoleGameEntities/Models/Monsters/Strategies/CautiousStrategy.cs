@@ -1,59 +1,33 @@
-﻿using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
 public class CautiousStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    /*
-        CautiousMonsterStrategy:
-        debuff > damage > heal > buff
-    */
-    public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
+    protected override decimal BasicAttackMultiplier => 0.8M;
+
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var monster = context.Caster;
+        var target = context.Target;
+
         ArgumentNullException.ThrowIfNull(monster);
         ArgumentNullException.ThrowIfNull(target);
-        
-        var debuffSkill = SkillSelector.GetDebuffSkill(monster);
-        if (debuffSkill != null)
-        {
-            var skillResult = debuffSkill.Activate(monster, target);
-            return monster.MakeBasicAttack(target, 0.8) with {SkillResult = skillResult};
-        }
 
-        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
-        if (damageSkill != null)
-        {
-            var skillResult = damageSkill.Activate(monster, target);
-            
-            if (skillResult.AttackResults.Count != 1)
-                throw new InvalidOperationException(
-                    "Monster damage skills must produce exactly one attack result."); //this shouldn't ever throw because of all the target validation
-            
-            var attackAction = skillResult.AttackResults[0];
-
-            return attackAction with { SkillResult = skillResult };
-        }
-
-        var healthLost = (int)Math.Clamp((long)monster.MaxHealth - monster.CurrentHealth, 0L, int.MaxValue);
-        var healingThreshold = monster.MaxHealth * 0.75;
-
-        if (monster.CurrentHealth <= healingThreshold)
-        {
-            var healingSkill = SkillSelector.GetHealingSkill(monster, healthLost);
-            if (healingSkill != null)
-            {
-                var skillResult = healingSkill.Activate(monster);
-                return monster.MakeBasicAttack(target, 0.8) with {SkillResult = skillResult};
-            }
-        }
-
-        var buffResult = SkillSelector.GetBuffSkill(monster)?.Activate(monster);
-
-        if (buffResult != null)
-            return monster.MakeBasicAttack(target, 0.8) with {SkillResult = buffResult};
-        
-        return monster.MakeBasicAttack(target, 0.8);
+        return TryOffensiveStatReduction(monster, target)
+               ?? TryAllyHeal(context, 0.75M)
+               ?? TryDefensiveAllyBuff(context)
+               ?? TryDebuff(monster, target, StatType.Speed)
+               ?? TryHeal(monster, target, 0.75M)
+               ?? TryBuff(monster, target, StatType.Defense)
+               ?? TryBuff(monster, target, StatType.Resistance)
+               ?? TryAllyBuff(context, StatType.Speed)
+               ?? TryDebuff(monster, target)
+               ?? TryOffensiveAllyBuff(context)
+               ?? FinishAttack(monster, target);
     }
 }

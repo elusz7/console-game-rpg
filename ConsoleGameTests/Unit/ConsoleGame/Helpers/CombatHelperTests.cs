@@ -3,6 +3,8 @@ using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat.Messages;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
@@ -35,6 +37,9 @@ public class CombatHelperTests
         // Create mocks for console input and output.
         _inputManagerMock = new Mock<IInputManager>();
         _outputManagerMock = new Mock<IOutputManager>();
+        _inputManagerMock.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Throws(new AssertFailedException("Unexpected combat menu prompt."));
+        _inputManagerMock.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("n");
         var combatActionDisplayHelper = new CombatActionDisplayHelper(_outputManagerMock.Object);
         var combatMenuDisplayHelper = new CombatMenuDisplayHelper(_outputManagerMock.Object);
 
@@ -76,7 +81,7 @@ public class CombatHelperTests
                 nameof(currentResource),
                 "Current resource must be between zero and max resource.");
 
-        var player = new Player
+        var player = new Player(FixedRandom())
         {
             Name = "Test Player",
             Level = 1,
@@ -87,6 +92,9 @@ public class CombatHelperTests
             {
                 Name = "Test Archetype",
                 ArchetypeType = ArchetypeType.Martial,
+                Speed = 10,
+                MagicBonus = 50M,
+                ResourceName = "Energy",
                 Skills = new List<Skill>()
             }
         };
@@ -94,6 +102,7 @@ public class CombatHelperTests
         player.Inventory = new Inventory
         {
             Player = player,
+            Capacity = 100M,
             Items = new List<Item>()
         };
 
@@ -112,7 +121,7 @@ public class CombatHelperTests
             Name = "Test Sword",
             AttackPower = 20,
             DamageType = DamageType.Martial,
-            Durability = 100,
+            Durability = Item.MAX_DURABILITY,
             RequiredLevel = 1,
             Inventory = player.Inventory
         };
@@ -131,7 +140,7 @@ public class CombatHelperTests
             Name = "Test Sword",
             AttackPower = 20,
             DamageType = DamageType.Martial,
-            Durability = 100,
+            Durability = Item.MAX_DURABILITY,
             RequiredLevel = 1,
             Inventory = player.Inventory
         };
@@ -180,10 +189,13 @@ public class CombatHelperTests
     /// <summary>
     /// Creates a monster that ends combat when its turn executes.
     /// </summary>
-    private sealed class EndingCombatMonster : Monster
+    private sealed class EndingCombatMonster(IRandomProvider random) : Monster(random)
     {
-        public override AttackResolutionResult Attack(IPlayer target)
+        public int AttackCount { get; private set; }
+
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
+            AttackCount++;
             CurrentHealth = 0;
             return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
         }
@@ -200,11 +212,19 @@ public class CombatHelperTests
     /// <summary>
     /// Creates a living monster for combat tests.
     /// </summary>
-    private static Monster CreateTestMonster()
+    private static IRandomProvider FixedRandom(double roll = 0.99)
     {
-        return new EndingCombatMonster
+        var random = new Mock<IRandomProvider>();
+        random.Setup(r => r.NextDouble()).Returns(roll);
+        return random.Object;
+    }
+
+    private static EndingCombatMonster CreateTestMonster(double dodgeRoll = 0.99)
+    {
+        return new EndingCombatMonster(FixedRandom(dodgeRoll))
         {
             Name = "Test Monster",
+            Level = 1,
             CurrentHealth = 100,
             MaxHealth = 100,
             AggressionLevel = 1,
@@ -227,9 +247,9 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns(3);
+            .Returns(new Queue<int>([3]).Dequeue);
 
         // Act
         _combatHelper.CombatRunner(player, [monster]);
@@ -255,13 +275,13 @@ public class CombatHelperTests
 
         EquipTestWeapon(player);
 
-        // Select Attack (1), then Skip Turn (3) on the next round.
-        var choices = new Queue<int>([1, 3]);
+        // The lethal attack should finish combat without another menu prompt.
+        var choices = new Queue<int>([1]);
 
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -271,6 +291,9 @@ public class CombatHelperTests
         // Assert
         Assert.IsTrue(monster.CurrentHealth <= 0,
             "The monster should be defeated by the player's attack.");
+        Assert.AreEqual(0, monster.AttackCount);
+        Assert.AreEqual(0, choices.Count);
+        Assert.AreEqual(Item.MAX_DURABILITY - 1, player.Equipment.OfType<Weapon>().Single().Durability);
 
         _outputManagerMock.Verify(
             x => x.WriteLine(
@@ -299,7 +322,7 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -309,6 +332,9 @@ public class CombatHelperTests
         // Assert
         Assert.IsTrue(monster.CurrentHealth <= 0,
             "The magic skill should defeat the monster.");
+        Assert.AreEqual(0, monster.AttackCount);
+        Assert.AreEqual(1, skill.ElapsedTime, "The cooldown advances once at completed round end.");
+        Assert.AreEqual(0, choices.Count);
 
         var expectedResource =
             player.Archetype.MaxResource
@@ -328,9 +354,9 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns(3); // Skip Turn
+            .Returns(new Queue<int>([3]).Dequeue); // Skip Turn
 
         // Act
         _combatHelper.CombatRunner(player, [monster]);
@@ -354,13 +380,14 @@ public class CombatHelperTests
         var skill = CreateTestMagicSkill();
         player.Archetype.Skills.Add(skill);
 
-        // Select Use Skill (2), select the skill (1), then Skip Turn (3).
-        var choices = new Queue<int>([2, 1, 3]);
+        // The skill exceeds maximum resources and is excluded before selection.
+        // Select Use Skill (2), then Skip Turn (3).
+        var choices = new Queue<int>([2, 3]);
 
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -369,7 +396,10 @@ public class CombatHelperTests
 
         // Assert
         Assert.AreEqual(5, player.Archetype.CurrentResource,
-            "The failed skill should not consume player resources.");
+            "The unavailable skill should not consume player resources.");
+        Assert.AreEqual(0, choices.Count);
+        Assert.AreEqual(1, monster.AttackCount);
+        _outputManagerMock.Verify(x => x.WriteLine("No skills available to use currently.", ConsoleColor.Red), Times.Once);
 
         _outputManagerMock.Verify(
             x => x.WriteLine(
@@ -393,13 +423,13 @@ public class CombatHelperTests
         var potion = CreateTestHealthPotion(player);
         player.Inventory.Items.Add(potion);
 
-        // Select Use Consumable (3), then Skip Turn (4).
-        var choices = new Queue<int>([3, 4]);
+        // Select Use Consumable (3) and decline the follow-up attack.
+        var choices = new Queue<int>([3]);
 
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -422,6 +452,11 @@ public class CombatHelperTests
 
         Assert.IsFalse(player.Inventory.Items.Contains(potion),
             "The depleted potion should be removed from the inventory.");
+        Assert.IsNull(potion.Inventory);
+        Assert.IsNull(potion.InventoryId);
+        Assert.AreEqual(0, choices.Count);
+        Assert.AreEqual(1, monster.AttackCount);
+        _inputManagerMock.Verify(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()), Times.Once);
     }
 
     /// <summary>
@@ -443,7 +478,7 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -491,7 +526,7 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -511,6 +546,8 @@ public class CombatHelperTests
 
         Assert.IsTrue(monster.CurrentHealth <= 0,
             "The player should successfully attack after equipping the weapon.");
+        Assert.AreEqual(0, choices.Count);
+        Assert.AreEqual(0, monster.AttackCount);
 
         _outputManagerMock.Verify(
             x => x.WriteLine(
@@ -523,13 +560,15 @@ public class CombatHelperTests
     private static ActiveEffect CreateDoT(
         ElementType element,
         int power,
-        int duration)
+        int duration,
+        ITargetable? caster = null)
     {
         return new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
             new ElementalDamageOverTimeEffectKey(element),
             power,
-            duration);
+            duration,
+            sourceCaster: caster);
     }
 
     [TestMethod]
@@ -544,9 +583,9 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns(3); // Skip Turn
+            .Returns(new Queue<int>([3]).Dequeue); // Skip Turn
 
         _combatHelper.CombatRunner(player, [monster]);
 
@@ -556,7 +595,7 @@ public class CombatHelperTests
 
         _outputManagerMock.Verify(
             x => x.WriteLine(
-                It.Is<string>(message => message.Contains("Burning")),
+                CombatActionMessages.PlayerTakesElementalDoTDamage(ElementType.Fire, 10, 90, 100),
                 It.IsAny<ConsoleColor>()),
             Times.AtLeastOnce);
     }
@@ -581,12 +620,13 @@ public class CombatHelperTests
         _inputManagerMock.Verify(
             x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()),
             Times.Never);
 
         // The monster should not get to attack after the lethal player DoT.
         Assert.AreEqual(100, monster.CurrentHealth);
+        Assert.AreEqual(0, monster.AttackCount);
     }
 
     // ------- Effect cleanup tests
@@ -611,7 +651,7 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -669,7 +709,7 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -736,7 +776,7 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
             .Returns(choices.Dequeue);
 
@@ -781,9 +821,9 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns(3);
+            .Returns(new Queue<int>([3]).Dequeue);
 
         _inputManagerMock
             .Setup(x => x.SelectItem(
@@ -818,7 +858,7 @@ public class CombatHelperTests
         // the optional follow-up attack was canceled.
         _inputManagerMock.Verify(x => x.ReadInt(
             It.IsAny<string>(),
-            It.IsAny<int>(),
+            It.IsAny<int?>(),
             It.IsAny<bool>()), Times.Once);
 
         _inputManagerMock.Verify(x => x.Selector(
@@ -850,9 +890,9 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns(3); // Use Consumable
+            .Returns(new Queue<int>([3]).Dequeue); // Use Consumable
 
         _inputManagerMock
             .Setup(x => x.SelectItem(
@@ -870,13 +910,15 @@ public class CombatHelperTests
         _combatHelper.CombatRunner(player, [monster]);
 
         Assert.IsTrue(monster.CurrentHealth <= 0);
+        Assert.AreEqual(0, monster.AttackCount);
+        Assert.AreEqual(Item.MAX_DURABILITY - 1, player.Equipment.OfType<Weapon>().Single().Durability);
         Assert.AreEqual(70, player.CurrentHealth);
         Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
 
         // Only one player turn should be needed.
         _inputManagerMock.Verify(x => x.ReadInt(
             It.IsAny<string>(),
-            It.IsAny<int>(),
+            It.IsAny<int?>(),
             It.IsAny<bool>()), Times.Once);
 
         _inputManagerMock.Verify(x => x.ReadString(
@@ -905,9 +947,9 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns(3); // Use Consumable
+            .Returns(new Queue<int>([3]).Dequeue); // Use Consumable
 
         _inputManagerMock
             .Setup(x => x.SelectItem(
@@ -951,9 +993,9 @@ public class CombatHelperTests
         _inputManagerMock
             .Setup(x => x.ReadInt(
                 It.IsAny<string>(),
-                It.IsAny<int>(),
+                It.IsAny<int?>(),
                 It.IsAny<bool>()))
-            .Returns(1); // Attack
+            .Returns(new Queue<int>([1]).Dequeue); // Attack
 
         var exception =
             Assert.ThrowsException<InvalidOperationException>(() => _combatHelper.CombatRunner(player, [monster]));
@@ -971,5 +1013,307 @@ public class CombatHelperTests
             It.IsAny<string>(),
             It.IsAny<List<Item>>(),
             It.IsAny<string?>()), Times.Never);
+    }
+
+    private void Choose(params int[] choices)
+    {
+        var queue = new Queue<int>(choices);
+        _inputManagerMock.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Returns(queue.Dequeue);
+    }
+
+    private void VerifyMenuReads(int count)
+    {
+        _inputManagerMock.Verify(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()), Times.Exactly(count));
+    }
+
+    private static SupportSkill CreateHealingSkill()
+    {
+        var skill = new SupportSkill
+        {
+            Name = "Test Heal",
+            RequiredLevel = 1,
+            Cost = 10,
+            Power = 20,
+            Cooldown = 3,
+            Duration = 0,
+            TargetType = TargetType.Self,
+            SkillCategory = SkillCategory.Support,
+            StatAffected = StatType.Health,
+            SupportEffect = SupportEffectType.Boost
+        };
+        skill.InitializeSkill(1);
+        return skill;
+    }
+
+    [TestMethod]
+    public void CombatRunner_NoLivingMonsters_RestoresResourceAndClearsEffectsWithoutPrompting()
+    {
+        var player = CreateTestPlayer(100, 25);
+        var monster = CreateTestMonster();
+        monster.CurrentHealth = 0;
+        player.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 5, 3));
+        monster.ActiveEffectManager.Register(CreateDoT(ElementType.Ice, 5, 3));
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(100, player.Archetype.CurrentResource);
+        Assert.AreEqual(100, player.CurrentHealth);
+        Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(0, monster.AttackCount);
+        VerifyMenuReads(0);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SkillOnCooldown_CanChooseAnotherAction()
+    {
+        var player = CreateTestPlayer();
+        var monster = CreateTestMonster();
+        var skill = CreateTestMagicSkill();
+        skill.ElapsedTime = 0;
+        player.Archetype.Skills.Add(skill);
+        Choose(2, 3);
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(100, player.Archetype.CurrentResource);
+        Assert.AreEqual(1, skill.ElapsedTime);
+        Assert.AreEqual(1, monster.AttackCount);
+        VerifyMenuReads(2);
+        _outputManagerMock.Verify(x => x.WriteLine("No skills available to use currently.", ConsoleColor.Red), Times.Once);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SkillSelectionCancelled_DoesNotConsumeTurn()
+    {
+        var player = CreateTestPlayer();
+        var monster = CreateTestMonster();
+        var skill = CreateTestMagicSkill();
+        player.Archetype.Skills.Add(skill);
+        var elapsedBefore = skill.ElapsedTime;
+        Choose(2, -1, 3);
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(100, player.Archetype.CurrentResource);
+        Assert.AreEqual(elapsedBefore + 1, skill.ElapsedTime);
+        Assert.AreEqual(1, monster.AttackCount);
+        VerifyMenuReads(3);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SkillTargetCancelled_DoesNotConsumeTurn()
+    {
+        var player = CreateTestPlayer();
+        var first = CreateTestMonster();
+        var second = CreateTestMonster();
+        var skill = CreateTestMagicSkill();
+        player.Archetype.Skills.Add(skill);
+        Choose(2, 1, 3);
+        _inputManagerMock.Setup(x => x.Selector(It.IsAny<List<Monster>>(), It.IsAny<Func<Monster, string>>(), It.IsAny<string>(), It.IsAny<Func<Monster, ConsoleColor>>()))
+            .Returns((Monster?)null);
+
+        _combatHelper.CombatRunner(player, [first, second]);
+
+        Assert.AreEqual(100, player.Archetype.CurrentResource);
+        Assert.AreEqual(1, first.AttackCount);
+        Assert.AreEqual(1, second.AttackCount);
+        VerifyMenuReads(3);
+        _outputManagerMock.Verify(x => x.WriteLine(It.Is<string>(message => message.Contains("Skill use cancelled")), ConsoleColor.Red), Times.Once);
+    }
+
+    [TestMethod]
+    public void CombatRunner_InvalidSkillConfiguration_DoesNotConsumeTurn()
+    {
+        var player = CreateTestPlayer();
+        var monster = CreateTestMonster();
+        var skill = CreateTestMagicSkill();
+        skill.TargetType = TargetType.Self;
+        player.Archetype.Skills.Add(skill);
+        var elapsedBefore = skill.ElapsedTime;
+        Choose(2, 1, 3);
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(100, player.Archetype.CurrentResource);
+        Assert.AreEqual(elapsedBefore + 1, skill.ElapsedTime);
+        Assert.AreEqual(1, monster.AttackCount);
+        VerifyMenuReads(3);
+        _outputManagerMock.Verify(x => x.WriteLine(It.Is<string>(message => message.Contains("cannot target self")), ConsoleColor.Red), Times.Once);
+    }
+
+    [TestMethod]
+    public void CombatRunner_AllEnemySkill_CleansUpOnlyDefeatedMonstersBeforeSurvivorTurn()
+    {
+        var player = CreateTestPlayer();
+        var first = CreateTestMonster();
+        var survivor = CreateTestMonster();
+        var third = CreateTestMonster();
+        first.Name = "First";
+        survivor.Name = "Survivor";
+        third.Name = "Third";
+        first.CurrentHealth = 1;
+        third.CurrentHealth = 1;
+
+        var skill = CreateTestMagicSkill();
+        skill.TargetType = TargetType.AllEnemies;
+        player.Archetype.Skills.Add(skill);
+
+        first.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 1, 3));
+        third.ActiveEffectManager.Register(CreateDoT(ElementType.Ice, 1, 3));
+        var survivorDot = CreateDoT(ElementType.Fire, 1, 3, first);
+        survivor.ActiveEffectManager.Register(survivorDot);
+        var support = new SupportSkill { Name = "Defense Boost", StatAffected = StatType.Defense, SupportEffect = SupportEffectType.Boost };
+        survivor.ActiveEffectManager.Register(new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(support), 2, 3, sourceCaster: third, sourceSkill: support));
+
+        var observedSurvivorTurn = false;
+        _roundCoordinator.MonsterActionExecuting += monster =>
+        {
+            Assert.AreSame(survivor, monster);
+            Assert.AreEqual(0, first.ActiveEffectManager.ActiveEffects.Count);
+            Assert.AreEqual(0, third.ActiveEffectManager.ActiveEffects.Count);
+            Assert.AreSame(survivorDot, survivor.ActiveEffectManager.ActiveEffects.Single());
+            Assert.AreEqual(2, survivorDot.RemainingDuration);
+            Assert.AreEqual(89, survivor.CurrentHealth, "One magic hit and one DoT tick should resolve before the survivor acts.");
+            observedSurvivorTurn = true;
+        };
+        Choose(2, 1);
+
+        _combatHelper.CombatRunner(player, [first, survivor, third]);
+
+        Assert.IsTrue(observedSurvivorTurn);
+        Assert.AreEqual(0, first.AttackCount);
+        Assert.AreEqual(1, survivor.AttackCount);
+        Assert.AreEqual(0, third.AttackCount);
+        Assert.AreEqual(100 - skill.Cost + player.Archetype.RecoveryRate, player.Archetype.CurrentResource);
+        Assert.AreEqual(0, survivor.ActiveEffectManager.ActiveEffects.Count);
+        VerifyMenuReads(2);
+        _inputManagerMock.Verify(x => x.Selector(It.IsAny<List<Monster>>(), It.IsAny<Func<Monster, string>>(), It.IsAny<string>(), It.IsAny<Func<Monster, ConsoleColor>>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportSkillFollowUpDeclined_ConsumesTurnOnce()
+    {
+        var player = CreateTestPlayer();
+        player.CurrentHealth = 50;
+        var monster = CreateTestMonster();
+        var skill = CreateHealingSkill();
+        player.Archetype.Skills.Add(skill);
+        Choose(2, 1);
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(70, player.CurrentHealth);
+        Assert.AreEqual(100 - skill.Cost + player.Archetype.RecoveryRate, player.Archetype.CurrentResource);
+        Assert.AreEqual(1, skill.ElapsedTime);
+        Assert.AreEqual(1, monster.AttackCount);
+        VerifyMenuReads(2);
+        _inputManagerMock.Verify(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()), Times.Once);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportSkillFollowUpKillsMonster_ConsumesTurnAndCleansUp()
+    {
+        var player = CreateTestPlayer();
+        player.CurrentHealth = 50;
+        EquipTestWeapon(player);
+        var monster = CreateTestMonster();
+        monster.CurrentHealth = 1;
+        monster.ActiveEffectManager.Register(CreateDoT(ElementType.Fire, 1, 3));
+        var skill = CreateHealingSkill();
+        player.Archetype.Skills.Add(skill);
+        Choose(2, 1);
+        _inputManagerMock.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("y");
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(70, player.CurrentHealth);
+        Assert.IsTrue(monster.CurrentHealth <= 0);
+        Assert.AreEqual(0, monster.AttackCount);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
+        Assert.AreEqual(Item.MAX_DURABILITY - 1, player.Equipment.OfType<Weapon>().Single().Durability);
+        Assert.AreEqual(1, skill.ElapsedTime);
+        VerifyMenuReads(2);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportSkillFollowUpFailsWithoutWeapon_DoesNotRepeatSkill()
+    {
+        var player = CreateTestPlayer();
+        player.CurrentHealth = 50;
+        var monster = CreateTestMonster();
+        var skill = CreateHealingSkill();
+        player.Archetype.Skills.Add(skill);
+        Choose(2, 1);
+        _inputManagerMock.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("y");
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(70, player.CurrentHealth);
+        Assert.AreEqual(100 - skill.Cost + player.Archetype.RecoveryRate, player.Archetype.CurrentResource);
+        Assert.AreEqual(1, skill.ElapsedTime);
+        Assert.AreEqual(1, monster.AttackCount);
+        VerifyMenuReads(2);
+        _outputManagerMock.Verify(x => x.WriteLine(It.Is<string>(message => message.Contains("cannot attack with your bare hands")), ConsoleColor.Red), Times.Once);
+    }
+
+    [TestMethod]
+    public void CombatRunner_DodgedAttack_StillConsumesTurn()
+    {
+        var player = CreateTestPlayer();
+        EquipTestWeapon(player);
+        var monster = CreateTestMonster(dodgeRoll: 0);
+        monster.DodgeChance = 0.2M;
+        int? healthBeforeMonsterAction = null;
+        _roundCoordinator.MonsterActionExecuting += m => healthBeforeMonsterAction = m.CurrentHealth;
+        Choose(1);
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual<int?>(100, healthBeforeMonsterAction);
+        Assert.AreEqual(1, monster.AttackCount);
+        Assert.AreEqual(Item.MAX_DURABILITY - 1, player.Equipment.OfType<Weapon>().Single().Durability);
+        VerifyMenuReads(1);
+    }
+
+    [TestMethod]
+    public void CombatRunner_ExhaustedConsumable_DoesNotConsumeTurnOrOfferFollowUp()
+    {
+        var player = CreateTestPlayer();
+        player.CurrentHealth = 50;
+        var monster = CreateTestMonster();
+        var potion = CreateTestHealthPotion(player);
+        potion.Durability = 0;
+        player.Inventory.Items.Add(potion);
+        Choose(3, 4);
+        _inputManagerMock.Setup(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(potion);
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.AreEqual(50, player.CurrentHealth);
+        Assert.AreEqual(0, potion.Durability);
+        Assert.IsTrue(player.Inventory.Items.Contains(potion));
+        Assert.AreEqual(1, monster.AttackCount);
+        VerifyMenuReads(2);
+        _inputManagerMock.Verify(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void CombatRunner_NoWeaponAndEquipmentSelectionCancelled_CanSkipTurn()
+    {
+        var player = CreateTestPlayer();
+        var monster = CreateTestMonster();
+        var weapon = CreateUnequippedTestWeapon(player);
+        player.Inventory.Items.Add(weapon);
+        Choose(1, 3);
+        _inputManagerMock.Setup(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns((Item?)null);
+
+        _combatHelper.CombatRunner(player, [monster]);
+
+        Assert.IsFalse(weapon.IsEquipped());
+        Assert.AreEqual(Item.MAX_DURABILITY, weapon.Durability);
+        Assert.AreEqual(1, monster.AttackCount);
+        VerifyMenuReads(2);
     }
 }

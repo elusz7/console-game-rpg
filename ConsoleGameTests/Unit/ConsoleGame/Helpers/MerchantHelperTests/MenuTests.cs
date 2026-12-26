@@ -54,10 +54,10 @@ public class MenuTests
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
             Inventory = new Inventory
             {
-                Id = 9, Gold = 123, Capacity = 100m,
-                Player = _player
+                Id = 9, Gold = 123, Capacity = 100m
             }
         };
+        _player.Inventory.Player = _player;
 
         _floor = new Floor(_itemFactory.Object, _random.Object)
         {
@@ -138,7 +138,9 @@ public class MenuTests
 
         AssertOptionPresent("Buy Item");
         AssertOptionPresent("Sell Item");
+        AssertOptionPresent("Refresh Stock (15 Gold)");
         AssertOptionPresent("Exit");
+        Assert.AreEqual(4, _menuSizes.Single());
     }
 
     [TestMethod]
@@ -234,7 +236,7 @@ public class MenuTests
     [TestMethod]
     public void Meeting_ReturnVisit_MenuOptionsAreRenumberedCorrectly()
     {
-        // With armor only, the menu is Buy=1, Sell=2, Reforge=3, Exit=4.
+        // With armor only: Buy=1, Sell=2, Reforge=3, Refresh=4, Exit=5.
         // The selected service must be Reforged, not Purify or Enchant.
         AddArmor();
         var calls = 0;
@@ -261,4 +263,77 @@ public class MenuTests
             It.IsAny<List<Item>>(),
             "purify"), Times.Never);
     }
+
+    [TestMethod]
+    public void Meeting_ReturnVisit_AllServicesAvailable_UsesExpectedMenuOrder()
+    {
+        AddWeapon(requiredLevel: 4, cursed: true);
+        AddArmor(requiredLevel: 5);
+
+        Meet();
+
+        CollectionAssert.AreEqual(new[]
+        {
+            "1. Buy Item", "2. Sell Item", "3. Purify Item", "4. Reforge Armor",
+            "5. Enchant Item", "6. Refresh Stock (15 Gold)", "7. Exit"
+        }, _messages.Where(m => m.Length > 2 && char.IsDigit(m[0]) && m[1] == '.').ToArray());
+        Assert.AreEqual(7, _menuSizes.Single());
+    }
+
+    [TestMethod]
+    public void Meeting_ReturnVisit_AfterPurification_RebuildsMenuAndRemovesPurifyOption()
+    {
+        AddWeapon(cursed: true);
+        var weapon = (Weapon)_player.Inventory.Items.Single();
+        var calls = 0;
+        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Returns((string _, int? max, bool _) =>
+            {
+                _menuSizes.Add(max!.Value);
+                return ++calls == 1 ? 3 : max.Value;
+            });
+        _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), "purify")).Returns(weapon);
+
+        Meet();
+
+        Assert.IsFalse(weapon.IsCursed());
+        CollectionAssert.AreEqual(new[] { 5, 4 }, _menuSizes);
+        Assert.AreEqual(1, _messages.Count(m => m.Contains(". Purify Item")));
+        Assert.AreEqual(118m, _player.AvailableGold());
+        Assert.IsTrue(HasMessage("Available Gold: 118"));
+    }
+
+    [TestMethod]
+    public void Meeting_ReturnVisit_ConsumablesAndAboveLevelEquipment_DoNotEnableEnchant()
+    {
+        AddWeapon(requiredLevel: 6);
+        _player.Inventory.AddItem(new Consumable { Name = "Potion", RequiredLevel = 1, Durability = 1 });
+
+        Meet();
+
+        AssertOptionAbsent("Enchant Item");
+        Assert.AreEqual(4, _menuSizes.Single());
+    }
+
+    [TestMethod]
+    public void Meeting_ReturnVisit_AfterRefresh_DisplaysUpdatedPriceAndGold()
+    {
+        _itemFactory.Setup(f => f.CreateMerchantItems(_floor.Level)).Returns(new List<Item>());
+        var calls = 0;
+        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Returns((string _, int? max, bool _) =>
+            {
+                _menuSizes.Add(max!.Value);
+                return ++calls == 1 ? max.Value - 1 : max.Value;
+            });
+
+        Meet();
+
+        Assert.IsTrue(HasMessage("Refresh Stock (15 Gold)"));
+        Assert.IsTrue(HasMessage("Refresh Stock (30 Gold)"));
+        Assert.IsTrue(HasMessage("Available Gold: 108"));
+        Assert.AreEqual(108m, _player.AvailableGold());
+        CollectionAssert.AreEqual(new[] { 4, 4 }, _menuSizes);
+    }
+
 }

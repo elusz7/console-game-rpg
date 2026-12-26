@@ -11,8 +11,6 @@ namespace ConsoleGameEntities.Models.Items;
 
 public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchantable, IReforgable, ICursable
 {
-    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
-
     public Armor() : this(new RandomProvider())
     {
     }
@@ -57,13 +55,13 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
 
         var failureChance = Math.Min(0.01 * RequiredLevel, 0.6);
 
-        if (_random.NextDouble() < failureChance)
+        if (Random.NextDouble() < failureChance)
         {
             Inventory.Gold = newGold;
             throw new ItemReforgeException("Reforge attempt failed.");
         }
 
-        var newDefensePower = _random.Next(0, checked(totalPower + 1));
+        var newDefensePower = Random.Next(0, checked(totalPower + 1));
         var newResistance = totalPower - newDefensePower;
 
         if (newDefensePower == DefensePower && newResistance == Resistance)
@@ -89,7 +87,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
 
         var failureChance = Math.Min(0.02 * RequiredLevel, 0.6);
 
-        if (_random.NextDouble() < failureChance)
+        if (Random.NextDouble() < failureChance)
         {
             Inventory.Gold = newGold;
             throw new ItemEnchantmentException("Enchantment attempt failed.");
@@ -100,11 +98,11 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
 
         var newStats = Math.Max(
             2,
-            _random.Next(
+            Random.Next(
                 newLevel,
                 checked(newLevel * 2 + 1)));
 
-        var defenseIncrease = _random.Next(1, newStats);
+        var defenseIncrease = Random.Next(1, newStats);
         var resistanceIncrease = newStats - defenseIncrease;
 
         var newDefensePower = checked(DefensePower + defenseIncrease);
@@ -146,11 +144,11 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     private decimal CalculateArmorValue(int requiredLevel, int defensePower, int resistance)
     {
         var baseValue = (decimal)Math.Pow(requiredLevel, 1.15) * 1.5M;
-        var normalizedDurability = Durability / (decimal)MaxDurability * 5.5M;
+        var normalizedDurability = Durability / (decimal)MAX_DURABILITY * 5.5M;
         var durabilityValue = normalizedDurability * 1.5M;
         var armorValue = defensePower * 0.5M + resistance * 0.5M;
 
-        var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
+        var variance = (decimal)(Random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue + armorValue) * variance;
 
@@ -167,11 +165,11 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
         var minimum = checked(RequiredLevel * 5);
         var maximum = checked(RequiredLevel * 8);
 
-        var total = _random.Next(minimum, maximum);
-        var defense = _random.Next(0, checked(total + 1));
+        var total = Random.Next(minimum, maximum);
+        var defense = Random.Next(0, checked(total + 1));
         var resistance = total - defense;
 
-        Durability = MaxDurability;
+        Durability = MAX_DURABILITY;
         DefensePower = defense;
         Resistance = resistance;
     }
@@ -189,7 +187,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     {
         const decimal minimumResaleMultiplier = 0.35M;
         const decimal maximumResaleMultiplier = 0.75M;
-        const decimal referenceDurability = MaxDurability;
+        const decimal referenceDurability = MAX_DURABILITY;
 
         var durabilityRatio = Math.Clamp(
             Durability / referenceDurability,
@@ -255,4 +253,17 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     
     public bool RuneEquipped() => EquippedRune is not null;
     
+    public override Armor Clone()
+    {
+        var clone = new Armor(Random);
+
+        CopyTo(clone);
+
+        clone.DefensePower = DefensePower;
+        clone.Resistance = Resistance;
+        clone.ArmorType = ArmorType;
+        clone.Cursed = Cursed;
+
+        return clone;
+    }
 }

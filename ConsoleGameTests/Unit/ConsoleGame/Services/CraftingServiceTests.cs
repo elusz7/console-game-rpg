@@ -26,7 +26,7 @@ public class CraftingServiceTests
     private Mock<IRuneDao> _runeDaoMock = null!;
     private Mock<IIngredientDao> _ingredientDaoMock = null!;
     private Mock<IRecipeDao> _recipeDaoMock = null!;
-    private readonly Mock<ILogger<CraftingService>> _loggerMock = new();
+    private Mock<ILogger<CraftingService>> _loggerMock = null!;
     private CraftingService _service = null!;
     private Player _player = null!;
 
@@ -36,12 +36,9 @@ public class CraftingServiceTests
         _runeDaoMock = new Mock<IRuneDao>();
         _ingredientDaoMock = new Mock<IIngredientDao>();
         _recipeDaoMock = new Mock<IRecipeDao>();
-        _player = new Player { Id = PlayerId, Inventory = new Inventory
-            {
-                Id = 2,
-                Player = _player
-            }
-        };
+        _loggerMock = new Mock<ILogger<CraftingService>>();
+        _player = new Player { Id = PlayerId, Name = "Test Player" };
+        _player.Inventory = new Inventory { Id = 2, PlayerId = PlayerId, Player = _player };
         _service = new CraftingService(_runeDaoMock.Object,
             _ingredientDaoMock.Object, _recipeDaoMock.Object, _loggerMock.Object);
     }
@@ -174,8 +171,6 @@ public class CraftingServiceTests
     {
         SetupRecipe(2, CreateRecipeIngredient(31, 4));
         AddOwnedIngredient(IngredientId, 2);
-        // This is the intended atomicity regression test. Current production code consumes
-        // the first ingredient before discovering that the second is absent.
         Assert.ThrowsException<IngredientNotFoundException>(() => _service.CraftRune(_player, RecipeId));
         Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
         Assert.AreEqual(0, _player.Inventory.Runes.Count);
@@ -215,6 +210,7 @@ public class CraftingServiceTests
         AddOwnedRune(quantity: 3, tier: 3, rarity: RarityLevel.Mythic);
         Assert.ThrowsException<RuneFusionException>(() => _service.FuseRune(_player, RuneId, 3));
         Assert.AreEqual(3, OwnedRune(RuneId, 3).Quantity);
+        _runeDaoMock.Verify(d => d.FindRune(It.IsAny<ElementType>(), It.IsAny<RarityLevel>(), It.IsAny<string>()), Times.Never);
     }
 
     [TestMethod]
@@ -228,17 +224,25 @@ public class CraftingServiceTests
     [DataTestMethod]
     [DataRow(1, RarityLevel.Common, 2, RarityLevel.Common)]
     [DataRow(2, RarityLevel.Common, 3, RarityLevel.Common)]
+    [DataRow(1, RarityLevel.Mythic, 2, RarityLevel.Mythic)]
+    [DataRow(2, RarityLevel.Mythic, 3, RarityLevel.Mythic)]
+    [DataRow(3, RarityLevel.Common, 1, RarityLevel.Uncommon)]
+    [DataRow(3, RarityLevel.Uncommon, 1, RarityLevel.Rare)]
     [DataRow(3, RarityLevel.Rare, 1, RarityLevel.Epic)]
+    [DataRow(3, RarityLevel.Epic, 1, RarityLevel.Legendary)]
+    [DataRow(3, RarityLevel.Legendary, 1, RarityLevel.Mythic)]
     public void FuseRune_WhenSuccessful_ProducesExpectedTierAndRarity(
         int tier, RarityLevel rarity, int expectedTier, RarityLevel expectedRarity)
     {
         SetupSuccessfulFusion(tier: tier, rarity: rarity);
         var result = _service.FuseRune(_player, RuneId, tier);
         Assert.AreEqual(expectedTier, result.ResultTier);
-        Assert.AreEqual(ExpectedRuneId, result.ResultRune.Id);
+        Assert.AreEqual(tier == 3 ? ExpectedRuneId : RuneId, result.ResultRune.Id);
         Assert.AreEqual(expectedRarity, result.ResultRune.Rarity);
+        Assert.AreEqual(ElementType.Fire, result.ResultRune.Element);
+        _runeDaoMock.Verify(d => d.FindRune(ElementType.Fire, expectedRarity, "WeaponRune"), Times.Once);
         Assert.AreEqual(0, OwnedRune(RuneId, tier).Quantity);
-        Assert.AreEqual(1, OwnedRune(ExpectedRuneId, expectedTier).Quantity);
+        Assert.AreEqual(1, OwnedRune(tier == 3 ? ExpectedRuneId : RuneId, expectedTier).Quantity);
     }
 
     [TestMethod]
@@ -279,7 +283,7 @@ public class CraftingServiceTests
         var result = _service.FuseRune(_player, RuneId, 1);
         Assert.AreEqual(RuneId, result.ConsumedRune.Id);
         Assert.AreEqual(1, result.ConsumedTier);
-        Assert.AreEqual(ExpectedRuneId, result.ResultRune.Id);
+        Assert.AreEqual(RuneId, result.ResultRune.Id);
         Assert.AreEqual(2, result.ResultTier);
     }
 
@@ -599,7 +603,7 @@ public class CraftingServiceTests
         var expectedRarity = tier == 3 ? rarity + 1 : rarity;
         _runeDaoMock.Setup(d => d.FindRune(ElementType.Fire, expectedRarity,
                 isArmor ? "ArmorRune" : "WeaponRune"))
-            .Returns(CreateRuneDefinition(ExpectedRuneId, expectedRarity, isArmor));
+            .Returns(tier == 3 ? CreateRuneDefinition(ExpectedRuneId, expectedRarity, isArmor) : OwnedRune(RuneId, tier).Rune);
     }
 
     private void SetupRuneAndRecipeForDestruction(
@@ -637,7 +641,7 @@ public class CraftingServiceTests
                 EssenceRarity = expectedRarity
             });
     }
-    
+
     [TestMethod]
     public void CraftRune_ResultRuneQuantityOverflow_PreservesIngredients()
     {
@@ -663,7 +667,7 @@ public class CraftingServiceTests
             originalRuneQuantity,
             OwnedRune(RuneId, 1).Quantity);
     }
-    
+
     [TestMethod]
     public void FuseRune_ResultRuneQuantityOverflow_PreservesSourceRunes()
     {
@@ -674,10 +678,8 @@ public class CraftingServiceTests
         {
             Inventory = _player.Inventory,
             InventoryId = _player.Inventory.Id,
-            RuneId = ExpectedRuneId,
-            Rune = CreateRuneDefinition(
-                ExpectedRuneId,
-                RarityLevel.Common),
+            RuneId = RuneId,
+            Rune = OwnedRune(RuneId, 1).Rune,
             Tier = 2,
             Quantity = int.MaxValue,
             EquippedRunes = []
@@ -699,9 +701,9 @@ public class CraftingServiceTests
 
         Assert.AreEqual(
             originalDestinationQuantity,
-            OwnedRune(ExpectedRuneId, 2).Quantity);
+            OwnedRune(RuneId, 2).Quantity);
     }
-    
+
     [TestMethod]
     public void DestroyRune_IngredientQuantityOverflow_PreservesRuneAndIngredients()
     {
@@ -735,7 +737,7 @@ public class CraftingServiceTests
             _player.Inventory.Ingredients.Any(
                 i => i.IngredientId == 32 || i.IngredientId == 33));
     }
-    
+
     [TestMethod]
     public void DestroyRune_SecondIngredientAwardOverflow_PreservesAllQuantities()
     {
@@ -775,7 +777,7 @@ public class CraftingServiceTests
             _player.Inventory.Ingredients.Any(
                 i => i.IngredientId == 33));
     }
-    
+
     [TestMethod]
     public void TransmuteEssence_ResultQuantityOverflow_PreservesOriginalEssence()
     {
@@ -805,8 +807,8 @@ public class CraftingServiceTests
             originalDestinationQuantity,
             OwnedIngredient(ExpectedIngredientId).Quantity);
     }
-    
-    
+
+
     [TestMethod]
     public void CraftRune_NullPlayer_ThrowsArgumentNullException()
     {
@@ -858,5 +860,234 @@ public class CraftingServiceTests
             Times.Never);
     }
 
-    
+    // ---------- Additional transaction and identity regression tests ----------
+
+    [TestMethod]
+    public void CraftRune_WhenLaterIngredientIsInsufficient_PreservesAllIngredients()
+    {
+        SetupRecipe(2, CreateRecipeIngredient(31, 4));
+        AddOwnedIngredient(IngredientId, 5);
+        AddOwnedIngredient(31, 3);
+
+        Assert.ThrowsException<IngredientQuantityException>(() => _service.CraftRune(_player, RecipeId));
+
+        Assert.AreEqual(5, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(3, OwnedIngredient(31).Quantity);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+    }
+
+    [TestMethod]
+    public void CraftRune_WhenTierOneAlreadyOwned_IncrementsOnlyTierOneStack()
+    {
+        SetupRecipe();
+        AddOwnedIngredient(IngredientId, 3);
+        AddOwnedRune(quantity: 2, tier: 1);
+        AddOwnedRune(quantity: 4, tier: 2);
+        var existing = OwnedRune(RuneId, 1);
+
+        _service.CraftRune(_player, RecipeId);
+
+        Assert.AreSame(existing, OwnedRune(RuneId, 1));
+        Assert.AreEqual(3, existing.Quantity);
+        Assert.AreEqual(4, OwnedRune(RuneId, 2).Quantity);
+        Assert.AreEqual(2, _player.Inventory.Runes.Count);
+        Assert.AreEqual(0, OwnedIngredient(IngredientId).Quantity);
+    }
+
+    [TestMethod]
+    public void CraftRune_WhenRuneIdDoesNotMatchDefinition_ThrowsInvalidRecipeException()
+    {
+        var recipe = CreateRecipe(3);
+        recipe.RuneId = ExpectedRuneId;
+        AddOwnedIngredient(IngredientId, 5);
+
+        AssertInvalidCraftRecipe(recipe);
+
+        Assert.AreEqual(5, OwnedIngredient(IngredientId).Quantity);
+    }
+
+    [TestMethod]
+    public void CraftRune_WhenIngredientListIsNull_ThrowsInvalidRecipeException()
+    {
+        var recipe = CreateRecipe(3);
+        recipe.Ingredients = null!;
+
+        AssertInvalidCraftRecipe(recipe);
+    }
+
+    [TestMethod]
+    public void FuseRune_WhenDestinationStackExists_MergesAwardAndPreservesEquippedCopies()
+    {
+        SetupSuccessfulFusion(quantity: 4, equippedCount: 1);
+        AddOwnedRune(quantity: 2, equippedCount: 1, tier: 2);
+        var source = OwnedRune(RuneId, 1);
+        var destination = OwnedRune(RuneId, 2);
+        var equippedSource = source.EquippedRunes.Single();
+        var equippedDestination = destination.EquippedRunes.Single();
+
+        var result = _service.FuseRune(_player, RuneId, 1);
+
+        Assert.AreSame(source.Rune, result.ResultRune);
+        Assert.AreSame(destination, OwnedRune(RuneId, 2));
+        Assert.AreEqual(1, source.Quantity);
+        Assert.AreEqual(3, destination.Quantity);
+        Assert.AreSame(equippedSource, source.EquippedRunes.Single());
+        Assert.AreSame(equippedDestination, destination.EquippedRunes.Single());
+        Assert.AreEqual(2, _player.Inventory.Runes.Count);
+    }
+
+    [TestMethod]
+    public void FuseRune_WhenWrongTierHasEnoughCopies_DoesNotConsumeThem()
+    {
+        AddOwnedRune(quantity: 2, tier: 1);
+        AddOwnedRune(quantity: 4, tier: 2);
+
+        Assert.ThrowsException<RuneQuantityException>(() => _service.FuseRune(_player, RuneId, 1));
+
+        Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
+        Assert.AreEqual(4, OwnedRune(RuneId, 2).Quantity);
+        _runeDaoMock.Verify(d => d.FindRune(It.IsAny<ElementType>(), It.IsAny<RarityLevel>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void FuseRune_RarityUpgradeDestinationOverflow_PreservesSourceAndDestination()
+    {
+        SetupSuccessfulFusion(tier: 3, rarity: RarityLevel.Legendary, quantity: 4);
+        var destination = new InventoryRune
+        {
+            Inventory = _player.Inventory, InventoryId = _player.Inventory.Id,
+            RuneId = ExpectedRuneId, Rune = CreateRuneDefinition(ExpectedRuneId, RarityLevel.Mythic),
+            Tier = 1, Quantity = int.MaxValue
+        };
+        _player.Inventory.Runes.Add(destination);
+
+        Assert.ThrowsException<OverflowException>(() => _service.FuseRune(_player, RuneId, 3));
+
+        Assert.AreEqual(4, OwnedRune(RuneId, 3).Quantity);
+        Assert.AreEqual(int.MaxValue, destination.Quantity);
+    }
+
+    [TestMethod]
+    public void DestroyRune_WhenIngredientsAlreadyOwned_MergesRefunds()
+    {
+        SetupRuneAndRecipeForDestruction(tier: 2);
+        AddOwnedIngredient(31, 8);
+        AddOwnedIngredient(33, 10);
+        var existing = OwnedIngredient(31);
+
+        _service.DestroyRune(_player, RuneId, 2);
+
+        Assert.AreSame(existing, OwnedIngredient(31));
+        Assert.AreEqual(10, existing.Quantity);
+        Assert.AreEqual(2, OwnedIngredient(32).Quantity);
+        Assert.AreEqual(14, OwnedIngredient(33).Quantity);
+        Assert.AreEqual(3, _player.Inventory.Ingredients.Count);
+    }
+
+    [TestMethod]
+    public void DestroyRune_RefundCalculationOverflow_PreservesAllInventory()
+    {
+        AddOwnedRune(quantity: 2, tier: 3);
+        var recipe = CreateRecipe(2, CreateRecipeIngredient(31, int.MaxValue));
+        _recipeDaoMock.Setup(d => d.GetRecipeByRuneId(RuneId)).Returns(recipe);
+        AddOwnedIngredient(IngredientId, 7);
+
+        Assert.ThrowsException<OverflowException>(() => _service.DestroyRune(_player, RuneId, 3));
+
+        Assert.AreEqual(2, OwnedRune(RuneId, 3).Quantity);
+        Assert.AreEqual(7, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(1, _player.Inventory.Ingredients.Count);
+    }
+
+    [TestMethod]
+    public void DestroyRune_WhenOtherTierOwned_ConsumesOnlySelectedTier()
+    {
+        SetupRuneAndRecipeForDestruction(quantity: 2, tier: 2);
+        AddOwnedRune(quantity: 4, tier: 1);
+
+        _service.DestroyRune(_player, RuneId, 2);
+
+        Assert.AreEqual(1, OwnedRune(RuneId, 2).Quantity);
+        Assert.AreEqual(4, OwnedRune(RuneId, 1).Quantity);
+    }
+
+    [TestMethod]
+    public void TransmuteEssence_WhenDestinationAlreadyOwned_IncrementsExistingStack()
+    {
+        SetupSuccessfulTransmutation(quantity: 12);
+        AddOwnedIngredient(ExpectedIngredientId, 3, ComponentType.Essence, RarityLevel.Uncommon);
+        var existing = OwnedIngredient(ExpectedIngredientId);
+
+        _service.TransmuteEssence(_player, IngredientId);
+
+        Assert.AreEqual(7, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreSame(existing, OwnedIngredient(ExpectedIngredientId));
+        Assert.AreEqual(4, existing.Quantity);
+        Assert.AreEqual(2, _player.Inventory.Ingredients.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow(-1)]
+    [DataRow(6)]
+    public void TransmuteEssence_WhenRarityIsUndefined_RejectsBeforeDestinationLookup(int rawRarity)
+    {
+        AddOwnedIngredient(IngredientId, 5, ComponentType.Essence, (RarityLevel)rawRarity);
+
+        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(_player, IngredientId));
+
+        Assert.AreEqual(5, OwnedIngredient(IngredientId).Quantity);
+        _ingredientDaoMock.Verify(d => d.GetEssenceByRarity(It.IsAny<RarityLevel>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void CraftRune_DaoFailure_PropagatesWithoutInventoryChanges()
+    {
+        AddOwnedIngredient(IngredientId, 5);
+        var error = new InvalidOperationException("Recipe lookup failed.");
+        _recipeDaoMock.Setup(d => d.GetRecipeById(RecipeId)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.CraftRune(_player, RecipeId)));
+
+        Assert.AreEqual(5, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+    }
+
+    [TestMethod]
+    public void FuseRune_DaoFailure_PropagatesWithoutInventoryChanges()
+    {
+        AddOwnedRune(quantity: 4);
+        var error = new InvalidOperationException("Rune lookup failed.");
+        _runeDaoMock.Setup(d => d.FindRune(ElementType.Fire, RarityLevel.Common, "WeaponRune")).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.FuseRune(_player, RuneId, 1)));
+
+        Assert.AreEqual(4, OwnedRune(RuneId, 1).Quantity);
+        Assert.AreEqual(1, _player.Inventory.Runes.Count);
+    }
+
+    [TestMethod]
+    public void DestroyRune_DaoFailure_PropagatesWithoutInventoryChanges()
+    {
+        AddOwnedRune(quantity: 2);
+        var error = new InvalidOperationException("Recipe lookup failed.");
+        _recipeDaoMock.Setup(d => d.GetRecipeByRuneId(RuneId)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.DestroyRune(_player, RuneId, 1)));
+
+        Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
+        Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
+    }
+
+    [TestMethod]
+    public void TransmuteEssence_DaoFailure_PropagatesWithoutInventoryChanges()
+    {
+        AddOwnedIngredient(IngredientId, 7);
+        var error = new InvalidOperationException("Essence lookup failed.");
+        _ingredientDaoMock.Setup(d => d.GetEssenceByRarity(RarityLevel.Uncommon)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.TransmuteEssence(_player, IngredientId)));
+
+        Assert.AreEqual(7, OwnedIngredient(IngredientId).Quantity);
+        Assert.AreEqual(1, _player.Inventory.Ingredients.Count);
+    }
 }

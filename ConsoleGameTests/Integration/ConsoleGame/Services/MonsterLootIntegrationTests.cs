@@ -7,6 +7,7 @@ using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Helpers;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -34,7 +35,7 @@ public class MonsterLootIntegrationTests
     private readonly Mock<IRandomProvider> _randomProviderMock = new();
 
     private ILootService _lootService = null!;
-    private Mock<IItemFactory> _itemFactory;
+    private Mock<IItemFactory> _itemFactory = null!;
     private IMonsterFactory _monsterFactory = null!;
     
     private const int TestRoomCount = 10;
@@ -70,9 +71,12 @@ public class MonsterLootIntegrationTests
         _randomProviderMock
             .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
             .Returns((int min, int _) => min);
+        
+        var skillAssignment = new MonsterSkillAssignmentService(_randomProviderMock.Object,
+            NullLogger<MonsterSkillAssignmentService>.Instance);
 
         _itemFactory = new Mock<IItemFactory>();
-        _monsterFactory = new MonsterFactory(_monsterDao, _skillDao, _skillSelector, _randomProviderMock.Object, NullLogger<MonsterFactory>.Instance);
+        _monsterFactory = new MonsterFactory(_monsterDao, _skillDao, skillAssignment, _skillSelector, _randomProviderMock.Object, NullLogger<MonsterFactory>.Instance);
 
         //Set Up Loot Service
         _monsterDropDao = new MonsterDropDao(_context);
@@ -85,6 +89,37 @@ public class MonsterLootIntegrationTests
         // Dispose the context before closing its database connection.
         _context.Dispose();
         _connection.Dispose();
+    }
+    
+    private static Monster CreateMonsterTemplate(string name, ThreatLevel threat, DamageType damage, int level = 1)
+    {
+        return new Monster
+        {
+            Name = name,
+            Description = $"Test template for {name}.",
+            MonsterType = "Monster",
+            Level = level,
+            ThreatLevel = threat,
+            DamageType = damage,
+            IsCore = false
+        };
+    }
+    
+    private void SeedMonsterTemplates()
+    {
+        _context.Monsters.AddRange(
+            CreateMonsterTemplate("Test Low Monster", ThreatLevel.Low, DamageType.Magical),
+            CreateMonsterTemplate("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical),
+            CreateMonsterTemplate("Test High Monster", ThreatLevel.High, DamageType.Magical));
+    }
+    
+    private List<Monster> GenerateCampaignMonsters(int level)
+    {
+        var profile = new MonsterScalingProfile(
+            BaseDamage: 10 + level * 3,
+            MaxHealth: 25 + level * 5);
+
+        return _monsterFactory.GenerateMonsters(level, true, TestRoomCount, profile).ToList();
     }
     
     private Floor CreateFloor(int level)
@@ -112,14 +147,11 @@ public class MonsterLootIntegrationTests
     public void MonsterFactoryAndLootService_GeneratedMonsterDropsIngredient()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -127,15 +159,15 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         
         var ingredient = CreateIngredient("Test Ingredient", ComponentType.Core);
-        var drop = CreateMonsterDrop(campaignMonster.AttackElement!.Value, campaignMonster.ThreatLevel, ingredient, 100.0M);
+        var drop = CreateMonsterDrop(campaignMonster.Affinity, campaignMonster.ThreatLevel, ingredient, 100.0M);
         
         _context.MonsterDrops.Add(drop);
         _context.SaveChanges();
@@ -157,124 +189,109 @@ public class MonsterLootIntegrationTests
     }
     
     [TestMethod]
-    public void MonsterFactoryAndLootService_UsesGeneratedElementAndThreatLevelForDrops()
-    {
-        // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 5 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
-        var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
-        var inventory = CreateInventory(100);
-        var player = CreatePlayer("Test Player", archetype, inventory);
-        
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
-        _context.Players.Add(player);
-        _context.SaveChanges();
-        _context.ChangeTracker.Clear();
-        
-        var floor = CreateFloor(5);
-        var session = CreateSession(player, floor, true);
-        
-        var campaignMonsters = _monsterFactory.GenerateMonsters(5, true, TestRoomCount);
-        Assert.IsTrue(campaignMonsters.Any());
+public void MonsterFactoryAndLootService_UsesGeneratedAffinityAndThreatLevelForDrops()
+{
+    SeedMonsterTemplates();
 
-        // Pick a High threat monster (has both AttackElement and Vulnerability)
-        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.High);
-        AddMonsterToFloor(session, campaignMonster);
-        
-        var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
-        var ingredient2 = CreateIngredient("Test Ingredient 2", ComponentType.Essence);
-        var ingredient3 = CreateIngredient("Test Ingredient 3", ComponentType.MonsterPart);
-        
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  campaignMonster.ThreatLevel, ingredient1, 100.0M); //match both
-        var drop2 = CreateMonsterDrop(campaignMonster.Vulnerability!.Value, campaignMonster.ThreatLevel, ingredient2, 100.0M); //match ThreatLevel
-        var drop3 = CreateMonsterDrop(campaignMonster.AttackElement.Value, ThreatLevel.Boss, ingredient3, 100.0M); //match Element
+    var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
+    var inventory = CreateInventory(100);
+    var player = CreatePlayer("Test Player", archetype, inventory);
 
-        _context.MonsterDrops.AddRange(drop1, drop2, drop3);
-        _context.SaveChanges();
-        _context.ChangeTracker.Clear();
+    _context.Players.Add(player);
+    _context.SaveChanges();
+    _context.ChangeTracker.Clear();
 
-        // Act
-        campaignMonster.CurrentHealth = 0;
-        _lootService.LootMonster(session, campaignMonster);
+    var floor = CreateFloor(5);
+    var session = CreateSession(player, floor, true);
 
-        // Assert
-        _context.ChangeTracker.Clear();
-        
-        Assert.IsTrue(campaignMonster.IngredientsLooted);
-        
-        Assert.AreEqual(1, player.Inventory.Ingredients.Count);
-        
-        var inventoryIngredient = player.Inventory.Ingredients
-            .Single(i => i.IngredientId == ingredient1.Id);
+    var campaignMonsters = GenerateCampaignMonsters(5);
 
-        Assert.AreEqual(1, inventoryIngredient.Quantity);
+    var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.High);
 
-        Assert.IsFalse(player.Inventory.Ingredients
-            .Any(i => i.IngredientId == ingredient2.Id));
+    Assert.IsTrue(campaignMonster.Vulnerability.HasValue);
+    Assert.AreNotEqual(campaignMonster.Affinity, campaignMonster.Vulnerability);
 
-        Assert.IsFalse(player.Inventory.Ingredients
-            .Any(i => i.IngredientId == ingredient3.Id));
-    }
+    AddMonsterToFloor(session, campaignMonster);
+
+    var ingredient1 = CreateIngredient("Matching Ingredient", ComponentType.Core);
+    var ingredient2 = CreateIngredient("Wrong Affinity Ingredient", ComponentType.Essence);
+    var ingredient3 = CreateIngredient("Wrong Threat Ingredient", ComponentType.MonsterPart);
+
+    var drop1 = CreateMonsterDrop(campaignMonster.Affinity, campaignMonster.ThreatLevel, ingredient1, 100.0M);
+
+    var drop2 = CreateMonsterDrop(campaignMonster.Vulnerability.Value, campaignMonster.ThreatLevel, ingredient2, 100.0M);
+
+    var drop3 = CreateMonsterDrop(campaignMonster.Affinity, ThreatLevel.Boss, ingredient3, 100.0M);
+
+    _context.MonsterDrops.AddRange(drop1, drop2, drop3);
+    _context.SaveChanges();
+    _context.ChangeTracker.Clear();
+
+    campaignMonster.CurrentHealth = 0;
+
+    _lootService.LootMonster(session, campaignMonster);
+
+    Assert.IsTrue(campaignMonster.IngredientsLooted);
+
+    Assert.AreEqual(1, player.Inventory.Ingredients.Count);
+
+    var inventoryIngredient = player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient1.Id);
+
+    Assert.AreEqual(1, inventoryIngredient.Quantity);
+
+    Assert.IsFalse(player.Inventory.Ingredients.Any(i => i.IngredientId == ingredient2.Id));
+
+    Assert.IsFalse(player.Inventory.Ingredients.Any(i => i.IngredientId == ingredient3.Id));
+}
     
     [TestMethod]
     public void MonsterFactoryAndLootService_DoesNotDropIngredientsForDifferentThreatLevel()
     {
-        // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
+
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
-        
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
-        
+
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
-        
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
-        Assert.IsTrue(campaignMonsters.Any());
 
-        // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonsters = GenerateCampaignMonsters(3);
+
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
+
         AddMonsterToFloor(session, campaignMonster);
-        
-        var ingredient = CreateIngredient("Test Ingredient 1", ComponentType.Core);
-        
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  ThreatLevel.High, ingredient, 100.0M);
 
-        _context.MonsterDrops.Add(drop1);
+        var ingredient = CreateIngredient("Test Ingredient", ComponentType.Core);
+
+        var drop = CreateMonsterDrop(campaignMonster.Affinity, ThreatLevel.High, ingredient, 100.0M);
+
+        _context.MonsterDrops.Add(drop);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
 
-        // Act
         campaignMonster.CurrentHealth = 0;
+
         _lootService.LootMonster(session, campaignMonster);
 
-        // Assert
-        _context.ChangeTracker.Clear();
-        
         Assert.IsTrue(campaignMonster.IngredientsLooted);
-        
         Assert.AreEqual(0, player.Inventory.Ingredients.Count);
     }
     
     [TestMethod]
-    public void MonsterFactoryAndLootService_DoesNotDropIngredientsForDifferentElement()
+    public void MonsterFactoryAndLootService_DoesNotDropIngredientsForDifferentAffinity()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 5 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -282,7 +299,7 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(5);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(5, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(5);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a High threat monster (has Vulnerability)
@@ -310,17 +327,15 @@ public class MonsterLootIntegrationTests
     }
     
     [TestMethod]
-    public void LootService_PersistsMultipleIngredientDrops()
+    public void LootService_CollectsMultipleIngredientDrops()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -328,20 +343,20 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         
         var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
         var ingredient2 = CreateIngredient("Test Ingredient 2", ComponentType.Essence);
         var ingredient3 = CreateIngredient("Test Ingredient 3", ComponentType.MonsterPart);
         
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
-        var drop2 = CreateMonsterDrop(campaignMonster.AttackElement.Value, campaignMonster.ThreatLevel, ingredient2, 100.0M); 
-        var drop3 = CreateMonsterDrop(campaignMonster.AttackElement.Value, campaignMonster.ThreatLevel, ingredient3, 100.0M); 
+        var drop1 = CreateMonsterDrop(campaignMonster.Affinity,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
+        var drop2 = CreateMonsterDrop(campaignMonster.Affinity, campaignMonster.ThreatLevel, ingredient2, 100.0M); 
+        var drop3 = CreateMonsterDrop(campaignMonster.Affinity, campaignMonster.ThreatLevel, ingredient3, 100.0M); 
 
         _context.MonsterDrops.AddRange(drop1, drop2, drop3);
         _context.SaveChanges();
@@ -374,14 +389,12 @@ public class MonsterLootIntegrationTests
     public void LootService_IncrementsExistingIngredientQuantity()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -389,16 +402,16 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         
         var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
         
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
+        var drop1 = CreateMonsterDrop(campaignMonster.Affinity,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
 
         _context.MonsterDrops.Add(drop1);
         _context.SaveChanges();
@@ -424,14 +437,12 @@ public class MonsterLootIntegrationTests
     public void LootService_DoesNotDuplicateIngredientsWhenLootingTwice()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -439,15 +450,15 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         
         var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
+        var drop1 = CreateMonsterDrop(campaignMonster.Affinity,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
 
         _context.MonsterDrops.Add(drop1);
         _context.SaveChanges();
@@ -470,17 +481,15 @@ public class MonsterLootIntegrationTests
     }
     
     [TestMethod]
-    public void LootService_DoesNotPersistIngredientsWhenNoMatchingDropsExist()
+    public void LootService_DoesNotAwardIngredientsWhenNoMatchingDropsExist()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -488,11 +497,11 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
 
         // Act
@@ -508,17 +517,15 @@ public class MonsterLootIntegrationTests
     }
     
     [TestMethod]
-    public void LootService_PersistsTreasureAndIngredientsTogether()
+    public void LootService_CollectsTreasureAndIngredientsTogether()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -526,15 +533,15 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         
         var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
+        var drop1 = CreateMonsterDrop(campaignMonster.Affinity,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
 
         _context.MonsterDrops.Add(drop1);
         _context.SaveChanges();
@@ -568,16 +575,14 @@ public class MonsterLootIntegrationTests
     public void LootService_RemovesMonsterAfterAllLootIsCollected()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         var room = CreateRoom();
         player.CurrentRoom = room;
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -585,17 +590,17 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         campaignMonster.Room = player.CurrentRoom;
         player.CurrentRoom.Monsters.Add(campaignMonster);
         
         var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
+        var drop1 = CreateMonsterDrop(campaignMonster.Affinity,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
 
         _context.MonsterDrops.Add(drop1);
         _context.SaveChanges();
@@ -624,16 +629,14 @@ public class MonsterLootIntegrationTests
     public void LootService_KeepsMonsterAvailableWhenTreasureLootingFails()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         var room = CreateRoom();
         player.CurrentRoom = room;
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -641,11 +644,11 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         player.CurrentRoom.Monsters.Add(campaignMonster);
         
@@ -672,16 +675,14 @@ public class MonsterLootIntegrationTests
     public void LootService_AllowsIngredientLootWhenTreasureWasAlreadyLooted()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         var room = CreateRoom();
         player.CurrentRoom = room;
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -689,11 +690,11 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         campaignMonster.Room = player.CurrentRoom;
         player.CurrentRoom.Monsters.Add(campaignMonster);
@@ -701,7 +702,7 @@ public class MonsterLootIntegrationTests
         campaignMonster.TreasureLooted = true;
         
         var ingredient1 = CreateIngredient("Test Ingredient 1", ComponentType.Core);
-        var drop1 = CreateMonsterDrop(campaignMonster.AttackElement!.Value,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
+        var drop1 = CreateMonsterDrop(campaignMonster.Affinity,  campaignMonster.ThreatLevel, ingredient1, 100.0M); 
 
         _context.MonsterDrops.Add(drop1);
         _context.SaveChanges();
@@ -730,16 +731,14 @@ public class MonsterLootIntegrationTests
     public void LootService_AllowsTreasureLootWhenIngredientsWereAlreadyLooted()
     {
         // Arrange: Seed Low, Medium, and High monsters so campaign mode at level 3 generates all three
-        var lowMonster = CreateMonster("Test Low Monster", ThreatLevel.Low, DamageType.Magical, TestMonsterType.Common);
-        var mediumMonster = CreateMonster("Test Medium Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Common);
-        var highMonster = CreateMonster("Test High Monster", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        SeedMonsterTemplates();
         var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
         var inventory = CreateInventory(100);
         var player = CreatePlayer("Test Player", archetype, inventory);
         var room = CreateRoom();
         player.CurrentRoom = room;
         
-        _context.Monsters.AddRange(lowMonster, mediumMonster, highMonster);
+        
         _context.Players.Add(player);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -747,11 +746,11 @@ public class MonsterLootIntegrationTests
         var floor = CreateFloor(3);
         var session = CreateSession(player, floor, true);
         
-        var campaignMonsters = _monsterFactory.GenerateMonsters(3, true, TestRoomCount);
+        var campaignMonsters = GenerateCampaignMonsters(3);
         Assert.IsTrue(campaignMonsters.Any());
 
         // Pick a monster with AttackElement (Medium+ threat)
-        var campaignMonster = campaignMonsters.First(m => m.AttackElement.HasValue);
+        var campaignMonster = campaignMonsters.First(m => m.ThreatLevel == ThreatLevel.Medium);
         AddMonsterToFloor(session, campaignMonster);
         campaignMonster.Room = player.CurrentRoom;
         player.CurrentRoom.Monsters.Add(campaignMonster);
@@ -782,5 +781,179 @@ public class MonsterLootIntegrationTests
         
         Assert.IsFalse(session.CurrentFloor.Monsters.Contains(campaignMonster));
         Assert.IsFalse(player.CurrentRoom.Monsters.Contains(campaignMonster));
+    }
+    
+    [TestMethod]
+    public void MonsterFactoryAndLootService_LowThreatMonsterWithAffinity_DropsIngredientsWithoutAttackElement()
+    {
+        SeedMonsterTemplates();
+
+        var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
+        var player = CreatePlayer("Test Player", archetype, CreateInventory(100));
+
+        _context.Players.Add(player);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var floor = CreateFloor(3);
+        var session = CreateSession(player, floor, true);
+
+        var monsters = GenerateCampaignMonsters(3);
+        var monster = monsters.First(m => m.ThreatLevel == ThreatLevel.Low);
+
+        Assert.IsNull(monster.AttackElement);
+
+        AddMonsterToFloor(session, monster);
+
+        var ingredient = CreateIngredient("Low Threat Trophy", ComponentType.MonsterPart);
+        var drop = CreateMonsterDrop(monster.Affinity, monster.ThreatLevel, ingredient, 100.0M);
+
+        _context.MonsterDrops.Add(drop);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        monster.CurrentHealth = 0;
+
+        _lootService.LootMonster(session, monster);
+
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.AreEqual(1, player.Inventory.Ingredients.Count);
+
+        var collected = player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id);
+
+        Assert.AreEqual(1, collected.Quantity);
+    }
+    
+    [TestMethod]
+    public void LootService_DifferentAffinityAndAttackElement_UsesAffinityForIngredientDrops()
+    {
+        var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
+        var player = CreatePlayer("Test Player", archetype, CreateInventory(100));
+
+        _context.Players.Add(player);
+
+        var affinityIngredient = CreateIngredient("Affinity Ingredient", ComponentType.Core);
+        var attackIngredient = CreateIngredient("Attack Element Ingredient", ComponentType.Core);
+
+        _context.MonsterDrops.AddRange(
+            CreateMonsterDrop(ElementType.Fire, ThreatLevel.Medium, affinityIngredient, 100.0M),
+            CreateMonsterDrop(ElementType.Ice, ThreatLevel.Medium, attackIngredient, 100.0M));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var floor = CreateFloor(3);
+        var session = CreateSession(player, floor, true);
+
+        var monster = new Monster
+        {
+            Name = "Affinity Test Monster",
+            Level = 3,
+            ThreatLevel = ThreatLevel.Medium,
+            Affinity = ElementType.Fire,
+            AttackElement = ElementType.Ice,
+            CurrentHealth = 0
+        };
+
+        AddMonsterToFloor(session, monster);
+
+        _lootService.LootMonster(session, monster);
+
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.AreEqual(1, player.Inventory.Ingredients.Count);
+
+        Assert.AreEqual(1, player.Inventory.Ingredients.Single(i => i.IngredientId == affinityIngredient.Id).Quantity);
+
+        Assert.IsFalse(player.Inventory.Ingredients.Any(i => i.IngredientId == attackIngredient.Id));
+    }
+    
+    [TestMethod]
+    public void LootService_MatchingAffinityAndAttackElement_DropsIngredientOnlyOnce()
+    {
+        // Arrange
+        var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
+        var player = CreatePlayer("Test Player", archetype, CreateInventory(100));
+
+        _context.Players.Add(player);
+
+        var ingredient = CreateIngredient("Fire Ingredient", ComponentType.Core);
+
+        _context.MonsterDrops.Add(CreateMonsterDrop(ElementType.Fire, ThreatLevel.Medium, ingredient, 100.0M));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var floor = CreateFloor(3);
+        var session = CreateSession(player, floor, true);
+
+        var monster = new Monster
+        {
+            Name = "Matching Affinity Monster",
+            Level = 3,
+            ThreatLevel = ThreatLevel.Medium,
+            Affinity = ElementType.Fire,
+            AttackElement = ElementType.Fire,
+            CurrentHealth = 0
+        };
+
+        AddMonsterToFloor(session, monster);
+
+        // Act
+        _lootService.LootMonster(session, monster);
+
+        // Assert
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.AreEqual(1, player.Inventory.Ingredients.Count);
+
+        var collected = player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id);
+
+        Assert.AreEqual(1, collected.Quantity);
+    }
+    
+    [TestMethod]
+    public void MonsterFactoryAndLootService_GeneratedMonsterLevel_DeterminesIngredientDropBonus()
+    {
+        SeedMonsterTemplates();
+
+        var archetype = CreateArchetype("Test Archetype", ArchetypeType.Martial);
+        var player = CreatePlayer("Test Player", archetype, CreateInventory(100));
+
+        _context.Players.Add(player);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        const int level = 5;
+
+        var floor = CreateFloor(level);
+        var session = CreateSession(player, floor, true);
+
+        var monsters = GenerateCampaignMonsters(level);
+        var monster = monsters.First(m => m.ThreatLevel == ThreatLevel.Low);
+
+        Assert.AreEqual(level, monster.Level);
+
+        AddMonsterToFloor(session, monster);
+
+        var ingredient = CreateIngredient("Level Bonus Ingredient", ComponentType.MonsterPart);
+
+        _context.MonsterDrops.Add(CreateMonsterDrop(monster.Affinity, monster.ThreatLevel, ingredient, 20.0M));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        // Level 1 template: 20.333% chance, roll fails.
+        // Level 5 generated monster: 21.667% chance, roll succeeds.
+        _randomProviderMock.Setup(r => r.NextDouble()).Returns(0.215);
+
+        monster.CurrentHealth = 0;
+
+        _lootService.LootMonster(session, monster);
+
+        Assert.IsTrue(monster.IngredientsLooted);
+        Assert.AreEqual(1, player.Inventory.Ingredients.Count);
+
+        var collected = player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id);
+
+        Assert.AreEqual(1, collected.Quantity);
     }
 }

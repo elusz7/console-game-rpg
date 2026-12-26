@@ -1,3 +1,6 @@
+using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Runes;
+using Moq;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
@@ -9,9 +12,11 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Entities.PlayerTests;
 [TestClass]
 public class PlayerTakeDamageTests
 {
-    private static Player CreatePlayer()
+    private static Player CreatePlayer(double dodgeRoll = 0.99)
     {
-        var player = new Player
+        var random = new Mock<IRandomProvider>();
+        random.Setup(r => r.NextDouble()).Returns(dodgeRoll);
+        var player = new Player(random.Object)
         {
             CurrentHealth = 100,
             MaxHealth = 100,
@@ -208,7 +213,7 @@ public class PlayerTakeDamageTests
     }
 
     [TestMethod]
-    public void TakeDamage_HealthBelowZero_ThrowsDeath()
+    public void TakeDamage_HealthBelowZero_ReturnsTargetDied()
     {
         var player = CreatePlayer();
         player.Archetype.DefenseBonus = 0;
@@ -268,14 +273,14 @@ public class PlayerTakeDamageTests
         var attack = new AttackDamage(10, DamageType.Martial, 8, ElementType.Fire);
         player.TakeDamage(attack);
 
-        // Blinded bonus 6 split: standard = (6+1)/2 = 3, elemental = 6/2 = 3
+        // Blinded bonus 6 split: standard = 3, elemental = 3
         // Standard: 10 + 3 = 13, defense 0 = 13; Elemental: 8 + 3 = 11, no armor resilience = 11
         // Total: 13 + 11 = 24 damage taken
         Assert.AreEqual(76, player.CurrentHealth);
     }
 
     [TestMethod]
-    public void TakeDamage_Blinded_CombinedDamage_OddBonus_GivesExtraPointToStandard()
+    public void TakeDamage_Blinded_CombinedDamage_OddBonus_SplitsFractionallyBeforeRounding()
     {
         var player = CreatePlayer();
         player.Archetype.Speed = 0;
@@ -285,12 +290,14 @@ public class PlayerTakeDamageTests
         player.ActiveEffectManager.Register(blindedEffect);
 
         var attack = new AttackDamage(10, DamageType.Martial, 8, ElementType.Fire);
-        player.TakeDamage(attack);
+        var result = player.TakeDamage(attack);
 
-        // Blinded bonus 5 split: standard = (5+1)/2 = 3, elemental = 5/2 = 2
-        // Standard: 10 + 3 = 13, defense 0 = 13; Elemental: 8 + 2 = 10, no armor resilience = 10
-        // Total: 13 + 10 = 23 damage taken
-        Assert.AreEqual(77, player.CurrentHealth);
+        // Each component receives 2.5; then 12.5 and 10.5 round to 13 and 11.
+        Assert.AreEqual(12.5M, result.IncomingStandardDamage);
+        Assert.AreEqual(10.5M, result.IncomingElementalDamage);
+        Assert.AreEqual(13, result.FinalStandardDamage);
+        Assert.AreEqual(11, result.FinalElementalDamage);
+        Assert.AreEqual(76, player.CurrentHealth);
     }
 
     [TestMethod]
@@ -321,18 +328,20 @@ public class PlayerTakeDamageTests
         player.ActiveEffectManager.Register(blindedEffect);
 
         var armor = CreateArmor();
-        armor.Resistance = 10;
-        armor.Durability = 1;
         armor.RequiredLevel = player.Level;
         player.Inventory.AddItem(armor);
         player.Equip(armor);
+        player.AddRune(new ArmorRune { Id = 10, Name = "Fire Rune", Element = ElementType.Fire, Power = 3 }, 1);
+        player.EquipRune(armor, player.Inventory.Runes.Single());
 
-        var attack = new AttackDamage(10, DamageType.Magical, 8, ElementType.Fire);
-        player.TakeDamage(attack);
+        var attack = new AttackDamage(0, DamageType.Magical, 8, ElementType.Fire);
+        var result = player.TakeDamage(attack);
 
-        // Standard: 10 - 0 resistance = 10; Elemental: 8 + 5 blinded = 13, armor resilience 10: max(0, 13-10) = 3
-        // Total: 10 + 3 = 13 damage taken
-        Assert.AreEqual(87, player.CurrentHealth);
+        // Elemental-only bonus: 8 + 5 - (3 + 1) = 9.
+        Assert.AreEqual(91, player.CurrentHealth);
+        Assert.AreEqual(0, result.FinalStandardDamage);
+        Assert.AreEqual(13M, result.IncomingElementalDamage);
+        Assert.AreEqual(9, result.FinalElementalDamage);
     }
 
     [TestMethod]
@@ -573,5 +582,160 @@ public class PlayerTakeDamageTests
         // Resistance: 10 armor - 5 Shocked = 5.
         // Damage: 20 - 5 = 15.
         Assert.AreEqual(85, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void TakeDamage_NullAttack_ThrowsWithoutMutation()
+    {
+        var player = CreatePlayer();
+
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => player.TakeDamage(null!));
+
+        Assert.AreEqual("attack", exception.ParamName);
+        Assert.AreEqual(100, player.CurrentHealth);
+        Assert.AreEqual(0, player.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void TakeDamage_InvalidAttack_DoesNotChangeHealthArmorOrActions()
+    {
+        var player = CreatePlayer();
+        var armor = CreateArmor();
+        armor.RequiredLevel = player.Level;
+        player.Inventory.AddItem(armor);
+        player.Equip(armor);
+        player.ClearActionItems();
+
+        var invalidAttacks = new[]
+        {
+            new AttackDamage(-1, DamageType.Martial, 0, null),
+            new AttackDamage(10, DamageType.Martial, -1, ElementType.Fire),
+            new AttackDamage(10, (DamageType)int.MaxValue, 0, null),
+            new AttackDamage(10, DamageType.Martial, 5, null),
+            new AttackDamage(10, DamageType.Martial, 5, (ElementType)int.MaxValue)
+        };
+
+        foreach (var attack in invalidAttacks)
+        {
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => player.TakeDamage(attack));
+            Assert.AreEqual(100, player.CurrentHealth);
+            Assert.AreEqual(3, armor.Durability);
+            Assert.IsTrue(armor.IsEquipped());
+            Assert.AreEqual(0, player.ActionItems.Count);
+        }
+    }
+
+    [TestMethod]
+    public void TakeDamage_DodgedCombinedAttack_PreservesHealthAndArmor()
+    {
+        var player = CreatePlayer(dodgeRoll: 0);
+        player.DodgeChance = 0.2M;
+        var armor = CreateArmor();
+        armor.RequiredLevel = player.Level;
+        player.Inventory.AddItem(armor);
+        player.Equip(armor);
+        player.ClearActionItems();
+
+        var result = player.TakeDamage(new AttackDamage(20, DamageType.Martial, 10, ElementType.Fire));
+
+        Assert.IsTrue(result.IsDodged);
+        Assert.IsFalse(result.TargetDied);
+        Assert.AreEqual(20M, result.IncomingStandardDamage);
+        Assert.AreEqual(10M, result.IncomingElementalDamage);
+        Assert.AreEqual(0, result.FinalStandardDamage);
+        Assert.AreEqual(0, result.FinalElementalDamage);
+        Assert.AreEqual(100, player.CurrentHealth);
+        Assert.AreEqual(3, armor.Durability);
+        Assert.IsTrue(armor.IsEquipped());
+        Assert.AreEqual("You dodged the attack and took no damage!", player.ActionItems.Values.Single());
+    }
+
+    [TestMethod]
+    public void TakeDamage_FractionalCombinedAttack_AppliesRoundedComponentsAndLogsBoth()
+    {
+        var player = CreatePlayer();
+        player.Archetype.DefenseBonus = 0;
+
+        var result = player.TakeDamage(new AttackDamage(10.5M, DamageType.Martial, 2.5M, ElementType.Fire));
+
+        Assert.AreEqual(10.5M, result.IncomingStandardDamage);
+        Assert.AreEqual(2.5M, result.IncomingElementalDamage);
+        Assert.AreEqual(11, result.FinalStandardDamage);
+        Assert.AreEqual(3, result.FinalElementalDamage);
+        Assert.AreEqual(DamageType.Martial, result.StandardDamageType);
+        Assert.AreEqual(ElementType.Fire, result.Element!.Value);
+        Assert.IsFalse(result.IsDodged);
+        Assert.IsFalse(result.TargetDied);
+        Assert.AreEqual(86, player.CurrentHealth);
+        CollectionAssert.AreEqual(new[] { "You've taken 11 damage! [86 / 100]", "You've taken 3 Fire damage! [86 / 100]" }, player.ActionItems.Values.ToArray());
+    }
+
+    [TestMethod]
+    public void TakeDamage_CompleteElementalResilience_ReportsNegatedDamage()
+    {
+        var player = CreatePlayer();
+        player.Archetype.DefenseBonus = 0;
+        var armor = CreateArmor();
+        armor.DefensePower = 0;
+        armor.RequiredLevel = player.Level;
+        player.Inventory.AddItem(armor);
+        player.Equip(armor);
+        player.AddRune(new ArmorRune { Id = 10, Name = "Fire Rune", Element = ElementType.Fire, Power = 5 }, 2);
+        player.EquipRune(armor, player.Inventory.Runes.Single());
+        player.ClearActionItems();
+
+        var result = player.TakeDamage(new AttackDamage(10, DamageType.Martial, 7, ElementType.Fire));
+
+        Assert.AreEqual(10, result.FinalStandardDamage);
+        Assert.AreEqual(7M, result.IncomingElementalDamage);
+        Assert.AreEqual(0, result.FinalElementalDamage);
+        Assert.AreEqual(90, player.CurrentHealth);
+        Assert.AreEqual(3, armor.Durability);
+        Assert.IsTrue(player.ActionItems.Values.Contains("You shrug off the Fire damage! [90 / 100]"));
+    }
+
+    [TestMethod]
+    public void TakeDamage_ExactlyLethalDamage_ReturnsTargetDied()
+    {
+        var player = CreatePlayer();
+        player.Archetype.DefenseBonus = 0;
+        player.CurrentHealth = 10;
+
+        var result = player.TakeDamage(new AttackDamage(7, DamageType.Martial, 3, ElementType.Fire));
+
+        Assert.AreEqual(0, player.CurrentHealth);
+        Assert.IsTrue(result.TargetDied);
+    }
+
+    [TestMethod]
+    public void TakeDamage_CombinedIntegerMaximumDamage_ClampsHealthWithoutOverflow()
+    {
+        var player = CreatePlayer();
+        player.Archetype.DefenseBonus = 0;
+
+        var result = player.TakeDamage(new AttackDamage(int.MaxValue, DamageType.Martial, int.MaxValue, ElementType.Fire));
+
+        Assert.AreEqual(int.MaxValue, result.FinalStandardDamage);
+        Assert.AreEqual(int.MaxValue, result.FinalElementalDamage);
+        Assert.AreEqual(int.MinValue, player.CurrentHealth);
+        Assert.IsTrue(result.TargetDied);
+    }
+
+    [TestMethod]
+    public void TakeDamage_ArmorBreaks_RemovesArmorFromEquipmentButNotInventory()
+    {
+        var player = CreatePlayer();
+        var armor = CreateArmor();
+        armor.Durability = 1;
+        armor.RequiredLevel = player.Level;
+        player.Inventory.AddItem(armor);
+        player.Equip(armor);
+
+        player.TakeDamage(new AttackDamage(20, DamageType.Martial, 0, null));
+
+        Assert.AreEqual(0, armor.Durability);
+        Assert.IsFalse(armor.IsEquipped());
+        Assert.IsFalse(player.Equipment.Contains(armor));
+        Assert.IsTrue(player.Inventory.Items.Contains(armor));
     }
 }

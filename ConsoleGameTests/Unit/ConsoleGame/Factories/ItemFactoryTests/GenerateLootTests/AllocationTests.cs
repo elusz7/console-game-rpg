@@ -1,7 +1,8 @@
-﻿using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Items;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
+[TestClass]
 public class AllocationTests : GenerateLootTestBase
 {
     [DataTestMethod]

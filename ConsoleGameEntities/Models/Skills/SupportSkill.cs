@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Skills;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
@@ -12,29 +13,32 @@ namespace ConsoleGameEntities.Models.Skills;
 
 public class SupportSkill : Skill
 {
-    public int Duration { get; set; } // Duration MUST be less than cooldown
+    public int Duration { get; set; }
     public StatType StatAffected { get; set; }
     public SupportEffectType SupportEffect { get; set; }
+
     [NotMapped] protected override bool AllowsAllyTargets => true;
     
+    public event Action<ITargetable, SkillResolutionResult>? ActivationResolved;
+
+    #region Skill Execution
+
     public override SkillResolutionResult Activate(ITargetable caster, ITargetable? singleEnemy = null, List<ITargetable>? multipleEnemies = null)
     {
         if (IsOnCooldown)
             throw new SkillCooldownException();
 
-        ValidateCasterLevel(caster);
+        ValidateCasterRequirements(caster);
         ValidateSupportTargets(caster, singleEnemy, multipleEnemies);
-        
-        if (StatAffected != StatType.Health)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Duration);
 
-            if (Duration >= Cooldown)
-                throw new InvalidSkillConfigurationException(
-                    "Support effect duration must be shorter than cooldown.");
-        }
+        if (StatAffected == StatType.Health)
+            return ExecuteSkill(caster, singleEnemy, multipleEnemies);
 
-        return ExecuteSkill(caster, singleEnemy, multipleEnemies);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Duration);
+
+        return Duration >= Cooldown
+            ? throw new InvalidSkillConfigurationException("Support effect duration must be shorter than cooldown.")
+            : ExecuteSkill(caster, singleEnemy, multipleEnemies);
     }
 
     private SkillResolutionResult ExecuteSkill(ITargetable self, ITargetable? singleEnemy, List<ITargetable>? multipleEnemies)
@@ -42,83 +46,271 @@ public class SupportSkill : Skill
         if (self is Player player)
             ConsumePlayerResources(player);
 
-        var appliedCount = 0;
+        var appliedResults = new List<SupportEffectResolutionResult>();
+
+        void ApplyToTarget(ITargetable target)
+        {
+            var result = TryApplyEffect(self, target);
+
+            if (result != null)
+                appliedResults.Add(result);
+        }
 
         try
         {
             switch (TargetType)
             {
                 case TargetType.Self:
-                    appliedCount = TryApplyEffect(self, self) ? 1 : 0;
+                    ApplyToTarget(self);
                     break;
 
                 case TargetType.SingleEnemy:
-                    appliedCount = TryApplyEffect(self, singleEnemy!) ? 1 : 0;
+                case TargetType.SingleAlly:
+                    ApplyToTarget(singleEnemy!);
                     break;
 
                 case TargetType.AllEnemies:
+                case TargetType.AllAllies:
                     foreach (var target in multipleEnemies!)
-                    {
-                        if (TryApplyEffect(self, target))
-                            appliedCount++;
-                    }
+                        ApplyToTarget(target);
+
                     break;
+
+                default:
+                    throw new InvalidSkillConfigurationException("Unsupported support skill target type.");
             }
 
-            if (appliedCount == 0 && self is Player)
+            if (appliedResults.Count == 0)
                 throw new InvalidTargetException("Support");
 
             self.AddActionItem(this);
-            ElapsedTime = 0;
 
-            return new SkillResolutionResult(this, []);
+            Reset();
         }
         catch
         {
-            if (appliedCount == 0)
+            if (appliedResults.Count == 0)
             {
                 if (self is Player p)
                     RefundPlayerResources(p);
             }
             else
             {
-                // At least one effect succeeded, so the skill was used.
-                ElapsedTime = 0;
+                Reset();
             }
 
             throw;
         }
+
+        var skillResult = new SkillResolutionResult(this, [])
+        {
+            SupportResults = appliedResults.AsReadOnly()
+        };
+
+        ActivationResolved?.Invoke(self, skillResult);
+
+        return skillResult;
     }
 
-    private bool TryApplyEffect(ITargetable caster, ITargetable target)
+    #endregion
+
+    #region Effect Application
+
+    private SupportEffectResolutionResult? TryApplyEffect(ITargetable caster, ITargetable target)
     {
-        if (StatAffected == StatType.Health)
+        var requestedPower = CalculateSupportPower(caster, target);
+
+        if (requestedPower <= 0M)
+            return null;
+
+        return StatAffected == StatType.Health
+            ? TryApplyHealing(target, requestedPower)
+            : TryApplyStatModifier(caster, target, requestedPower);
+    }
+
+    private static SupportEffectResolutionResult? TryApplyHealing(ITargetable target, decimal requestedHealing)
+    {
+        var currentHealth = checked((int)target.GetStat(StatType.Health));
+        var maxHealth = GetMaximumHealth(target);
+
+        if (currentHealth <= 0 || currentHealth >= maxHealth)
+            return null;
+
+        var healingReduction = target.ActiveEffectManager.GetHealingReduction();
+
+        var result = HealingCalculator.CalculateHealing(
+            requestedHealing, healingReduction, currentHealth, maxHealth);
+
+        if (result.Restored <= 0)
+            return null;
+
+        target.Heal(requestedHealing);
+
+        var healthAfter = target.GetStat(StatType.Health);
+
+        return new SupportEffectResolutionResult(
+            target,
+            StatType.Health,
+            SupportEffectType.Boost,
+            requestedHealing,
+            result.EffectivePower - result.Overhealing,
+            currentHealth,
+            healthAfter,
+            0)
         {
-            target.Heal(Power);
-            return true;
-        }
-        
+            Healing = result
+        };
+    }
+
+    private SupportEffectResolutionResult? TryApplyStatModifier(ITargetable caster, ITargetable target, decimal requestedPower)
+    {
         var identityKey = new SupportSkillEffectKey(this);
 
         if (target.ActiveEffectManager.GetByIdentityKey(identityKey) != null)
-            return false;
+            return null;
+
+        var baseStat = Math.Max(0M, target.GetBaseStat(StatAffected));
+        var statBefore = target.GetStat(StatAffected);
+
+        var applicablePower = target.ActiveEffectManager.GetApplicableSupportModifier(
+            StatAffected, SupportEffect, baseStat, requestedPower);
+
+        if (applicablePower <= 0M)
+            return null;
 
         var effect = new ActiveEffect(
             ActiveEffectType.SupportStatModifier,
             identityKey,
-            power: Power,
+            power: requestedPower,
             duration: Duration,
             sourceCaster: caster,
             sourceSkill: this);
 
         var result = target.ActiveEffectManager.Register(effect);
 
-        if (result.Registration == RegistrationStatus.RejectedDuplicate)
-            return false;
+        if (result.Registration != RegistrationStatus.Registered)
+            return null;
 
-        return true;
+        var statAfter = target.GetStat(StatAffected);
+
+        return new SupportEffectResolutionResult(
+            target,
+            StatAffected,
+            SupportEffect,
+            requestedPower,
+            applicablePower,
+            statBefore,
+            statAfter,
+            Duration);
     }
-    
+
+    #endregion
+
+    #region Power Calculation
+
+    public decimal CalculateSupportPower(ITargetable caster, ITargetable target)
+    {
+        ArgumentNullException.ThrowIfNull(caster);
+        ArgumentNullException.ThrowIfNull(target);
+
+        if (caster is not (Player or Monster _))
+            throw new InvalidOperationException("Invalid caster type.");
+
+        var isHealing = StatAffected == StatType.Health;
+
+        var baseValue = isHealing
+            ? GetMaximumHealth(target)
+            : target.GetBaseStat(StatAffected);
+
+        return CalculatePercentagePower(baseValue, minimumOne: isHealing);
+    }
+
+    public decimal CalculateApplicableSupportPower(ITargetable caster, ITargetable target)
+    {
+        ArgumentNullException.ThrowIfNull(caster);
+        ArgumentNullException.ThrowIfNull(target);
+
+        var requestedPower = CalculateSupportPower(caster, target);
+
+        if (StatAffected == StatType.Health)
+            return requestedPower;
+
+        var baseStat = Math.Max(0M, target.GetBaseStat(StatAffected));
+
+        return target.ActiveEffectManager.GetApplicableSupportModifier(
+            StatAffected, SupportEffect, baseStat, requestedPower);
+    }
+
+    private static int GetMaximumHealth(ITargetable target)
+    {
+        return target switch
+        {
+            Player player => player.MaxHealth,
+            Monster monster => monster.MaxHealth,
+            _ => throw new InvalidOperationException("Invalid target type.")
+        };
+    }
+
+    #endregion
+
+    #region Validation
+
+    private void ValidateSupportTargets(ITargetable caster, ITargetable? singleEnemy, List<ITargetable>? multipleEnemies)
+    {
+        ValidateTargets(caster, singleEnemy, multipleEnemies);
+
+        if (!Enum.IsDefined(StatAffected))
+            throw new InvalidSkillConfigurationException("Invalid support stat.");
+
+        if (!Enum.IsDefined(SupportEffect))
+            throw new InvalidSkillConfigurationException("Invalid support effect.");
+
+        if (StatAffected == StatType.Health)
+        {
+            if (SupportEffect != SupportEffectType.Boost)
+                throw new InvalidSkillConfigurationException("Health support skills must restore health.");
+
+            if (Duration != 0)
+                throw new InvalidSkillConfigurationException("Healing skills must have a duration of zero.");
+        }
+
+        switch (TargetType)
+        {
+            case TargetType.Self:
+                if (SupportEffect != SupportEffectType.Boost)
+                    throw new InvalidSkillConfigurationException("Self-targeting support skills must boost stats.");
+
+                break;
+
+            case TargetType.SingleEnemy:
+            case TargetType.AllEnemies:
+                if (SupportEffect != SupportEffectType.Reduce)
+                    throw new InvalidSkillConfigurationException("Enemy-targeting support skills must reduce stats.");
+
+                if (caster is Monster && TargetType == TargetType.AllEnemies)
+                    throw new InvalidSkillConfigurationException("Monsters can only target a single enemy.");
+
+                break;
+
+            case TargetType.SingleAlly:
+            case TargetType.AllAllies:
+                if (caster is not Monster _)
+                    throw new InvalidSkillConfigurationException("Only monsters can use ally-targeting skills.");
+
+                if (SupportEffect != SupportEffectType.Boost)
+                    throw new InvalidSkillConfigurationException("Ally-targeting support skills must boost stats.");
+
+                break;
+
+            default:
+                throw new InvalidSkillConfigurationException("Unsupported support skill target type.");
+        }
+    }
+
+    #endregion
+
+    #region Cloning
+
     public override SupportSkill Clone()
     {
         var clone = new SupportSkill
@@ -133,37 +325,5 @@ public class SupportSkill : Skill
         return clone;
     }
 
-    private void ValidateSupportTargets(ITargetable caster, ITargetable? singleEnemy, List<ITargetable>? multipleEnemies)
-    {
-        ValidateTargets(caster, singleEnemy, multipleEnemies);
-
-        if (TargetType == TargetType.Self && SupportEffect != SupportEffectType.Boost)
-            throw new InvalidSkillConfigurationException("Support skills targeting self must boost stats.");
-        
-        if (caster is Player && TargetType != TargetType.Self && SupportEffect != SupportEffectType.Reduce)
-            throw new InvalidSkillConfigurationException("Player support skills targeting enemies must reduce enemy stats.");
-        
-        if (TargetType == TargetType.SingleEnemy)
-        {
-            if (caster is Player && singleEnemy is not Monster _)
-                throw new InvalidTargetException("Player support skills must target monsters.");
-
-            if (caster is Monster && singleEnemy is not (Player or Monster _))
-                throw new InvalidTargetException("Monster support skills must target players or monsters.");
-        }
-        
-        if (caster is Monster && TargetType == TargetType.SingleEnemy && singleEnemy is Player && SupportEffect != SupportEffectType.Reduce)
-            throw new InvalidSkillConfigurationException("Monster support skills must reduce player stats");
-        
-        if (caster is Monster && TargetType == TargetType.SingleEnemy && singleEnemy is Monster && SupportEffect != SupportEffectType.Boost)
-            throw new InvalidSkillConfigurationException("Monster support skills must boost another monster's stats");
-        
-        if (caster is Monster && TargetType == TargetType.AllEnemies && SupportEffect != SupportEffectType.Boost)
-            throw new InvalidSkillConfigurationException("Monster multi-target support skills must boost other monsters' stats.");
-        
-        if (TargetType == TargetType.AllEnemies &&
-            multipleEnemies!.Any(me => me is not Monster _))
-            throw new InvalidSkillConfigurationException(
-                "Support skills targeting multiple enemies must target only monsters.");
-    }
+    #endregion
 }

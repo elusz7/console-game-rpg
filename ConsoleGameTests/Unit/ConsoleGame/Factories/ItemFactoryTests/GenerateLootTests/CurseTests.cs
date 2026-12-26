@@ -1,10 +1,11 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Items;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
+[TestClass]
 public class CurseTests : GenerateLootTestBase
 {
     [TestMethod]

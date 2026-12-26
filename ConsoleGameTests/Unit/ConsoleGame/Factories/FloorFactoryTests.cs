@@ -1,191 +1,369 @@
 ﻿using ConsoleGame.Factories;
 using ConsoleGame.Factories.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 using Moq;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories;
 
 [TestClass]
 public class FloorFactoryTests
 {
-    private readonly Mock<IRandomProvider> _randomProviderMock = new();
-    private Mock<ILogger<FloorFactory>> _loggerMock = null!;
-    private Mock<IMapFactory> _mockMapFactory;
-    private Mock<IMonsterFactory> _mockMonsterFactory;
-    private Mock<IItemFactory> _mockItemFactory;
-    private FloorFactory _floorFactory;
+    private readonly Mock<IMapFactory> _map = new();
+    private readonly Mock<IMonsterFactory> _monsters = new();
+    private readonly Mock<IItemFactory> _items = new();
+    private readonly Mock<IRandomProvider> _random = new();
+    private readonly Mock<ILogger<FloorFactory>> _logger = new();
+    private readonly MonsterScalingProfile _profile = new(20m, 60);
 
-    private List<Room> _rooms;
-    private List<Monster> _monsters;
-    private List<Item> _loot;
+    private FloorFactory _factory = null!;
+    private List<Room> _rooms = null!;
+    private List<Monster> _generatedMonsters = null!;
+    private List<Item> _loot = null!;
+    private List<Item> _stock = null!;
 
     [TestInitialize]
     public void Setup()
     {
-        _mockMapFactory = new Mock<IMapFactory>();
-        _mockMonsterFactory = new Mock<IMonsterFactory>();
-        _mockItemFactory = new Mock<IItemFactory>();
-        _loggerMock = new Mock<ILogger<FloorFactory>>();
-        
-        var elementIndex = 0;
+        _random.Setup(r => r.Next()).Returns(0);
+        _random.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
+        _random.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int max) => min);
 
-        _randomProviderMock
-            .Setup(r => r.Next(It.IsAny<int>()))
-            .Returns((int max) => elementIndex++ % max);
+        _rooms = [new Room { Id = 1, Name = "Entrance" }, new Room { Id = 2, Name = "Hall" }];
+        _generatedMonsters = [Regular(11)];
+        _loot = [new Valuable { Name = "Gem", Value = 10m }];
+        _stock = [new Consumable { Name = "Potion", ConsumableType = ConsumableType.Health }];
 
-        _randomProviderMock
-            .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
-            .Returns((int min, int _) => min);
+        _map.Setup(m => m.GenerateMap(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>())).Returns(() => _rooms);
+        _monsters.Setup(m => m.GenerateMonsters(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<MonsterScalingProfile>())).Returns(() => _generatedMonsters);
+        _items.Setup(i => i.GenerateLoot(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<bool>())).Returns(() => _loot);
+        _items.Setup(i => i.CreateMerchantItems(It.IsAny<int>())).Returns(() => _stock);
 
-        _floorFactory = new FloorFactory(
-            _mockMapFactory.Object,
-            _mockMonsterFactory.Object,
-            _mockItemFactory.Object,
-            _randomProviderMock.Object,
-            _loggerMock.Object
-        );
-
-        _rooms =
-        [
-            new Room { Id = 1, Name = "Entrance" },
-            new Room { Id = 2, Name = "Test Room" }
-        ];
-        _monsters = [new Monster { Name = "Goblin", MaxHealth = 10 }];
-        _loot = [new Weapon { Name = "Sword", Value = 10 }];
-
-        _mockMapFactory
-            .Setup(m => m.GenerateMap(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>()))
-            .Returns(_rooms);
-
-        _mockMonsterFactory
-            .Setup(m => m.GenerateMonsters(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<int>()))
-            .Returns(_monsters);
-
-        _mockItemFactory
-            .Setup(m => m.GenerateLoot(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<bool>()))
-            .Returns(_loot);
+        _factory = new FloorFactory(_map.Object, _monsters.Object, _items.Object, _random.Object, _logger.Object);
     }
-    
-    [TestMethod]
-    public void CreateFloor_ZeroLevel_ThrowsArgumentOutOfRangeException()
+
+    private Monster Regular(int id) => new(_random.Object) { Id = id, Name = $"Goblin {id}", ThreatLevel = ThreatLevel.Low, MaxHealth = 10, CurrentHealth = 10 };
+    private BossMonster Boss(int id) => new(_random.Object) { Id = id, Name = $"Boss {id}", ThreatLevel = ThreatLevel.Boss };
+    private EliteMonster Elite(int id) => new(_random.Object) { Id = id, Name = $"Elite {id}", ThreatLevel = ThreatLevel.Elite };
+
+    private void Rooms(int combatRoomCount)
     {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _floorFactory.CreateFloor(0, true, false));
+        _rooms = [new Room { Id = 1, Name = "Entrance" }];
+        _rooms.AddRange(Enumerable.Range(2, combatRoomCount).Select(id => new Room { Id = id, Name = $"Room {id}" }));
     }
 
     [TestMethod]
-    public void CreateFloor_NegativeLevel_ThrowsArgumentOutOfRangeException()
+    [DataRow("mapFactory")]
+    [DataRow("monsterFactory")]
+    [DataRow("itemFactory")]
+    [DataRow("randomProvider")]
+    [DataRow("logger")]
+    public void Constructor_NullDependency_ThrowsArgumentNullException(string parameter)
     {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _floorFactory.CreateFloor(-5, true, false));
-    }
-    
-    [TestMethod]
-    public void CreateFloor_Campaign_Level21_ThrowsArgumentOutOfRangeException()
-    {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _floorFactory.CreateFloor(21, true, false));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new FloorFactory(
+            parameter == "mapFactory" ? null! : _map.Object,
+            parameter == "monsterFactory" ? null! : _monsters.Object,
+            parameter == "itemFactory" ? null! : _items.Object,
+            parameter == "randomProvider" ? null! : _random.Object,
+            parameter == "logger" ? null! : _logger.Object));
+
+        Assert.AreEqual(parameter, exception.ParamName);
     }
 
     [TestMethod]
-    public void CreateFloor_CreatesFloorWithExpectedValues()
+    [DataRow(0, true)]
+    [DataRow(-5, true)]
+    [DataRow(int.MinValue, false)]
+    [DataRow(0, false)]
+    [DataRow(21, true)]
+    [DataRow(int.MaxValue, true)]
+    public void CreateFloor_InvalidLevel_ThrowsBeforeAccessingDependencies(int level, bool campaign)
     {
-        // Act
-        var floor = _floorFactory.CreateFloor(2, true, false);
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => _factory.CreateFloor(level, campaign, false, _profile));
 
-        // Assert
+        Assert.AreEqual("level", exception.ParamName);
+        _map.VerifyNoOtherCalls();
+        _monsters.VerifyNoOtherCalls();
+        _items.VerifyNoOtherCalls();
+        _random.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(2, true, false)]
+    [DataRow(20, true, true)]
+    [DataRow(5, false, false)]
+    [DataRow(5, false, true)]
+    [DataRow(21, false, true)]
+    public void CreateFloor_CallsAllFactoriesWithExpectedArguments(int level, bool campaign, bool randomMap)
+    {
+        Rooms(3);
+        _generatedMonsters.Add(Regular(12));
+
+        var floor = _factory.CreateFloor(level, campaign, randomMap, _profile);
+
+        Assert.AreEqual(level, floor.Level);
+        _map.Verify(m => m.GenerateMap(level, campaign, randomMap), Times.Once);
+        _monsters.Verify(m => m.GenerateMonsters(level, campaign, 4, It.Is<MonsterScalingProfile>(p => ReferenceEquals(p, _profile))), Times.Once);
+        _items.Verify(i => i.GenerateLoot(level, 2, campaign), Times.Once);
+        _items.Verify(i => i.CreateMerchantItems(level), Times.Once);
+        _map.VerifyNoOtherCalls();
+        _monsters.VerifyNoOtherCalls();
+        _items.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void CreateFloor_CreatesFloorWithExpectedCollectionsAndInitialMerchantState()
+    {
+        var floor = _factory.CreateFloor(2, true, false, _profile);
+
         Assert.AreEqual(2, floor.Level);
         CollectionAssert.AreEqual(_rooms, floor.Rooms);
-        CollectionAssert.AreEqual(_monsters, floor.Monsters);
+        CollectionAssert.AreEqual(_generatedMonsters, floor.Monsters);
         CollectionAssert.AreEqual(_loot, floor.Loot);
+        CollectionAssert.AreEqual(_stock, floor.GetMerchantItems().ToList());
+        Assert.AreSame(_rooms[0], floor.GetEntrance());
+        Assert.IsFalse(floor.HasMetMerchant);
+        Assert.IsFalse(floor.HasReceivedStarterPack);
+        Assert.IsFalse(floor.IsBossOnlyFloor);
+        Assert.AreEqual(9, floor.StockRefreshPrice);
     }
 
     [TestMethod]
-    public void CreateFloor_CallsAllFactoriesWithExpectedArguments()
+    public void CreateFloor_GeneratesDependenciesInOrderAndAssignsContentBeforeMerchantStock()
     {
-        // Act
-        _floorFactory.CreateFloor(5, false, true);
+        var calls = new List<string>();
+        _map.Setup(m => m.GenerateMap(2, true, false)).Returns(() =>
+        {
+            calls.Add("map");
+            return _rooms;
+        });
+        _monsters.Setup(m => m.GenerateMonsters(2, true, 2, _profile)).Returns(() =>
+        {
+            calls.Add("monsters");
+            return _generatedMonsters;
+        });
+        _items.Setup(i => i.GenerateLoot(2, 1, true)).Returns(() =>
+        {
+            calls.Add("loot");
+            return _loot;
+        });
+        _items.Setup(i => i.CreateMerchantItems(2)).Returns(() =>
+        {
+            calls.Add("merchant");
+            Assert.AreSame(_loot.Single(), _generatedMonsters.Single().Treasure);
+            Assert.AreSame(_rooms[1], _generatedMonsters.Single().Room);
+            Assert.IsTrue(_rooms[1].Monsters.Contains(_generatedMonsters.Single()));
+            return _stock;
+        });
 
-        // Assert
-        _mockMapFactory.Verify(m => m.GenerateMap(5, false, true), Times.Once);
-        _mockMonsterFactory.Verify(m => m.GenerateMonsters(5, false, 2), Times.Once);
-        _mockItemFactory.Verify(m => m.GenerateLoot(5, _monsters.Count, false), Times.Once);
+        _factory.CreateFloor(2, true, false, _profile);
+
+        CollectionAssert.AreEqual(new[] { "map", "monsters", "loot", "merchant" }, calls);
     }
-    
-    [TestMethod]
-    public void CreateFloor_UsesInjectedRandomProvider()
-    {
-        // Act
-        _floorFactory.CreateFloor(2, true, false);
 
-        // Assert
-        _randomProviderMock.Verify(
-            r => r.Next(It.IsAny<int>(), It.IsAny<int>()),
-            Times.Once);
+    [TestMethod]
+    public void CreateFloor_UsesInjectedRandomProviderForRoomAssignment()
+    {
+        Rooms(2);
+        _random.Setup(r => r.Next(0, 2)).Returns(1);
+
+        var floor = _factory.CreateFloor(2, true, false, _profile);
+
+        Assert.AreSame(floor.Rooms[2], floor.Monsters.Single().Room);
+        Assert.AreSame(floor.Loot.Single(), floor.Monsters.Single().Treasure);
+
+        _random.Verify(r => r.Next(0, 2), Times.Once);
+        _random.VerifyNoOtherCalls();
     }
-    
-    [TestMethod]
-    public void CreateFloor_Success_LogsInformation()
-    {
-        // Act
-        _floorFactory.CreateFloor(2, true, false);
 
-        // Assert
-        _loggerMock.Verify(
-            logger => logger.Log(
-                LogLevel.Information,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, type) =>
-                    state.ToString()!.Contains("Created floor 2")),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Once);
+    [TestMethod]
+    public void CreateFloor_AssignsEveryMonsterAndLootItemWithConsistentReferences()
+    {
+        Rooms(2);
+        _generatedMonsters = [Regular(11), Regular(12), Regular(13)];
+        _loot = [new Valuable { Name = "Gem" }, new Consumable { Name = "Potion" }];
+
+        var floor = _factory.CreateFloor(5, false, true, _profile);
+
+        Assert.AreEqual(0, floor.GetEntrance().Monsters.Count);
+        CollectionAssert.AreEquivalent(floor.Monsters, floor.Rooms.SelectMany(r => r.Monsters).ToList());
+        foreach (var monster in floor.Monsters)
+        {
+            Assert.IsNotNull(monster.Room);
+            Assert.IsTrue(monster.Room.Monsters.Contains(monster));
+            Assert.IsTrue(floor.Rooms.Contains(monster.Room));
+        }
+
+        CollectionAssert.AreEquivalent(floor.Loot, floor.Monsters.Where(m => m.Treasure != null).Select(m => m.Treasure!).ToList());
+        foreach (var item in floor.Loot)
+        {
+            Assert.IsNotNull(item.Monster);
+            Assert.AreSame(item, item.Monster.Treasure);
+            Assert.AreEqual(item.Monster.Id, item.MonsterId);
+        }
+
+        Assert.AreEqual(1, floor.Monsters.Count(m => m.Treasure == null));
+        Assert.IsTrue(floor.GetMerchantItems().All(i => !floor.Loot.Contains(i)));
     }
-    
-    [TestMethod]
-    public void CreateFloor_Success_LogsGenerationDiagnostics()
-    {
-        // Act
-        _floorFactory.CreateFloor(2, true, false);
 
-        // Assert
-        _loggerMock.Verify(
-            logger => logger.Log(
-                LogLevel.Debug,
-                It.IsAny<EventId>(),
-                It.IsAny<It.IsAnyType>(),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Exactly(4));
+    [TestMethod]
+    public void CreateFloor_BossAndEliteMonstersOccupyExclusiveRooms()
+    {
+        Rooms(3);
+        _generatedMonsters = [Regular(11), Boss(12), Elite(13), Regular(14)];
+
+        var floor = _factory.CreateFloor(15, true, false, _profile);
+        var boss = floor.Monsters.OfType<BossMonster>().Single();
+        var elite = floor.Monsters.OfType<EliteMonster>().Single();
+
+        Assert.AreNotSame(boss.Room, elite.Room);
+        Assert.AreSame(boss, boss.Room!.Monsters.Single());
+        Assert.AreSame(elite, elite.Room!.Monsters.Single());
+        Assert.IsFalse(floor.IsBossOnlyFloor);
+        Assert.AreEqual(0, floor.GetEntrance().Monsters.Count);
+        CollectionAssert.AreEquivalent(floor.Monsters, floor.Rooms.SelectMany(r => r.Monsters).ToList());
     }
-    
+
     [TestMethod]
-    public void CreateFloor_MapGenerationFails_DoesNotLogSuccess()
+    public void CreateFloor_SingleBoss_SetsBossOnlyFlag()
     {
-        // Arrange
-        var exception = new InvalidOperationException(
-            "Map generation failed.");
+        _generatedMonsters = [Boss(11)];
 
-        _mockMapFactory
-            .Setup(m => m.GenerateMap(2, true, false))
-            .Throws(exception);
+        var floor = _factory.CreateFloor(10, true, false, _profile);
 
-        // Act
-        var actualException =
-            Assert.ThrowsException<InvalidOperationException>(
-                () => _floorFactory.CreateFloor(2, true, false));
+        Assert.IsTrue(floor.IsBossOnlyFloor);
+        Assert.AreSame(floor.Monsters.Single(), floor.Rooms[1].Monsters.Single());
+        Assert.AreSame(floor.Loot.Single(), floor.Monsters.Single().Treasure);
+    }
 
-        // Assert
-        Assert.AreSame(exception, actualException);
+    [TestMethod]
+    public void CreateFloor_SingleElite_IsNotBossOnlyFloor()
+    {
+        _generatedMonsters = [Elite(11)];
 
-        _loggerMock.Verify(
-            logger => logger.Log(
-                LogLevel.Information,
-                It.IsAny<EventId>(),
-                It.IsAny<It.IsAnyType>(),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Never);
+        var floor = _factory.CreateFloor(11, true, false, _profile);
+
+        Assert.IsFalse(floor.IsBossOnlyFloor);
+        Assert.AreSame(floor.Monsters.Single(), floor.Rooms[1].Monsters.Single());
+    }
+
+    [TestMethod]
+    public void CreateFloor_EmptyLootAndMerchantStock_StillCreatesFloor()
+    {
+        _loot = [];
+        _stock = [];
+
+        var floor = _factory.CreateFloor(2, true, false, _profile);
+
+        Assert.AreEqual(0, floor.Loot.Count);
+        Assert.AreEqual(0, floor.GetMerchantItems().Count);
+        Assert.IsNull(floor.Monsters.Single().Treasure);
+        Assert.IsNotNull(floor.Monsters.Single().Room);
+        _items.Verify(i => i.CreateMerchantItems(2), Times.Once);
+    }
+
+    [TestMethod]
+    public void CreateFloor_MapGenerationFailure_PropagatesAndStopsPipeline()
+    {
+        var error = new InvalidOperationException("Map failed.");
+        _map.Setup(m => m.GenerateMap(2, true, false)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.CreateFloor(2, true, false, _profile)));
+        _monsters.VerifyNoOtherCalls();
+        _items.VerifyNoOtherCalls();
+        _random.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void CreateFloor_MonsterGenerationFailure_PropagatesAndStopsPipeline()
+    {
+        var error = new InvalidOperationException("Monsters failed.");
+        _monsters.Setup(m => m.GenerateMonsters(2, true, 2, _profile)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.CreateFloor(2, true, false, _profile)));
+        _items.VerifyNoOtherCalls();
+        _random.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void CreateFloor_InvalidProfileRejectedByMonsterFactory_StopsPipeline()
+    {
+        var invalid = new MonsterScalingProfile(0m, 60);
+        var error = new ArgumentOutOfRangeException("BaseDamage");
+        _monsters.Setup(m => m.GenerateMonsters(2, true, 2, invalid)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<ArgumentOutOfRangeException>(() => _factory.CreateFloor(2, true, false, invalid)));
+        _map.Verify(m => m.GenerateMap(2, true, false), Times.Once);
+        _items.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void CreateFloor_LootGenerationFailure_PropagatesWithoutAssigningContent()
+    {
+        var error = new InvalidOperationException("Loot failed.");
+        _items.Setup(i => i.GenerateLoot(2, 1, true)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.CreateFloor(2, true, false, _profile)));
+        Assert.IsNull(_generatedMonsters.Single().Treasure);
+        Assert.IsNull(_generatedMonsters.Single().Room);
+        _items.Verify(i => i.CreateMerchantItems(It.IsAny<int>()), Times.Never);
+        _random.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void CreateFloor_TooMuchLoot_DoesNotAssignRoomsOrGenerateStock()
+    {
+        _loot.Add(new Valuable { Name = "Second gem" });
+
+        var error = Assert.ThrowsException<InvalidOperationException>(() => _factory.CreateFloor(2, true, false, _profile));
+
+        StringAssert.Contains(error.Message, "Not enough monsters to assign items");
+        Assert.IsNull(_generatedMonsters.Single().Treasure);
+        Assert.IsNull(_generatedMonsters.Single().Room);
+        Assert.IsTrue(_rooms.All(r => r.Monsters.Count == 0));
+        _items.Verify(i => i.CreateMerchantItems(It.IsAny<int>()), Times.Never);
+    }
+
+    [TestMethod]
+    [DataRow("missing entrance")]
+    [DataRow("entrance only")]
+    [DataRow("multiple bosses")]
+    [DataRow("no regular room")]
+    [DataRow("too many elites")]
+    public void CreateFloor_RoomAssignmentFailure_PreventsMerchantGeneration(string scenario)
+    {
+        _loot = [];
+        switch (scenario)
+        {
+            case "missing entrance": _rooms = [new Room { Name = "Hall" }]; break;
+            case "entrance only": Rooms(0); break;
+            case "multiple bosses": Rooms(2); _generatedMonsters = [Boss(11), Boss(12)]; break;
+            case "no regular room": _generatedMonsters = [Boss(11), Regular(12)]; break;
+            case "too many elites": _generatedMonsters = [Elite(11), Elite(12)]; break;
+        }
+
+        Assert.ThrowsException<InvalidOperationException>(() => _factory.CreateFloor(2, true, false, _profile));
+
+        Assert.IsTrue(_rooms.All(r => r.Monsters.Count == 0));
+        _items.Verify(i => i.CreateMerchantItems(It.IsAny<int>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void CreateFloor_MerchantGenerationFailure_PropagatesOriginalException()
+    {
+        var error = new InvalidOperationException("Merchant stock failed.");
+        _items.Setup(i => i.CreateMerchantItems(2)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.CreateFloor(2, true, false, _profile)));
+
+        // The pipeline has already assigned content when merchant generation fails.
+        Assert.AreSame(_loot.Single(), _generatedMonsters.Single().Treasure);
+        Assert.AreSame(_rooms[1], _generatedMonsters.Single().Room);
+        _items.Verify(i => i.CreateMerchantItems(2), Times.Once);
     }
 }

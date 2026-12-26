@@ -20,10 +20,10 @@ public class ConsumableTests
             Archetype = new Archetype(maxResource);
         }
 
-        public override void Heal(int regainedHealth)
+        public override void Heal(decimal regainedHealth)
         {
-            HealedAmount += regainedHealth;
-            CurrentHealth += regainedHealth; // simulate increase for test
+            HealedAmount += (int)regainedHealth;
+            CurrentHealth += (int)regainedHealth; // simulate increase for test
         }
 
         public override void RecoverResource(int recoveryPower)

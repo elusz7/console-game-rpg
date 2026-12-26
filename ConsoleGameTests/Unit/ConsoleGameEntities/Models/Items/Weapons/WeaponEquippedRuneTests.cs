@@ -1,4 +1,4 @@
-﻿using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
@@ -338,6 +338,36 @@ public void RemoveRune_NoRuneEquipped_ReturnsNull()
     Assert.IsNull(weapon.EquippedRune);
 }
 
-    
-    
+    [DataTestMethod]
+    [DataRow(0, 7100)]
+    [DataRow(25, 9100)]
+    [DataRow(50, 11100)]
+    public void GetSellPrice_EquippedRuneContribution_UsesIndependentExpectedValue(int durability, int expectedCents)
+    {
+        var rune = CreateEquippedRune(rarity: RarityLevel.Rare, power: 4, tier: 2);
+        var weapon = CreateWeapon(rune);
+        weapon.Value = 100M;
+        weapon.Durability = durability;
+
+        Assert.AreEqual(expectedCents / 100M, weapon.GetSellPrice());
+        Assert.AreSame(rune, weapon.EquippedRune);
+    }
+
+    [TestMethod]
+    public void GetSellPrice_CombinedRuneAndFractionalWeaponValue_RoundsOnce()
+    {
+        var weapon = CreateWeapon(CreateEquippedRune(rarity: RarityLevel.Rare, power: 4, tier: 2));
+        weapon.Value = 1.50M;
+        weapon.Durability = 0;
+        Assert.AreEqual(36.53M, weapon.GetSellPrice());
+    }
+
+    [TestMethod]
+    public void GetSellPrice_ZeroItemValueWithRune_RetainsRuneContribution()
+    {
+        var weapon = CreateWeapon(CreateEquippedRune(rarity: RarityLevel.Rare, power: 4, tier: 2));
+        weapon.Value = 0M;
+        weapon.Durability = 0;
+        Assert.AreEqual(36M, weapon.GetSellPrice());
+    }
 }

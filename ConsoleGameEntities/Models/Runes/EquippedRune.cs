@@ -1,4 +1,4 @@
-﻿using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Exceptions.Runes;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
@@ -7,7 +7,7 @@ namespace ConsoleGameEntities.Models.Runes;
 
 public class EquippedRune
 {
-    public int Id { get; init; }
+    public int Id { get; set; }
     public int InventoryId { get; init; }
     public int RuneId { get; init; }
     public int Tier { get; set; }

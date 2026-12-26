@@ -1,8 +1,9 @@
-﻿using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Items;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
+[TestClass]
 public class BudgetTests : GenerateLootTestBase
 {
         [TestMethod]
@@ -338,5 +339,26 @@ public class BudgetTests : GenerateLootTestBase
             $"not exceed the hard valuable budget {hardValuableBudget:F2}.");
 
         Assert.IsTrue(loot.Count <= numMonsters);
+    }
+
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(4, 5)]
+    [DataRow(100, 125)]
+    public void CalculateMaximumValuableBudget_AppliesHardLimitMultiplier(int budget, int expected)
+    {
+        Assert.AreEqual((decimal)expected, global::ConsoleGame.Factories.ItemFactory.CalculateMaximumValuableBudget(budget));
+    }
+
+    [TestMethod]
+    public void CalculateMaximumValuableBudget_PreservesFractionalPrecision()
+    {
+        Assert.AreEqual(12.5125m, global::ConsoleGame.Factories.ItemFactory.CalculateMaximumValuableBudget(10.01m));
+    }
+
+    [TestMethod]
+    public void CalculateMaximumValuableBudget_NegativeBudget_Throws()
+    {
+        Assert.AreEqual("budget", Assert.ThrowsException<ArgumentOutOfRangeException>(() => global::ConsoleGame.Factories.ItemFactory.CalculateMaximumValuableBudget(-0.01m)).ParamName);
     }
 }

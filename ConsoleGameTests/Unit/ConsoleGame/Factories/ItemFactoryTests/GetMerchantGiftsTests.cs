@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Factories;
+using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
@@ -91,6 +91,7 @@ public class GetMerchantGiftsTests
 
     [DataTestMethod]
     [DataRow(-1)]
+    [DataRow(3)]
     [DataRow(999)]
     [DataRow(int.MinValue)]
     [DataRow(int.MaxValue)]
@@ -107,7 +108,7 @@ public class GetMerchantGiftsTests
 
         StringAssert.Contains(
             exception.Message,
-            "Archetype type must be Martial or Magical.");
+            "Specified argument was out of the range of valid values. (Parameter 'type')");
 
         _itemDaoMock.Verify(
             d => d.GetItemsAvailableAtLevel(It.IsAny<int>()),
@@ -1715,5 +1716,58 @@ public class GetMerchantGiftsTests
             ItemType = nameof(ItemType.Valuable),
             IsCore = true
         };
+    }
+
+    [TestMethod]
+    [DataRow(DamageType.Martial)]
+    [DataRow(DamageType.Magical)]
+    [DataRow(DamageType.Hybrid)]
+    public void GetMerchantGifts_HybridArchetype_AcceptsEveryCompatibleWeaponType(DamageType damageType)
+    {
+        var template = CreateWeapon("Compatible weapon", damageType);
+        SetupAvailableItems(template, CreateArmor("Armor"), CreateConsumable("Supply"));
+
+        var gifts = _factory.GetMerchantGifts(ArchetypeType.Hybrid, 5);
+
+        Assert.AreEqual(3, gifts.Count);
+        var weapon = gifts.OfType<Weapon>().Single();
+        Assert.AreEqual(damageType, weapon.DamageType);
+        Assert.AreNotSame(template, weapon);
+        Assert.IsFalse(weapon.IsCore);
+    }
+
+    [TestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    public void GetMerchantGifts_SpecialistArchetype_DoesNotGiftHybridWeapon(ArchetypeType type)
+    {
+        SetupAvailableItems(CreateWeapon("Hybrid weapon", DamageType.Hybrid), CreateArmor("Armor"), CreateConsumable("Supply"));
+
+        var gifts = _factory.GetMerchantGifts(type, 5);
+
+        Assert.AreEqual(2, gifts.Count);
+        Assert.AreEqual(0, gifts.OfType<Weapon>().Count());
+    }
+
+    [TestMethod]
+    public void GetMerchantGifts_HybridArchetype_UsesRandomSelectionAcrossAllWeaponTypes()
+    {
+        SetupAvailableItems(CreateWeapon("Sword"), CreateWeapon("Staff", DamageType.Magical), CreateWeapon("Hybrid", DamageType.Hybrid));
+        _randomProviderMock.Setup(r => r.Next(It.IsAny<int>())).Returns((int max) => max - 1);
+
+        var gift = _factory.GetMerchantGifts(ArchetypeType.Hybrid, 5).OfType<Weapon>().Single();
+
+        Assert.AreEqual("Hybrid", gift.Name);
+        _randomProviderMock.Verify(r => r.Next(3), Times.Once);
+    }
+
+    [TestMethod]
+    public void GetMerchantGifts_DaoFailure_PropagatesOriginalException()
+    {
+        var error = new InvalidOperationException("Gift lookup failed.");
+        _itemDaoMock.Setup(d => d.GetItemsAvailableAtLevel(5)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.GetMerchantGifts(ArchetypeType.Hybrid, 5)));
+        _randomProviderMock.VerifyNoOtherCalls();
     }
 }

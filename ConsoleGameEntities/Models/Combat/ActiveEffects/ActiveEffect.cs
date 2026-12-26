@@ -11,22 +11,22 @@ public class ActiveEffect
 
     public ActiveEffectIdentityKey EffectIdentityKey { get; }
 
-    public int Power { get; private set; }
+    public decimal Power { get; private set; }
 
     public int Duration { get; private set; }
 
     public int RemainingDuration { get; private set; }
 
-    public ITargetable? SourceCaster { get; }
+    public ITargetable? SourceCaster { get; private set; }
 
-    public ISkill? SourceSkill { get; }
+    public ISkill? SourceSkill { get; private set; }
 
-    public IRune? SourceRune { get; }
+    public IRune? SourceRune { get; private set; }
 
     public ActiveEffect(
         ActiveEffectType effectType,
         ActiveEffectIdentityKey effectIdentityKey,
-        int power,
+        decimal power,
         int duration,
         ITargetable? sourceCaster = null,
         ISkill? sourceSkill = null,
@@ -65,7 +65,7 @@ public class ActiveEffect
         EffectId = effectId;
     }
 
-    internal void Refresh(int power, int duration)
+    internal void Refresh(decimal power, int duration)
     {
         if (power < 0)
             throw new ArgumentOutOfRangeException(nameof(power));
@@ -76,6 +76,26 @@ public class ActiveEffect
         Power = power;
         Duration = duration;
         RemainingDuration = duration;
+    }
+    
+    internal void Strengthen(ActiveEffect strongerEffect)
+    {
+        ArgumentNullException.ThrowIfNull(strongerEffect);
+
+        if (EffectType != strongerEffect.EffectType ||
+            EffectIdentityKey != strongerEffect.EffectIdentityKey)
+        {
+            throw new ArgumentException("The incoming effect must have the same identity as the existing effect.", nameof(strongerEffect));
+        }
+
+        if (strongerEffect.Power <= Power)
+            throw new ArgumentException("The incoming effect must be stronger than the existing effect.", nameof(strongerEffect));
+
+        Refresh(strongerEffect.Power, strongerEffect.Duration);
+
+        SourceCaster = strongerEffect.SourceCaster;
+        SourceSkill = strongerEffect.SourceSkill;
+        SourceRune = strongerEffect.SourceRune;
     }
 
     internal void DecrementRemainingDuration()

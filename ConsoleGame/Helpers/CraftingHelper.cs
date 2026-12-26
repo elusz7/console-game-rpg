@@ -85,7 +85,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
             var result = _craftingService.CraftRune(player, recipe.Id);
             DisplayCraftRuneResult(result);
         }
-        catch (RecipeException ex)
+        catch (Exception ex) when (ex is RecipeException or IngredientException)
         {
             _outputManager.WriteLine($"\nError crafting rune: {ex.Message}\n", ConsoleColor.Red);
         }
@@ -146,7 +146,7 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
         }
 
         var confirm = _inputManager.ReadString(
-            $"\nAre you sure you want to destroy {rune.Rune.Name} (Tier {{rune.Tier}})? This action cannot be undone. (y/n): ",
+            $"\nAre you sure you want to destroy {rune.Rune.Name} (Tier {rune.Tier})? This action cannot be undone. (y/n): ",
             ["y", "n"]);
 
         if (!confirm.Equals("y", StringComparison.OrdinalIgnoreCase))

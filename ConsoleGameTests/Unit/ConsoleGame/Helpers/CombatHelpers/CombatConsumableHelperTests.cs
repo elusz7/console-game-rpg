@@ -1,5 +1,7 @@
 ﻿using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,6 +11,7 @@ using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CombatHelpers;
 
+[TestClass]
 public class CombatConsumableHelperTests
 {
     private Mock<IInputManager> _input = null!;
@@ -27,7 +30,7 @@ public class CombatConsumableHelperTests
     {
         var player = new Player
         {
-            Name = "Equipment helper test player",
+            Name = "Combat consumable test player",
             Archetype = CreateArchetype("Martial Tester", ArchetypeType.Martial)
         };
         player.Initialize();
@@ -35,7 +38,7 @@ public class CombatConsumableHelperTests
         return player;
     }
 
-    private void SelectItem(Item item)
+    private void SelectItem(Item? item)
     {
         _input.Setup(x => x.SelectItem(
                 It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>()))
@@ -61,7 +64,7 @@ public class CombatConsumableHelperTests
             RequiredLevel = 1
         };
     
-        [TestMethod]
+    [TestMethod]
     public void UseConsumable_ExhaustedConsumable_DisplaysErrorAndReturnsFalse()
     {
         var player = NewPlayer();
@@ -167,6 +170,7 @@ public class CombatConsumableHelperTests
         Assert.IsTrue(player.Inventory.Items.Contains(potion));
 
         _output.Verify(x => x.Display(), Times.Once);
+        Assert.AreEqual(0, player.ActionItems.Count);
     }
 
     [TestMethod]
@@ -189,6 +193,7 @@ public class CombatConsumableHelperTests
         Assert.AreEqual(0, potion.Durability);
         Assert.IsFalse(player.Inventory.Items.Contains(potion));
         Assert.IsNull(potion.Inventory);
+        Assert.IsNull(potion.InventoryId);
         Assert.AreEqual(player.MaxHealth - 5, player.CurrentHealth);
     }
 
@@ -222,5 +227,206 @@ public class CombatConsumableHelperTests
         Assert.AreEqual(15, sword.Durability);
         Assert.AreEqual(1, potion.Durability);
         Assert.IsTrue(player.Inventory.Items.Contains(potion));
+    }
+
+    [TestMethod]
+    public void UseConsumable_NoConsumables_DisplaysErrorWithoutPrompting()
+    {
+        var player = NewPlayer();
+        player.Inventory.AddItem(NewWeapon());
+
+        Assert.IsFalse(_helper.UseConsumable(player));
+
+        _input.Verify(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>()), Times.Never);
+        _output.Verify(x => x.WriteLine("No consumables available for use.", ConsoleColor.Red), Times.Once);
+        _output.Verify(x => x.Display(), Times.Never);
+    }
+
+    [TestMethod]
+    public void UseConsumable_CancelledSelection_DoesNotConsumeItem()
+    {
+        var player = NewPlayer();
+        var potion = NewConsumable(ConsumableType.Health);
+        player.Inventory.AddItem(potion);
+        player.CurrentHealth = player.MaxHealth - 10;
+        var healthBefore = player.CurrentHealth;
+        SelectItem(null);
+
+        Assert.IsFalse(_helper.UseConsumable(player));
+
+        Assert.AreEqual(healthBefore, player.CurrentHealth);
+        Assert.AreEqual(2, potion.Durability);
+        Assert.IsTrue(player.Inventory.Items.Contains(potion));
+        _output.Verify(x => x.Display(), Times.Never);
+    }
+
+    [TestMethod]
+    public void UseConsumable_Selection_OffersOnlyConsumables()
+    {
+        var player = NewPlayer();
+        var healthPotion = NewConsumable(ConsumableType.Health);
+        var resourcePotion = NewConsumable(ConsumableType.Resource);
+        player.Inventory.AddItem(healthPotion);
+        player.Inventory.AddItem(resourcePotion);
+        player.Inventory.AddItem(NewWeapon());
+        SelectItem(null);
+
+        Assert.IsFalse(_helper.UseConsumable(player));
+
+        var selection = _input.Invocations.Single(i => i.Method.Name == nameof(IInputManager.SelectItem));
+        var offeredItems = (List<Item>)selection.Arguments[1];
+        CollectionAssert.AreEquivalent(new Item[] { healthPotion, resourcePotion }, offeredItems);
+    }
+
+    [TestMethod]
+    public void UseConsumable_ResourcePotion_CapsRecoveryAtMaximumResource()
+    {
+        var player = NewPlayer();
+        player.Archetype.UseResource(2);
+        var healthBefore = player.CurrentHealth;
+        var potion = NewConsumable(ConsumableType.Resource, power: 5);
+        player.Inventory.AddItem(potion);
+        SelectItem(potion);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
+        Assert.AreEqual(healthBefore, player.CurrentHealth);
+        Assert.AreEqual(1, potion.Durability);
+        Assert.IsTrue(player.Inventory.Items.Contains(potion));
+    }
+
+    [TestMethod]
+    public void UseConsumable_HealthPotion_CapsHealingAtMaximumHealth()
+    {
+        var player = NewPlayer();
+        player.CurrentHealth = player.MaxHealth - 2;
+        var potion = NewConsumable(ConsumableType.Health, power: 5);
+        player.Inventory.AddItem(potion);
+        SelectItem(potion);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+        Assert.AreEqual(1, potion.Durability);
+    }
+
+    [TestMethod]
+    public void UseConsumable_HealthPotionWithFrozenStatus_AppliesHealingReduction()
+    {
+        var player = NewPlayer();
+        player.CurrentHealth = player.MaxHealth - 10;
+        var healthBefore = player.CurrentHealth;
+        var frozen = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 3, 3, sourceCaster: Mock.Of<ITargetable>());
+        player.ActiveEffectManager.Register(frozen);
+        var potion = NewConsumable(ConsumableType.Health, power: 5);
+        player.Inventory.AddItem(potion);
+        SelectItem(potion);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        Assert.AreEqual(healthBefore + 2, player.CurrentHealth);
+        Assert.AreEqual(1, potion.Durability);
+    }
+
+    [TestMethod]
+    public void UseConsumable_DurabilityPotionWithoutEligibleTargets_DoesNotConsumeItem()
+    {
+        var player = NewPlayer();
+        var potion = NewConsumable(ConsumableType.Durability);
+        var broken = NewWeapon("Broken Sword");
+        broken.Durability = 0;
+        var pristine = NewWeapon("Pristine Sword");
+        pristine.Durability = Item.MAX_DURABILITY;
+        player.Inventory.AddItem(potion);
+        player.Inventory.AddItem(broken);
+        player.Inventory.AddItem(pristine);
+        SelectItem(potion);
+
+        Assert.IsFalse(_helper.UseConsumable(player));
+
+        Assert.AreEqual(2, potion.Durability);
+        Assert.IsTrue(player.Inventory.Items.Contains(potion));
+        Assert.AreEqual(0, broken.Durability);
+        Assert.AreEqual(Item.MAX_DURABILITY, pristine.Durability);
+        _input.Verify(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>()), Times.Once);
+        _output.Verify(x => x.WriteLine($"\nNo items available to use {potion.Name} on.", ConsoleColor.Red), Times.Once);
+        _output.Verify(x => x.Display(), Times.Never);
+    }
+
+    [TestMethod]
+    public void UseConsumable_DurabilityPotion_OffersOnlyDamagedRepairableEquipment()
+    {
+        var player = NewPlayer();
+        var potion = NewConsumable(ConsumableType.Durability);
+        var sword = NewWeapon();
+        var armor = new Armor { Name = "Test Armor", RequiredLevel = 1, Durability = Item.MAX_DURABILITY - 2, ArmorType = ArmorType.Chest };
+        var broken = NewWeapon("Broken Sword");
+        broken.Durability = 0;
+        var pristine = NewWeapon("Pristine Sword");
+        pristine.Durability = Item.MAX_DURABILITY;
+        foreach (var item in new Item[] { potion, sword, armor, broken, pristine, NewConsumable(ConsumableType.Health) })
+            player.Inventory.AddItem(item);
+
+        _input.Setup(x => x.SelectItem("Select a consumable to use", It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(potion);
+        _input.Setup(x => x.SelectItem("Select an item to increase durability", It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(armor);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        var targetSelection = _input.Invocations.Single(i => i.Method.Name == nameof(IInputManager.SelectItem) && Equals(i.Arguments[0], "Select an item to increase durability"));
+        var offeredTargets = (List<Item>)targetSelection.Arguments[1];
+        CollectionAssert.AreEquivalent(new Item[] { sword, armor }, offeredTargets);
+        Assert.AreEqual(Item.MAX_DURABILITY, armor.Durability);
+        Assert.AreEqual(10, sword.Durability);
+        Assert.AreEqual(0, broken.Durability);
+        Assert.AreEqual(Item.MAX_DURABILITY, pristine.Durability);
+        Assert.AreEqual(1, potion.Durability);
+    }
+
+    [TestMethod]
+    public void UseConsumable_DurabilityPotionLastUse_RemovesConsumableFromInventory()
+    {
+        var player = NewPlayer();
+        var potion = NewConsumable(ConsumableType.Durability, durability: 1);
+        var sword = NewWeapon();
+        player.Inventory.AddItem(potion);
+        player.Inventory.AddItem(sword);
+        _input.Setup(x => x.SelectItem("Select a consumable to use", It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(potion);
+        _input.Setup(x => x.SelectItem("Select an item to increase durability", It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(sword);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        Assert.AreEqual(15, sword.Durability);
+        Assert.AreEqual(0, potion.Durability);
+        Assert.IsFalse(player.Inventory.Items.Contains(potion));
+        Assert.IsNull(potion.Inventory);
+        Assert.IsNull(potion.InventoryId);
+        Assert.IsTrue(player.Inventory.Items.Contains(sword));
+    }
+
+    [TestMethod]
+    public void UseConsumable_Success_DisplaysActionItemsInOrderAndClearsThem()
+    {
+        var player = NewPlayer();
+        player.CurrentHealth = player.MaxHealth - 10;
+        player.AddActionItem("Previous combat action.");
+        var potion = NewConsumable(ConsumableType.Health, durability: 1);
+        player.Inventory.AddItem(potion);
+        SelectItem(potion);
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        var messages = _output.Invocations
+            .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count >= 2 && Equals(i.Arguments[1], ConsoleColor.Cyan))
+            .Select(i => (string)i.Arguments[0])
+            .ToArray();
+
+        CollectionAssert.AreEqual(new[]
+        {
+            "Previous combat action.",
+            $"You healed for 5 health! [{player.CurrentHealth} / {player.MaxHealth}]",
+            $"{potion.Name} has been used up."
+        }, messages);
+        _output.Verify(x => x.Display(), Times.Once);
+        Assert.AreEqual(0, player.ActionItems.Count);
     }
 }

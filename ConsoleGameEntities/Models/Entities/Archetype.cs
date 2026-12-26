@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
-using System.Security.AccessControl;
 using ConsoleGameEntities.Exceptions.Skills;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Skills;
@@ -15,15 +15,15 @@ public class Archetype(IRandomProvider random) : IArchetype
     public int Id { get; set; }
     public string Name { get; set; }
     public string Description { get; set; }
-    public bool IsCore {get;set;}
-    public int HealthBase { get; set; } // health gained on level up
-    public int AttackBonus { get; set; } //bonus damage to weapons
-    public int MagicBonus { get; set; } //bonus damage to skills (spells)
-    public int DefenseBonus { get; set; } //a bonus to reducing incoming melee damage
-    public int ResistanceBonus { get; set; } //a bonus to reducing incoming magic damage
-    public int Speed { get; set; } //used for establishing turn order
+    public bool IsCore { get; set; }
 
-    public ArchetypeType ArchetypeType { get; set; } //martial or magic
+    public int HealthBase { get; set; }
+    public decimal AttackBonus { get; set; }
+    public decimal MagicBonus { get; set; }
+    public decimal DefenseBonus { get; set; }
+    public decimal ResistanceBonus { get; set; }
+    public decimal Speed { get; set; }
+    public ArchetypeType ArchetypeType { get; set; }
 
     public virtual ICollection<Skill> Skills { get; set; } = new List<Skill>();
 
@@ -37,8 +37,8 @@ public class Archetype(IRandomProvider random) : IArchetype
     public decimal ResistanceMultiplier { get; set; }
     public decimal SpeedMultiplier { get; set; }
     public decimal ResourceMultiplier { get; set; }
-    public int RecoveryGrowth { get; set; }
-    
+    public decimal RecoveryGrowth { get; set; }
+
     public Archetype() : this(new RandomProvider())
     {
     }
@@ -54,7 +54,7 @@ public class Archetype(IRandomProvider random) : IArchetype
     {
         CurrentResource = MaxResource;
     }
-    
+
     public void SetMaxResource(int maxResource)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxResource);
@@ -108,94 +108,85 @@ public class Archetype(IRandomProvider random) : IArchetype
             MaxResource,
             (long)CurrentResource + recovery);
     }
-    
+
     public virtual int LevelUpWithHealthIncrease(int newLevel)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
 
-        if (HealthBase < 2 || HealthBase == int.MaxValue)
-            throw new InvalidOperationException(
-                "Archetype HealthBase must be between 2 and int.MaxValue - 1.");
-        
+        HealthProgressionCalculator.ValidateHealthBase(HealthBase);
+
         // Generate health before committing any stat changes.
         var healthIncrease = _random.Next(2, HealthBase + 1);
-        
+
         LevelUp(newLevel);
 
         return healthIncrease;
     }
 
     public void LevelUp(int newLevel)
+{
+    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
+
+    if (newLevel == 1)
+        return;
+
+    // Calculate all new values before modifying the archetype.
+    var newAttackBonus = AttackBonus;
+    var newMagicBonus = MagicBonus;
+
+    switch (ArchetypeType)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
+        case ArchetypeType.Martial:
+            newAttackBonus = checked(AttackBonus + CalculateCombatStatIncrease(newLevel, AttackMultiplier));
+            break;
 
-        // Calculate all new values before modifying the archetype.
-        var newAttackBonus = AttackBonus;
-        var newMagicBonus = MagicBonus;
+        case ArchetypeType.Magical:
+            newMagicBonus = checked(MagicBonus + CalculateCombatStatIncrease(newLevel, MagicMultiplier));
+            break;
 
-        switch (ArchetypeType)
-        {
-            case ArchetypeType.Martial:
-                newAttackBonus = checked(
-                    AttackBonus + checked((int)Math.Floor(newLevel * AttackMultiplier)));
-                break;
+        case ArchetypeType.Hybrid:
+            newAttackBonus = checked(AttackBonus + CalculateCombatStatIncrease(newLevel, AttackMultiplier));
+            newMagicBonus = checked(MagicBonus + CalculateCombatStatIncrease(newLevel, MagicMultiplier));
+            break;
 
-            case ArchetypeType.Magical:
-                newMagicBonus = checked(
-                    MagicBonus + checked((int)Math.Floor(newLevel * MagicMultiplier)));
-                break;
-
-            default:
-                throw new InvalidOperationException(
-                    $"Unsupported archetype type: {ArchetypeType}.");
-        }
-
-        var newDefenseBonus = checked(
-            DefenseBonus + checked((int)Math.Floor(newLevel * DefenseMultiplier)));
-
-        var newResistanceBonus = checked(
-            ResistanceBonus + checked((int)Math.Floor(newLevel * ResistanceMultiplier)));
-
-        var newSpeed = checked(
-            Speed + checked((int)Math.Floor(newLevel * SpeedMultiplier)));
-
-        var newMaxResource = checked(
-            MaxResource + checked((int)Math.Floor(newLevel * ResourceMultiplier)));
-
-        var newRecoveryRate = checked(
-            RecoveryRate + RecoveryGrowth);
-
-        // Validate calculated resource values.
-        if (newMaxResource < 0)
-            throw new InvalidOperationException(
-                "Leveling cannot produce a negative maximum resource.");
-
-        if (newRecoveryRate < 0)
-            throw new InvalidOperationException(
-                "Leveling cannot produce a negative recovery rate.");
-
-        // Cap recovery at one-third of maximum resources.
-        newRecoveryRate = Math.Min(
-            newMaxResource / 3,
-            newRecoveryRate);
-
-        // All operations succeeded. Commit the new stats.
-        AttackBonus = newAttackBonus;
-        MagicBonus = newMagicBonus;
-        DefenseBonus = newDefenseBonus;
-        ResistanceBonus = newResistanceBonus;
-        Speed = newSpeed;
-
-        MaxResource = newMaxResource;
-        CurrentResource = MaxResource;
-        RecoveryRate = newRecoveryRate;
+        default:
+            throw new InvalidOperationException($"Unsupported archetype type: {ArchetypeType}.");
     }
-    
-    public Archetype CreateRuntimeArchetype(int playerLevel)
+
+    var newDefenseBonus = checked(DefenseBonus + CalculateCombatStatIncrease(newLevel, DefenseMultiplier));
+    var newResistanceBonus = checked(ResistanceBonus + CalculateCombatStatIncrease(newLevel, ResistanceMultiplier));
+    var newSpeed = checked(Speed + CalculateCombatStatIncrease(newLevel, SpeedMultiplier));
+
+    var newMaxResource = checked(MaxResource + CalculateResourceStatIncrease(newLevel, ResourceMultiplier));
+    var newRecoveryRate = checked(RecoveryRate + CalculateResourceStatIncrease(newLevel, RecoveryGrowth));
+
+    // Validate calculated resource values.
+    if (newMaxResource < 0)
+        throw new InvalidOperationException("Leveling cannot produce a negative maximum resource.");
+
+    if (newRecoveryRate < 0)
+        throw new InvalidOperationException("Leveling cannot produce a negative recovery rate.");
+
+    // Cap recovery at one-third of maximum resources.
+    newRecoveryRate = Math.Min(newMaxResource / 3, newRecoveryRate);
+
+    // All operations succeeded. Commit the new stats.
+    AttackBonus = newAttackBonus;
+    MagicBonus = newMagicBonus;
+    DefenseBonus = newDefenseBonus;
+    ResistanceBonus = newResistanceBonus;
+    Speed = newSpeed;
+
+    MaxResource = newMaxResource;
+    CurrentResource = MaxResource;
+    RecoveryRate = newRecoveryRate;
+}
+
+    public Archetype CreateRuntimeArchetype(int playerLevel, IRandomProvider? randomProvider = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(playerLevel);
 
-        var runtimeArchetype = Clone();
+        var runtimeArchetype = Clone(randomProvider);
 
         // Level 1 represents the original archetype stats.
         // Apply each subsequent level's progression.
@@ -207,9 +198,9 @@ public class Archetype(IRandomProvider random) : IArchetype
         return runtimeArchetype;
     }
 
-    public Archetype Clone()
+    public Archetype Clone(IRandomProvider? randomProvider = null)
     {
-        return new Archetype
+        return new Archetype(randomProvider ?? _random)
         {
             Id = Id,
             Name = Name,
@@ -244,5 +235,27 @@ public class Archetype(IRandomProvider random) : IArchetype
             ResourceMultiplier = ResourceMultiplier,
             RecoveryGrowth = RecoveryGrowth
         };
+    }
+
+    private static decimal CalculateCombatStatIncrease(int newLevel, decimal multiplier)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
+        ArgumentOutOfRangeException.ThrowIfNegative(multiplier);
+
+        return newLevel == 1 ? 0M : multiplier;
+    }
+
+    private static int CalculateResourceStatIncrease(int newLevel, decimal multiplier)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(newLevel);
+        ArgumentOutOfRangeException.ThrowIfNegative(multiplier);
+
+        if (newLevel == 1)
+            return 0;
+
+        var previousGrowth = Math.Floor((newLevel - 2) * multiplier);
+        var currentGrowth = Math.Floor((newLevel - 1) * multiplier);
+
+        return checked((int)(currentGrowth - previousGrowth));
     }
 }

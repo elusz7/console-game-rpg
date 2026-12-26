@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Factories;
+using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using Microsoft.Extensions.Logging;

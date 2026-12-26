@@ -6,8 +6,6 @@ namespace ConsoleGameEntities.Models.Items;
 
 public class Valuable(IRandomProvider random) : Item(random)
 {
-    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
-
     private const decimal BasePrice = 5M;
     private const decimal LevelMultiplier = 4M;
     private const double LevelExponent = 1.2;
@@ -49,7 +47,7 @@ public class Valuable(IRandomProvider random) : Item(random)
     {
         var baseValue = CalculateBaseValue(RequiredLevel);
 
-        var variance = (decimal)_random.NextDouble() * VarianceRange + MinimumVariance;
+        var variance = (decimal)Random.NextDouble() * VarianceRange + MinimumVariance;
 
         Value = Math.Round(baseValue * variance, 2);
     }
@@ -70,5 +68,14 @@ public class Valuable(IRandomProvider random) : Item(random)
 
         RequiredLevel = Math.Max(
             1, (int)Math.Round(estimatedLevel));
+    }
+    
+    public override Valuable Clone()
+    {
+        var clone = new Valuable(Random);
+
+        CopyTo(clone);
+
+        return clone;
     }
 }

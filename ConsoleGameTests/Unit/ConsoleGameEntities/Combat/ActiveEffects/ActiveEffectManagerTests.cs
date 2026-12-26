@@ -10,7 +10,7 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Combat.ActiveEffects;
 [TestClass]
 public class ActiveEffectManagerTests
 {
-    private ISkill GetTestSkill()
+    private static ISkill GetTestSkill()
     {
         return new SupportSkill
         {
@@ -21,13 +21,15 @@ public class ActiveEffectManagerTests
             Cost = 0,
             RequiredLevel = 1,
             TargetType = TargetType.Self,
-            SkillCategory = SkillCategory.Basic
+            SkillCategory = SkillCategory.Support,
+            StatAffected = StatType.Attack,
+            SupportEffect = SupportEffectType.Boost
         };
     }
 
-    private ISkill GetTestSkill2()
+    private static ISkill GetTestSkill2()
     {
-        return new MartialSkill
+        return new SupportSkill
         {
             Name = "TestSkill2",
             Power = 15,
@@ -36,7 +38,9 @@ public class ActiveEffectManagerTests
             Cost = 0,
             RequiredLevel = 1,
             TargetType = TargetType.Self,
-            SkillCategory = SkillCategory.Basic
+            SkillCategory = SkillCategory.Support,
+            StatAffected = StatType.Attack,
+            SupportEffect = SupportEffectType.Boost
         };
     }
 
@@ -71,7 +75,7 @@ public class ActiveEffectManagerTests
 
         Assert.AreSame(effect1, result1.Effect);
         Assert.AreSame(effect2, result2.Effect);
-        
+
         Assert.AreEqual(RegistrationStatus.Registered, result1.Registration);
         Assert.AreEqual(RegistrationStatus.Registered, result2.Registration);
 
@@ -86,21 +90,23 @@ public class ActiveEffectManagerTests
     // ---------------------------------------------------------------------------
 
     [TestMethod]
-    public void Register_DuplicateStatus_PreservesExistingEffectIdAndSource()
+    public void Register_StrongerStatus_PreservesExistingEffectIdAndReplacesSource()
     {
         var manager = new ActiveEffectManager();
 
         var key = new ElementalStatusEffectKey(ElementalStatusEffectType.Charred);
         var caster = Mock.Of<ITargetable>();
         var rune = Mock.Of<IRune>();
+        var skill = Mock.Of<ISkill>();
 
         var existingEffect = new ActiveEffect(
             ActiveEffectType.ElementalStatus,
             key,
-            10,
+            10.25M,
             3,
             sourceCaster: caster,
-            sourceRune: rune);
+            sourceRune: rune,
+            sourceSkill: skill);
 
         var result = manager.Register(existingEffect);
         Assert.AreEqual(RegistrationStatus.Registered, result.Registration);
@@ -109,15 +115,20 @@ public class ActiveEffectManagerTests
         var newEffect = new ActiveEffect(
             ActiveEffectType.ElementalStatus,
             key,
-            15,
+            15.75M,
             5);
 
         var updateResult = manager.Register(newEffect);
 
         Assert.AreEqual(RegistrationStatus.Strengthened, updateResult.Registration);
         Assert.AreEqual(originalId, existingEffect.EffectId);
-        Assert.AreSame(caster, existingEffect.SourceCaster);
-        Assert.AreSame(rune, existingEffect.SourceRune);
+        Assert.AreSame(existingEffect, updateResult.Effect);
+        Assert.IsNull(existingEffect.SourceCaster);
+        Assert.IsNull(existingEffect.SourceRune);
+        Assert.IsNull(existingEffect.SourceSkill);
+        Assert.AreEqual(15.75M, existingEffect.Power);
+        Assert.AreEqual(5, existingEffect.RemainingDuration);
+        Assert.AreEqual(0L, newEffect.EffectId);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
     }
 
@@ -126,21 +137,22 @@ public class ActiveEffectManagerTests
     // ---------------------------------------------------------------------------
 
     [TestMethod]
-    public void Register_StrongerDoT_PreservesExistingEffectIdAndSource()
+    public void Register_StrongerDoT_PreservesExistingEffectIdAndReplacesSource()
     {
         var manager = new ActiveEffectManager();
 
         var key = new ElementalDamageOverTimeEffectKey(ElementType.Fire);
         var rune = Mock.Of<IRune>();
         var caster = Mock.Of<ITargetable>();
+        var skill = Mock.Of<ISkill>();
 
         var existingEffect = new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
             key,
-            10,
+            10.25M,
             3,
             sourceCaster: caster,
-            sourceRune: rune);
+            sourceRune: rune, sourceSkill: skill);
 
         var result = manager.Register(existingEffect);
         Assert.AreEqual(RegistrationStatus.Registered, result.Registration);
@@ -148,27 +160,30 @@ public class ActiveEffectManagerTests
 
         var incomingCaster = Mock.Of<ITargetable>();
         var incomingRune = Mock.Of<IRune>();
+        var incomingSkill = Mock.Of<ISkill>();
 
         var strongerEffect = new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
             key,
-            20,
+            20.75M,
             5,
             sourceCaster: incomingCaster,
-            sourceRune: incomingRune);
+            sourceRune: incomingRune, sourceSkill: incomingSkill);
 
         var updateResult = manager.Register(strongerEffect);
 
         Assert.AreSame(existingEffect, updateResult.Effect);
         Assert.AreEqual(RegistrationStatus.Strengthened, updateResult.Registration);
         Assert.AreEqual(originalId, existingEffect.EffectId);
-        Assert.AreSame(caster, existingEffect.SourceCaster);
-        Assert.AreSame(rune, existingEffect.SourceRune);
-        Assert.AreEqual(20, existingEffect.Power);
+        Assert.AreSame(incomingCaster, existingEffect.SourceCaster);
+        Assert.AreSame(incomingRune, existingEffect.SourceRune);
+        Assert.AreSame(incomingSkill, existingEffect.SourceSkill);
+        Assert.AreEqual(0L, strongerEffect.EffectId);
+        Assert.AreEqual(20.75M, existingEffect.Power);
         Assert.AreEqual(5, existingEffect.Duration);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
         Assert.AreEqual(5, existingEffect.RemainingDuration);
-        
+
     }
 
     // ---------------------------------------------------------------------------
@@ -182,14 +197,18 @@ public class ActiveEffectManagerTests
 
         var key = new ElementalStatusEffectKey(ElementalStatusEffectType.Charred);
 
+        var caster = Mock.Of<ITargetable>();
+        var rune = Mock.Of<IRune>();
+        var skill = Mock.Of<ISkill>();
         var existingEffect = new ActiveEffect(
             ActiveEffectType.ElementalStatus,
             key,
-            20,
-            5);
+            20.75M,
+            5, sourceCaster: caster, sourceRune: rune, sourceSkill: skill);
 
         var result = manager.Register(existingEffect);
         Assert.AreEqual(RegistrationStatus.Registered, result.Registration);
+        existingEffect.DecrementRemainingDuration();
         var originalId = existingEffect.EffectId;
         var originalPower = existingEffect.Power;
         var originalDuration = existingEffect.Duration;
@@ -198,14 +217,19 @@ public class ActiveEffectManagerTests
         var weakerEffect = new ActiveEffect(
             ActiveEffectType.ElementalStatus,
             key,
-            10,
-            3);
+            20.5M,
+            8, sourceCaster: Mock.Of<ITargetable>(), sourceRune: Mock.Of<IRune>(), sourceSkill: Mock.Of<ISkill>());
 
         var updateResult = manager.Register(weakerEffect);
 
         Assert.AreEqual(RegistrationStatus.Retained, updateResult.Registration);
         Assert.AreEqual(originalId, existingEffect.EffectId);
         Assert.AreEqual(originalPower, existingEffect.Power);
+        Assert.AreSame(existingEffect, updateResult.Effect);
+        Assert.AreSame(caster, existingEffect.SourceCaster);
+        Assert.AreSame(rune, existingEffect.SourceRune);
+        Assert.AreSame(skill, existingEffect.SourceSkill);
+        Assert.AreEqual(0L, weakerEffect.EffectId);
         Assert.AreEqual(originalDuration, existingEffect.Duration);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
         Assert.AreEqual(originalRemainingDuration, existingEffect.RemainingDuration);
@@ -222,14 +246,18 @@ public class ActiveEffectManagerTests
 
         var key = new ElementalDamageOverTimeEffectKey(ElementType.Fire);
 
+        var caster = Mock.Of<ITargetable>();
+        var rune = Mock.Of<IRune>();
+        var skill = Mock.Of<ISkill>();
         var existingEffect = new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
             key,
-            20,
-            5);
+            20.75M,
+            5, sourceCaster: caster, sourceRune: rune, sourceSkill: skill);
 
         var result = manager.Register(existingEffect);
         Assert.AreEqual(RegistrationStatus.Registered, result.Registration);
+        existingEffect.DecrementRemainingDuration();
         var originalId = existingEffect.EffectId;
         var originalPower = existingEffect.Power;
         var originalDuration = existingEffect.Duration;
@@ -238,14 +266,19 @@ public class ActiveEffectManagerTests
         var weakerEffect = new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
             key,
-            10,
-            3);
+            20.5M,
+            8, sourceCaster: Mock.Of<ITargetable>(), sourceRune: Mock.Of<IRune>(), sourceSkill: Mock.Of<ISkill>());
 
         var updateResult = manager.Register(weakerEffect);
 
         Assert.AreEqual(RegistrationStatus.RejectedWeaker, updateResult.Registration);
         Assert.AreEqual(originalId, existingEffect.EffectId);
         Assert.AreEqual(originalPower, existingEffect.Power);
+        Assert.AreSame(existingEffect, updateResult.Effect);
+        Assert.AreSame(caster, existingEffect.SourceCaster);
+        Assert.AreSame(rune, existingEffect.SourceRune);
+        Assert.AreSame(skill, existingEffect.SourceSkill);
+        Assert.AreEqual(0L, weakerEffect.EffectId);
         Assert.AreEqual(originalDuration, existingEffect.Duration);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
         Assert.AreEqual(originalRemainingDuration, existingEffect.RemainingDuration);
@@ -266,20 +299,22 @@ public class ActiveEffectManagerTests
         var existingEffect = new ActiveEffect(
             ActiveEffectType.SupportStatModifier,
             key,
-            15,
+            15.25M,
             5,
             sourceSkill: skill);
 
         var result = manager.Register(existingEffect);
         Assert.AreEqual(RegistrationStatus.Registered, result.Registration);
+        existingEffect.DecrementRemainingDuration();
         var originalId = existingEffect.EffectId;
         var originalPower = existingEffect.Power;
         var originalDuration = existingEffect.Duration;
+        var originalRemainingDuration = existingEffect.RemainingDuration;
 
         var duplicateEffect = new ActiveEffect(
             ActiveEffectType.SupportStatModifier,
             key,
-            25,
+            25.75M,
             10,
             sourceSkill: skill);
 
@@ -291,6 +326,8 @@ public class ActiveEffectManagerTests
         Assert.AreEqual(originalId, existingEffect.EffectId);
         Assert.AreEqual(originalPower, existingEffect.Power);
         Assert.AreEqual(originalDuration, existingEffect.Duration);
+        Assert.AreEqual(originalRemainingDuration, existingEffect.RemainingDuration);
+        Assert.AreEqual(0L, duplicateEffect.EffectId);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
     }
 
@@ -412,11 +449,14 @@ public class ActiveEffectManagerTests
 
         var key = new ElementalStatusEffectKey(ElementalStatusEffectType.Charred);
 
+        var caster = Mock.Of<ITargetable>();
+        var rune = Mock.Of<IRune>();
+        var skill = Mock.Of<ISkill>();
         var existingEffect = new ActiveEffect(
             ActiveEffectType.ElementalStatus,
             key,
-            10,
-            5);
+            10.25M,
+            5, sourceCaster: caster, sourceRune: rune, sourceSkill: skill);
 
         var result = manager.Register(existingEffect);
         Assert.AreEqual(RegistrationStatus.Registered, result.Registration);
@@ -431,14 +471,19 @@ public class ActiveEffectManagerTests
         var reapplyEffect = new ActiveEffect(
             ActiveEffectType.ElementalStatus,
             key,
-            10,
-            8);
+            10.25M,
+            8, sourceCaster: Mock.Of<ITargetable>(), sourceRune: Mock.Of<IRune>(), sourceSkill: Mock.Of<ISkill>());
 
         var updateResult = manager.Register(reapplyEffect);
 
         Assert.AreEqual(RegistrationStatus.Refreshed, updateResult.Registration);
         Assert.AreEqual(originalId, existingEffect.EffectId);
-        Assert.AreEqual(10, existingEffect.Power);
+        Assert.AreEqual(10.25M, existingEffect.Power);
+        Assert.AreSame(existingEffect, updateResult.Effect);
+        Assert.AreSame(caster, existingEffect.SourceCaster);
+        Assert.AreSame(rune, existingEffect.SourceRune);
+        Assert.AreSame(skill, existingEffect.SourceSkill);
+        Assert.AreEqual(0L, reapplyEffect.EffectId);
         Assert.AreEqual(8, existingEffect.Duration);
         Assert.AreEqual(8, existingEffect.RemainingDuration);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
@@ -455,11 +500,14 @@ public class ActiveEffectManagerTests
 
         var key = new ElementalDamageOverTimeEffectKey(ElementType.Fire);
 
+        var caster = Mock.Of<ITargetable>();
+        var rune = Mock.Of<IRune>();
+        var skill = Mock.Of<ISkill>();
         var existingEffect = new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
             key,
-            10,
-            5);
+            10.25M,
+            5, sourceCaster: caster, sourceRune: rune, sourceSkill: skill);
 
         var result = manager.Register(existingEffect);
         Assert.AreEqual(RegistrationStatus.Registered, result.Registration);
@@ -474,14 +522,19 @@ public class ActiveEffectManagerTests
         var reapplyEffect = new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
             key,
-            10,
-            8);
+            10.25M,
+            8, sourceCaster: Mock.Of<ITargetable>(), sourceRune: Mock.Of<IRune>(), sourceSkill: Mock.Of<ISkill>());
 
         var updateResult = manager.Register(reapplyEffect);
 
         Assert.AreEqual(RegistrationStatus.Refreshed, updateResult.Registration);
         Assert.AreEqual(originalId, existingEffect.EffectId);
-        Assert.AreEqual(10, existingEffect.Power);
+        Assert.AreEqual(10.25M, existingEffect.Power);
+        Assert.AreSame(existingEffect, updateResult.Effect);
+        Assert.AreSame(caster, existingEffect.SourceCaster);
+        Assert.AreSame(rune, existingEffect.SourceRune);
+        Assert.AreSame(skill, existingEffect.SourceSkill);
+        Assert.AreEqual(0L, reapplyEffect.EffectId);
         Assert.AreEqual(8, existingEffect.Duration);
         Assert.AreEqual(8, existingEffect.RemainingDuration);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
@@ -519,7 +572,7 @@ public class ActiveEffectManagerTests
 
         Assert.AreEqual(RegistrationStatus.Strengthened, updateResult.Registration);
         Assert.AreEqual(originalId, existingEffect.EffectId);
-        Assert.AreEqual(20, existingEffect.Power);
+        Assert.AreEqual(20M, existingEffect.Power);
         Assert.AreEqual(8, existingEffect.Duration);
         Assert.AreEqual(8, existingEffect.RemainingDuration);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
@@ -639,7 +692,7 @@ public class ActiveEffectManagerTests
         var manager = new ActiveEffectManager();
 
         // Two distinct skill instances with identical properties
-        var skillA = new MagicSkill
+        var skillA = new SupportSkill
         {
             Name = "IdenticalSkill",
             Power = 10,
@@ -648,10 +701,12 @@ public class ActiveEffectManagerTests
             Cost = 0,
             RequiredLevel = 1,
             TargetType = TargetType.Self,
-            SkillCategory = SkillCategory.Basic
+            SkillCategory = SkillCategory.Support,
+            StatAffected = StatType.Attack,
+            SupportEffect = SupportEffectType.Boost
         };
 
-        var skillB = new MagicSkill
+        var skillB = new SupportSkill
         {
             Name = "IdenticalSkill",
             Power = 10,
@@ -660,7 +715,9 @@ public class ActiveEffectManagerTests
             Cost = 0,
             RequiredLevel = 1,
             TargetType = TargetType.Self,
-            SkillCategory = SkillCategory.Basic
+            SkillCategory = SkillCategory.Support,
+            StatAffected = StatType.Attack,
+            SupportEffect = SupportEffectType.Boost
         };
 
         // Distinct instances should not match by reference
@@ -797,7 +854,7 @@ public class ActiveEffectManagerTests
         Assert.AreSame(dotEffect, removedByKey.RemovedEffects[0]);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
         Assert.IsNull(manager.GetByIdentityKey(fireKey));
-        
+
 
         // RemoveByIdentityKey with non-existent key
         var notRemovedByKey = manager.RemoveByIdentityKey(
@@ -807,12 +864,12 @@ public class ActiveEffectManagerTests
         Assert.AreEqual(0, notRemovedByKey.Count);
         Assert.IsNull(notRemovedByKey.RemovedEffect);
         Assert.AreEqual(0, notRemovedByKey.RemovedEffects.Count);
-        
+
         // Verify remaining effect
         Assert.AreEqual(1L, supportEffect.EffectId);
         Assert.AreSame(supportEffect, manager.ActiveEffects[0]);
     }
-    
+
     // ---------------------------------------------------------------------------
     // S. Argument validation
     // ---------------------------------------------------------------------------
@@ -853,8 +910,8 @@ public class ActiveEffectManagerTests
 
         Assert.AreEqual(0, manager.ActiveEffects.Count);
     }
-    
-    //I promise its immutable
+
+    // The active effects list is a live, read-only view.
     [TestMethod]
     public void ActiveEffects_ReturnsReadOnlyCollection()
     {
@@ -883,8 +940,8 @@ public class ActiveEffectManagerTests
 
         Assert.AreEqual(1, manager.ActiveEffects.Count);
     }
-    
-    
+
+
     // ---------------------------------------------------------------------------
     // T. ClearBySource(ITargetable)
     // ---------------------------------------------------------------------------
@@ -1281,7 +1338,7 @@ public class ActiveEffectManagerTests
     {
         var manager = new ActiveEffectManager();
 
-        var skillA = new MartialSkill
+        var skillA = new SupportSkill
         {
             Name = "IdenticalSkill",
             Power = 10,
@@ -1290,10 +1347,12 @@ public class ActiveEffectManagerTests
             Cost = 0,
             RequiredLevel = 1,
             TargetType = TargetType.Self,
-            SkillCategory = SkillCategory.Basic
+            SkillCategory = SkillCategory.Support,
+            StatAffected = StatType.Attack,
+            SupportEffect = SupportEffectType.Boost
         };
 
-        var skillB = new MartialSkill
+        var skillB = new SupportSkill
         {
             Name = "IdenticalSkill",
             Power = 10,
@@ -1302,7 +1361,9 @@ public class ActiveEffectManagerTests
             Cost = 0,
             RequiredLevel = 1,
             TargetType = TargetType.Self,
-            SkillCategory = SkillCategory.Basic
+            SkillCategory = SkillCategory.Support,
+            StatAffected = StatType.Attack,
+            SupportEffect = SupportEffectType.Boost
         };
 
         Assert.IsFalse(ReferenceEquals(skillA, skillB));
@@ -1855,7 +1916,7 @@ public class ActiveEffectManagerTests
         Assert.AreEqual(0, result.Count);
         Assert.IsNull(result.RemovedEffect);
     }
-    
+
     [TestMethod]
     public void ClearBySource_Caster_DoesNotMatchSharedRune()
     {
@@ -1890,7 +1951,7 @@ public class ActiveEffectManagerTests
         Assert.AreSame(effectA, result.RemovedEffect);
         Assert.AreSame(effectB, manager.ActiveEffects.Single());
     }
-    
+
     [TestMethod]
     public void ClearBySource_Rune_DoesNotMatchSharedCaster()
     {
@@ -1925,7 +1986,7 @@ public class ActiveEffectManagerTests
         Assert.AreSame(effectA, result.RemovedEffect);
         Assert.AreSame(effectB, manager.ActiveEffects.Single());
     }
-    
+
     [TestMethod]
     public void ClearSupportSkillEffectsBySourceCaster_PreservesElementalEffectsFromSameCaster()
     {
@@ -1974,7 +2035,7 @@ public class ActiveEffectManagerTests
         CollectionAssert.Contains(manager.ActiveEffects.ToList(), dotEffect);
         CollectionAssert.DoesNotContain(manager.ActiveEffects.ToList(), supportEffect);
     }
-    
+
     [TestMethod]
     public void Register_EffectFromAnotherManagerWithMatchingIdentity_ThrowsInvalidOperationException()
     {
@@ -2020,7 +2081,370 @@ public class ActiveEffectManagerTests
         Assert.AreEqual(1, manager1.ActiveEffects.Count);
         Assert.AreSame(effectFromManager1, manager1.ActiveEffects[0]);
 
-        Assert.AreEqual(20, effectFromManager1.Power);
+        Assert.AreEqual(20M, effectFromManager1.Power);
         Assert.AreEqual(5, effectFromManager1.RemainingDuration);
+    }
+
+    // ---------------------------------------------------------------------------
+    // Registration validation and source ownership regression coverage
+    // ---------------------------------------------------------------------------
+
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Register_SupportSkillIdentityDoesNotMatchSource_RejectsWithoutAssigningId(bool missingSource)
+    {
+        var manager = new ActiveEffectManager();
+        var skill = GetTestSkill();
+        var otherSkill = missingSource ? null : GetTestSkill();
+        var effect = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 2.75M, 2, sourceSkill: otherSkill);
+
+        Assert.ThrowsException<ArgumentException>(() => manager.Register(effect));
+
+        Assert.AreEqual(0L, effect.EffectId);
+        Assert.AreEqual(0, manager.ActiveEffects.Count);
+
+        var valid = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 2.75M, 2, sourceSkill: skill);
+        manager.Register(valid);
+        Assert.AreEqual(1L, valid.EffectId);
+    }
+
+    [TestMethod]
+    public void Register_ReapplicationDoesNotConsumeNextEffectId()
+    {
+        var manager = new ActiveEffectManager();
+        var key = new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen);
+        var original = new ActiveEffect(ActiveEffectType.ElementalStatus, key, 4.25M, 2);
+        manager.Register(original);
+
+        var stronger = new ActiveEffect(ActiveEffectType.ElementalStatus, key, 5.75M, 3);
+        var equal = new ActiveEffect(ActiveEffectType.ElementalStatus, key, 5.75M, 4);
+        var weaker = new ActiveEffect(ActiveEffectType.ElementalStatus, key, 5.5M, 5);
+        Assert.AreEqual(RegistrationStatus.Strengthened, manager.Register(stronger).Registration);
+        Assert.AreEqual(RegistrationStatus.Refreshed, manager.Register(equal).Registration);
+        Assert.AreEqual(RegistrationStatus.Retained, manager.Register(weaker).Registration);
+        Assert.AreEqual(0L, stronger.EffectId);
+        Assert.AreEqual(0L, equal.EffectId);
+        Assert.AreEqual(0L, weaker.EffectId);
+
+        var newEffect = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Blinded), 3M, 2);
+        manager.Register(newEffect);
+
+        Assert.AreEqual(1L, original.EffectId);
+        Assert.AreEqual(2L, newEffect.EffectId);
+        Assert.AreEqual(2, manager.ActiveEffects.Count);
+    }
+
+    [TestMethod]
+    public void Register_PreviouslyRemovedEffectCannotBeRegisteredAgain()
+    {
+        var manager = new ActiveEffectManager();
+        var key = new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen);
+        var original = new ActiveEffect(ActiveEffectType.ElementalStatus, key, 4.25M, 2);
+        manager.Register(original);
+        manager.RemoveById(original.EffectId);
+
+        Assert.ThrowsException<InvalidOperationException>(() => manager.Register(original));
+
+        var replacement = new ActiveEffect(ActiveEffectType.ElementalStatus, key, 4.25M, 2);
+        manager.Register(replacement);
+        Assert.AreEqual(1L, original.EffectId);
+        Assert.AreEqual(2L, replacement.EffectId);
+        Assert.AreSame(replacement, manager.ActiveEffects.Single());
+    }
+
+    [DataTestMethod]
+    [DataRow(ActiveEffectType.ElementalStatus)]
+    [DataRow(ActiveEffectType.ElementalDamageOverTime)]
+    public void ClearBySource_AfterStrengthening_UsesCurrentOwnership(ActiveEffectType type)
+    {
+        var manager = new ActiveEffectManager();
+        ActiveEffectIdentityKey key = type == ActiveEffectType.ElementalStatus
+            ? new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen)
+            : new ElementalDamageOverTimeEffectKey(ElementType.Ice);
+        var originalCaster = Mock.Of<ITargetable>();
+        var originalRune = Mock.Of<IRune>();
+        var originalSkill = GetTestSkill();
+        var newCaster = Mock.Of<ITargetable>();
+        var newRune = Mock.Of<IRune>();
+        var newSkill = GetTestSkill2();
+        var effect = new ActiveEffect(type, key, 4.25M, 3, originalCaster, originalSkill, originalRune);
+        manager.Register(effect);
+
+        var stronger = new ActiveEffect(type, key, 5.75M, 4, newCaster, newSkill, newRune);
+        manager.Register(stronger);
+
+        Assert.IsFalse(manager.HasEffectFromSkill(originalSkill));
+        Assert.IsTrue(manager.HasEffectFromSkill(newSkill));
+        Assert.AreSame(effect, manager.GetBySourceSkill(newSkill).Single());
+        Assert.AreEqual(0, manager.ClearBySource(originalCaster).Count);
+        Assert.AreEqual(0, manager.ClearBySource(originalRune).Count);
+        Assert.AreEqual(0, manager.ClearBySource(originalSkill).Count);
+        Assert.AreSame(effect, manager.ClearBySource(newCaster).RemovedEffect);
+        Assert.IsFalse(manager.HasEffectFromSkill(newSkill));
+        Assert.AreEqual(0, manager.ActiveEffects.Count);
+    }
+
+    [TestMethod]
+    public void HasEffectFromSkill_UsesReferenceIdentityAcrossEffectTypes()
+    {
+        var manager = new ActiveEffectManager();
+        var skill = GetTestSkill();
+        var distinctSkill = GetTestSkill();
+        var support = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 2.75M, 2, sourceSkill: skill);
+        var status = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Charred), 1.25M, 2, sourceSkill: skill);
+        manager.Register(support);
+        manager.Register(status);
+
+        Assert.IsTrue(manager.HasEffectFromSkill(skill));
+        Assert.IsFalse(manager.HasEffectFromSkill(distinctSkill));
+        Assert.AreEqual(2, manager.GetBySourceSkill(skill).Count);
+
+        manager.RemoveById(support.EffectId);
+        Assert.IsTrue(manager.HasEffectFromSkill(skill));
+
+        manager.RemoveById(status.EffectId);
+        Assert.IsFalse(manager.HasEffectFromSkill(skill));
+    }
+
+    [TestMethod]
+    public void HasEffectFromSkill_NullSource_Throws()
+    {
+        var manager = new ActiveEffectManager();
+
+        Assert.ThrowsException<ArgumentNullException>(() => manager.HasEffectFromSkill(null!));
+    }
+
+    [TestMethod]
+    public void RemoveByIdentityKey_NullKey_Throws()
+    {
+        var manager = new ActiveEffectManager();
+
+        Assert.ThrowsException<ArgumentNullException>(() => manager.RemoveByIdentityKey(null!));
+    }
+
+    [TestMethod]
+    public void ClearSupportSkillEffectsBySourceCaster_NullCaster_Throws()
+    {
+        var manager = new ActiveEffectManager();
+
+        Assert.ThrowsException<ArgumentNullException>(() => manager.ClearSupportSkillEffectsBySourceCaster(null!));
+    }
+
+    [TestMethod]
+    public void ClearSupportSkillEffectsBySourceCaster_PreservesSupportEffectsFromOtherCasters()
+    {
+        var manager = new ActiveEffectManager();
+        var caster = Mock.Of<ITargetable>();
+        var otherCaster = Mock.Of<ITargetable>();
+        var skill1 = GetTestSkill();
+        var skill2 = GetTestSkill2();
+        var skill3 = GetTestSkill();
+        var first = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill1), 3.25M, 2, caster, skill1);
+        var second = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill2), 4.5M, 2, caster, skill2);
+        var other = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill3), 5.75M, 2, otherCaster, skill3);
+        manager.Register(first);
+        manager.Register(second);
+        manager.Register(other);
+
+        var result = manager.ClearSupportSkillEffectsBySourceCaster(caster);
+
+        Assert.AreEqual(2, result.Count);
+        CollectionAssert.AreEqual(new[] { first, second }, result.RemovedEffects.ToArray());
+        Assert.AreSame(other, manager.ActiveEffects.Single());
+    }
+
+    [TestMethod]
+    public void ActiveEffects_PreviouslyRetrievedViewReflectsRegistrationAndRemoval()
+    {
+        var manager = new ActiveEffectManager();
+        var view = manager.ActiveEffects;
+        var effect = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 2.75M, 2);
+
+        manager.Register(effect);
+
+        Assert.AreEqual(1, view.Count);
+        Assert.AreSame(effect, view[0]);
+
+        manager.RemoveById(effect.EffectId);
+
+        Assert.AreEqual(0, view.Count);
+    }
+
+    // ---------------------------------------------------------------------------
+    // Turn-based and round-based status duration snapshots
+    // ---------------------------------------------------------------------------
+
+    [TestMethod]
+    public void TickTurnBased_ExpiresAdjacentStatusesWithoutSkippingAny()
+    {
+        var manager = new ActiveEffectManager();
+        var frozen = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 2.25M, 1);
+        var blinded = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Blinded), 4.5M, 1);
+        var corrupted = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Corrupted), 3.75M, 2);
+        var skill = GetTestSkill();
+        var support = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 5.75M, 1, sourceSkill: skill);
+        manager.Register(frozen);
+        manager.Register(blinded);
+        manager.Register(corrupted);
+        manager.Register(support);
+
+        var result = manager.TickTurnBased();
+
+        Assert.AreEqual(3, result.ProcessedCount);
+        Assert.AreEqual(2, result.ExpiredCount);
+        CollectionAssert.AreEqual(new[] { frozen, blinded, corrupted }, result.ProcessedEffects.ToArray());
+        CollectionAssert.AreEqual(new[] { frozen, blinded }, result.ExpiredEffects.ToArray());
+        Assert.AreEqual(0, frozen.RemainingDuration);
+        Assert.AreEqual(0, blinded.RemainingDuration);
+        Assert.AreEqual(1, corrupted.RemainingDuration);
+        Assert.AreEqual(1, support.RemainingDuration);
+        CollectionAssert.AreEqual(new[] { corrupted, support }, manager.ActiveEffects.ToArray());
+    }
+
+    [TestMethod]
+    public void TickRoundBased_OnlyTicksSupportEffectsCapturedAtRoundStart()
+    {
+        var manager = new ActiveEffectManager();
+        var skill = GetTestSkill();
+        var existing = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 3.25M, 1, sourceSkill: skill);
+        var status = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 4.5M, 1);
+        var dot = new ActiveEffect(ActiveEffectType.ElementalDamageOverTime, new ElementalDamageOverTimeEffectKey(ElementType.Fire), 5.25M, 1);
+        manager.Register(existing);
+        manager.Register(status);
+        manager.Register(dot);
+
+        var roundStart = manager.CaptureRoundBasedEffects();
+        Assert.AreEqual(1, roundStart.Count);
+        Assert.IsTrue(roundStart.Contains(existing.EffectId));
+
+        var laterSkill = GetTestSkill2();
+        var later = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(laterSkill), 6.75M, 2, sourceSkill: laterSkill);
+        manager.Register(later);
+
+        var result = manager.TickRoundBased(roundStart);
+
+        Assert.AreEqual(1, result.ProcessedCount);
+        Assert.AreEqual(1, result.ExpiredCount);
+        Assert.AreSame(existing, result.ProcessedEffects[0]);
+        Assert.AreSame(existing, result.ExpiredEffects[0]);
+        Assert.AreEqual(2, later.RemainingDuration);
+        Assert.AreEqual(1, status.RemainingDuration);
+        Assert.AreEqual(1, dot.RemainingDuration);
+
+        manager.TickRoundBased(manager.CaptureRoundBasedEffects());
+        Assert.AreEqual(1, later.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void TickRoundBased_RemovedRoundStartEffectDoesNotTickReplacementWithSameIdentity()
+    {
+        var manager = new ActiveEffectManager();
+        var skill = GetTestSkill();
+        var key = new SupportSkillEffectKey(skill);
+        var original = new ActiveEffect(ActiveEffectType.SupportStatModifier, key, 3.25M, 2, sourceSkill: skill);
+        manager.Register(original);
+        var roundStart = manager.CaptureRoundBasedEffects();
+
+        manager.RemoveById(original.EffectId);
+        var replacement = new ActiveEffect(ActiveEffectType.SupportStatModifier, key, 5.75M, 3, sourceSkill: skill);
+        manager.Register(replacement);
+
+        var result = manager.TickRoundBased(roundStart);
+
+        Assert.AreEqual(0, result.ProcessedCount);
+        Assert.AreEqual(0, result.ExpiredCount);
+        Assert.AreNotEqual(original.EffectId, replacement.EffectId);
+        Assert.AreEqual(2, original.RemainingDuration);
+        Assert.AreEqual(3, replacement.RemainingDuration);
+        Assert.AreSame(replacement, manager.ActiveEffects.Single());
+    }
+
+    [TestMethod]
+    public void CaptureRoundBasedEffects_ReusableDestinationClearsStaleIds()
+    {
+        var manager = new ActiveEffectManager();
+        var skill = GetTestSkill();
+        var support = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 4.25M, 2, sourceSkill: skill);
+        var status = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 3.75M, 2);
+        manager.Register(support);
+        manager.Register(status);
+        var destination = new HashSet<long> { 999L };
+
+        manager.CaptureRoundBasedEffects(destination);
+
+        Assert.IsTrue(destination.SetEquals(new[] { support.EffectId }));
+
+        manager.RemoveById(support.EffectId);
+        manager.CaptureRoundBasedEffects(destination);
+
+        Assert.AreEqual(0, destination.Count);
+    }
+
+    [TestMethod]
+    public void CaptureRoundBasedEffects_NullDestination_Throws()
+    {
+        var manager = new ActiveEffectManager();
+
+        Assert.ThrowsException<ArgumentNullException>(() => manager.CaptureRoundBasedEffects(null!));
+    }
+
+    [TestMethod]
+    public void TickRoundBased_NullSnapshot_Throws()
+    {
+        var manager = new ActiveEffectManager();
+
+        Assert.ThrowsException<ArgumentNullException>(() => manager.TickRoundBased(null!));
+    }
+
+    [TestMethod]
+    public void CaptureEffectDurations_RecordsCurrentDurationsForAllEffectsAndClearsDestination()
+    {
+        var manager = new ActiveEffectManager();
+        var skill = GetTestSkill();
+        var support = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 5.25M, 4, sourceSkill: skill);
+        var status = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 3.75M, 2);
+        var dot = new ActiveEffect(ActiveEffectType.ElementalDamageOverTime, new ElementalDamageOverTimeEffectKey(ElementType.Fire), 4.5M, 3);
+        manager.Register(support);
+        manager.Register(status);
+        manager.Register(dot);
+        var destination = new List<(long EffectId, int RemainingDuration)> { (999L, 99) };
+
+        manager.TickTurnBased();
+        manager.TickRoundBased(manager.CaptureRoundBasedEffects());
+        manager.CaptureEffectDurations(destination);
+
+        CollectionAssert.AreEqual(new[] { (support.EffectId, 3), (status.EffectId, 1), (dot.EffectId, 3) }, destination);
+
+        manager.TickTurnBased();
+        manager.CaptureEffectDurations(destination);
+
+        CollectionAssert.AreEqual(new[] { (support.EffectId, 3), (dot.EffectId, 3) }, destination);
+
+        manager.ClearAll();
+        manager.CaptureEffectDurations(destination);
+        Assert.AreEqual(0, destination.Count);
+    }
+
+    [TestMethod]
+    public void CaptureEffectDurations_NullDestination_Throws()
+    {
+        var manager = new ActiveEffectManager();
+
+        Assert.ThrowsException<ArgumentNullException>(() => manager.CaptureEffectDurations(null!));
+    }
+
+    [TestMethod]
+    public void TickTurnBased_AndTickRoundBased_EmptyManager_ReturnEmptyResults()
+    {
+        var manager = new ActiveEffectManager();
+
+        var turn = manager.TickTurnBased();
+        var round = manager.TickRoundBased(manager.CaptureRoundBasedEffects());
+
+        Assert.AreEqual(0, turn.ProcessedCount);
+        Assert.AreEqual(0, turn.ExpiredCount);
+        Assert.AreEqual(0, round.ProcessedCount);
+        Assert.AreEqual(0, round.ExpiredCount);
     }
 }

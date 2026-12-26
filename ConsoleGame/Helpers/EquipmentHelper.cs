@@ -70,19 +70,62 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         if (equipment.Count == 0)
         {
             _outputManager.WriteLine("\nNo items currently equipped.\n", ConsoleColor.Red);
+        }
+        else
+        {
+            _outputManager.WriteLine(
+                $"\nCurrent Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]",
+                ConsoleColor.Yellow);
+            foreach (var item in equipment)
+            {
+                _outputManager.WriteLine(ColorfulToStringHelper.ItemStatsString(item),
+                    ColorfulToStringHelper.GetItemColor(item));
+
+                if (item is IEquippable equippable)
+                {
+                    if (equippable.EquippedRune is { } rune)
+                    {
+                        var runeDisplay = ColorfulToStringHelper.RuneToString(rune).TrimEnd();
+                        _outputManager.WriteLine($"\tRune: {runeDisplay}",
+                            ColorfulToStringHelper.GetRarityColor(rune.InventoryRune.Rune.Rarity));
+                    }
+                    else
+                    {
+                        _outputManager.WriteLine("\tRune: None");
+                    }
+                }
+            }
+        }
+
+        DisplayAvailableRunes(player);
+        _outputManager.WriteLine();
+    }
+
+    private void DisplayAvailableRunes(Player player)
+    {
+        _outputManager.WriteLine("\nAvailable Runes", ConsoleColor.Yellow);
+
+        var availableRunes = player.Inventory.Runes
+            .Where(rune => rune.GetNumberOfUnequippedCopies() > 0)
+            .OrderBy(rune => ColorfulToStringHelper.RuneTypeString(rune.Rune))
+            .ThenByDescending(rune => rune.Rune.Rarity)
+            .ThenByDescending(rune => rune.Tier)
+            .ThenBy(rune => rune.Rune.Element)
+            .ToList();
+
+        if (availableRunes.Count == 0)
+        {
+            _outputManager.WriteLine("No unequipped runes available.");
             return;
         }
 
         _outputManager.WriteLine(
-            $"\nCurrent Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]",
-            ConsoleColor.Yellow);
-        foreach (var item in equipment)
+            "Rune Name | Rarity | Tier | Type | Element | Effective Power | Available Quantity");
+        foreach (var rune in availableRunes)
         {
-            _outputManager.WriteLine(ColorfulToStringHelper.ItemStatsString(item),
-                ColorfulToStringHelper.GetItemColor(item));
+            _outputManager.WriteLine(ColorfulToStringHelper.RuneTableRow(rune),
+                ColorfulToStringHelper.GetRarityColor(rune.Rune.Rarity));
         }
-
-        _outputManager.WriteLine();
     }
 
     private void UnequipItem(Player player)

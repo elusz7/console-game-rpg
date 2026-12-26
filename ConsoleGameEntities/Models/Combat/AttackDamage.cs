@@ -3,7 +3,7 @@
 namespace ConsoleGameEntities.Models.Combat;
 
 public record AttackDamage(
-    int StandardDamage,
+    decimal StandardDamage,
     DamageType DamageType,
-    int ElementalDamage,
+    decimal ElementalDamage,
     ElementType? Element);

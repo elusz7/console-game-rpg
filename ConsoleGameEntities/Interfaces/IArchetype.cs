@@ -11,15 +11,16 @@ public interface IArchetype
     bool IsCore { get; set; }
 
     int HealthBase { get; set; }
-    int AttackBonus { get; set; }
+    decimal AttackBonus { get; set; }
+    decimal MagicBonus { get; set; }
+    decimal DefenseBonus { get; set; }
+    decimal ResistanceBonus { get; set; }
+    decimal Speed { get; set; }
+    
     decimal AttackMultiplier { get; set; }
-    int MagicBonus { get; set; }
     decimal MagicMultiplier { get; set; }
-    int DefenseBonus { get; set; }
     decimal DefenseMultiplier { get; set; }
-    int ResistanceBonus { get; set; }
     decimal ResistanceMultiplier { get; set; }
-    int Speed { get; set; }
     decimal SpeedMultiplier { get; set; }
 
     ArchetypeType ArchetypeType { get; set; }
@@ -29,7 +30,7 @@ public interface IArchetype
     int MaxResource { get; }
     decimal ResourceMultiplier { get; set; }
     int RecoveryRate { get; }
-    int RecoveryGrowth { get; set; }
+    decimal RecoveryGrowth { get; set; }
 
     ICollection<Skill> Skills { get; set; }
 

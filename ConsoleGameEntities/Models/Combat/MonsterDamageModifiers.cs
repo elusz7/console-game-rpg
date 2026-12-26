@@ -3,7 +3,7 @@
 namespace ConsoleGameEntities.Models.Combat;
 
 public record MonsterDamageModifiers(
-    int Defense,
-    int Resistance,
+    decimal Defense,
+    decimal Resistance,
     ElementType? Resilience,
     ElementType? Vulnerability);

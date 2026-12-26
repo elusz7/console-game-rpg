@@ -1,8 +1,9 @@
-﻿using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Items;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
+[TestClass]
 public class CoverageTests : GenerateLootTestBase
 {
         [DataTestMethod]
@@ -353,5 +354,25 @@ public class CoverageTests : GenerateLootTestBase
         Assert.IsTrue(valuables.Take(7).Sum(item => item.Value) >= 57.12M);
         Assert.AreEqual(11, loot.Count);
         Assert.IsTrue(valuables.Sum(item => item.Value) <= 71.40M);
+    }
+
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(1, 1)]
+    [DataRow(2, 2)]
+    [DataRow(3, 2)]
+    [DataRow(5, 3)]
+    [DataRow(10, 6)]
+    [DataRow(18, 11)]
+    [DataRow(int.MaxValue, 1288490189)]
+    public void CalculateMinimumLootCount_RoundsCoverageUp(int count, int expected)
+    {
+        Assert.AreEqual(expected, global::ConsoleGame.Factories.ItemFactory.CalculateMinimumLootCount(count));
+    }
+
+    [TestMethod]
+    public void CalculateMinimumLootCount_NegativeCount_Throws()
+    {
+        Assert.AreEqual("monsterCount", Assert.ThrowsException<ArgumentOutOfRangeException>(() => global::ConsoleGame.Factories.ItemFactory.CalculateMinimumLootCount(-1)).ParamName);
     }
 }

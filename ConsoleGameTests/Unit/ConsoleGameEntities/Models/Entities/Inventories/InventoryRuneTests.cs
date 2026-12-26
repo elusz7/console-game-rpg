@@ -1,4 +1,4 @@
-﻿
+
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Entities.Inventories;
@@ -149,4 +149,59 @@ public class InventoryRuneTests
         Assert.AreEqual(3, inventoryRune.Quantity);
     }
 
+    [TestMethod]
+    public void AddEquippedRune_DifferentInventoryRune_ThrowsWithoutModification()
+    {
+        var owner = CreateInventoryRune();
+        var other = CreateInventoryRune();
+        var rune = CreateEquippedRune(other);
+        Assert.ThrowsException<InventoryException>(() => owner.AddEquippedRune(rune));
+        Assert.AreEqual(3, owner.Quantity);
+        Assert.AreEqual(0, owner.EquippedRunes.Count);
+        Assert.AreEqual(3, other.Quantity);
+        Assert.AreEqual(0, other.EquippedRunes.Count);
+    }
+
+    [TestMethod]
+    public void RemoveEquippedRune_QuantityBelowEquippedCount_ThrowsWithoutModification()
+    {
+        var owner = CreateInventoryRune(quantity: 2);
+        var first = CreateEquippedRune(owner);
+        var second = CreateEquippedRune(owner);
+        owner.AddEquippedRune(first);
+        owner.AddEquippedRune(second);
+        owner.Quantity = 1;
+
+        Assert.ThrowsException<InventoryException>(() => owner.RemoveEquippedRune(first));
+        Assert.AreEqual(1, owner.Quantity);
+        CollectionAssert.AreEqual(new[] { first, second }, owner.EquippedRunes);
+    }
+
+    [TestMethod]
+    public void RemoveEquippedRune_NullRune_ThrowsWithoutModification()
+    {
+        var owner = CreateInventoryRune();
+        var existing = CreateEquippedRune(owner);
+        owner.AddEquippedRune(existing);
+
+        Assert.ThrowsException<ArgumentNullException>(() => owner.RemoveEquippedRune(null!));
+        Assert.AreEqual(3, owner.Quantity);
+        CollectionAssert.AreEqual(new[] { existing }, owner.EquippedRunes);
+    }
+
+    [TestMethod]
+    public void RemoveEquippedRune_MultipleEquippedCopies_PreservesOtherCopies()
+    {
+        var owner = CreateInventoryRune(quantity: 4);
+        var first = CreateEquippedRune(owner);
+        var second = CreateEquippedRune(owner);
+        owner.AddEquippedRune(first);
+        owner.AddEquippedRune(second);
+
+        owner.RemoveEquippedRune(first);
+
+        Assert.AreEqual(3, owner.Quantity);
+        CollectionAssert.AreEqual(new[] { second }, owner.EquippedRunes);
+        Assert.AreEqual(2, owner.GetNumberOfUnequippedCopies());
+    }
 }

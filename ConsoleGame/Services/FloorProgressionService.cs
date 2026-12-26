@@ -1,15 +1,19 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
+using ConsoleGameEntities.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
 
-public class FloorProgressionService(IFloorFactory floorFactory, ILootService lootService, ILogger<FloorProgressionService> logger)
+public class FloorProgressionService(IFloorFactory floorFactory, ILootService lootService, ILogger<FloorProgressionService> logger,
+    IMonsterScalingProfileService monsterScalingProfileService)
 {
     private readonly IFloorFactory _floorFactory = floorFactory ?? throw new ArgumentNullException(nameof(floorFactory));
     private readonly ILootService _lootService = lootService ?? throw new ArgumentNullException(nameof(lootService));
     private readonly ILogger<FloorProgressionService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly IMonsterScalingProfileService _monsterScalingProfileService =
+        monsterScalingProfileService ?? throw new ArgumentNullException(nameof(monsterScalingProfileService));
 
     public void AdvanceToNextFloor(GameSession session, bool generateRandomMap)
     {
@@ -61,9 +65,13 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         // Prepare and validate the next floor.
         var nextLevel = checked(player.Level + 1);
 
+        var profile = _monsterScalingProfileService.CreateProfileAtLevel(player, nextLevel);
+
         _logger.LogDebug("Preparing floor {NextFloorLevel} for player {PlayerName}. Current floor: {CurrentFloorLevel}", nextLevel, player.Name, currentFloor.Level);
 
-        var nextFloor = _floorFactory.CreateFloor(nextLevel, session.IsCampaign, generateRandomMap);
+        _logger.LogDebug("Monster scaling profile for floor {NextFloorLevel}. Base damage: {BaseDamage}, Expected maximum health: {MaxHealth}", nextLevel, profile.BaseDamage, profile.MaxHealth);
+
+        var nextFloor = _floorFactory.CreateFloor(nextLevel, session.IsCampaign, generateRandomMap, profile);
 
         var entrance = nextFloor.GetEntrance();
 

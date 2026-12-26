@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
@@ -246,15 +246,33 @@ public class PlayerDao(GameContext context) : IPlayerDao
     {
         ArgumentNullException.ThrowIfNull(player);
 
-        // A genuinely new player has not received a database ID.
-        if (player.Id == 0)
-        {
-            AddPlayer(player);
-            return;
-        }
-
         ArgumentOutOfRangeException.ThrowIfNegative(player.Id);
 
+        try
+        {
+            // A genuinely new player has not received a database ID.
+            if (player.Id == 0)
+            {
+                AddPlayer(player);
+                return;
+            }
+
+            SaveExistingPlayerState(player);
+        }
+        catch
+        {
+            // SaveChanges rolls back relational writes on failure, but it does
+            // not reset the in-memory change tracker. Discard the failed unit
+            // of work, including changes staged before SaveChanges was reached.
+            // Gameplay uses a detached runtime graph, so a retry can rebuild
+            // the persistence graph from the last committed database state.
+            _context.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private void SaveExistingPlayerState(Player player)
+    {
         // Load the tracked persistence representation.
         var dbPlayer = GetPlayerById(player.Id)
                        ?? throw new InvalidOperationException($"Player with ID {player.Id} could not be found.");
@@ -312,7 +330,7 @@ public class PlayerDao(GameContext context) : IPlayerDao
                 savedItem.Durability = currentItem.Durability;
                 savedItem.Weight = currentItem.Weight;
                 savedItem.RequiredLevel = currentItem.RequiredLevel;
-                savedItem.ItemType = currentItem.ItemType;
+                // ItemType is the EF Core discriminator, not an editable item property.
                 savedItem.IsCore = currentItem.IsCore;
 
                 switch (currentItem)
@@ -438,11 +456,24 @@ public class PlayerDao(GameContext context) : IPlayerDao
         // Persist the updated tracked player graph.
         UpdatePlayer(dbPlayer);
 
-        // Copy generated database IDs to newly saved runtime items.
+        // Synchronize generated identities only after a successful commit.
+        // Otherwise a failed checkpoint would leave runtime objects referring
+        // to database rows that were never saved.
         foreach (var (currentItem, savedItem) in itemPairs)
         {
             if (currentItem.Id == 0)
                 currentItem.Id = savedItem.Id;
+
+            // Read the canonical discriminator back from the tracked entity.
+            currentItem.ItemType = savedItem.ItemType;
+
+            if (currentItem is IEquippable currentEquipment &&
+                savedItem is IEquippable savedEquipment &&
+                currentEquipment.EquippedRune is { } currentRune &&
+                savedEquipment.EquippedRune is { } savedRune)
+            {
+                currentRune.Id = savedRune.Id;
+            }
         }
     }
 
@@ -482,7 +513,7 @@ public class PlayerDao(GameContext context) : IPlayerDao
         copy.Durability = source.Durability;
         copy.Weight = source.Weight;
         copy.RequiredLevel = source.RequiredLevel;
-        copy.ItemType = source.ItemType;
+        // EF Core determines ItemType from the concrete entity type when added.
         copy.IsCore = source.IsCore;
 
         CopyEquipped(source, copy);
@@ -534,7 +565,9 @@ public class PlayerDao(GameContext context) : IPlayerDao
         if (currentRune != null &&
             savedRune != null &&
             currentRune.Id > 0 &&
-            currentRune.Id == savedRune.Id)
+            currentRune.Id == savedRune.Id &&
+            currentRune.RuneId == savedRune.RuneId &&
+            currentRune.Tier == savedRune.Tier)
             return;
 
         // Remove the old equipped rune.

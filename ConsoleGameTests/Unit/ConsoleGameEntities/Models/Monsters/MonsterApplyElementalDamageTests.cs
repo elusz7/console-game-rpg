@@ -1,4 +1,6 @@
-using ConsoleGameEntities.Models.Combat;
+using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat.ActiveEffects;
+using Moq;
 using ConsoleGameEntities.Models.Monsters;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -9,7 +11,7 @@ public class MonsterApplyElementalDamageTests
 {
     private static Monster CreateMonster()
     {
-        return new Monster
+        return new Monster(new Mock<IRandomProvider>(MockBehavior.Strict).Object)
         {
             Level = 1,
             AttackPower = 10,
@@ -34,7 +36,16 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(90, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
+        Assert.AreEqual(10M, result.MitigatedDamage);
+        Assert.AreEqual(0M, result.DamagePrevented);
+        Assert.AreEqual(0M, result.DamageAmplified);
+        Assert.AreEqual(0M, result.RoundingAdjustment);
+        Assert.IsTrue(result.HasHealthAccounting);
+        Assert.AreEqual(100, result.TargetHealthBefore);
+        Assert.AreEqual(90, result.TargetHealthAfter);
+        Assert.AreEqual(10, result.ActualHealthRemoved);
+        Assert.AreEqual(0, result.Overkill);
         Assert.AreEqual(10, result.FinalDamage);
         Assert.AreEqual(ElementType.Fire, result.Element);
         Assert.IsFalse(result.TargetDied);
@@ -58,7 +69,12 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(0, ElementType.Fire);
 
         Assert.AreEqual(100, monster.CurrentHealth);
-        Assert.AreEqual(0, result.InitialDamage);
+        Assert.AreEqual(0M, result.InitialDamage);
+        Assert.AreEqual(0M, result.MitigatedDamage);
+        Assert.AreEqual(100, result.TargetHealthBefore);
+        Assert.AreEqual(100, result.TargetHealthAfter);
+        Assert.AreEqual(0, result.ActualHealthRemoved);
+        Assert.AreEqual(0, result.Overkill);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -77,7 +93,13 @@ public class MonsterApplyElementalDamageTests
 
         // Resilience reduces damage to 0
         Assert.AreEqual(100, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
+        Assert.AreEqual(0M, result.MitigatedDamage);
+        Assert.AreEqual(10M, result.DamagePrevented);
+        Assert.AreEqual(0M, result.RoundingAdjustment);
+        Assert.AreEqual(100, result.TargetHealthBefore);
+        Assert.AreEqual(100, result.TargetHealthAfter);
+        Assert.AreEqual(0, result.ActualHealthRemoved);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -92,7 +114,7 @@ public class MonsterApplyElementalDamageTests
 
         // Resilience reduces any damage to 0
         Assert.AreEqual(100, monster.CurrentHealth);
-        Assert.AreEqual(50, result.InitialDamage);
+        Assert.AreEqual(50M, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -107,7 +129,7 @@ public class MonsterApplyElementalDamageTests
 
         // Resilience reduces damage to 0
         Assert.AreEqual(100, monster.CurrentHealth);
-        Assert.AreEqual(1, result.InitialDamage);
+        Assert.AreEqual(1M, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -121,7 +143,7 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(90, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -135,7 +157,7 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(90, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -153,6 +175,10 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(0, monster.CurrentHealth);
+        Assert.AreEqual(10, result.TargetHealthBefore);
+        Assert.AreEqual(0, result.TargetHealthAfter);
+        Assert.AreEqual(10, result.ActualHealthRemoved);
+        Assert.AreEqual(0, result.Overkill);
         Assert.IsTrue(result.TargetDied);
     }
 
@@ -165,6 +191,10 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(20, ElementType.Fire);
 
         Assert.AreEqual(-10, monster.CurrentHealth);
+        Assert.AreEqual(10, result.TargetHealthBefore);
+        Assert.AreEqual(-10, result.TargetHealthAfter);
+        Assert.AreEqual(10, result.ActualHealthRemoved);
+        Assert.AreEqual(10, result.Overkill);
         Assert.IsTrue(result.TargetDied);
     }
 
@@ -314,7 +344,7 @@ public class MonsterApplyElementalDamageTests
     }
 
     [TestMethod]
-    public void ApplyElementalDamage_ActionItemShowsZeroDamage_WhenResilienceBlocks()
+    public void ApplyElementalDamage_ActionItemShowsResistance_WhenResilienceBlocks()
     {
         var monster = CreateMonster();
         monster.Name = "Orc";
@@ -323,8 +353,8 @@ public class MonsterApplyElementalDamageTests
         monster.ApplyElementalDamage(10, ElementType.Fire);
 
         var actionItem = monster.ActionItems.Values.Last();
-        // Should show 0 damage since resilience blocks it completely
-        Assert.IsTrue(actionItem.Contains("resists"), $"Expected action item to contain '0', but was: {actionItem}");
+        // Completely blocked damage logs a resistance message.
+        Assert.IsTrue(actionItem.Contains("resists"), $"Expected action item to contain 'resists', but was: {actionItem}");
     }
 
     // ---------------------------------------------------------------------------
@@ -339,7 +369,7 @@ public class MonsterApplyElementalDamageTests
 
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.AreEqual(ElementType.Fire, result.Element);
     }
@@ -351,7 +381,7 @@ public class MonsterApplyElementalDamageTests
 
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
     }
 
@@ -395,37 +425,42 @@ public class MonsterApplyElementalDamageTests
 
         // 10 * 1.5 = 15
         Assert.AreEqual(85, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(15, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
 
     [TestMethod]
-    public void ApplyElementalDamage_WithMatchingVulnerability_OddDamage_RoundsDown()
+    public void ApplyElementalDamage_WithMatchingVulnerability_OddDamage_RoundsMidpointAwayFromZero()
     {
         var monster = CreateMonster();
         monster.Vulnerability = ElementType.Fire;
 
         var result = monster.ApplyElementalDamage(7, ElementType.Fire);
 
-        // (int)(7 * 1.5) = (int)(10.5) = 10
+        // 7 * 1.5 = 10.5, rounded away from zero to 11.
         Assert.AreEqual(89, monster.CurrentHealth);
-        Assert.AreEqual(7, result.InitialDamage);
+        Assert.AreEqual(7M, result.InitialDamage);
+        Assert.AreEqual(10.5M, result.MitigatedDamage);
+        Assert.AreEqual(3.5M, result.DamageAmplified);
+        Assert.AreEqual(0.5M, result.RoundingAdjustment);
         Assert.AreEqual(11, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
 
     [TestMethod]
-    public void ApplyElementalDamage_WithMatchingVulnerability_DamageOne_ReturnsOne()
+    public void ApplyElementalDamage_WithMatchingVulnerability_DamageOne_RoundsToTwo()
     {
         var monster = CreateMonster();
         monster.Vulnerability = ElementType.Fire;
 
         var result = monster.ApplyElementalDamage(1, ElementType.Fire);
 
-        // (int)(1 * 1.5) = (int)(1.5) = 1
+        // 1 * 1.5 = 1.5, rounded away from zero to 2.
         Assert.AreEqual(98, monster.CurrentHealth);
-        Assert.AreEqual(1, result.InitialDamage);
+        Assert.AreEqual(1M, result.InitialDamage);
+        Assert.AreEqual(1.5M, result.MitigatedDamage);
+        Assert.AreEqual(0.5M, result.RoundingAdjustment);
         Assert.AreEqual(2, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -439,7 +474,7 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(90, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -453,7 +488,7 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(90, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -471,7 +506,7 @@ public class MonsterApplyElementalDamageTests
 
         var result = monster.ApplyElementalDamage(7, ElementType.Fire);
 
-        // (int)(7 * 1.5) = 10, health = 10 - 10 = 0, dies
+        // 7 * 1.5 = 10.5, rounded to 11; health = 10 - 11 = -1.
         Assert.AreEqual(-1, monster.CurrentHealth);
         Assert.AreEqual(11, result.FinalDamage);
         Assert.IsTrue(result.TargetDied);
@@ -486,7 +521,7 @@ public class MonsterApplyElementalDamageTests
 
         var result = monster.ApplyElementalDamage(4, ElementType.Fire);
 
-        // (int)(4 * 1.5) = 6, health = 5 - 6 = -1, dies
+        // 4 * 1.5 = 6, health = 5 - 6 = -1, dies.
         Assert.AreEqual(-1, monster.CurrentHealth);
         Assert.AreEqual(6, result.FinalDamage);
         Assert.IsTrue(result.TargetDied);
@@ -567,7 +602,7 @@ public class MonsterApplyElementalDamageTests
         var result = monster.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(100, monster.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -596,7 +631,7 @@ public class MonsterApplyElementalDamageTests
 
         var result = monster.ApplyElementalDamage(10, ElementType.Ice);
 
-        // Resilience is Fire (not Ice), vulnerability is Ice: (int)(10 * 1.5) = 15
+        // Resilience is Fire (not Ice), vulnerability is Ice: 10 * 1.5 = 15
         Assert.AreEqual(85, monster.CurrentHealth);
         Assert.AreEqual(15, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
@@ -631,7 +666,7 @@ public class MonsterApplyElementalDamageTests
         monster.ApplyElementalDamage(10, ElementType.Fire);
         monster.ApplyElementalDamage(10, ElementType.Fire);
 
-        // Each hit: (int)(10 * 1.5) = 15, total = 45
+        // Each hit: 10 * 1.5 = 15, total = 45.
         Assert.AreEqual(55, monster.CurrentHealth);
     }
     
@@ -662,20 +697,23 @@ public class MonsterApplyElementalDamageTests
         }
     }
     
-    [TestMethod]
-    public void ApplyElementalDamage_NegativeDamage_ThrowsWithoutChangingHealth()
+    [DataTestMethod]
+    [DataRow(-10.0)]
+    [DataRow(-0.25)]
+    public void ApplyElementalDamage_NegativeDamage_ThrowsWithoutChangingHealth(double damage)
     {
         var monster = CreateMonster();
         monster.CurrentHealth = 100;
 
         Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => monster.ApplyElementalDamage(-10, ElementType.Fire));
+            () => monster.ApplyElementalDamage((decimal)damage, ElementType.Fire));
 
         Assert.AreEqual(100, monster.CurrentHealth);
+        Assert.AreEqual(0, monster.ActionItems.Count);
     }
 
     [TestMethod]
-    public void ApplyElementalDamage_VulnerabilityOverflow_ClampsDamage()
+    public void ApplyElementalDamage_VulnerabilityExceedsIntMaxValue_ClampsFinalDamage()
     {
         var monster = CreateMonster();
         monster.CurrentHealth = 100;
@@ -685,10 +723,221 @@ public class MonsterApplyElementalDamageTests
             int.MaxValue,
             ElementType.Fire);
 
+        Assert.AreEqual((decimal)int.MaxValue, result.InitialDamage);
+        Assert.AreEqual(3221225470.5M, result.MitigatedDamage);
         Assert.AreEqual(int.MaxValue, result.FinalDamage);
+        Assert.AreEqual(-1073741823.5M, result.RoundingAdjustment);
+        Assert.AreEqual(100, result.ActualHealthRemoved);
+        Assert.AreEqual(int.MaxValue - 100, result.Overkill);
         Assert.AreEqual(
             (int)Math.Max(int.MinValue, 100L - int.MaxValue),
             monster.CurrentHealth);
+        Assert.IsTrue(result.TargetDied);
+    }
+
+    // ---------------------------------------------------------------------------
+    // Decimal damage, accounting, and validation
+    // ---------------------------------------------------------------------------
+
+    [DataTestMethod]
+    [DataRow(0.25, 0)]
+    [DataRow(0.49, 0)]
+    [DataRow(0.5, 1)]
+    [DataRow(1.49, 1)]
+    [DataRow(1.5, 2)]
+    [DataRow(7.75, 8)]
+    public void ApplyElementalDamage_FractionalDamage_RoundsOnlyAtFinalResolution(double damage, int expectedFinalDamage)
+    {
+        var monster = CreateMonster();
+        var incomingDamage = (decimal)damage;
+
+        var result = monster.ApplyElementalDamage(incomingDamage, ElementType.Fire);
+
+        Assert.AreEqual(incomingDamage, result.InitialDamage);
+        Assert.AreEqual(incomingDamage, result.MitigatedDamage);
+        Assert.AreEqual(expectedFinalDamage, result.FinalDamage);
+        Assert.AreEqual(expectedFinalDamage - incomingDamage, result.RoundingAdjustment);
+        Assert.AreEqual(100 - expectedFinalDamage, monster.CurrentHealth);
+        Assert.AreEqual(100, result.TargetHealthBefore);
+        Assert.AreEqual(monster.CurrentHealth, result.TargetHealthAfter);
+        Assert.AreEqual(expectedFinalDamage, result.ActualHealthRemoved);
+        Assert.AreEqual(0, result.Overkill);
+    }
+
+    [DataTestMethod]
+    [DataRow(0.3, 0.45, 0)]
+    [DataRow(0.4, 0.6, 1)]
+    [DataRow(7.5, 11.25, 11)]
+    public void ApplyElementalDamage_FractionalVulnerabilityDamage_PreservesMitigatedPrecision(double damage, double expectedMitigated, int expectedFinal)
+    {
+        var monster = CreateMonster();
+        monster.Vulnerability = ElementType.Fire;
+
+        var result = monster.ApplyElementalDamage((decimal)damage, ElementType.Fire);
+
+        Assert.AreEqual((decimal)damage, result.InitialDamage);
+        Assert.AreEqual((decimal)expectedMitigated, result.MitigatedDamage);
+        Assert.AreEqual(expectedFinal, result.FinalDamage);
+        Assert.AreEqual((decimal)expectedMitigated - (decimal)damage, result.DamageAmplified);
+        Assert.AreEqual(0M, result.DamagePrevented);
+        Assert.AreEqual(expectedFinal - (decimal)expectedMitigated, result.RoundingAdjustment);
+        Assert.AreEqual(100 - expectedFinal, monster.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_FractionalResilienceDamage_RecordsFullPrevention()
+    {
+        var monster = CreateMonster();
+        monster.Resilience = ElementType.Fire;
+
+        var result = monster.ApplyElementalDamage(7.75M, ElementType.Fire);
+
+        Assert.AreEqual(7.75M, result.InitialDamage);
+        Assert.AreEqual(0M, result.MitigatedDamage);
+        Assert.AreEqual(7.75M, result.DamagePrevented);
+        Assert.AreEqual(0M, result.DamageAmplified);
+        Assert.AreEqual(0M, result.RoundingAdjustment);
+        Assert.AreEqual(0, result.FinalDamage);
+        Assert.AreEqual(100, result.TargetHealthBefore);
+        Assert.AreEqual(100, result.TargetHealthAfter);
+        Assert.AreEqual(0, result.ActualHealthRemoved);
+        Assert.AreEqual(0, result.Overkill);
+        Assert.IsFalse(result.TargetDied);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_FractionalDamageRoundsToZero_LogsResistance()
+    {
+        var monster = CreateMonster();
+
+        var result = monster.ApplyElementalDamage(0.25M, ElementType.Fire);
+
+        Assert.AreEqual(0, result.FinalDamage);
+        Assert.AreEqual(0M, result.DamagePrevented);
+        Assert.AreEqual(-0.25M, result.RoundingAdjustment);
+        Assert.AreEqual(100, monster.CurrentHealth);
+        Assert.AreEqual(1, monster.ActionItems.Count);
+        Assert.IsTrue(monster.ActionItems.Values.Single().Contains("resists the Burning effect"));
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_FractionalLethalHit_RecordsRoundedOverkill()
+    {
+        var monster = CreateMonster();
+        monster.CurrentHealth = 2;
+
+        var result = monster.ApplyElementalDamage(2.5M, ElementType.Fire);
+
+        Assert.AreEqual(2.5M, result.MitigatedDamage);
+        Assert.AreEqual(3, result.FinalDamage);
+        Assert.AreEqual(2, result.TargetHealthBefore);
+        Assert.AreEqual(-1, result.TargetHealthAfter);
+        Assert.AreEqual(2, result.ActualHealthRemoved);
+        Assert.AreEqual(1, result.Overkill);
+        Assert.IsTrue(result.TargetDied);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_DirectCall_DoesNotPopulateEffectOrBossMetadata()
+    {
+        var monster = CreateMonster();
+
+        var result = monster.ApplyElementalDamage(3M, ElementType.Fire);
+
+        Assert.IsTrue(result.HasHealthAccounting);
+        Assert.IsNull(result.EffectId);
+        Assert.IsNull(result.SourceCaster);
+        Assert.IsNull(result.SourceSkill);
+        Assert.IsNull(result.SourceRune);
+        Assert.IsNull(result.RemainingDurationBefore);
+        Assert.IsNull(result.RemainingDurationAfter);
+        Assert.IsNull(result.BossPhaseBefore);
+        Assert.IsNull(result.BossPhaseAfter);
+        Assert.IsFalse(result.BossPhaseTransitioned);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_IgnoresNormalMitigationDodgeAndBlindedBonus()
+    {
+        var monster = CreateMonster();
+        monster.DefensePower = 500M;
+        monster.Resistance = 500M;
+        monster.DodgeChance = 1M;
+        monster.AggressionLevel = 100M;
+
+        var blinded = new ActiveEffect(ActiveEffectType.ElementalStatus,
+            new ElementalStatusEffectKey(ElementalStatusEffectType.Blinded), 20M, 3);
+        monster.ActiveEffectManager.Register(blinded);
+
+        // The strict random provider also verifies that no dodge roll is requested.
+        var result = monster.ApplyElementalDamage(10M, ElementType.Fire);
+
+        Assert.AreEqual(10M, result.MitigatedDamage);
+        Assert.AreEqual(10, result.FinalDamage);
+        Assert.AreEqual(90, monster.CurrentHealth);
+        Assert.AreEqual(100, monster.MaxHealth);
+        Assert.AreEqual(3, blinded.RemainingDuration);
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+    }
+
+    [DataTestMethod]
+    [DataRow(0.0)]
+    [DataRow(10.0)]
+    public void ApplyElementalDamage_InvalidElement_ThrowsWithoutChangingState(double damage)
+    {
+        var monster = CreateMonster();
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            monster.ApplyElementalDamage((decimal)damage, (ElementType)999));
+
+        Assert.AreEqual(100, monster.CurrentHealth);
+        Assert.AreEqual(0, monster.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_DecimalOverflowWithVulnerability_DoesNotModifyState()
+    {
+        var monster = CreateMonster();
+        monster.Vulnerability = ElementType.Fire;
+
+        Assert.ThrowsException<OverflowException>(() =>
+            monster.ApplyElementalDamage(decimal.MaxValue, ElementType.Fire));
+
+        Assert.AreEqual(100, monster.CurrentHealth);
+        Assert.AreEqual(0, monster.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_ResilienceOverridesVulnerability_EvenAtMaximumDecimalDamage()
+    {
+        var monster = CreateMonster();
+        monster.Resilience = ElementType.Fire;
+        monster.Vulnerability = ElementType.Fire;
+
+        var result = monster.ApplyElementalDamage(decimal.MaxValue, ElementType.Fire);
+
+        Assert.AreEqual(decimal.MaxValue, result.InitialDamage);
+        Assert.AreEqual(0M, result.MitigatedDamage);
+        Assert.AreEqual(decimal.MaxValue, result.DamagePrevented);
+        Assert.AreEqual(0, result.FinalDamage);
+        Assert.AreEqual(100, monster.CurrentHealth);
+        Assert.IsFalse(result.TargetDied);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_HealthUnderflow_ClampsToIntMinValue()
+    {
+        var monster = CreateMonster();
+        monster.CurrentHealth = int.MinValue + 5;
+
+        var result = monster.ApplyElementalDamage(10M, ElementType.Fire);
+
+        Assert.AreEqual(10, result.FinalDamage);
+        Assert.AreEqual(int.MinValue + 5, result.TargetHealthBefore);
+        Assert.AreEqual(int.MinValue, result.TargetHealthAfter);
+        Assert.AreEqual(int.MinValue, monster.CurrentHealth);
+        Assert.AreEqual(0, result.ActualHealthRemoved);
+        Assert.AreEqual(10, result.Overkill);
         Assert.IsTrue(result.TargetDied);
     }
 }

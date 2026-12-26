@@ -1,7 +1,7 @@
-﻿using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Entities;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
@@ -9,54 +9,83 @@ public class BossStrategy(IMonsterSkillSelector skillSelector, IRandomProvider r
 {
     private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
+    protected override decimal BasicAttackMultiplier => 1.0M;
+
+    private static readonly StatType[] SupportStats =
+    [
+        .. Enum.GetValues<StatType>()
+            .Where(stat => stat != StatType.Health)
+    ];
+
     public BossStrategy(IMonsterSkillSelector skillSelector) : this(skillSelector, new RandomProvider())
     {
     }
 
-    public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var monster = context.Caster;
+        var target = context.Target;
+
         ArgumentNullException.ThrowIfNull(monster);
         ArgumentNullException.ThrowIfNull(target);
-        
-        var strongestBossSkill = SkillSelector.GetStrongestBossSkill(monster);
 
-        if (strongestBossSkill != null)
+        var bossSkill = SkillSelector.GetStrongestBossSkill(monster, target);
+
+        if (bossSkill is { IsReady: true })
+            return ExecuteDamageSkill(bossSkill, monster, target);
+
+        var ultimateSkill = SkillSelector.GetUltimateSkill(monster, target);
+
+        if (ultimateSkill is { IsReady: true })
+            return ExecuteDamageSkill(ultimateSkill, monster, target);
+
+        return TryHeal(monster, target, 0.30M)
+               ?? TryAllyHeal(context, 0.60M)
+               ?? TryRandomSupport(context)
+               ?? TryDamageSkill(monster, target)
+               ?? TryHeal(monster, target, 0.65M)
+               ?? monster.MakeBasicAttack(target, GetBasicAttackMultiplier(monster));
+    }
+
+    private AttackResolutionResult? TryRandomSupport(MonsterCombatContext context)
+    {
+        var monster = context.Caster;
+        var target = context.Target;
+
+        var candidates = new List<SupportSkillSelection>();
+
+        foreach (var stat in SupportStats)
         {
-            var skillResult = strongestBossSkill.Activate(monster, target);
-            
-            if (skillResult.AttackResults.Count != 1)
-                throw new InvalidOperationException(
-                    "Monster damage skills must produce exactly one attack result."); //this shouldn't ever throw because of all the target validation
-            
-            var attackAction = skillResult.AttackResults[0];
+            var buff = SkillSelector.GetBuffSkill(monster, stat);
 
-            return attackAction with { SkillResult = skillResult };
+            if (buff != null)
+                candidates.Add(new SupportSkillSelection(buff, [monster], 0));
+
+            var debuff = SkillSelector.GetDebuffSkill(monster, target, stat);
+
+            if (debuff != null)
+                candidates.Add(new SupportSkillSelection(debuff, [target], 0));
+
+            var allyBuff = SkillSelector.GetAllyBuffSkill(context, stat);
+
+            if (allyBuff != null)
+                candidates.Add(allyBuff);
         }
 
-        var supportSkills = SkillSelector.GetSupportSkills(monster);
+        if (candidates.Count == 0)
+            return null;
 
-        if (supportSkills.Count > 0)
+        var selection = candidates[_random.Next(candidates.Count)];
+
+        return selection.Skill.TargetType switch
         {
-            var randomSkill = supportSkills[_random.Next(supportSkills.Count)];
-            var skillResult = randomSkill.Activate(monster, target);
-            return monster.MakeBasicAttack(target) with {SkillResult = skillResult };
-        }
+            TargetType.Self or TargetType.SingleEnemy => ExecuteSupportSkill(selection.Skill, monster, target),
 
-        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
+            TargetType.SingleAlly or TargetType.AllAllies => ExecuteAllySupportSkill(selection, context),
 
-        if (damageSkill != null)
-        {
-            var skillResult = damageSkill.Activate(monster, target);
-            
-            if (skillResult.AttackResults.Count != 1)
-                throw new InvalidOperationException(
-                    "Monster damage skills must produce exactly one attack result."); //this shouldn't ever throw because of all the target validation
-            
-            var attackAction = skillResult.AttackResults[0];
-
-            return attackAction with { SkillResult = skillResult };
-        }
-
-        return monster.MakeBasicAttack(target);
+            _ => throw new InvalidOperationException("Unsupported boss support target.")
+        };
     }
 }

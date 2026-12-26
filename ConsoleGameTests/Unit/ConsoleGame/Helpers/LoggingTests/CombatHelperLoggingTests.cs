@@ -10,8 +10,10 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -48,7 +50,7 @@ public class CombatHelperLoggingTests
         _logger.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(true);
         _choices.Clear();
         _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Returns(() => _choices.Dequeue());
-        _input.Setup(i => i.ReadString(It.IsAny<string>(), It.IsAny<string[]>())).Returns("n");
+        _input.Setup(i => i.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("n");
         _equipmentHelper = new EquipmentHelper(
             _input.Object,
             _output.Object, NullLogger<EquipmentHelper>.Instance);
@@ -59,7 +61,7 @@ public class CombatHelperLoggingTests
         _display = new CombatDisplayHelper(new CombatActionDisplayHelper(_output.Object), new CombatMenuDisplayHelper(_output.Object));
         _skills = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
         _helper = new CombatHelper(_input.Object, _output.Object, _itemHelper, _round, _display, _skills, _logger.Object);
-        _player = new Player(RandomProvider(0.99)) { Name = "Hero", Level = 1, MaxHealth = 100, CurrentHealth = 100, Archetype = new Archetype(100, 0) { Name = "Warrior", ResourceName = "Energy", Speed = 10, ArchetypeType = ArchetypeType.Martial, Skills = [] } };
+        _player = new Player(RandomProvider(0.99)) { Name = "Hero", Level = 1, MaxHealth = 100, CurrentHealth = 100, Archetype = new Archetype(100, 0) { Name = "Warrior", ResourceName = "Energy", Speed = 10, MagicBonus = 50M, ArchetypeType = ArchetypeType.Martial, Skills = [] } };
         _player.Inventory = new Inventory { Player = _player, Items = [], Runes = [], Ingredients = [], Capacity = 100 };
     }
 
@@ -76,12 +78,25 @@ public class CombatHelperLoggingTests
         public int Attacks { get; private set; }
         public int EndAfter { get; init; } = 1;
         public bool KillPlayer { get; init; }
-        public override AttackResolutionResult Attack(IPlayer target)
+
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
+            ArgumentNullException.ThrowIfNull(target);
+            ArgumentNullException.ThrowIfNull(allies);
+
             Attacks++;
-            if (KillPlayer) target.CurrentHealth = 0;
-            if (Attacks >= EndAfter) CurrentHealth = 0;
-            return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, KillPlayer);
+
+            if (KillPlayer)
+            {
+                var damage = target.CurrentHealth;
+                target.CurrentHealth = 0;
+                return new AttackResolutionResult(damage, damage, DamageType.Martial, 0, 0, null, false, false) { TargetDied = true };
+            }
+
+            if (Attacks >= EndAfter)
+                CurrentHealth = 0;
+
+            return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
         }
     }
 
@@ -91,20 +106,23 @@ public class CombatHelperLoggingTests
     {
         foreach (var choice in choices) _choices.Enqueue(choice);
         _helper.CombatRunner(_player, monsters);
+        Assert.AreEqual(0, _choices.Count, "All scripted menu choices should be consumed.");
     }
 
-    private void EquipWeapon()
+    private Weapon EquipWeapon()
     {
-        var weapon = new Weapon { Name = "Sword", RequiredLevel = 1, AttackPower = 20, DamageType = DamageType.Martial, Durability = 50, Inventory = _player.Inventory };
+        var weapon = new Weapon(RandomProvider(0.99)) { Name = "Sword", RequiredLevel = 1, AttackPower = 20, DamageType = DamageType.Martial, Durability = Item.MAX_DURABILITY, Inventory = _player.Inventory };
         _player.Inventory.Items.Add(weapon);
         _player.Equip(weapon);
+        return weapon;
     }
 
-    private void AddSkill(TargetType target = TargetType.SingleEnemy)
+    private MagicSkill AddSkill(TargetType target = TargetType.SingleEnemy)
     {
         var skill = new MagicSkill { Name = "Fireball", Description = "Test spell", RequiredLevel = 1, Power = 20, Cost = 10, Cooldown = 2, TargetType = target, SkillCategory = SkillCategory.Basic, DamageType = DamageType.Magical };
         skill.InitializeSkill(1);
         _player.Archetype.Skills.Add(skill);
+        return skill;
     }
 
     // Force failures after the menu has accepted an otherwise usable skill.
@@ -120,15 +138,16 @@ public class CombatHelperLoggingTests
         _player.Archetype.Skills.Add(skill);
     }
 
-    private void AddPotion(ConsumableType type = ConsumableType.Health)
+    private Consumable AddPotion(ConsumableType type = ConsumableType.Health, int durability = 1)
     {
-        var potion = new Consumable { Name = "Potion", RequiredLevel = 1, Power = 20, Durability = 1, ConsumableType = type, Inventory = _player.Inventory };
+        var potion = new Consumable { Name = "Potion", RequiredLevel = 1, Power = 20, Durability = durability, ConsumableType = type, Inventory = _player.Inventory };
         _player.Inventory.Items.Add(potion);
-        _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string>())).Returns(potion);
+        _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(potion);
+        return potion;
     }
 
     private void SelectMonster(Monster? monster) => _input.Setup(i => i.Selector(It.IsAny<List<Monster>>(), It.IsAny<Func<Monster, string>>(), It.IsAny<string>(), It.IsAny<Func<Monster, ConsoleColor>>())).Returns(monster);
-    private void FollowUpYes() => _input.Setup(i => i.ReadString(It.IsAny<string>(), It.IsAny<string[]>())).Returns("y");
+    private void FollowUpYes() => _input.Setup(i => i.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("y");
     private static void AddDot(ITargetable target, int power) => target.ActiveEffectManager.Register(new ActiveEffect(ActiveEffectType.ElementalDamageOverTime, new ElementalDamageOverTimeEffectKey(ElementType.Fire), power, 3));
 
     private sealed record LogEntry(LogLevel Level, Dictionary<string, object?> Properties, Exception? Exception)
@@ -307,7 +326,7 @@ public class CombatHelperLoggingTests
     public void CombatRunner_Victory_LogsEncounterVictory()
     {
         Run([CreateMonster()], 3);
-        AssertLog(LogLevel.Information, Victory, ("RoundCount", 1), ("DefeatedMonsterCount", 1), ("CurrentHealth", 100));
+        AssertLog(LogLevel.Information, Victory, ("RoundCount", 1), ("DefeatedMonsterCount", 1), ("CurrentHealth", 100), ("CurrentResource", 100));
         NoLog(Defeat);
     }
 
@@ -315,7 +334,7 @@ public class CombatHelperLoggingTests
     public void CombatRunner_PlayerDefeated_LogsEncounterDefeat()
     {
         Run([CreateMonster(lethal: true)], 3);
-        AssertLog(LogLevel.Information, Defeat, ("RoundCount", 1), ("CurrentHealth", 0));
+        AssertLog(LogLevel.Information, Defeat, ("RoundCount", 1), ("CurrentHealth", 0), ("LivingMonsterCount", 1));
         NoLog(Victory);
     }
 
@@ -323,7 +342,9 @@ public class CombatHelperLoggingTests
     public void CombatRunner_NoLivingMonsters_DoesNotLogRoundStart()
     {
         Run([CreateMonster(health: 0)]);
-        NoLog(Round);
+        NoLog(Round, Dot, Option, ActionResult, Consumed, Defeat);
+        AssertLog(LogLevel.Information, Victory, ("RoundCount", 0), ("DefeatedMonsterCount", 1), ("CurrentHealth", 100), ("CurrentResource", 100));
+        AssertLog(LogLevel.Debug, Cleanup, ("MonsterCount", 1));
     }
 
     [TestMethod]
@@ -380,7 +401,7 @@ public class CombatHelperLoggingTests
     public void CombatRunner_TraceEnabled_LogsMonsterCombatStatistics()
     {
         Run([CreateMonster()], 3);
-        AssertLog(LogLevel.Trace, Stats, ("MonsterName", "Goblin"), ("CurrentHealth", 100), ("MaxHealth", 100), ("AttackPower", 20), ("DefensePower", 0), ("Resistance", 0));
+        AssertLog(LogLevel.Trace, Stats, ("MonsterName", "Goblin"), ("CurrentHealth", 100), ("MaxHealth", 100), ("DamageType", DamageType.Martial), ("AttackPower", 20M), ("DefensePower", 0M), ("Resistance", 0M));
     }
 
     [TestMethod]
@@ -407,6 +428,9 @@ public class CombatHelperLoggingTests
         AddDot(_player, 10);
         Run([CreateMonster()]);
         AssertLog(LogLevel.Debug, DotDeath, ("PlayerName", "Hero"));
+        AssertLog(LogLevel.Trace, Dot, ("HealthBefore", 5), ("HealthAfter", -5), ("TargetDied", true));
+        AssertLog(LogLevel.Information, Defeat, ("CurrentHealth", -5), ("LivingMonsterCount", 1));
+        AssertOrder(Dot, DotDeath, Defeat, Cleanup);
     }
 
     [TestMethod]
@@ -468,7 +492,9 @@ public class CombatHelperLoggingTests
     {
         EquipWeapon();
         Run([CreateMonster()], 1);
-        AssertLog(LogLevel.Debug, AttackDone, ("StandardDamage", 20), ("ElementalDamage", 0), ("IsDodged", false), ("CurrentHealth", 80));
+        AssertLog(LogLevel.Debug, AttackDone, ("StandardDamage", 20), ("ElementalDamage", 0), ("IsDodged", false), ("TargetDied", false), ("CurrentHealth", 80));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "AttackAction"), ("TurnConsumed", true), ("DeadTargetCount", 0));
+        NoLog(DeathCleanup);
     }
 
     [TestMethod]
@@ -476,7 +502,10 @@ public class CombatHelperLoggingTests
     {
         EquipWeapon();
         Run([CreateMonster(roll: 0.0)], 1);
-        AssertLog(LogLevel.Debug, AttackDone, ("IsDodged", true), ("StandardDamage", 0), ("CurrentHealth", 100));
+        AssertLog(LogLevel.Debug, AttackDone, ("IsDodged", true), ("StandardDamage", 0), ("ElementalDamage", 0), ("TargetDied", false), ("CurrentHealth", 100));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "AttackAction"), ("TurnConsumed", true), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "AttackAction"));
+        NoLog(DeathCleanup);
     }
 
     [TestMethod]
@@ -485,7 +514,8 @@ public class CombatHelperLoggingTests
         EquipWeapon();
         var monster = CreateMonster(health: 10);
         Run([monster], 1);
-        AssertLog(LogLevel.Debug, AttackDone, ("TargetDied", true));
+        AssertLog(LogLevel.Debug, AttackDone, ("TargetDied", true), ("StandardDamage", 20), ("CurrentHealth", -10));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "AttackAction"), ("TurnConsumed", true), ("DeadTargetCount", 1));
         Assert.AreEqual(0, monster.Attacks);
     }
 
@@ -495,6 +525,7 @@ public class CombatHelperLoggingTests
         EquipWeapon();
         Run([CreateMonster(health: 10)], 1);
         AssertLog(LogLevel.Debug, DeathCleanup, ("MonsterName", "Goblin"), ("ActionType", "AttackAction"));
+        AssertOrder(AttackDone, ActionResult, DeathCleanup, Consumed, Victory, Cleanup);
     }
 
     [TestMethod]
@@ -554,7 +585,7 @@ public class CombatHelperLoggingTests
     {
         AddSkill();
         Run([CreateMonster()], 2, 1);
-        AssertLog(LogLevel.Debug, SkillStart, ("SkillName", "Fireball"), ("ResourceBefore", 100));
+        AssertLog(LogLevel.Debug, SkillStart, ("SkillName", "Fireball"), ("SkillCategory", SkillCategory.Basic), ("TargetType", TargetType.SingleEnemy), ("ResourceBefore", 100));
     }
 
     [TestMethod]
@@ -562,7 +593,9 @@ public class CombatHelperLoggingTests
     {
         AddSkill();
         Run([CreateMonster()], 2, 1);
-        AssertLog(LogLevel.Debug, SkillDone, ("ResourceBefore", 100), ("ResourceAfter", 90), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Debug, SkillDone, ("SkillName", "Fireball"), ("ResourceBefore", 100), ("ResourceAfter", 90), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", true), ("DeadTargetCount", 0));
+        NoLog(FollowOffer, DeathCleanup);
     }
 
     [TestMethod]
@@ -574,7 +607,10 @@ public class CombatHelperLoggingTests
         var log = AssertLog(LogLevel.Debug, SkillReject, ("SkillName", "Fireball"), ("ExceptionType", expected.GetType().Name), ("Reason", expected.Message));
         Assert.AreSame(expected, log.Exception);
         NoLog(SkillDone);
-        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false), ("DeadTargetCount", 0));
+        Assert.AreEqual(1, Count(Consumed));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+        Assert.AreEqual(100, _player.Archetype.CurrentResource);
     }
 
     [TestMethod]
@@ -586,7 +622,10 @@ public class CombatHelperLoggingTests
         var log = AssertLog(LogLevel.Debug, SkillReject, ("SkillName", "Fireball"), ("ExceptionType", expected.GetType().Name), ("Reason", expected.Message));
         Assert.AreSame(expected, log.Exception);
         NoLog(SkillDone);
-        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false), ("DeadTargetCount", 0));
+        Assert.AreEqual(1, Count(Consumed));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+        Assert.AreEqual(100, _player.Archetype.CurrentResource);
     }
 
     [TestMethod]
@@ -598,7 +637,10 @@ public class CombatHelperLoggingTests
         var log = AssertLog(LogLevel.Debug, SkillReject, ("SkillName", "Fireball"), ("ExceptionType", expected.GetType().Name), ("Reason", expected.Message));
         Assert.AreSame(expected, log.Exception);
         NoLog(SkillDone);
-        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false), ("DeadTargetCount", 0));
+        Assert.AreEqual(1, Count(Consumed));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+        Assert.AreEqual(100, _player.Archetype.CurrentResource);
     }
 
     [TestMethod]
@@ -610,7 +652,10 @@ public class CombatHelperLoggingTests
         var log = AssertLog(LogLevel.Warning, SkillWarning, ("SkillName", "Fireball"));
         Assert.AreSame(expected, log.Exception);
         NoLog(SkillDone);
-        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false), ("DeadTargetCount", 0));
+        Assert.AreEqual(1, Count(Consumed));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+        Assert.AreEqual(100, _player.Archetype.CurrentResource);
     }
 
     [TestMethod]
@@ -622,16 +667,27 @@ public class CombatHelperLoggingTests
         var log = AssertLog(LogLevel.Warning, SkillWarning, ("SkillName", "Fireball"));
         Assert.AreSame(expected, log.Exception);
         NoLog(SkillDone);
-        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", false), ("DeadTargetCount", 0));
+        Assert.AreEqual(1, Count(Consumed));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+        Assert.AreEqual(100, _player.Archetype.CurrentResource);
     }
 
     [TestMethod]
     public void CombatRunner_SkillKillsMultipleMonsters_LogsDeathCount()
     {
         AddSkill(TargetType.AllEnemies);
-        Run([CreateMonster(health: 10), CreateMonster("Orc", health: 10)], 2, 1);
+        var first = CreateMonster(health: 10);
+        var second = CreateMonster("Orc", health: 10);
+        Run([first, second], 2, 1);
         AssertLog(LogLevel.Debug, SkillDone, ("DeadTargetCount", 2));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", true), ("DeadTargetCount", 2));
+        AssertLog(LogLevel.Debug, DeathCleanup, ("MonsterName", first.Name), ("ActionType", "UseSkillAction"));
+        AssertLog(LogLevel.Debug, DeathCleanup, ("MonsterName", second.Name), ("ActionType", "UseSkillAction"));
         Assert.AreEqual(2, Count(DeathCleanup));
+        Assert.AreEqual(0, first.Attacks);
+        Assert.AreEqual(0, second.Attacks);
+        AssertOrder(SkillDone, ActionResult, DeathCleanup, DeathCleanup, Consumed, Victory, Cleanup);
     }
 
     [TestMethod]
@@ -640,26 +696,35 @@ public class CombatHelperLoggingTests
         _player.CurrentHealth = 70;
         AddPotion();
         Run([CreateMonster()], 3);
-        AssertLog(LogLevel.Debug, PotionDone, ("HealthBefore", 70), ("HealthAfter", 90));
+        AssertLog(LogLevel.Debug, PotionDone, ("HealthBefore", 70), ("HealthAfter", 90), ("ResourceBefore", 100), ("ResourceAfter", 100));
     }
 
     [TestMethod]
     public void CombatRunner_ConsumableUsed_LogsResourceChanges()
     {
         AddPotion(ConsumableType.Resource);
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Returns(() => { _player.Archetype.UseResource(40); return 3; });
+        var reads = 0;
+        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Returns(() =>
+        {
+            Assert.AreEqual(0, reads++, "The successful consumable should consume the turn.");
+            _player.Archetype.UseResource(40);
+            return 3;
+        });
         Run([CreateMonster()]);
-        AssertLog(LogLevel.Debug, PotionDone, ("ResourceBefore", 60), ("ResourceAfter", 80));
+        AssertLog(LogLevel.Debug, PotionDone, ("HealthBefore", 100), ("HealthAfter", 100), ("ResourceBefore", 60), ("ResourceAfter", 80));
     }
 
     [TestMethod]
     public void CombatRunner_ConsumableCancelled_LogsUnsuccessfulUsage()
     {
         AddPotion();
-        _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string>())).Returns((Item?)null);
+        _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns((Item?)null);
         Run([CreateMonster()], 3, 4);
         AssertLog(LogLevel.Debug, PotionReject);
-        NoLog(PotionDone, FollowOffer);
+        NoLog(PotionDone, FollowOffer, FollowDone);
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseConsumableAction"), ("TurnConsumed", false), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+        Assert.AreEqual(1, Count(Consumed));
     }
 
     [TestMethod]
@@ -700,7 +765,9 @@ public class CombatHelperLoggingTests
         Run([CreateMonster(), CreateMonster("Orc")], 3);
         AssertLog(LogLevel.Trace, FollowCancel);
         AssertLog(LogLevel.Trace, FollowDone, ("TurnConsumed", false), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseConsumableAction"), ("TurnConsumed", true), ("DeadTargetCount", 0));
         AssertLog(LogLevel.Trace, Consumed, ("ActionType", "UseConsumableAction"));
+        Assert.AreEqual(1, Count(Consumed));
     }
 
     [TestMethod]
@@ -711,6 +778,9 @@ public class CombatHelperLoggingTests
         FollowUpYes();
         Run([CreateMonster(health: 10)], 3);
         AssertLog(LogLevel.Debug, DeathCleanup, ("MonsterName", "Goblin"), ("ActionType", "UseConsumableAction"));
+        AssertLog(LogLevel.Trace, FollowDone, ("TurnConsumed", true), ("DeadTargetCount", 1));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseConsumableAction"), ("TurnConsumed", true), ("DeadTargetCount", 1));
+        AssertOrder(PotionDone, FollowOffer, AttackDone, FollowDone, ActionResult, DeathCleanup, Consumed);
     }
 
     [TestMethod]
@@ -752,5 +822,172 @@ public class CombatHelperLoggingTests
     {
         Run([CreateMonster(rounds: 2)], 3, 3);
         Assert.AreEqual(1, Count(Cleanup));
+    }
+
+    private void AddHealingSkill()
+    {
+        var skill = new SupportSkill { Name = "Heal", RequiredLevel = 1, Power = 20, Cost = 10, Cooldown = 3, Duration = 0, TargetType = TargetType.Self, SkillCategory = SkillCategory.Support, StatAffected = StatType.Health, SupportEffect = SupportEffectType.Boost };
+        skill.InitializeSkill(1);
+        _player.Archetype.Skills.Add(skill);
+    }
+
+    [TestMethod]
+    public void CombatRunner_TraceEnabled_LogsEffectiveDecimalStatsAfterElementalModifiers()
+    {
+        var monster = CreateMonster();
+        monster.AttackPower = 20.25M;
+        monster.DefensePower = 7.75M;
+        monster.Resistance = 4.50M;
+        monster.ActiveEffectManager.Register(new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Charred), 2.50M, 2));
+        monster.ActiveEffectManager.Register(new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Shocked), 1.25M, 2));
+
+        Run([monster], 3);
+
+        AssertLog(LogLevel.Trace, Stats, ("MonsterName", monster.Name), ("AttackPower", 20.25M), ("DefensePower", 5.25M), ("Resistance", 3.25M));
+    }
+
+    [TestMethod]
+    public void CombatRunner_ElementalWeaponAttack_LogsActualStandardAndMitigatedElementalDamage()
+    {
+        var weapon = EquipWeapon();
+        var rune = new WeaponRune { Name = "Fire", Element = ElementType.Fire, Power = 5, Rarity = RarityLevel.Common, Duration = 3 };
+        var inventoryRune = new InventoryRune { Rune = rune, Tier = 2, Quantity = 1 };
+        weapon.EquipRune(new EquippedRune { InventoryRune = inventoryRune, Tier = 2 });
+        var monster = CreateMonster();
+        monster.Resilience = ElementType.Fire;
+
+        Run([monster], 1);
+
+        AssertLog(LogLevel.Debug, AttackDone, ("MonsterName", monster.Name), ("StandardDamage", 20), ("ElementalDamage", 5), ("CurrentHealth", 75), ("IsDodged", false), ("TargetDied", false));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "AttackAction"), ("TurnConsumed", true), ("DeadTargetCount", 0));
+        NoLog(DeathCleanup);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SkillOnCooldown_LogsWaitingAndNoUsableSkills()
+    {
+        var skill = AddSkill();
+        skill.ElapsedTime = 0;
+
+        Run([CreateMonster()], 2, 3);
+
+        AssertLog(LogLevel.Trace, Availability, ("UsableSkillCount", 0), ("WaitingSkillCount", 1), ("CurrentResource", 100));
+        AssertLog(LogLevel.Debug, NoSkills, ("WaitingSkillCount", 1));
+        NoLog(SkillSelected, SkillStart, SkillDone, SkillReject, SkillWarning);
+        Assert.AreEqual(1, Count(Consumed));
+        AssertOrder(Availability, NoSkills, Unavailable, Skip, ActionResult, Consumed);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SkillAboveMaximumResource_LogsNoUsableOrWaitingSkills()
+    {
+        AddSkill().Cost = 101;
+
+        Run([CreateMonster()], 2, 3);
+
+        AssertLog(LogLevel.Trace, Availability, ("UsableSkillCount", 0), ("WaitingSkillCount", 0), ("CurrentResource", 100));
+        AssertLog(LogLevel.Debug, NoSkills, ("WaitingSkillCount", 0));
+        NoLog(SkillSelected, SkillStart, SkillDone, SkillReject, SkillWarning);
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+    }
+
+    [TestMethod]
+    public void CombatRunner_AllEnemySkillWithSurvivor_LogsOnlyActualDefeatedTargets()
+    {
+        AddSkill(TargetType.AllEnemies);
+        var first = CreateMonster("First", health: 1);
+        var survivor = CreateMonster("Survivor");
+        var third = CreateMonster("Third", health: 1);
+
+        Run([first, survivor, third], 2, 1);
+
+        AssertLog(LogLevel.Debug, SkillDone, ("DeadTargetCount", 2), ("ResourceBefore", 100), ("ResourceAfter", 90));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", true), ("DeadTargetCount", 2));
+        AssertLog(LogLevel.Debug, DeathCleanup, ("MonsterName", first.Name), ("ActionType", "UseSkillAction"));
+        AssertLog(LogLevel.Debug, DeathCleanup, ("MonsterName", third.Name), ("ActionType", "UseSkillAction"));
+        Assert.AreEqual(2, Count(DeathCleanup));
+        AssertLog(LogLevel.Trace, Stats, ("MonsterName", survivor.Name), ("CurrentHealth", 90));
+        AssertOrder(SkillDone, ActionResult, DeathCleanup, DeathCleanup, Consumed, Stats, Victory, Cleanup);
+        Assert.AreEqual(0, first.Attacks);
+        Assert.AreEqual(1, survivor.Attacks);
+        Assert.AreEqual(0, third.Attacks);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportSkillFollowUpDeclined_LogsSuccessfulTurn()
+    {
+        _player.CurrentHealth = 50;
+        AddHealingSkill();
+
+        Run([CreateMonster()], 2, 1);
+
+        AssertLog(LogLevel.Debug, SkillStart, ("SkillName", "Heal"), ("SkillCategory", SkillCategory.Support), ("TargetType", TargetType.Self));
+        AssertLog(LogLevel.Debug, SkillDone, ("ResourceBefore", 100), ("ResourceAfter", 90), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, FollowOffer, ("FollowUpAccepted", false), ("TargetCount", 1));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", true), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "UseSkillAction"));
+        Assert.AreEqual(70, _player.CurrentHealth);
+        Assert.AreEqual(1, Count(Consumed));
+        NoLog(FollowDone, AttackStart, DeathCleanup);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportSkillFollowUpKillsMonster_LogsActionDeathAndCleanup()
+    {
+        _player.CurrentHealth = 50;
+        AddHealingSkill();
+        EquipWeapon();
+        FollowUpYes();
+        var monster = CreateMonster(health: 10);
+
+        Run([monster], 2, 1);
+
+        AssertLog(LogLevel.Debug, SkillDone, ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, FollowOffer, ("FollowUpAccepted", true), ("TargetCount", 1));
+        AssertLog(LogLevel.Debug, AttackDone, ("TargetDied", true));
+        AssertLog(LogLevel.Trace, FollowDone, ("TurnConsumed", true), ("DeadTargetCount", 1));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", true), ("DeadTargetCount", 1));
+        AssertLog(LogLevel.Debug, DeathCleanup, ("MonsterName", monster.Name), ("ActionType", "UseSkillAction"));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "UseSkillAction"));
+        Assert.AreEqual(0, monster.Attacks);
+        AssertOrder(SkillDone, FollowOffer, AttackDone, FollowDone, ActionResult, DeathCleanup, Consumed, Victory, Cleanup);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportSkillFollowUpEquipmentFailure_LogsSuccessfulSkillAndFailedAttack()
+    {
+        _player.CurrentHealth = 50;
+        AddHealingSkill();
+        FollowUpYes();
+
+        Run([CreateMonster()], 2, 1);
+
+        AssertLog(LogLevel.Debug, SkillDone, ("DeadTargetCount", 0));
+        var rejection = AssertLog(LogLevel.Debug, EquipmentReject, ("PlayerName", "Hero"));
+        Assert.IsInstanceOfType(rejection.Exception, typeof(EquipmentException));
+        AssertLog(LogLevel.Trace, FollowDone, ("TurnConsumed", false), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseSkillAction"), ("TurnConsumed", true), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "UseSkillAction"));
+        Assert.AreEqual(1, Count(Consumed));
+        Assert.AreEqual(70, _player.CurrentHealth);
+        NoLog(AttackDone, SkillReject, SkillWarning, DeathCleanup);
+    }
+
+    [TestMethod]
+    public void CombatRunner_ExhaustedConsumable_LogsFailureWithoutFollowUpOrConsumption()
+    {
+        var potion = AddPotion(durability: 0);
+        _player.CurrentHealth = 50;
+
+        Run([CreateMonster()], 3, 4);
+
+        AssertLog(LogLevel.Debug, PotionReject, ("PlayerName", "Hero"));
+        AssertLog(LogLevel.Trace, ActionResult, ("ActionType", "UseConsumableAction"), ("TurnConsumed", false), ("DeadTargetCount", 0));
+        AssertLog(LogLevel.Trace, Consumed, ("ActionType", "SkipTurnAction"));
+        Assert.AreEqual(1, Count(Consumed));
+        Assert.AreEqual(50, _player.CurrentHealth);
+        Assert.AreEqual(0, potion.Durability);
+        Assert.IsTrue(_player.Inventory.Items.Contains(potion));
+        NoLog(PotionDone, FollowOffer, FollowDone, DeathCleanup);
     }
 }

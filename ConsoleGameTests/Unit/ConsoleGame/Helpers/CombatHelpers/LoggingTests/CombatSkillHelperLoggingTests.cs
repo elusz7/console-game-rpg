@@ -341,4 +341,270 @@ public class CombatSkillHelperLoggingTests
         AssertSkills(result, [regular1, regular2, ultimate1, ultimate2], [waitingRegular, waitingUltimate]);
         Summary(4, 2, 0, 0);
     }
+
+    // Log-level guards and the allocation-free single-skill query
+
+    private int LogCount(LogLevel level)
+        => _loggerMock.Invocations.Count(i => i.Method.Name == "Log" && Equals(i.Arguments[0], level));
+
+    private void AssertNoLogging()
+    {
+        Assert.IsFalse(_loggerMock.Invocations.Any(i => i.Method.Name == "Log"));
+        Assert.IsFalse(_loggerMock.Invocations.Any(i => i.Method.Name == "IsEnabled"));
+    }
+
+    [DataTestMethod]
+    [DataRow(true, true, 9, 1)]
+    [DataRow(true, false, 9, 0)]
+    [DataRow(false, true, 0, 1)]
+    [DataRow(false, false, 0, 0)]
+    public void GetAvailableSkills_EnabledLogLevels_ControlDiagnosticsWithoutChangingClassification(bool traceEnabled, bool debugEnabled, int expectedTrace, int expectedDebug)
+    {
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(traceEnabled);
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Debug)).Returns(debugEnabled);
+
+        var player = CreatePlayer(50);
+        var regular = Regular("Ready");
+        var waiting = Regular("Waiting", cost: 60);
+        var locked = Regular("Locked", level: 2);
+        var excluded = Regular("Excluded", cost: 101);
+        var ultimate = Ultimate("Ready ultimate");
+        var charging = Ultimate("Charging ultimate", ready: false);
+        var unaffordable = Ultimate("Unaffordable ultimate", cost: 60);
+
+        var result = Evaluate(player, ultimate, charging, regular, locked, waiting, unaffordable, excluded);
+
+        AssertSkills(result, [regular, ultimate], [waiting, charging]);
+        Assert.AreEqual(expectedTrace, LogCount(LogLevel.Trace));
+        Assert.AreEqual(expectedDebug, LogCount(LogLevel.Debug));
+        Assert.AreEqual(expectedTrace + expectedDebug, _loggerMock.Invocations.Count(i => i.Method.Name == "Log"));
+
+        if (traceEnabled)
+        {
+            Trace(Start, ("PlayerName", "Hero"), ("PlayerLevel", 1), ("CurrentResource", 50), ("MaxResource", 100), ("TotalSkillCount", 7));
+            Trace(Unlocks, ("PlayerName", "Hero"), ("UnlockedSkillCount", 6), ("LockedSkillCount", 1));
+            AssertAvailable(Available, "Ready", 10, 50);
+            AssertWaiting("Waiting", true, false, 60, 50);
+            Trace(Locked, ("SkillName", "Locked"), ("RequiredLevel", 2), ("PlayerLevel", 1));
+            Trace(Excluded, ("SkillName", "Excluded"), ("SkillCost", 101), ("MaxResource", 100));
+            AssertAvailable(UltimateAvailable, "Ready ultimate", 20, 50);
+            Trace(UltimateWaiting, ("SkillName", "Charging ultimate"));
+            AssertAvailable(UltimateExcluded, "Unaffordable ultimate", 60, 50);
+        }
+
+        if (debugEnabled)
+            Summary(2, 2, 1, 2);
+
+        _loggerMock.Verify(l => l.IsEnabled(LogLevel.Trace), Times.Once);
+        _loggerMock.Verify(l => l.IsEnabled(LogLevel.Debug), Times.Once);
+    }
+
+    [TestMethod]
+    public void IsSkillUsable_OwnedUsableAndUnavailableSkills_DoesNotEmitOrCheckLogs()
+    {
+        var player = CreatePlayer(50);
+        var ready = Regular("Ready");
+        var waiting = Regular("Waiting", ready: false);
+        var locked = Regular("Locked", level: 2);
+        var excluded = Regular("Excluded", cost: 101);
+        var readyUltimate = Ultimate("Ready ultimate");
+        var charging = Ultimate("Charging ultimate", ready: false);
+        var unaffordable = Ultimate("Unaffordable ultimate", cost: 60);
+
+        foreach (var skill in new Skill[] { ready, waiting, locked, excluded, readyUltimate, charging, unaffordable })
+            player.Archetype.Skills.Add(skill);
+
+        Assert.IsTrue(_helper.IsSkillUsable(player, ready));
+        Assert.IsTrue(_helper.IsSkillUsable(player, readyUltimate));
+        Assert.IsFalse(_helper.IsSkillUsable(player, waiting));
+        Assert.IsFalse(_helper.IsSkillUsable(player, locked));
+        Assert.IsFalse(_helper.IsSkillUsable(player, excluded));
+        Assert.IsFalse(_helper.IsSkillUsable(player, charging));
+        Assert.IsFalse(_helper.IsSkillUsable(player, unaffordable));
+
+        AssertNoLogging();
+    }
+
+    [TestMethod]
+    public void IsSkillUsable_UnownedSkillWithMatchingIdAndName_DoesNotLog()
+    {
+        var player = CreatePlayer();
+        var owned = Regular();
+        var unowned = Regular();
+        owned.Id = 42;
+        unowned.Id = 42;
+        player.Archetype.Skills.Add(owned);
+
+        Assert.IsTrue(_helper.IsSkillUsable(player, owned));
+        Assert.IsFalse(_helper.IsSkillUsable(player, unowned));
+
+        AssertNoLogging();
+    }
+
+    [TestMethod]
+    public void IsSkillUsable_NullPlayer_DoesNotLog()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => _helper.IsSkillUsable(null!, Regular()));
+
+        Assert.AreEqual("player", exception.ParamName);
+        AssertNoLogging();
+    }
+
+    [TestMethod]
+    public void IsSkillUsable_NullSkill_DoesNotLog()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => _helper.IsSkillUsable(CreatePlayer(), null!));
+
+        Assert.AreEqual("skill", exception.ParamName);
+        AssertNoLogging();
+    }
+
+    [TestMethod]
+    public void IsSkillUsable_AfterLoggedEvaluation_DoesNotAddDuplicateDiagnostics()
+    {
+        var player = CreatePlayer();
+        var ready = Regular();
+        var charging = Ultimate(ready: false);
+
+        AssertSkills(Evaluate(player, ready, charging), [ready], [charging]);
+        var invocationCount = _loggerMock.Invocations.Count;
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.IsTrue(_helper.IsSkillUsable(player, ready));
+            Assert.IsFalse(_helper.IsSkillUsable(player, charging));
+        }
+
+        Assert.AreEqual(invocationCount, _loggerMock.Invocations.Count);
+        AssertAvailable(Available, "Strike", 10, 100);
+        Trace(UltimateWaiting, ("SkillName", "Nova"), ("PlayerName", "Hero"));
+        Summary(1, 1, 0, 0);
+    }
+
+    // Classification precedence and updated runtime state
+
+    [TestMethod]
+    public void GetAvailableSkills_RegularSkillExceedsMaximumAndIsOnCooldown_LogsOnlyExclusion()
+    {
+        var skill = Regular(cost: 101, ready: false);
+
+        AssertSkills(Evaluate(CreatePlayer(10), skill), [], []);
+
+        Trace(Excluded, ("SkillName", "Strike"), ("PlayerName", "Hero"), ("SkillCost", 101), ("MaxResource", 100));
+        Summary(0, 0, 0, 1);
+        Assert.AreEqual(3, LogCount(LogLevel.Trace));
+        Assert.AreEqual(1, LogCount(LogLevel.Debug));
+    }
+
+    [TestMethod]
+    public void GetAvailableSkills_UnchargedUltimateExceedsMaximum_LogsWaitingRatherThanExclusion()
+    {
+        var skill = Ultimate(cost: 101, ready: false);
+
+        AssertSkills(Evaluate(CreatePlayer(10), skill), [], [skill]);
+
+        Trace(UltimateWaiting, ("SkillName", "Nova"), ("PlayerName", "Hero"));
+        Summary(0, 1, 0, 0);
+        Assert.AreEqual(3, LogCount(LogLevel.Trace));
+        Assert.AreEqual(1, LogCount(LogLevel.Debug));
+    }
+
+    [TestMethod]
+    public void GetAvailableSkills_LockedUnaffordableChargingUltimate_LogsOnlyLevelRestriction()
+    {
+        var skill = Ultimate(cost: 101, level: 2, ready: false);
+
+        AssertSkills(Evaluate(CreatePlayer(10), skill), [], []);
+
+        Trace(Locked, ("SkillName", "Nova"), ("PlayerName", "Hero"), ("RequiredLevel", 2), ("PlayerLevel", 1));
+        Trace(Unlocks, ("UnlockedSkillCount", 0), ("LockedSkillCount", 1));
+        Summary(0, 0, 1, 0);
+        Assert.AreEqual(3, LogCount(LogLevel.Trace));
+        Assert.AreEqual(1, LogCount(LogLevel.Debug));
+    }
+
+    [TestMethod]
+    public void GetAvailableSkills_RepeatedEvaluation_LogsMaximumResourceIncrease()
+    {
+        var player = CreatePlayer(current: 10, maximum: 10);
+        var skill = Regular(cost: 15);
+
+        AssertSkills(Evaluate(player, skill), [], []);
+        Trace(Excluded, ("SkillName", "Strike"), ("SkillCost", 15), ("MaxResource", 10));
+        Summary(0, 0, 0, 1);
+
+        _loggerMock.Invocations.Clear();
+        player.Archetype.SetMaxResource(15);
+
+        AssertSkills(Evaluate(player), [], [skill]);
+        Trace(Start, ("CurrentResource", 10), ("MaxResource", 15));
+        AssertWaiting("Strike", true, false, 15, 10);
+        Summary(0, 1, 0, 0);
+    }
+
+    [TestMethod]
+    public void GetAvailableSkills_RepeatedEvaluation_LogsLevelUnlock()
+    {
+        var player = CreatePlayer();
+        var skill = Regular(level: 2);
+
+        AssertSkills(Evaluate(player, skill), [], []);
+        Trace(Locked, ("SkillName", "Strike"), ("PlayerLevel", 1), ("RequiredLevel", 2));
+        Summary(0, 0, 1, 0);
+
+        _loggerMock.Invocations.Clear();
+        player.Level = 2;
+
+        AssertSkills(Evaluate(player), [skill], []);
+        Trace(Start, ("PlayerLevel", 2));
+        Trace(Unlocks, ("UnlockedSkillCount", 1), ("LockedSkillCount", 0));
+        AssertAvailable(Available, "Strike", 10, 100);
+        Summary(1, 0, 0, 0);
+    }
+
+    [TestMethod]
+    public void GetAvailableSkills_UltimateChargesWithoutResources_LogsWaitingThenExclusionThenAvailability()
+    {
+        var player = CreatePlayer(10);
+        var skill = Ultimate(cost: 20, ready: false);
+        skill.ElapsedTime = 2;
+
+        AssertSkills(Evaluate(player, skill), [], [skill]);
+        Trace(UltimateWaiting, ("SkillName", "Nova"), ("PlayerName", "Hero"));
+        Summary(0, 1, 0, 0);
+
+        _loggerMock.Invocations.Clear();
+        skill.UpdateElapsedTime();
+
+        AssertSkills(Evaluate(player), [], []);
+        AssertAvailable(UltimateExcluded, "Nova", 20, 10);
+        Summary(0, 0, 0, 1);
+
+        _loggerMock.Invocations.Clear();
+        player.Archetype.RecoverResource(10);
+
+        AssertSkills(Evaluate(player), [skill], []);
+        AssertAvailable(UltimateAvailable, "Nova", 20, 20);
+        Summary(1, 0, 0, 0);
+    }
+
+    [TestMethod]
+    public void GetAvailableSkills_LogsSkillClassificationsInEvaluationOrderAndSummaryLast()
+    {
+        var player = CreatePlayer(50);
+        var ultimate = Ultimate("Nova");
+        var regular = Regular("Strike");
+        var locked = Regular("Locked", level: 2);
+        var charging = Ultimate("Charging", ready: false);
+
+        AssertSkills(Evaluate(player, ultimate, regular, locked, charging), [regular, ultimate], [charging]);
+
+        var loggedTemplates = _loggerMock.Invocations
+            .Where(i => i.Method.Name == "Log")
+            .Select(i => ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).Single(p => p.Key == "{OriginalFormat}").Value)
+            .ToArray();
+
+        CollectionAssert.AreEqual(new object[] { Start, UltimateAvailable, Available, Locked, UltimateWaiting, Unlocks, Complete }, loggedTemplates);
+        Summary(2, 1, 1, 0);
+    }
 }

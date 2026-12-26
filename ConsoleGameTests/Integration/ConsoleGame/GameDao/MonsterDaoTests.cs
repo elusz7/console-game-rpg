@@ -227,18 +227,16 @@ public class MonsterDaoTests
 
     private static void AssertMonsterPropertiesAreEqual(Monster expected, Monster actual)
     {
+        Assert.AreEqual(expected.Id, actual.Id);
         Assert.AreEqual(expected.Name, actual.Name);
         Assert.AreEqual(expected.Description, actual.Description);
         Assert.AreEqual(expected.Level, actual.Level);
-        Assert.AreEqual(expected.MaxHealth, actual.MaxHealth);
         Assert.AreEqual(expected.ThreatLevel, actual.ThreatLevel);
-        Assert.AreEqual(expected.AggressionLevel, actual.AggressionLevel);
         Assert.AreEqual(expected.MonsterType, actual.MonsterType);
-        Assert.AreEqual(expected.IsCore, actual.IsCore);
-        Assert.AreEqual(expected.DefensePower, actual.DefensePower);
-        Assert.AreEqual(expected.AttackPower, actual.AttackPower);
+        Assert.AreEqual(expected.Mythos, actual.Mythos);
+        Assert.AreEqual(expected.CreatureFamily, actual.CreatureFamily);
         Assert.AreEqual(expected.DamageType, actual.DamageType);
-        Assert.AreEqual(expected.Resistance, actual.Resistance);
+        Assert.AreEqual(expected.IsCore, actual.IsCore);
     }
 
     [TestMethod]
@@ -251,13 +249,8 @@ public class MonsterDaoTests
         monster.Name = "Updated Goblin";
         monster.Description = "An updated monster description.";
         monster.Level = 5;
-        monster.MaxHealth = 250;
         monster.ThreatLevel = ThreatLevel.High;
-        monster.AggressionLevel = 9;
-        monster.DefensePower = 20;
-        monster.AttackPower = 30;
         monster.DamageType = DamageType.Magical;
-        monster.Resistance = 15;
 
         // Act
         _monsterDao.UpdateMonster(monster);
@@ -398,9 +391,8 @@ public class MonsterDaoTests
 
         monster.Name = "Updated Elite Goblin";
         monster.Level = 10;
-        monster.MaxHealth = 500;
-        monster.AttackPower = 75;
-        monster.DefensePower = 50;
+        monster.Description = "An updated elite monster description.";
+        monster.DamageType = DamageType.Hybrid;
 
         // Act
         _monsterDao.UpdateMonster(monster);
@@ -424,9 +416,8 @@ public class MonsterDaoTests
 
         monster.Name = "Updated Ancient Dragon";
         monster.Level = 25;
-        monster.MaxHealth = 5000;
-        monster.AttackPower = 250;
-        monster.DefensePower = 200;
+        monster.Description = "An updated boss monster description.";
+        monster.DamageType = DamageType.Hybrid;
 
         // Act
         _monsterDao.UpdateMonster(monster);
@@ -1136,5 +1127,33 @@ public class MonsterDaoTests
     {
         Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             _monsterDao.GetMonstersByMaxLevelAndThreatLevel(-1, ThreatLevel.High));
+    }
+    
+    [TestMethod]
+    public void AddMonster_DoesNotPersistRuntimeCombatProperties()
+    {
+        var monster = CreateMonster("Runtime Test Monster", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
+
+        monster.MaxHealth = 250;
+        monster.CurrentHealth = 150;
+        monster.AttackPower = 50M;
+        monster.DefensePower = 30M;
+        monster.Resistance = 20M;
+        monster.AggressionLevel = 5M;
+
+        _monsterDao.AddMonster(monster);
+
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Monsters.Single(m => m.Id == monster.Id);
+
+        AssertMonsterPropertiesAreEqual(monster, persisted);
+
+        Assert.AreEqual(0, persisted.MaxHealth);
+        Assert.AreEqual(0, persisted.CurrentHealth);
+        Assert.AreEqual(0M, persisted.AttackPower);
+        Assert.AreEqual(0M, persisted.DefensePower);
+        Assert.AreEqual(0M, persisted.Resistance);
+        Assert.AreEqual(0M, persisted.AggressionLevel);
     }
 }

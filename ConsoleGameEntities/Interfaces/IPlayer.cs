@@ -1,7 +1,7 @@
 ﻿using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Entities;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Items;
 
 namespace ConsoleGameEntities.Interfaces;
@@ -19,4 +19,6 @@ public interface IPlayer : ITargetable
     void Equip(Item item);
     void Unequip(Item item);
     void LevelUp();
+    
+    PlayerDamageModifiers GetDamageModifiers(ElementType? element);
 }

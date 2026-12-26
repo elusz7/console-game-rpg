@@ -26,37 +26,39 @@ namespace ConsoleGame;
 
 public static class Startup
 {
-    public static void ConfigureServices(IServiceCollection services)
+    public static string CreateSessionLogPath()
     {
-        // Build configuration
+        return Path.Combine(AppContext.BaseDirectory, "Logs", $"log_{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
+    }
+
+    // Keep the existing entry point for diagnostic callers.
+    public static void ConfigureServices(IServiceCollection services) => ConfigureServices(services, null, enableConsoleLogging: true);
+
+    public static void ConfigureServices(IServiceCollection services, string? sessionLogFileName, bool enableConsoleLogging)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        // Build configuration.
         var configuration = ConfigurationHelper.GetConfiguration();
 
         var fileLoggerOptions = new FileLoggerOptions();
         configuration.GetSection("Logging:File").Bind(fileLoggerOptions);
 
-        var logDirectory = Path.Combine(
-            AppContext.BaseDirectory,
-            "Logs");
-
+        var logFileName = sessionLogFileName ?? CreateSessionLogPath();
+        var logDirectory = Path.GetDirectoryName(logFileName) ?? throw new InvalidOperationException("The log directory could not be determined.");
         Directory.CreateDirectory(logDirectory);
-
-        var logFileName = Path.Combine(
-            logDirectory,
-            "log.txt");
 
         services.AddLogging(loggingBuilder =>
         {
             loggingBuilder.ClearProviders();
+            loggingBuilder.AddConfiguration(configuration.GetSection("Logging"));
 
-            loggingBuilder.AddConfiguration(
-                configuration.GetSection("Logging"));
+            // Normal gameplay uses player-facing console messages, not raw logger output.
+            if (enableConsoleLogging)
+                loggingBuilder.AddConsole();
 
-            loggingBuilder.AddConsole();
-
-            loggingBuilder.AddProvider(
-                new FileLoggerProvider(
-                    logFileName,
-                    fileLoggerOptions));
+            // Let dependency injection own and dispose the file logger provider.
+            loggingBuilder.Services.AddSingleton<ILoggerProvider>(_ => new FileLoggerProvider(logFileName, fileLoggerOptions));
         });
 
         // Register DbContext with dependency injection
@@ -121,6 +123,7 @@ public static class Startup
 
         services.AddTransient<IFloorFactory, FloorFactory>();
         services.AddTransient<IMonsterFactory, MonsterFactory>();
+        services.AddTransient<IMonsterSkillAssignmentService, MonsterSkillAssignmentService>();
         services.AddTransient<IItemFactory, ItemFactory>();
         services.AddTransient<IMapFactory, MapFactory>();
         services.AddSingleton<IRandomProvider, RandomProvider>();
@@ -138,6 +141,10 @@ public static class Startup
         services.AddScoped<ICraftingService, CraftingService>();
         // Handles commits to the database
         services.AddScoped<ITransactionManager, TransactionManager>();
+        
+        services.AddSingleton(new MonsterScalingOptions(ArchetypeWeight: 0.50M));
+
+        services.AddScoped<IMonsterScalingProfileService, MonsterScalingProfileService>();
 
         services.AddTransient<CombatDisplayHelper>();
         services.AddTransient<CombatActionDisplayHelper>();
@@ -156,5 +163,50 @@ public static class Startup
         services.AddSingleton<IInputManager, InputManager>();
         services.AddSingleton<IOutputManager, OutputManager>();
         services.AddSingleton<IMonsterSkillSelector, MonsterSkillSelector>();
+    }
+
+    /// <summary>
+    /// Records an application lifecycle failure when regular logging cannot be relied on.
+    /// Never writes raw exception messages, exception data, or inner-exception messages.
+    /// </summary>
+    public static bool TryWriteLifecycleFailure(string? sessionLogFileName, string phase, Exception exception)
+    {
+        try
+        {
+            var logFileName = sessionLogFileName ?? CreateSessionLogPath();
+
+            var logDirectory = Path.GetDirectoryName(logFileName)
+                               ?? throw new InvalidOperationException("The log directory could not be determined.");
+
+            Directory.CreateDirectory(logDirectory);
+
+            // Only record safe diagnostic metadata. Raw exception messages can
+            // contain configuration values, connection details, or credentials.
+            var entry = $"{DateTimeOffset.Now:O} [Critical] ConsoleGame.Program: {phase} failed. Exception type: {exception.GetType().FullName}, HResult: 0x{exception.HResult:X8}{Environment.NewLine}";
+
+            if (!string.IsNullOrWhiteSpace(exception.StackTrace))
+                entry += exception.StackTrace + Environment.NewLine;
+
+            try
+            {
+                // Append to this game session's existing log, if available.
+                File.AppendAllText(logFileName, entry);
+                return true;
+            }
+            catch (IOException)
+            {
+                // A partially initialized or failed logger may still hold the file.
+                // Use a companion file without disturbing the original session log.
+                var fallbackLogFileName = Path.ChangeExtension(logFileName, ".failure.txt");
+                File.AppendAllText(fallbackLogFileName, entry);
+                return true;
+            }
+        }
+        catch (Exception)
+        {
+            // Last-resort logging must never hide the original application failure.
+            // The caller will tell the player the log could not be written.
+            return false;
+        }
     }
 }

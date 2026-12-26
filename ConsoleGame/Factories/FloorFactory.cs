@@ -1,6 +1,8 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +18,7 @@ public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory
     private readonly ILogger<FloorFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     
-    public Floor CreateFloor(int level, bool campaign, bool randomMap)
+    public Floor CreateFloor(int level, bool campaign, bool randomMap, MonsterScalingProfile profile)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
@@ -35,7 +37,7 @@ public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory
             rooms.Count, level);
 
         var monsters = _monsterFactory.GenerateMonsters(
-            level, campaign, rooms.Count);
+            level, campaign, rooms.Count, profile);
 
         _logger.LogDebug(
             "Generated {MonsterCount} monsters for floor {FloorLevel}.",

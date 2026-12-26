@@ -30,7 +30,7 @@ public class CombatRoundCoordinatorLoggingTests
     private const string PlayerDeath = "Combat round interrupted: Player {PlayerName} died during their turn at position {TurnPosition}.";
     private const string Skip = "Skipping scheduled turn for defeated monster {MonsterName} at position {TurnPosition}. Health: {CurrentHealth}";
     private const string MonsterStart = "Starting turn for monster {MonsterName} at position {TurnPosition}. Health: {CurrentHealth}";
-    private const string Dot = "Processed damage-over-time effects for monster {MonsterName}. Health before: {HealthBefore}, Health after: {HealthAfter}, Target died: {TargetDied}";
+    private const string Dot = "Processed damage-over-time effects for monster {MonsterName}. Health before: {HealthBefore}, Health after: {HealthAfter}, Ticks: {TickCount}, Resolved damage: {ResolvedDamage}, Actual HP removed: {ActualHealthRemoved}, Boss phase transitions: {BossPhaseTransitions}, Target died: {TargetDied}";
     private const string DotDeath = "Monster {MonsterName} was defeated by damage-over-time effects at turn position {TurnPosition}.";
     private const string Cleanup = "Completed combat death cleanup for monster {MonsterName}.";
     private const string SkipAttack = "Monster {MonsterName} was defeated before attacking at turn position {TurnPosition}.";
@@ -39,6 +39,11 @@ public class CombatRoundCoordinatorLoggingTests
     private const string MonsterEffects = "Advanced turn-based effects for monster {MonsterName}. Remaining effects: {ActiveEffectCount}";
     private const string MonsterComplete = "Completed turn for monster {MonsterName} at position {TurnPosition}. Health: {CurrentHealth}";
     private const string Display = "Displayed pending combat actions.";
+    private const string CaptureSupport = "Captured round-based effects for player {PlayerName} and participating combatants. Combatants: {CombatantCount}, Support effects: {EffectCount}";
+    private const string SupportStart = "Starting end-of-round support effect advancement for player {PlayerName}.";
+    private const string SupportAdvance = "Advanced round-based support effects for combatant {CombatantName}. Processed effects: {ProcessedEffectCount}, Expired effects: {ExpiredEffectCount}, Remaining effects: {ActiveEffectCount}";
+    private const string SupportComplete = "Completed end-of-round support effect advancement for player {PlayerName}.";
+    private const string Configured = "Configured damage resolution logging for player {PlayerName} and {MonsterCount} monsters.";
     private const string TimeStart = "Starting end-of-round time advancement for player {PlayerName}.";
     private const string MonsterSkills = "Advanced skill cooldowns for monster {MonsterName}. Skills processed: {SkillCount}";
     private const string PlayerSkills = "Advanced skill cooldowns for player {PlayerName}. Skills processed: {SkillCount}";
@@ -62,7 +67,7 @@ public class CombatRoundCoordinatorLoggingTests
         private readonly int _damage = 7;
         private readonly int _elementalDamage = 3;
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             AttackCount++;
             var standard = Dodges ? 0 : _damage;
@@ -72,18 +77,18 @@ public class CombatRoundCoordinatorLoggingTests
         }
     }
 
-    private static Player CreatePlayer(int speed = 10, int health = 100, int resource = 5)
+    private static Player CreatePlayer(decimal speed = 10M, int health = 100, int resource = 5)
     {
         var player = new Player { Name = "Hero", CurrentHealth = health, MaxHealth = 100, Archetype = new Archetype(10) { Speed = speed } };
         player.Archetype.UseResource(10 - resource);
         return player;
     }
 
-    private static ScriptedMonster CreateMonster(string name = "Goblin", int speed = 5, int health = 100, bool dodged = false) => new() { Name = name, AggressionLevel = speed, MaxHealth = 100, CurrentHealth = health, Dodges = dodged, Skills = [] };
+    private static ScriptedMonster CreateMonster(string name = "Goblin", decimal speed = 5M, int health = 100, bool dodged = false) => new() { Name = name, AggressionLevel = speed, MaxHealth = 100, CurrentHealth = health, Dodges = dodged, Skills = [] };
 
-    private static ActiveEffect AddDot(Monster monster, int power)
+    private static ActiveEffect AddDot(Monster monster, decimal power, ElementType element = ElementType.Fire, int duration = 3)
     {
-        var effect = new ActiveEffect(ActiveEffectType.ElementalDamageOverTime, new ElementalDamageOverTimeEffectKey(ElementType.Fire), power, 3);
+        var effect = new ActiveEffect(ActiveEffectType.ElementalDamageOverTime, new ElementalDamageOverTimeEffectKey(element), power, duration);
         monster.ActiveEffectManager.Register(effect);
         return effect;
     }
@@ -91,6 +96,14 @@ public class CombatRoundCoordinatorLoggingTests
     private static ActiveEffect AddStatus(ITargetable target)
     {
         var effect = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Charred), 2, 3);
+        target.ActiveEffectManager.Register(effect);
+        return effect;
+    }
+
+    private static ActiveEffect AddSupport(ITargetable target, int duration = 3)
+    {
+        var skill = new SupportSkill { Name = "Speed boost", StatAffected = StatType.Speed, SupportEffect = SupportEffectType.Boost, Duration = duration };
+        var effect = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), 1M, duration, sourceCaster: target, sourceSkill: skill);
         target.ActiveEffectManager.Register(effect);
         return effect;
     }
@@ -214,7 +227,7 @@ public class CombatRoundCoordinatorLoggingTests
         AssertLog(LogLevel.Trace, Schedule, ("TurnCount", 0));
         AssertResource(5, 7);
         AssertLog(LogLevel.Debug, Complete, ("TurnCount", 0), ("LivingMonsterCount", 0));
-        AssertNoLog(PlayerStart, MonsterStart);
+        AssertNoLog(PlayerStart, MonsterStart, SupportStart, SupportAdvance, SupportComplete);
         Assert.AreEqual(7, player.Archetype.CurrentResource);
     }
 
@@ -271,7 +284,7 @@ public class CombatRoundCoordinatorLoggingTests
         var monster = CreateMonster();
         AddStatus(player);
         Run(player, [monster], () => player.CurrentHealth = 0);
-        AssertNoLog(Complete, TimeStart);
+        AssertNoLog(Complete, TimeStart, SupportStart, SupportAdvance, SupportComplete);
         Assert.AreEqual(0, monster.AttackCount);
     }
 
@@ -281,7 +294,7 @@ public class CombatRoundCoordinatorLoggingTests
         var expected = new InvalidOperationException("Player turn failed");
         var actual = Assert.ThrowsException<InvalidOperationException>(() => Run(CreatePlayer(), [CreateMonster()], () => throw expected));
         Assert.AreSame(expected, actual);
-        AssertNoLog(PlayerComplete, PlayerEffects, Complete);
+        AssertNoLog(PlayerComplete, PlayerEffects, SupportStart, SupportAdvance, SupportComplete, TimeStart, Complete);
     }
 
     [TestMethod]
@@ -306,7 +319,7 @@ public class CombatRoundCoordinatorLoggingTests
         var monster = CreateMonster();
         var effect = AddDot(monster, 10);
         Run(CreatePlayer(), [monster]);
-        AssertLog(LogLevel.Trace, Dot, ("MonsterName", "Goblin"), ("HealthBefore", 100), ("HealthAfter", 90), ("TargetDied", false));
+        AssertLog(LogLevel.Trace, Dot, ("MonsterName", "Goblin"), ("HealthBefore", 100), ("HealthAfter", 90), ("TickCount", 1), ("ResolvedDamage", 10L), ("ActualHealthRemoved", 10L), ("BossPhaseTransitions", 0), ("TargetDied", false));
         Assert.AreEqual(2, effect.RemainingDuration);
     }
 
@@ -373,7 +386,7 @@ public class CombatRoundCoordinatorLoggingTests
         Run(player, [CreateMonster(), later]);
         AssertLog(LogLevel.Debug, MonsterDeathPlayer, ("PlayerName", "Hero"), ("MonsterName", "Goblin"), ("TurnPosition", 2));
         Assert.AreEqual(0, later.AttackCount);
-        AssertNoLog(Complete, TimeStart);
+        AssertNoLog(Complete, TimeStart, SupportStart, SupportAdvance, SupportComplete);
     }
 
     [TestMethod]
@@ -466,7 +479,7 @@ public class CombatRoundCoordinatorLoggingTests
     {
         var player = CreatePlayer(health: 5);
         Run(player, [CreateMonster()]);
-        AssertNoLog(TimeStart, TimeComplete, Resource, PlayerSkills, MonsterSkills);
+        AssertNoLog(TimeStart, TimeComplete, Resource, PlayerSkills, MonsterSkills, SupportStart, SupportAdvance, SupportComplete);
         Assert.AreEqual(5, player.Archetype.CurrentResource);
     }
 
@@ -488,7 +501,7 @@ public class CombatRoundCoordinatorLoggingTests
     public void ExecuteRound_Success_LogsEventsInExecutionOrder()
     {
         Run(CreatePlayer(), [CreateMonster()]);
-        CollectionAssert.AreEqual(new[] { Start, Schedule, PlayerStart, PlayerEffects, Display, PlayerComplete, MonsterStart, Dot, AttackLog, MonsterEffects, Display, MonsterComplete, TimeStart, MonsterSkills, PlayerSkills, Resource, TimeComplete, Display, Complete }, Sequence());
+        CollectionAssert.AreEqual(new[] { Start, Schedule, CaptureSupport, PlayerStart, PlayerEffects, Display, PlayerComplete, MonsterStart, Dot, AttackLog, MonsterEffects, Display, MonsterComplete, SupportStart, SupportComplete, TimeStart, MonsterSkills, PlayerSkills, Resource, TimeComplete, Display, Complete }, Sequence());
     }
 
     [TestMethod]
@@ -528,7 +541,7 @@ public class CombatRoundCoordinatorLoggingTests
         var expected = new InvalidOperationException("Display failed");
         var actual = Assert.ThrowsException<InvalidOperationException>(() => Run(CreatePlayer(), [CreateMonster()], display: () => throw expected));
         Assert.AreSame(expected, actual);
-        AssertNoLog(Display, PlayerComplete, TimeStart, Complete);
+        AssertNoLog(Display, PlayerComplete, SupportStart, SupportAdvance, SupportComplete, TimeStart, Complete);
     }
 
     [TestMethod]
@@ -544,5 +557,313 @@ public class CombatRoundCoordinatorLoggingTests
         AssertResource(7, 9);
         Assert.AreEqual(2, Count(Complete));
         Assert.AreEqual(80, player.CurrentHealth);
+    }
+
+    // Round-based effect diagnostics
+
+    [TestMethod]
+    public void ExecuteRound_CapturesOnlyRoundStartSupportEffectsOnParticipatingCombatants()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster();
+        var dead = CreateMonster("Dead", health: 0);
+        AddSupport(player);
+        AddSupport(monster);
+        AddSupport(monster);
+        AddSupport(dead);
+        AddStatus(player);
+        AddStatus(monster);
+        AddDot(monster, 2M);
+
+        Run(player, [monster, dead]);
+
+        AssertLog(LogLevel.Trace, CaptureSupport, ("PlayerName", "Hero"), ("CombatantCount", 2), ("EffectCount", 3));
+        AssertOrder(Start, Schedule, CaptureSupport, PlayerStart);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_ExistingSupportEffects_LogsProcessedExpiredAndRemainingCountsAtRoundEnd()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster();
+        var expired = AddSupport(player, duration: 1);
+        var remaining = AddSupport(player, duration: 3);
+        var monsterSupport = AddSupport(monster, duration: 3);
+        var status = AddStatus(player);
+
+        Run(player, [monster]);
+
+        AssertLog(LogLevel.Trace, CaptureSupport, ("CombatantCount", 2), ("EffectCount", 3));
+        AssertLog(LogLevel.Trace, PlayerEffects, ("PlayerName", "Hero"), ("ActiveEffectCount", 3));
+        AssertLog(LogLevel.Trace, SupportAdvance, ("CombatantName", "Hero"), ("ProcessedEffectCount", 2), ("ExpiredEffectCount", 1), ("ActiveEffectCount", 2));
+        AssertLog(LogLevel.Trace, SupportAdvance, ("CombatantName", "Goblin"), ("ProcessedEffectCount", 1), ("ExpiredEffectCount", 0), ("ActiveEffectCount", 1));
+        Assert.AreEqual(0, expired.RemainingDuration);
+        Assert.AreEqual(2, remaining.RemainingDuration);
+        Assert.AreEqual(2, monsterSupport.RemainingDuration);
+        Assert.AreEqual(2, status.RemainingDuration);
+        AssertOrder(MonsterComplete, SupportStart, SupportAdvance, SupportAdvance, SupportComplete, TimeStart, TimeComplete, Complete);
+        Assert.AreEqual(1, Count(SupportStart));
+        Assert.AreEqual(1, Count(SupportComplete));
+    }
+
+    [TestMethod]
+    public void ExecuteRound_NewSupportEffects_ExcludedFromCapturedAndProcessedCounts()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster();
+        var playerExisting = AddSupport(player);
+        var monsterExisting = AddSupport(monster);
+        ActiveEffect? playerNew = null;
+        ActiveEffect? monsterNew = null;
+
+        Run(player, [monster], () => playerNew = AddSupport(player), before: m => monsterNew = AddSupport(m));
+
+        AssertLog(LogLevel.Trace, CaptureSupport, ("CombatantCount", 2), ("EffectCount", 2));
+        AssertLog(LogLevel.Trace, SupportAdvance, ("CombatantName", "Hero"), ("ProcessedEffectCount", 1), ("ExpiredEffectCount", 0), ("ActiveEffectCount", 2));
+        AssertLog(LogLevel.Trace, SupportAdvance, ("CombatantName", "Goblin"), ("ProcessedEffectCount", 1), ("ExpiredEffectCount", 0), ("ActiveEffectCount", 2));
+        Assert.AreEqual(2, playerExisting.RemainingDuration);
+        Assert.AreEqual(2, monsterExisting.RemainingDuration);
+        Assert.AreEqual(3, playerNew!.RemainingDuration);
+        Assert.AreEqual(3, monsterNew!.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_OnlyNewSupportEffects_LogsNoPerCombatantAdvancement()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster();
+        ActiveEffect? added = null;
+
+        Run(player, [monster], () => added = AddSupport(player));
+
+        AssertLog(LogLevel.Trace, CaptureSupport, ("CombatantCount", 2), ("EffectCount", 0));
+        AssertLog(LogLevel.Trace, SupportStart, ("PlayerName", "Hero"));
+        AssertLog(LogLevel.Trace, SupportComplete, ("PlayerName", "Hero"));
+        AssertNoLog(SupportAdvance);
+        Assert.AreEqual(3, added!.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_SupportEffectRemovedDuringRound_LogsZeroProcessedWithoutTickingReplacement()
+    {
+        var player = CreatePlayer();
+        var previous = AddSupport(player);
+        ActiveEffect? replacement = null;
+
+        Run(player, [CreateMonster()], () =>
+        {
+            player.ActiveEffectManager.RemoveById(previous.EffectId);
+            replacement = AddSupport(player);
+        });
+
+        AssertLog(LogLevel.Trace, CaptureSupport, ("EffectCount", 1));
+        AssertLog(LogLevel.Trace, SupportAdvance, ("CombatantName", "Hero"), ("ProcessedEffectCount", 0), ("ExpiredEffectCount", 0), ("ActiveEffectCount", 1));
+        Assert.AreEqual(3, replacement!.RemainingDuration);
+        Assert.AreNotEqual(previous.EffectId, replacement.EffectId);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_MonsterDefeatedAfterSnapshot_DoesNotLogItsSupportAdvancement()
+    {
+        var player = CreatePlayer();
+        var monster = CreateMonster();
+        var playerSupport = AddSupport(player);
+        var monsterSupport = AddSupport(monster);
+
+        Run(player, [monster], () => monster.CurrentHealth = 0);
+
+        AssertLog(LogLevel.Trace, CaptureSupport, ("EffectCount", 2));
+        AssertLog(LogLevel.Trace, Skip, ("MonsterName", "Goblin"), ("TurnPosition", 2), ("CurrentHealth", 0));
+        AssertLog(LogLevel.Trace, SupportAdvance, ("CombatantName", "Hero"), ("ProcessedEffectCount", 1));
+        Assert.AreEqual(1, Count(SupportAdvance));
+        Assert.AreEqual(2, playerSupport.RemainingDuration);
+        Assert.AreEqual(3, monsterSupport.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_InterruptedRound_DoesNotAdvanceCapturedSupportEffects()
+    {
+        var player = CreatePlayer(health: 5);
+        var monster = CreateMonster();
+        var playerSupport = AddSupport(player);
+        var monsterSupport = AddSupport(monster);
+
+        Run(player, [monster]);
+
+        AssertLog(LogLevel.Trace, CaptureSupport, ("EffectCount", 2));
+        AssertLog(LogLevel.Debug, MonsterDeathPlayer, ("MonsterName", "Goblin"));
+        AssertNoLog(SupportStart, SupportAdvance, SupportComplete, TimeStart, Complete);
+        Assert.AreEqual(3, playerSupport.RemainingDuration);
+        Assert.AreEqual(3, monsterSupport.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_EmptyScheduleWithSupportEffects_LogsCaptureButNoSupportAdvancement()
+    {
+        var player = CreatePlayer();
+        var support = AddSupport(player);
+
+        Run(player, []);
+
+        AssertLog(LogLevel.Trace, Schedule, ("TurnCount", 0));
+        AssertLog(LogLevel.Trace, CaptureSupport, ("CombatantCount", 1), ("EffectCount", 1));
+        AssertNoLog(SupportStart, SupportAdvance, SupportComplete);
+        Assert.AreEqual(3, support.RemainingDuration);
+        // Preserve existing empty-schedule resource recovery behavior.
+        AssertResource(5, 7);
+        AssertLog(LogLevel.Debug, Complete, ("LivingMonsterCount", 0), ("TurnCount", 0));
+    }
+
+    // Detailed DoT accounting
+
+    private void AssertDot(string monsterName, int before, int after, int ticks, long resolved, long actualRemoved, int phaseTransitions, bool died)
+        => AssertLog(LogLevel.Trace, Dot, ("MonsterName", monsterName), ("HealthBefore", before), ("HealthAfter", after), ("TickCount", ticks), ("ResolvedDamage", resolved), ("ActualHealthRemoved", actualRemoved), ("BossPhaseTransitions", phaseTransitions), ("TargetDied", died));
+
+    [TestMethod]
+    public void ExecuteRound_NoMonsterDoT_LogsZeroTicksAndDamage()
+    {
+        Run(CreatePlayer(), [CreateMonster()]);
+
+        AssertDot("Goblin", 100, 100, 0, 0L, 0L, 0, false);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_FractionalDoTAndMultipleElements_LogsTotalResolvedAndActualDamage()
+    {
+        var monster = CreateMonster();
+        AddDot(monster, 2.5M, ElementType.Fire);
+        AddDot(monster, 3.25M, ElementType.Ice);
+
+        Run(CreatePlayer(), [monster]);
+
+        AssertDot("Goblin", 100, 94, 2, 6L, 6L, 0, false);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_ResistedDoT_LogsTickWithoutDamage()
+    {
+        var monster = CreateMonster();
+        monster.Resilience = ElementType.Fire;
+        var effect = AddDot(monster, 10M);
+
+        Run(CreatePlayer(), [monster]);
+
+        AssertDot("Goblin", 100, 100, 1, 0L, 0L, 0, false);
+        Assert.AreEqual(2, effect.RemainingDuration);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_LethalDoT_LogsOverkillSeparatelyFromActualHealthRemovedAndStopsFurtherTicks()
+    {
+        var monster = CreateMonster(health: 5);
+        var first = AddDot(monster, 10M);
+        var second = AddDot(monster, 20M, ElementType.Ice);
+
+        Run(CreatePlayer(), [monster]);
+
+        AssertDot("Goblin", 5, -5, 1, 10L, 5L, 0, true);
+        Assert.AreEqual(2, first.RemainingDuration);
+        Assert.AreEqual(3, second.RemainingDuration);
+        AssertOrder(Dot, DotDeath, Cleanup, Display);
+        AssertNoLog(AttackLog, MonsterEffects, MonsterComplete);
+    }
+
+    private sealed class ScriptedBoss : BossMonster
+    {
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
+        {
+            target.CurrentHealth -= 1;
+            return new AttackResolutionResult(1M, 1, DamageType.Martial, 0M, 0, null, false, false);
+        }
+    }
+
+    [TestMethod]
+    public void ExecuteRound_BossDoTPhaseTransition_LogsActualHealthRemovedAndContinuesAttack()
+    {
+        var boss = new ScriptedBoss { Name = "Boss", Level = 5, MaxHealth = 100, CurrentHealth = 5, AttackPower = 10M, AggressionLevel = 5M, ThreatLevel = ThreatLevel.Boss, AttackElement = ElementType.Fire, ElementalPower = 2 };
+        AddDot(boss, 10M);
+
+        Run(CreatePlayer(), [boss]);
+
+        // Phase two: 100 * 0.70 + level 5 * 0.20 = 71 maximum health.
+        Assert.AreEqual(2, boss.CurrentPhase);
+        AssertDot("Boss", 5, 71, 1, 10L, 5L, 1, false);
+        AssertNoLog(DotDeath, Cleanup);
+        AssertLog(LogLevel.Trace, AttackLog, ("MonsterName", "Boss"), ("StandardDamage", 1), ("HealthBefore", 100), ("HealthAfter", 99));
+        AssertOrder(Dot, AttackLog, MonsterEffects, MonsterComplete);
+    }
+
+    [TestMethod]
+    public void ExecuteRound_BossFinalPhaseDoT_LogsDeathWithoutAnotherPhaseTransition()
+    {
+        var boss = new ScriptedBoss { Name = "Boss", Level = 5, MaxHealth = 100, CurrentHealth = 100, AttackPower = 10M, AggressionLevel = 5M, ThreatLevel = ThreatLevel.Boss, AttackElement = ElementType.Fire, ElementalPower = 2 };
+        boss.ApplyElementalDamage(200M, ElementType.Ice);
+        boss.ApplyElementalDamage(200M, ElementType.Ice);
+        Assert.AreEqual(3, boss.CurrentPhase);
+        Assert.AreEqual(51, boss.CurrentHealth);
+        AddDot(boss, 70M);
+
+        Run(CreatePlayer(), [boss]);
+
+        AssertDot("Boss", 51, -19, 1, 70L, 51L, 0, true);
+        AssertLog(LogLevel.Debug, DotDeath, ("MonsterName", "Boss"));
+        AssertLog(LogLevel.Trace, Cleanup, ("MonsterName", "Boss"));
+        AssertNoLog(AttackLog, MonsterComplete);
+    }
+
+    // Damage resolver logger wiring
+
+    [TestMethod]
+    public void Constructor_NullDamageResolverLogger_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new CombatRoundCoordinator(_scheduler, _coordinatorLoggerMock.Object, null!));
+
+        Assert.AreEqual("damageResolverLogger", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void ConfigureDamageResolvers_NullArguments_DoNotLogConfiguration()
+    {
+        var nullPlayer = Assert.ThrowsException<ArgumentNullException>(() => _coordinator.ConfigureDamageResolvers(null!, []));
+        var nullMonsters = Assert.ThrowsException<ArgumentNullException>(() => _coordinator.ConfigureDamageResolvers(CreatePlayer(), null!));
+
+        Assert.AreEqual("player", nullPlayer.ParamName);
+        Assert.AreEqual("monsters", nullMonsters.ParamName);
+        Assert.AreEqual(0, Logs().Count);
+    }
+
+    [TestMethod]
+    public void ConfigureDamageResolvers_ValidCombatants_LogsConfigurationAndRoutesDamageResolutionLogs()
+    {
+        var random = new Mock<IRandomProvider>(MockBehavior.Strict);
+        random.Setup(r => r.NextDouble()).Returns(0.9);
+        var player = new Player(random.Object)
+        {
+            Name = "Hero",
+            CurrentHealth = 100,
+            MaxHealth = 100,
+            Archetype = new Archetype(10),
+            DodgeChance = 0M
+        };
+        var monster = new Monster(random.Object) { Name = "Goblin", CurrentHealth = 100, MaxHealth = 100, DodgeChance = 0M };
+
+        _coordinator.ConfigureDamageResolvers(player, [monster]);
+
+        AssertLog(LogLevel.Trace, Configured, ("PlayerName", "Hero"), ("MonsterCount", 1));
+
+        player.TakeDamage(new AttackDamage(7.5M, DamageType.Martial, 0M, null));
+        monster.TakeDamage(new AttackDamage(6.25M, DamageType.Magical, 0M, null));
+
+        const string resolved = "Damage resolution completed for {TargetType}. Incoming standard damage: {IncomingStandardDamage}, Final standard damage: {FinalStandardDamage}, Incoming elemental damage: {IncomingElementalDamage}, Final elemental damage: {FinalElementalDamage}, Total final damage: {TotalFinalDamage}";
+        var resolverLogs = _resolverLoggerMock.Invocations
+            .Where(i => i.Method.Name == nameof(ILogger.Log) && Equals(i.Arguments[0], LogLevel.Debug))
+            .Select(i => ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value))
+            .Where(p => Equals(p["{OriginalFormat}"], resolved)).ToList();
+
+        Assert.AreEqual(2, resolverLogs.Count);
+        Assert.IsTrue(resolverLogs.Any(p => Equals(p["TargetType"], "Player") && Equals(p["IncomingStandardDamage"], 7.5M) && Equals(p["FinalStandardDamage"], 8)));
+        Assert.IsTrue(resolverLogs.Any(p => Equals(p["TargetType"], "Monster") && Equals(p["IncomingStandardDamage"], 6.25M) && Equals(p["FinalStandardDamage"], 6)));
+        Assert.AreEqual(92, player.CurrentHealth);
+        Assert.AreEqual(94, monster.CurrentHealth);
     }
 }

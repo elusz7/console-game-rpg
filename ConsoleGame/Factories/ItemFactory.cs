@@ -2,6 +2,7 @@
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
+using ConsoleGameEntities.Models.Entities.Behaviors;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -11,7 +12,10 @@ namespace ConsoleGame.Factories;
 public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogger<ItemFactory> logger) : IItemFactory
 {
     private readonly IItemDao _itemDao = itemDao ?? throw new ArgumentNullException(nameof(itemDao));
-    private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+
+    private readonly IRandomProvider _randomProvider =
+        randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+
     private readonly ILogger<ItemFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private const decimal MinimumEquipmentAllocation = 0.30M;
@@ -23,7 +27,6 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
 
     private const int MaximumMerchantWeapons = 3;
     private const int MaximumMerchantArmor = 4;
-    private const int MaximumMerchantConsumables = 3;
 
     public List<Item> GenerateLoot(int level, int numMonsters, bool campaign)
     {
@@ -616,7 +619,7 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
 
         List<Item> items =
         [
-            .. GenerateUniqueItems(availableConsumables, MaximumMerchantConsumables),
+            .. GenerateMerchantConsumables(availableConsumables),
             .. GenerateMerchantWeapons(availableWeapons),
             .. GenerateUniqueItems(availableArmor, MaximumMerchantArmor)
         ];
@@ -628,9 +631,9 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
             var consumableCount = items.OfType<Consumable>().Count();
 
             _logger.LogDebug(
-                "Generated merchant inventory for floor {FloorLevel}. Total items: {ItemCount}, Weapons: {WeaponCount}/{MaximumWeapons}, Armor: {ArmorCount}/{MaximumArmor}, Consumables: {ConsumableCount}/{MaximumConsumables}",
+                "Generated merchant inventory for floor {FloorLevel}. Total items: {ItemCount}, Weapons: {WeaponCount}/{MaximumWeapons}, Armor: {ArmorCount}/{MaximumArmor}, Consumables: {ConsumableCount}",
                 level, items.Count, weaponCount, MaximumMerchantWeapons, armorCount, MaximumMerchantArmor,
-                consumableCount, MaximumMerchantConsumables);
+                consumableCount);
         }
 
         if (_logger.IsEnabled(LogLevel.Trace))
@@ -675,6 +678,33 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
         return items;
     }
 
+    private List<Item> GenerateMerchantConsumables(List<Consumable> availableConsumables)
+    {
+        var selectedConsumables = new List<Item>();
+
+        var durability = SelectMerchantTemplate<Item>([
+            .. availableConsumables.Where(c => c.ConsumableType == ConsumableType.Durability)
+        ]);
+
+        var health = SelectMerchantTemplate<Item>([
+            .. availableConsumables.Where(c => c.ConsumableType == ConsumableType.Health)
+        ]);
+
+        var resource = SelectMerchantTemplate<Item>([
+            .. availableConsumables.Where(c => c.ConsumableType == ConsumableType.Resource)
+        ]);
+
+        if (durability is not null)
+            selectedConsumables.Add(durability);
+
+        if (health is not null)
+            selectedConsumables.Add(health);
+
+        if (resource is not null)
+            selectedConsumables.Add(resource);
+
+        return [.. selectedConsumables.Select(CreateItem)];
+    }
 
     private List<Item> GenerateMerchantWeapons(List<Weapon> availableWeapons)
     {
@@ -742,17 +772,19 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
         return items;
     }
 
-
     public List<Item> GetMerchantGifts(ArchetypeType type, int level)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
-        var weaponType = type switch
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(nameof(type));
+
+        DamageType? weaponType = type switch
         {
             ArchetypeType.Martial => DamageType.Martial,
             ArchetypeType.Magical => DamageType.Magical,
-
-            _ => throw new ArgumentOutOfRangeException(nameof(type), "Archetype type must be Martial or Magical.")
+            ArchetypeType.Hybrid => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(type))
         };
 
         _logger.LogDebug(
@@ -761,9 +793,14 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
 
         var availableItems = _itemDao.GetItemsAvailableAtLevel(level);
 
+        var availableWeapons = availableItems.OfType<Weapon>()
+            .Where(w => PlayerEquipmentManager.IsWeaponDamageTypeCompatible(type, w.DamageType))
+            .Where(w => weaponType == null || w.DamageType == weaponType)
+            .ToList();
+
         List<Item> gifts =
         [
-            .. GenerateUniqueItems([.. availableItems.OfType<Weapon>().Where(w => w.DamageType == weaponType)], 1),
+            .. GenerateUniqueItems([.. availableWeapons], 1),
             .. GenerateUniqueItems([.. availableItems.OfType<Armor>()], 1),
             .. GenerateUniqueItems([.. availableItems.OfType<Consumable>()], 1)
         ];
@@ -772,7 +809,8 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
         {
             _logger.LogDebug(
                 "Generated {GiftCount} merchant gifts for archetype {ArchetypeType} at level {FloorLevel}. Weapons: {WeaponCount}, Armor: {ArmorCount}, Consumables: {ConsumableCount}",
-                gifts.Count, type, level, gifts.OfType<Weapon>().Count(), gifts.OfType<Armor>().Count(),
+                gifts.Count, type, level, gifts.OfType<Weapon>().Count(),
+                gifts.OfType<Armor>().Count(),
                 gifts.OfType<Consumable>().Count());
         }
 
@@ -788,7 +826,6 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
 
         return gifts;
     }
-
 
     public Item? TargetedStockRefresh(Item soldItem, int level)
     {
@@ -815,7 +852,8 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
 
             Armor => [.. availableItems.OfType<Armor>()],
 
-            Consumable => [.. availableItems.OfType<Consumable>()],
+            Consumable consumable =>
+                [.. availableItems.OfType<Consumable>().Where(c => c.ConsumableType == consumable.ConsumableType)],
 
             _ => []
         };
@@ -854,5 +892,20 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
             level, soldItem.Name, replacement.Name, replacement.RequiredLevel, alternativeItems.Count > 0);
 
         return replacement;
+    }
+
+    public static int CalculateMinimumLootCount(int monsterCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(monsterCount);
+
+
+        return (int)Math.Ceiling(monsterCount * MINIMUM_LOOT_COVERAGE);
+    }
+
+    public static decimal CalculateMaximumValuableBudget(decimal budget)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(budget);
+
+        return budget * MAXIMUM_BUDGET_MULTIPLIER;
     }
 }

@@ -163,8 +163,10 @@ public class PlayerHealTests
     {
         var player = CreatePlayer();
 
-        Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => player.Heal(-1));
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => player.Heal(-1));
+        Assert.AreEqual("requested", exception.ParamName);
+        Assert.AreEqual(100, player.CurrentHealth);
+        Assert.AreEqual(0, player.ActionItems.Count);
     }
     
     [TestMethod]
@@ -176,5 +178,86 @@ public class PlayerHealTests
 
         Assert.AreEqual(100, player.CurrentHealth);
         Assert.IsTrue(player.ActionItems.Values.Any(a => a.Contains("healed for 0")));
+    }
+
+    [TestMethod]
+    public void Heal_ZeroAmount_ReportsNoHealing()
+    {
+        var player = CreatePlayer();
+        player.CurrentHealth = 50;
+
+        player.Heal(0);
+
+        Assert.AreEqual(50, player.CurrentHealth);
+        Assert.AreEqual("You healed for 0 health! [50 / 100]", player.ActionItems.Values.Single());
+    }
+
+    [DataTestMethod]
+    [DataRow(49, 0)]
+    [DataRow(50, 1)]
+    [DataRow(149, 1)]
+    [DataRow(150, 2)]
+    public void Heal_FractionalAmount_RoundsAwayFromZero(int hundredths, int expectedHealing)
+    {
+        var player = CreatePlayer();
+        player.CurrentHealth = 50;
+
+        player.Heal(hundredths / 100M);
+
+        Assert.AreEqual(50 + expectedHealing, player.CurrentHealth);
+        Assert.AreEqual($"You healed for {expectedHealing} health! [{player.CurrentHealth} / 100]", player.ActionItems.Values.Single());
+    }
+
+    [TestMethod]
+    public void Heal_FrozenReduction_PrecedesFractionalRounding()
+    {
+        var player = CreatePlayer();
+        player.CurrentHealth = 50;
+        player.ActiveEffectManager.Register(CreateFrozenEffect(10));
+
+        player.Heal(10.5M);
+
+        Assert.AreEqual(51, player.CurrentHealth);
+        Assert.AreEqual("You healed for 1 health! [51 / 100]", player.ActionItems.Values.Single());
+    }
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void Heal_InvalidMaximumHealth_ThrowsWithoutMutation(int maximumHealth)
+    {
+        var player = CreatePlayer();
+        player.MaxHealth = maximumHealth;
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => player.Heal(10));
+
+        Assert.AreEqual("maximumHealth", exception.ParamName);
+        Assert.AreEqual(100, player.CurrentHealth);
+        Assert.AreEqual(0, player.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void Heal_VeryLargeRequest_CapsAtMaximumHealth()
+    {
+        var player = CreatePlayer();
+        player.CurrentHealth = 1;
+        player.MaxHealth = int.MaxValue;
+
+        player.Heal(decimal.MaxValue);
+
+        Assert.AreEqual(int.MaxValue, player.CurrentHealth);
+        Assert.AreEqual($"You healed for {int.MaxValue - 1} health! [{int.MaxValue} / {int.MaxValue}]", player.ActionItems.Values.Single());
+    }
+
+    [TestMethod]
+    public void Heal_ExtremeHealthDeficit_ClampsRestoredAmountWithoutOverflow()
+    {
+        var player = CreatePlayer();
+        player.CurrentHealth = int.MinValue;
+        player.MaxHealth = int.MaxValue;
+
+        player.Heal(decimal.MaxValue);
+
+        Assert.AreEqual(-1, player.CurrentHealth);
+        Assert.AreEqual($"You healed for {int.MaxValue} health! [-1 / {int.MaxValue}]", player.ActionItems.Values.Single());
     }
 }

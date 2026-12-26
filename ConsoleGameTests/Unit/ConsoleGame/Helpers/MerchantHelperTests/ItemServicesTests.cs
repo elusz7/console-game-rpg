@@ -50,10 +50,10 @@ public class ItemServicesTests
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
             Inventory = new Inventory
             {
-                Id = 9, Gold = 100, Capacity = 100m,
-                Player = _player
+                Id = 9, Gold = 100m, Capacity = 100m
             }
         };
+        _player.Inventory.Player = _player;
 
         _floor = new Floor(Mock.Of<IItemFactory>(), _random.Object)
         {
@@ -75,7 +75,7 @@ public class ItemServicesTests
         var weapon = new Weapon(_random.Object)
         {
             Name = "Test Sword", RequiredLevel = level, Weight = 1m,
-            Value = 20m, AttackPower = 10
+            Value = 20m, AttackPower = 10, Durability = 10, DamageType = DamageType.Martial
         };
         if (cursed) weapon.Curse();
         _player.Inventory.AddItem(weapon);
@@ -87,7 +87,7 @@ public class ItemServicesTests
         var armor = new Armor(_random.Object)
         {
             Name = "Test Armor", RequiredLevel = level, Weight = 1m,
-            Value = 20m, DefensePower = 5, Resistance = 3
+            Value = 20m, DefensePower = 5, Resistance = 3, Durability = 10
         };
         if (cursed) armor.Curse();
         _player.Inventory.AddItem(armor);
@@ -111,7 +111,7 @@ public class ItemServicesTests
     private bool HasOption(string label) =>
         _messages.Any(m => m.Contains($". {label}", StringComparison.Ordinal));
 
-    // Menu order: Buy=1, Sell=2, then Purify, Reforge, Enchant (when eligible), Exit.
+    // Menu order: Buy=1, Sell=2, optional Purify/Reforge/Enchant, Refresh, Exit.
 
     [TestMethod]
     public void Meeting_Purify_NoCursedItems_HidesService()
@@ -140,7 +140,7 @@ public class ItemServicesTests
         Select(weapon);
         Meet();
         Assert.IsFalse(weapon.IsCursed());
-        Assert.AreEqual(90m, _player.AvailableGold()); // floor(20 * 0.5)
+        Assert.AreEqual(90m, _player.AvailableGold()); // 20 × 0.50, rounded to cents
         Assert.IsTrue(HasMessage("Test Sword has been purified"));
     }
 
@@ -184,7 +184,7 @@ public class ItemServicesTests
         ChooseService(3);
         Select(armor);
         Meet();
-        Assert.AreEqual(0, armor.DefensePower); // Next(totalPower) returns 0
+        Assert.AreEqual(0, armor.DefensePower); // Next(0, totalPower + 1) returns 0
         Assert.AreEqual(8, armor.Resistance);
         Assert.AreEqual(93.40m, _player.AvailableGold());
     }
@@ -286,4 +286,100 @@ public class ItemServicesTests
         Assert.IsTrue(HasMessage("issue with the enchantment process"));
         Assert.IsTrue(HasMessage("short by"));
     }
+
+    [TestMethod]
+    public void Meeting_Purify_OnlyCursedItemsAreOffered()
+    {
+        var cursed = AddArmor(cursed: true);
+        AddWeapon(cursed: false);
+        _player.Inventory.AddItem(new Consumable { Name = "Potion", Durability = 1 });
+        ChooseService(3);
+        Select(null);
+
+        Meet();
+
+        var selection = _input.Invocations.Single(i => i.Method.Name == nameof(IInputManager.SelectItem));
+        Assert.AreEqual("purify", selection.Arguments[2]);
+        CollectionAssert.AreEqual(new Item[] { cursed }, (List<Item>)selection.Arguments[1]);
+    }
+
+    [TestMethod]
+    public void Meeting_Enchant_OnlyEnchantableItemsBelowPlayerLevelAreOffered()
+    {
+        var eligible = AddWeapon(level: 4);
+        AddWeapon(level: 5);
+        AddArmor(level: 6);
+        _player.Inventory.AddItem(new Consumable { Name = "Potion", RequiredLevel = 1, Durability = 1 });
+        // Armor exposes Reforge even when above player level.
+        ChooseService(4);
+        Select(null);
+
+        Meet();
+
+        var selection = _input.Invocations.Single(i => i.Method.Name == nameof(IInputManager.SelectItem));
+        Assert.AreEqual("enchant", selection.Arguments[2]);
+        CollectionAssert.AreEqual(new Item[] { eligible }, (List<Item>)selection.Arguments[1]);
+    }
+
+    [TestMethod]
+    public void Meeting_Reforge_RandomFailure_ChargesFeeWithoutChangingStats()
+    {
+        var armor = AddArmor();
+        _random.Setup(r => r.NextDouble()).Returns(0d);
+        var cost = armor.GetReforgePrice();
+        ChooseService(3);
+        Select(armor);
+
+        Meet();
+
+        Assert.AreEqual(100m - cost, _player.AvailableGold());
+        Assert.AreEqual(5, armor.DefensePower);
+        Assert.AreEqual(3, armor.Resistance);
+        Assert.AreEqual(20m, armor.Value);
+        Assert.IsTrue(HasMessage("Reforge attempt failed"));
+        Assert.IsFalse(HasMessage("UPDATED ["));
+    }
+
+    [TestMethod]
+    public void Meeting_Reforge_NoStatChange_DoesNotChargeFee()
+    {
+        var armor = AddArmor();
+        _random.Setup(r => r.Next(0, 9)).Returns(5);
+        ChooseService(3);
+        Select(armor);
+
+        Meet();
+
+        Assert.AreEqual(100m, _player.AvailableGold());
+        Assert.AreEqual(5, armor.DefensePower);
+        Assert.AreEqual(3, armor.Resistance);
+        Assert.IsTrue(HasMessage("No gold taken"));
+    }
+
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Meeting_Enchant_RandomFailure_ChargesFeeWithoutChangingEquipment(bool armor)
+    {
+        Item item = armor ? AddArmor() : AddWeapon();
+        _random.Setup(r => r.NextDouble()).Returns(0d);
+        ChooseService(armor ? 4 : 3);
+        Select(item);
+
+        Meet();
+
+        Assert.AreEqual(80m, _player.AvailableGold());
+        Assert.AreEqual(4, item.RequiredLevel);
+        Assert.AreEqual(20m, item.Value);
+        if (item is Armor a)
+        {
+            Assert.AreEqual(5, a.DefensePower);
+            Assert.AreEqual(3, a.Resistance);
+        }
+        else
+            Assert.AreEqual(10, ((Weapon)item).AttackPower);
+        Assert.IsTrue(HasMessage("Enchantment attempt failed"));
+        Assert.IsFalse(HasMessage("LVL: 4 --> 5"));
+    }
+
 }

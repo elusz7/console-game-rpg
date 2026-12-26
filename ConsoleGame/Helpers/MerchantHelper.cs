@@ -127,7 +127,7 @@ public class MerchantHelper(
             {
                 skippedCount++;
 
-                _logger.LogDebug(ex,
+                _logger.LogDebug(
                     "Merchant gift {ItemName} was skipped for player {PlayerName}. Item ID: {ItemId}, Exception type: {ExceptionType}, Reason: {Reason}",
                     item.Name, _player.Name, item.Id, ex.GetType().Name, ex.Message);
 
@@ -335,7 +335,7 @@ public class MerchantHelper(
         }
         catch (ItemPurchaseException ex)
         {
-            _logger.LogDebug(ex,
+            _logger.LogDebug(
                 "Purchase of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
                 item.Name, _player.Name, item.Id, ex.Message);
 
@@ -444,7 +444,7 @@ public class MerchantHelper(
             }
             else
             {
-                _logger.LogDebug(ex,
+                _logger.LogDebug(
                     "Sale of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
                     item.Name, _player.Name, item.Id, ex.Message);
             }
@@ -506,7 +506,7 @@ public class MerchantHelper(
             }
             catch (ItemPurificationException ex)
             {
-                _logger.LogDebug(ex,
+                _logger.LogDebug(
                     "Purification of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
                     choice.Name, _player.Name, choice.Id, ex.Message);
 
@@ -570,7 +570,7 @@ public class MerchantHelper(
             }
             catch (ItemReforgeException ex)
             {
-                _logger.LogDebug(ex,
+                _logger.LogDebug(
                     "Reforging of armor {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
                     armor.Name, _player.Name, armor.Id, ex.Message);
 
@@ -630,7 +630,7 @@ public class MerchantHelper(
         }
         catch (ItemEnchantmentException ex)
         {
-            _logger.LogDebug(ex,
+            _logger.LogDebug(
                 "Enchantment of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
                 choice.Name, _player.Name, choice.Id, ex.Message);
 

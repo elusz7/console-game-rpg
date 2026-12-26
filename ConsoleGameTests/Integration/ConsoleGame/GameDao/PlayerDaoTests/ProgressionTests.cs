@@ -338,7 +338,7 @@ public class PlayerProgressionTests
                    "Adventure character initialization failed.");
     }
 
-    private static int[] CaptureProgressionStats(
+    private static decimal[] CaptureProgressionStats(
         Archetype archetype)
     {
         return

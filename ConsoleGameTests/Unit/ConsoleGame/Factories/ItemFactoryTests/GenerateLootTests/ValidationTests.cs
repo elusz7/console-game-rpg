@@ -1,4 +1,4 @@
-﻿using Moq;
+using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
@@ -129,5 +129,18 @@ public class ValidationTests : GenerateLootTestBase
         _randomProviderMock.Verify(
             r => r.Next(It.IsAny<int>(), It.IsAny<int>()),
             Times.Never);
+    }
+
+    [TestMethod]
+    public void DaoFailure_PropagatesOriginalExceptionWithoutItemGeneration()
+    {
+        var error = new InvalidOperationException("Loot lookup failed.");
+        _itemDaoMock.Setup(d => d.GetItemsAvailableAtLevel(5)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.GenerateLoot(5, 10, false)));
+
+        _randomProviderMock.Verify(r => r.NextDouble(), Times.Once);
+        _randomProviderMock.Verify(r => r.Next(It.IsAny<int>()), Times.Never);
+        _randomProviderMock.Verify(r => r.Next(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
     }
 }

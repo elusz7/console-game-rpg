@@ -1,20 +1,15 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
-using System.Text;
-using ConsoleGameEntities.Interfaces;
+﻿using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
-using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Items;
 
 public class Item(IRandomProvider random) : IItem
 {
-    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
+    protected readonly IRandomProvider Random = random ?? throw new ArgumentNullException(nameof(random));
 
     public Item() : this(new RandomProvider())
     {
@@ -35,7 +30,7 @@ public class Item(IRandomProvider random) : IItem
     public int? MonsterId { get; set; }
     public virtual Monster? Monster { get; set; }
     
-    public const int MaxDurability = 50;
+    public const int MAX_DURABILITY = 50;
 
     public virtual void Use()
     {
@@ -56,7 +51,7 @@ public class Item(IRandomProvider random) : IItem
         if (Durability <= 0)
             throw new ItemDurabilityException("This item is broken and cannot be repaired.");
 
-        Durability = (int)Math.Min(MaxDurability, (long)Durability + power);
+        Durability = (int)Math.Min(MAX_DURABILITY, (long)Durability + power);
     }
 
     public virtual void CalculateValue()
@@ -64,7 +59,7 @@ public class Item(IRandomProvider random) : IItem
         var baseValue = (decimal)Math.Pow(RequiredLevel, 1.15) * 1.5M;
         var durabilityValue = Durability * 1.5M;
 
-        var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
+        var variance = (decimal)(Random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue) * variance;
 
@@ -73,7 +68,7 @@ public class Item(IRandomProvider random) : IItem
 
     public virtual void CalculateStatsByLevel()
     {
-        Durability = MaxDurability;
+        Durability = MAX_DURABILITY;
     }
 
     public virtual void CalculateLevelByStats()
@@ -94,4 +89,23 @@ public class Item(IRandomProvider random) : IItem
 
     public virtual decimal GetBuyPrice() => GoldCalculator.Round(Value);
     public virtual decimal GetSellPrice() => GoldCalculator.Round(Value * 0.60M);
+    
+    public virtual Item Clone()
+    {
+        var clone = new Item(Random);
+        CopyTo(clone);
+        return clone;
+    }
+
+    protected void CopyTo(Item clone)
+    {
+        clone.Name = Name;
+        clone.Value = Value;
+        clone.Description = Description;
+        clone.Durability = Durability;
+        clone.Weight = Weight;
+        clone.RequiredLevel = RequiredLevel;
+        clone.ItemType = ItemType;
+        clone.IsCore = IsCore;
+    }
 }

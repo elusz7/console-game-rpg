@@ -2,6 +2,7 @@
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -23,9 +24,6 @@ public class LootService(
         _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
     private readonly ILogger<LootService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-    private const double IngredientDropLevelDivisor = 3.0;
-
 
     /// <summary>
     /// Collects outstanding rewards from a defeated monster.
@@ -127,12 +125,13 @@ public class LootService(
 
     private void LootIngredientsFromMonster(IMonster monster, Player player)
     {
-        if (monster.Affinity is not { } element)
-        {
-            _logger.LogTrace("Skipping ingredient drops for monster {MonsterName}: Monster has no elemental affinity.",
-                monster.Name);
-            return;
-        }
+        // if (monster.Affinity is not { } element)
+        // {
+        //     _logger.LogTrace("Skipping ingredient drops for monster {MonsterName}: Monster has no elemental affinity.",
+        //         monster.Name);
+        //     return;
+        // }
+        var element = monster.Affinity;
 
         var monsterDrops = _monsterDropDao.GetDropsByElementTypeAndThreatLevel(element, monster.ThreatLevel);
 
@@ -148,22 +147,19 @@ public class LootService(
 
         // Determine all successful drops before modifying inventory.
         var ingredientsToAward = new List<Ingredient>();
-        var levelBonus = monster.Level / IngredientDropLevelDivisor;
 
         foreach (var drop in monsterDrops)
         {
-            var dropChance = Math.Clamp((double)drop.DropRate + levelBonus, 0.0, 100.0);
-            var roll = _random.NextDouble() * 100;
-            var successful = roll < dropChance;
+            var result =
+                IngredientDropCalculator.EvaluateDrop((double)drop.DropRate, monster.Level, _random.NextDouble());
 
             _logger.LogTrace(
                 "Ingredient drop roll for monster {MonsterName} and ingredient {IngredientName}. Base chance: {BaseDropChance}, Effective chance: {EffectiveDropChance}, Roll: {DropRoll}, Successful: {Successful}",
-                monster.Name, drop.Ingredient.Name, drop.DropRate, dropChance, roll, successful);
+                monster.Name, drop.Ingredient.Name, drop.DropRate, result.EffectiveChance, result.RollPercentage,
+                result.Successful);
 
-            if (successful)
-            {
+            if (result.Successful)
                 ingredientsToAward.Add(drop.Ingredient);
-            }
         }
 
         // Aggregate awards so repeated ingredient IDs are handled together.
@@ -183,9 +179,7 @@ public class LootService(
                 .SingleOrDefault(i => i.IngredientId == award.Ingredient.Id);
 
             if (existingIngredient != null)
-            {
                 _ = checked(existingIngredient.Quantity + award.Quantity);
-            }
         }
 
         // Commit the validated ingredient awards.

@@ -1,5 +1,4 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
@@ -24,6 +23,36 @@ public class CraftingServiceLoggingTests
     private const int IngredientId = 30;
     private const int ExpectedIngredientId = 40;
 
+    // Exact structured templates; rendered messages are not used as event identifiers.
+    private const string CraftRequest = "Player {PlayerName} requested rune crafting using recipe {RecipeId}.";
+    private const string CraftMissingRecipe = "Rune crafting failed for player {PlayerName}: Recipe {RecipeId} was not found.";
+    private const string CraftValidatedRecipe = "Validated recipe {RecipeId} for rune {RuneName}. Rune ID: {RuneId}, Required ingredient types: {IngredientCount}";
+    private const string CraftValidatedIngredient = "Validated crafting ingredient {IngredientName} for player {PlayerName}. Ingredient ID: {IngredientId}, Required: {RequiredQuantity}, Available: {AvailableQuantity}";
+    private const string CraftConsumed = "Player {PlayerName} consumed {Quantity} of ingredient {IngredientName} while crafting rune {RuneName}. Ingredient ID: {IngredientId}";
+    private const string CraftSuccess = "Player {PlayerName} crafted rune {RuneName}. Rune ID: {RuneId}, Tier: {RuneTier}, Rarity: {Rarity}, Element: {ElementType}, Rune type: {RuneType}, Recipe ID: {RecipeId}";
+    private const string FuseRequest = "Player {PlayerName} requested rune fusion. Rune ID: {RuneId}, Tier: {RuneTier}, Required copies: {RequiredQuantity}";
+    private const string FuseRejected = "Rune fusion rejected for player {PlayerName}: Rune {RuneName} is already at maximum rarity and tier.";
+    private const string FuseValidatedSource = "Validated rune fusion source for player {PlayerName}. Rune: {RuneName}, Tier: {RuneTier}, Rarity: {Rarity}, Owned copies: {OwnedQuantity}, Unequipped copies: {AvailableQuantity}";
+    private const string FuseConsumed = "Player {PlayerName} consumed {Quantity} copies of rune {RuneName} at tier {RuneTier} for fusion.";
+    private const string FuseSuccess = "Player {PlayerName} fused rune {SourceRuneName} into {ResultRuneName}. Source rune ID: {SourceRuneId}, Result rune ID: {ResultRuneId}, Source tier: {SourceTier}, Result tier: {ResultTier}, Source rarity: {SourceRarity}, Result rarity: {ResultRarity}, Copies consumed: {ConsumedQuantity}, Copies awarded: {AwardedQuantity}";
+    private const string DestroyRequest = "Player {PlayerName} requested rune destruction. Rune ID: {RuneId}, Tier: {RuneTier}";
+    private const string DestroyMissingRecipe = "Rune destruction failed for player {PlayerName}: No recipe found for rune {RuneName}. Rune ID: {RuneId}";
+    private const string DestroyValidatedRefunds = "Validated ingredient refunds for destruction of rune {RuneName} at tier {RuneTier}. Player: {PlayerName}, Ingredient types: {IngredientCount}";
+    private const string DestroyRemoved = "Player {PlayerName} removed rune {RuneName} at tier {RuneTier} for destruction.";
+    private const string DestroyReturned = "Player {PlayerName} received {Quantity} of ingredient {IngredientName} from destruction of rune {RuneName}. Ingredient ID: {IngredientId}";
+    private const string DestroySuccess = "Player {PlayerName} destroyed rune {RuneName}. Rune ID: {RuneId}, Tier: {RuneTier}, Rarity: {Rarity}, Refunded ingredient types: {IngredientCount}";
+    private const string TransmuteRequest = "Player {PlayerName} requested essence transmutation. Essence ID: {EssenceId}, Required quantity: {RequiredQuantity}";
+    private const string TransmuteValidatedSource = "Validated essence {EssenceName} for transmutation by player {PlayerName}. Essence ID: {EssenceId}, Rarity: {Rarity}, Available quantity: {AvailableQuantity}";
+    private const string TransmuteConsumed = "Player {PlayerName} consumed {Quantity} of essence {EssenceName} for transmutation. Essence ID: {EssenceId}";
+    private const string TransmuteSuccess = "Player {PlayerName} transmuted essence {SourceEssenceName} into {ResultEssenceName}. Source essence ID: {SourceEssenceId}, Result essence ID: {ResultEssenceId}, Source rarity: {SourceRarity}, Result rarity: {ResultRarity}, Quantity consumed: {ConsumedQuantity}, Quantity awarded: {AwardedQuantity}";
+    private const string FuseResolvingDestination = "Resolving fusion destination for rune {RuneName}. Element: {ElementType}, Rune type: {RuneType}, Target rarity: {TargetRarity}, Target tier: {TargetTier}";
+    private const string FuseMissingDestination = "Fusion destination not found for rune {RuneName}. Element: {ElementType}, Rune type: {RuneType}, Target rarity: {TargetRarity}, Target tier: {TargetTier}";
+    private const string FuseResolvedDestination = "Resolved fusion destination rune {RuneName}. Rune ID: {RuneId}, Target tier: {TargetTier}, Rarity: {Rarity}";
+    private const string DestroyCalculatedRefund = "Calculated rune destruction refund for ingredient {IngredientName}. Ingredient ID: {IngredientId}, Original recipe quantity: {RecipeQuantity}, Rune tier: {RuneTier}, Refund quantity: {RefundQuantity}";
+    private const string TransmuteResolvingDestination = "Resolving essence transmutation destination. Current rarity: {CurrentRarity}, Target rarity: {TargetRarity}";
+    private const string TransmuteMissingDestination = "Essence transmutation destination not found for rarity {TargetRarity}.";
+    private const string TransmuteResolvedDestination = "Resolved essence transmutation destination {EssenceName}. Essence ID: {EssenceId}, Rarity: {Rarity}";
+
     private Mock<IRuneDao> _runeDaoMock = null!;
     private Mock<IIngredientDao> _ingredientDaoMock = null!;
     private Mock<IRecipeDao> _recipeDaoMock = null!;
@@ -39,7 +68,7 @@ public class CraftingServiceLoggingTests
         _recipeDaoMock = new Mock<IRecipeDao>();
         _loggerMock = new Mock<ILogger<CraftingService>>();
         _loggerMock.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
-        _player = new Player { Id = PlayerId, Name = "Test Player", Inventory = new Inventory { Id = 2 } };
+        _player = new Player { Id = PlayerId, Name = "Test Player", Inventory = new Inventory { Id = 2, PlayerId = PlayerId } };
         _player.Inventory.Player = _player;
         _service = new CraftingService(_runeDaoMock.Object, _ingredientDaoMock.Object, _recipeDaoMock.Object, _loggerMock.Object);
     }
@@ -121,16 +150,16 @@ public class CraftingServiceLoggingTests
     {
         SetupRecipe();
         AddOwnedIngredient(IngredientId, 5);
-        _recipeDaoMock.Setup(d => d.GetRecipeById(RecipeId)).Callback(() => AssertLog(LogLevel.Debug, "Player {PlayerName} requested rune crafting", 1, ("PlayerName", _player.Name), ("RecipeId", RecipeId))).Returns(CreateRecipe(3));
+        _recipeDaoMock.Setup(d => d.GetRecipeById(RecipeId)).Callback(() => AssertLog(LogLevel.Debug, CraftRequest, 1, ("PlayerName", _player.Name), ("RecipeId", RecipeId))).Returns(CreateRecipe(3));
         _service.CraftRune(_player, RecipeId);
-        AssertLog(LogLevel.Debug, "Player {PlayerName} requested rune crafting", 1, ("PlayerName", _player.Name), ("RecipeId", RecipeId));
+        AssertLog(LogLevel.Debug, CraftRequest, 1, ("PlayerName", _player.Name), ("RecipeId", RecipeId));
     }
 
     [TestMethod]
     public void CraftRune_RecipeNotFound_LogsMissingRecipe()
     {
         Assert.ThrowsException<RecipeNotFoundException>(() => _service.CraftRune(_player, RecipeId));
-        AssertLog(LogLevel.Debug, "Rune crafting failed", 1, ("PlayerName", _player.Name), ("RecipeId", RecipeId));
+        AssertLog(LogLevel.Debug, CraftMissingRecipe, 1, ("PlayerName", _player.Name), ("RecipeId", RecipeId));
         AssertNoSuccess();
     }
 
@@ -140,7 +169,7 @@ public class CraftingServiceLoggingTests
         SetupRecipe();
         AddOwnedIngredient(IngredientId, 5);
         _service.CraftRune(_player, RecipeId);
-        AssertLog(LogLevel.Debug, "Validated recipe", 1, ("RecipeId", RecipeId), ("RuneName", "Test Rune 20"), ("RuneId", RuneId), ("IngredientCount", 1));
+        AssertLog(LogLevel.Debug, CraftValidatedRecipe, 1, ("RecipeId", RecipeId), ("RuneName", "Test Rune 20"), ("RuneId", RuneId), ("IngredientCount", 1));
     }
 
     [TestMethod]
@@ -149,7 +178,7 @@ public class CraftingServiceLoggingTests
         SetupRecipe();
         AddOwnedIngredient(IngredientId, 5);
         _service.CraftRune(_player, RecipeId);
-        AssertLog(LogLevel.Trace, "Validated crafting ingredient", 1, ("PlayerName", _player.Name), ("IngredientId", IngredientId), ("IngredientName", "Ingredient 30"), ("RequiredQuantity", 3), ("AvailableQuantity", 5));
+        AssertLog(LogLevel.Trace, CraftValidatedIngredient, 1, ("PlayerName", _player.Name), ("IngredientId", IngredientId), ("IngredientName", "Ingredient 30"), ("RequiredQuantity", 3), ("AvailableQuantity", 5));
     }
 
     [TestMethod]
@@ -159,8 +188,8 @@ public class CraftingServiceLoggingTests
         AddOwnedIngredient(IngredientId, 5);
         AddOwnedIngredient(31, 4);
         _service.CraftRune(_player, RecipeId);
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of ingredient", 1, ("PlayerName", _player.Name), ("IngredientId", IngredientId), ("Quantity", 3), ("IngredientName", "Ingredient 30"), ("RuneName", "Test Rune 20"));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of ingredient", 1, ("PlayerName", _player.Name), ("IngredientId", 31), ("Quantity", 2), ("IngredientName", "Ingredient 31"), ("RuneName", "Test Rune 20"));
+        AssertLog(LogLevel.Trace, CraftConsumed, 1, ("PlayerName", _player.Name), ("IngredientId", IngredientId), ("Quantity", 3), ("IngredientName", "Ingredient 30"), ("RuneName", "Test Rune 20"));
+        AssertLog(LogLevel.Trace, CraftConsumed, 1, ("PlayerName", _player.Name), ("IngredientId", 31), ("Quantity", 2), ("IngredientName", "Ingredient 31"), ("RuneName", "Test Rune 20"));
         Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
         Assert.AreEqual(2, OwnedIngredient(31).Quantity);
     }
@@ -171,7 +200,7 @@ public class CraftingServiceLoggingTests
         SetupRecipe();
         AddOwnedIngredient(IngredientId, 5);
         _service.CraftRune(_player, RecipeId);
-        AssertLog(LogLevel.Information, "Player {PlayerName} crafted rune", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneId", RuneId), ("RuneTier", 1), ("Rarity", RarityLevel.Common), ("ElementType", ElementType.Fire), ("RuneType", "WeaponRune"), ("RecipeId", RecipeId));
+        AssertLog(LogLevel.Information, CraftSuccess, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneId", RuneId), ("RuneTier", 1), ("Rarity", RarityLevel.Common), ("ElementType", ElementType.Fire), ("RuneType", "WeaponRune"), ("RecipeId", RecipeId));
         Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
     }
 
@@ -182,7 +211,7 @@ public class CraftingServiceLoggingTests
         AddOwnedIngredient(IngredientId, 5);
         AddOwnedIngredient(31, 2);
         Assert.ThrowsException<IngredientQuantityException>(() => _service.CraftRune(_player, RecipeId));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of ingredient", 0);
+        AssertLog(LogLevel.Trace, CraftConsumed, 0);
         AssertNoSuccess();
         Assert.AreEqual(5, OwnedIngredient(IngredientId).Quantity);
         Assert.AreEqual(2, OwnedIngredient(31).Quantity);
@@ -196,7 +225,7 @@ public class CraftingServiceLoggingTests
         AddOwnedIngredient(IngredientId, 5);
         AddOwnedRune(quantity: int.MaxValue);
         Assert.ThrowsException<OverflowException>(() => _service.CraftRune(_player, RecipeId));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of ingredient", 0);
+        AssertLog(LogLevel.Trace, CraftConsumed, 0);
         AssertNoSuccess();
         Assert.AreEqual(5, OwnedIngredient(IngredientId).Quantity);
         Assert.AreEqual(int.MaxValue, OwnedRune(RuneId, 1).Quantity);
@@ -207,7 +236,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulFusion();
         _service.FuseRune(_player, RuneId, 1);
-        AssertLog(LogLevel.Debug, "Player {PlayerName} requested rune fusion", 1, ("PlayerName", _player.Name), ("RuneId", RuneId), ("RuneTier", 1), ("RequiredQuantity", 3));
+        AssertLog(LogLevel.Debug, FuseRequest, 1, ("PlayerName", _player.Name), ("RuneId", RuneId), ("RuneTier", 1), ("RequiredQuantity", 3));
     }
 
     [TestMethod]
@@ -215,7 +244,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulFusion(quantity: 5, equippedCount: 2);
         _service.FuseRune(_player, RuneId, 1);
-        AssertLog(LogLevel.Debug, "Validated rune fusion source", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneTier", 1), ("Rarity", RarityLevel.Common), ("OwnedQuantity", 5), ("AvailableQuantity", 3));
+        AssertLog(LogLevel.Debug, FuseValidatedSource, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneTier", 1), ("Rarity", RarityLevel.Common), ("OwnedQuantity", 5), ("AvailableQuantity", 3));
     }
 
     [TestMethod]
@@ -223,7 +252,7 @@ public class CraftingServiceLoggingTests
     {
         AddOwnedRune(tier: 3, rarity: RarityLevel.Mythic);
         Assert.ThrowsException<RuneFusionException>(() => _service.FuseRune(_player, RuneId, 3));
-        AssertLog(LogLevel.Debug, "Rune fusion rejected", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"));
+        AssertLog(LogLevel.Debug, FuseRejected, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"));
         AssertNoSuccess();
         Assert.AreEqual(3, OwnedRune(RuneId, 3).Quantity);
         Assert.AreEqual(0, _runeDaoMock.Invocations.Count);
@@ -237,8 +266,8 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulFusion(tier: tier, rarity: rarity);
         _service.FuseRune(_player, RuneId, tier);
-        AssertLog(LogLevel.Debug, "Resolving fusion destination", 1, ("RuneName", "Test Rune 20"), ("ElementType", ElementType.Fire), ("RuneType", "WeaponRune"), ("TargetRarity", targetRarity), ("TargetTier", targetTier));
-        AssertLog(LogLevel.Debug, "Resolved fusion destination", 1, ("RuneId", tier == 3 ? ExpectedRuneId : RuneId), ("RuneName", tier == 3 ? "Test Rune 21" : "Test Rune 20"), ("TargetTier", targetTier), ("Rarity", targetRarity));
+        AssertLog(LogLevel.Debug, FuseResolvingDestination, 1, ("RuneName", "Test Rune 20"), ("ElementType", ElementType.Fire), ("RuneType", "WeaponRune"), ("TargetRarity", targetRarity), ("TargetTier", targetTier));
+        AssertLog(LogLevel.Debug, FuseResolvedDestination, 1, ("RuneId", tier == 3 ? ExpectedRuneId : RuneId), ("RuneName", tier == 3 ? "Test Rune 21" : "Test Rune 20"), ("TargetTier", targetTier), ("Rarity", targetRarity));
         _runeDaoMock.Verify(d => d.FindRune(ElementType.Fire, targetRarity, "WeaponRune"), Times.Once());
     }
 
@@ -247,9 +276,9 @@ public class CraftingServiceLoggingTests
     {
         AddOwnedRune();
         Assert.ThrowsException<RuneNotFoundException>(() => _service.FuseRune(_player, RuneId, 1));
-        AssertLog(LogLevel.Debug, "Fusion destination not found", 1, ("RuneName", "Test Rune 20"), ("ElementType", ElementType.Fire), ("RuneType", "WeaponRune"), ("TargetRarity", RarityLevel.Common), ("TargetTier", 2));
+        AssertLog(LogLevel.Debug, FuseMissingDestination, 1, ("RuneName", "Test Rune 20"), ("ElementType", ElementType.Fire), ("RuneType", "WeaponRune"), ("TargetRarity", RarityLevel.Common), ("TargetTier", 2));
         AssertNoSuccess();
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} copies", 0);
+        AssertLog(LogLevel.Trace, FuseConsumed, 0);
         Assert.AreEqual(3, OwnedRune(RuneId, 1).Quantity);
     }
 
@@ -260,7 +289,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulFusion(tier: tier, quantity: 4);
         _service.FuseRune(_player, RuneId, tier);
-        AssertLog(LogLevel.Information, "Player {PlayerName} fused rune", 1, ("PlayerName", _player.Name), ("SourceRuneName", "Test Rune 20"), ("ResultRuneName", "Test Rune 20"), ("SourceRuneId", RuneId), ("ResultRuneId", RuneId), ("SourceTier", tier), ("ResultTier", tier + 1), ("SourceRarity", RarityLevel.Common), ("ResultRarity", RarityLevel.Common), ("ConsumedQuantity", 3), ("AwardedQuantity", 1));
+        AssertLog(LogLevel.Information, FuseSuccess, 1, ("PlayerName", _player.Name), ("SourceRuneName", "Test Rune 20"), ("ResultRuneName", "Test Rune 20"), ("SourceRuneId", RuneId), ("ResultRuneId", RuneId), ("SourceTier", tier), ("ResultTier", tier + 1), ("SourceRarity", RarityLevel.Common), ("ResultRarity", RarityLevel.Common), ("ConsumedQuantity", 3), ("AwardedQuantity", 1));
         Assert.AreEqual(1, OwnedRune(RuneId, tier).Quantity);
         Assert.AreEqual(1, OwnedRune(RuneId, tier + 1).Quantity);
     }
@@ -275,7 +304,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulFusion(tier: 3, rarity: rarity, quantity: 4);
         _service.FuseRune(_player, RuneId, 3);
-        AssertLog(LogLevel.Information, "Player {PlayerName} fused rune", 1, ("PlayerName", _player.Name), ("SourceRuneName", "Test Rune 20"), ("ResultRuneName", "Test Rune 21"), ("SourceRuneId", RuneId), ("ResultRuneId", ExpectedRuneId), ("SourceTier", 3), ("ResultTier", 1), ("SourceRarity", rarity), ("ResultRarity", rarity + 1), ("ConsumedQuantity", 3), ("AwardedQuantity", 1));
+        AssertLog(LogLevel.Information, FuseSuccess, 1, ("PlayerName", _player.Name), ("SourceRuneName", "Test Rune 20"), ("ResultRuneName", "Test Rune 21"), ("SourceRuneId", RuneId), ("ResultRuneId", ExpectedRuneId), ("SourceTier", 3), ("ResultTier", 1), ("SourceRarity", rarity), ("ResultRarity", rarity + 1), ("ConsumedQuantity", 3), ("AwardedQuantity", 1));
         Assert.AreEqual(1, OwnedRune(RuneId, 3).Quantity);
         Assert.AreEqual(1, OwnedRune(ExpectedRuneId, 1).Quantity);
     }
@@ -285,7 +314,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulFusion(quantity: 5);
         _service.FuseRune(_player, RuneId, 1);
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} copies", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("Quantity", 3), ("RuneTier", 1));
+        AssertLog(LogLevel.Trace, FuseConsumed, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("Quantity", 3), ("RuneTier", 1));
         Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
     }
 
@@ -295,7 +324,7 @@ public class CraftingServiceLoggingTests
         SetupSuccessfulFusion(quantity: 5);
         AddOwnedRune(quantity: int.MaxValue, tier: 2);
         Assert.ThrowsException<OverflowException>(() => _service.FuseRune(_player, RuneId, 1));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} copies", 0);
+        AssertLog(LogLevel.Trace, FuseConsumed, 0);
         AssertNoSuccess();
         Assert.AreEqual(5, OwnedRune(RuneId, 1).Quantity);
         Assert.AreEqual(int.MaxValue, OwnedRune(RuneId, 2).Quantity);
@@ -306,7 +335,7 @@ public class CraftingServiceLoggingTests
     {
         SetupRuneAndRecipeForDestruction(quantity: 2);
         _service.DestroyRune(_player, RuneId, 1);
-        AssertLog(LogLevel.Debug, "Player {PlayerName} requested rune destruction", 1, ("PlayerName", _player.Name), ("RuneId", RuneId), ("RuneTier", 1));
+        AssertLog(LogLevel.Debug, DestroyRequest, 1, ("PlayerName", _player.Name), ("RuneId", RuneId), ("RuneTier", 1));
     }
 
     [TestMethod]
@@ -314,7 +343,7 @@ public class CraftingServiceLoggingTests
     {
         AddOwnedRune(quantity: 2);
         Assert.ThrowsException<RecipeNotFoundException>(() => _service.DestroyRune(_player, RuneId, 1));
-        AssertLog(LogLevel.Debug, "Rune destruction failed", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneId", RuneId));
+        AssertLog(LogLevel.Debug, DestroyMissingRecipe, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneId", RuneId));
         AssertNoSuccess();
         Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
     }
@@ -334,7 +363,7 @@ public class CraftingServiceLoggingTests
         // Assert
         foreach (var (id, original, refund) in new[] { (31, 1, firstRefund), (32, 3, secondRefund), (33, 5, thirdRefund) })
         {
-            AssertLog(LogLevel.Trace, "Calculated rune destruction refund", 1, ("IngredientId", id), ("IngredientName", $"Ingredient {id}"), ("RecipeQuantity", original), ("RuneTier", tier), ("RefundQuantity", refund));
+            AssertLog(LogLevel.Trace, DestroyCalculatedRefund, 1, ("IngredientId", id), ("IngredientName", $"Ingredient {id}"), ("RecipeQuantity", original), ("RuneTier", tier), ("RefundQuantity", refund));
         }
     }
 
@@ -343,7 +372,7 @@ public class CraftingServiceLoggingTests
     {
         SetupRuneAndRecipeForDestruction(quantity: 2);
         _service.DestroyRune(_player, RuneId, 1);
-        AssertLog(LogLevel.Debug, "Validated ingredient refunds", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneTier", 1), ("IngredientCount", 3));
+        AssertLog(LogLevel.Debug, DestroyValidatedRefunds, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneTier", 1), ("IngredientCount", 3));
     }
 
     [TestMethod]
@@ -353,7 +382,7 @@ public class CraftingServiceLoggingTests
         _service.DestroyRune(_player, RuneId, 1);
         foreach (var (id, quantity) in new[] { (31, 1), (32, 1), (33, 2) })
         {
-            AssertLog(LogLevel.Trace, "Player {PlayerName} received {Quantity} of ingredient", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("IngredientId", id), ("IngredientName", $"Ingredient {id}"), ("Quantity", quantity));
+            AssertLog(LogLevel.Trace, DestroyReturned, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("IngredientId", id), ("IngredientName", $"Ingredient {id}"), ("Quantity", quantity));
             Assert.AreEqual(quantity, OwnedIngredient(id).Quantity);
         }
     }
@@ -363,8 +392,8 @@ public class CraftingServiceLoggingTests
     {
         SetupRuneAndRecipeForDestruction(quantity: 2);
         _service.DestroyRune(_player, RuneId, 1);
-        AssertLog(LogLevel.Trace, "Player {PlayerName} removed rune", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneTier", 1));
-        AssertLog(LogLevel.Information, "Player {PlayerName} destroyed rune", 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneId", RuneId), ("RuneTier", 1), ("Rarity", RarityLevel.Common), ("IngredientCount", 3));
+        AssertLog(LogLevel.Trace, DestroyRemoved, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneTier", 1));
+        AssertLog(LogLevel.Information, DestroySuccess, 1, ("PlayerName", _player.Name), ("RuneName", "Test Rune 20"), ("RuneId", RuneId), ("RuneTier", 1), ("Rarity", RarityLevel.Common), ("IngredientCount", 3));
         Assert.AreEqual(1, OwnedRune(RuneId, 1).Quantity);
     }
 
@@ -375,8 +404,8 @@ public class CraftingServiceLoggingTests
         AddOwnedIngredient(31, 10);
         AddOwnedIngredient(32, int.MaxValue);
         Assert.ThrowsException<OverflowException>(() => _service.DestroyRune(_player, RuneId, 1));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} received {Quantity} of ingredient", 0);
-        AssertLog(LogLevel.Trace, "Player {PlayerName} removed rune", 0);
+        AssertLog(LogLevel.Trace, DestroyReturned, 0);
+        AssertLog(LogLevel.Trace, DestroyRemoved, 0);
         AssertNoSuccess();
         Assert.AreEqual(2, OwnedRune(RuneId, 1).Quantity);
         Assert.AreEqual(10, OwnedIngredient(31).Quantity);
@@ -389,7 +418,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulTransmutation(quantity: 7);
         _service.TransmuteEssence(_player, IngredientId);
-        AssertLog(LogLevel.Debug, "Player {PlayerName} requested essence transmutation", 1, ("PlayerName", _player.Name), ("EssenceId", IngredientId), ("RequiredQuantity", 5));
+        AssertLog(LogLevel.Debug, TransmuteRequest, 1, ("PlayerName", _player.Name), ("EssenceId", IngredientId), ("RequiredQuantity", 5));
     }
 
     [TestMethod]
@@ -397,7 +426,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulTransmutation(quantity: 7);
         _service.TransmuteEssence(_player, IngredientId);
-        AssertLog(LogLevel.Debug, "Validated essence", 1, ("PlayerName", _player.Name), ("EssenceId", IngredientId), ("EssenceName", "Ingredient 30"), ("Rarity", RarityLevel.Common), ("AvailableQuantity", 7));
+        AssertLog(LogLevel.Debug, TransmuteValidatedSource, 1, ("PlayerName", _player.Name), ("EssenceId", IngredientId), ("EssenceName", "Ingredient 30"), ("Rarity", RarityLevel.Common), ("AvailableQuantity", 7));
     }
 
     [TestMethod]
@@ -405,8 +434,8 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulTransmutation(quantity: 7);
         _service.TransmuteEssence(_player, IngredientId);
-        AssertLog(LogLevel.Debug, "Resolving essence transmutation destination", 1, ("CurrentRarity", RarityLevel.Common), ("TargetRarity", RarityLevel.Uncommon));
-        AssertLog(LogLevel.Debug, "Resolved essence transmutation destination", 1, ("EssenceName", "Uncommon Essence"), ("EssenceId", ExpectedIngredientId), ("Rarity", RarityLevel.Uncommon));
+        AssertLog(LogLevel.Debug, TransmuteResolvingDestination, 1, ("CurrentRarity", RarityLevel.Common), ("TargetRarity", RarityLevel.Uncommon));
+        AssertLog(LogLevel.Debug, TransmuteResolvedDestination, 1, ("EssenceName", "Uncommon Essence"), ("EssenceId", ExpectedIngredientId), ("Rarity", RarityLevel.Uncommon));
         _ingredientDaoMock.Verify(d => d.GetEssenceByRarity(RarityLevel.Uncommon), Times.Once());
     }
 
@@ -415,8 +444,8 @@ public class CraftingServiceLoggingTests
     {
         AddOwnedIngredient(IngredientId, 7);
         Assert.ThrowsException<IngredientNotFoundException>(() => _service.TransmuteEssence(_player, IngredientId));
-        AssertLog(LogLevel.Debug, "Essence transmutation destination not found", 1, ("TargetRarity", RarityLevel.Uncommon));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of essence", 0);
+        AssertLog(LogLevel.Debug, TransmuteMissingDestination, 1, ("TargetRarity", RarityLevel.Uncommon));
+        AssertLog(LogLevel.Trace, TransmuteConsumed, 0);
         AssertNoSuccess();
         Assert.AreEqual(7, OwnedIngredient(IngredientId).Quantity);
     }
@@ -426,7 +455,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulTransmutation(quantity: 7);
         _service.TransmuteEssence(_player, IngredientId);
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of essence", 1, ("PlayerName", _player.Name), ("EssenceId", IngredientId), ("EssenceName", "Ingredient 30"), ("Quantity", 5));
+        AssertLog(LogLevel.Trace, TransmuteConsumed, 1, ("PlayerName", _player.Name), ("EssenceId", IngredientId), ("EssenceName", "Ingredient 30"), ("Quantity", 5));
         Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
     }
 
@@ -440,7 +469,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulTransmutation(quantity: 7, currentRarity: rarity, expectedRarity: rarity + 1);
         _service.TransmuteEssence(_player, IngredientId);
-        AssertLog(LogLevel.Information, "Player {PlayerName} transmuted essence", 1, ("PlayerName", _player.Name), ("SourceEssenceName", "Ingredient 30"), ("ResultEssenceName", $"{rarity + 1} Essence"), ("SourceEssenceId", IngredientId), ("ResultEssenceId", ExpectedIngredientId), ("SourceRarity", rarity), ("ResultRarity", rarity + 1), ("ConsumedQuantity", 5), ("AwardedQuantity", 1));
+        AssertLog(LogLevel.Information, TransmuteSuccess, 1, ("PlayerName", _player.Name), ("SourceEssenceName", "Ingredient 30"), ("ResultEssenceName", $"{rarity + 1} Essence"), ("SourceEssenceId", IngredientId), ("ResultEssenceId", ExpectedIngredientId), ("SourceRarity", rarity), ("ResultRarity", rarity + 1), ("ConsumedQuantity", 5), ("AwardedQuantity", 1));
         Assert.AreEqual(2, OwnedIngredient(IngredientId).Quantity);
         Assert.AreEqual(1, OwnedIngredient(ExpectedIngredientId).Quantity);
     }
@@ -450,7 +479,7 @@ public class CraftingServiceLoggingTests
     {
         SetupSuccessfulTransmutation(quantity: 4);
         Assert.ThrowsException<IngredientQuantityException>(() => _service.TransmuteEssence(_player, IngredientId));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of essence", 0);
+        AssertLog(LogLevel.Trace, TransmuteConsumed, 0);
         AssertNoSuccess();
         Assert.AreEqual(4, OwnedIngredient(IngredientId).Quantity);
         Assert.AreEqual(0, _ingredientDaoMock.Invocations.Count);
@@ -462,10 +491,184 @@ public class CraftingServiceLoggingTests
         SetupSuccessfulTransmutation(quantity: 7);
         AddOwnedIngredient(ExpectedIngredientId, int.MaxValue, ComponentType.Essence, RarityLevel.Uncommon);
         Assert.ThrowsException<OverflowException>(() => _service.TransmuteEssence(_player, IngredientId));
-        AssertLog(LogLevel.Trace, "Player {PlayerName} consumed {Quantity} of essence", 0);
+        AssertLog(LogLevel.Trace, TransmuteConsumed, 0);
         AssertNoSuccess();
         Assert.AreEqual(7, OwnedIngredient(IngredientId).Quantity);
         Assert.AreEqual(int.MaxValue, OwnedIngredient(ExpectedIngredientId).Quantity);
+    }
+
+
+    // ---------- Transaction logging contracts ----------
+
+    [TestMethod]
+    public void CraftRune_Success_LogsValidationConsumptionAndCompletionInOrder()
+    {
+        SetupRecipe(3, CreateRecipeIngredient(31, 2));
+        AddOwnedIngredient(IngredientId, 5);
+        AddOwnedIngredient(31, 4);
+
+        _service.CraftRune(_player, RecipeId);
+
+        AssertLog(LogLevel.Trace, CraftValidatedIngredient, 2);
+        AssertLog(LogLevel.Trace, CraftConsumed, 2);
+        AssertOrder(CraftRequest, CraftValidatedRecipe, CraftValidatedIngredient, CraftValidatedIngredient,
+            CraftConsumed, CraftConsumed, CraftSuccess);
+    }
+
+    [TestMethod]
+    public void FuseRune_Success_LogsValidationConsumptionAndCompletionInOrder()
+    {
+        SetupSuccessfulFusion();
+
+        _service.FuseRune(_player, RuneId, 1);
+
+        AssertOrder(FuseRequest, FuseValidatedSource, FuseResolvingDestination, FuseResolvedDestination, FuseConsumed, FuseSuccess);
+    }
+
+    [TestMethod]
+    public void DestroyRune_Success_LogsAllRefundCalculationsBeforeAnyMutation()
+    {
+        SetupRuneAndRecipeForDestruction(tier: 2);
+
+        _service.DestroyRune(_player, RuneId, 2);
+
+        AssertLog(LogLevel.Trace, DestroyCalculatedRefund, 3);
+        AssertLog(LogLevel.Trace, DestroyReturned, 3);
+        AssertOrder(DestroyRequest, DestroyCalculatedRefund, DestroyCalculatedRefund, DestroyCalculatedRefund,
+            DestroyValidatedRefunds, DestroyRemoved, DestroyReturned, DestroyReturned, DestroyReturned, DestroySuccess);
+    }
+
+    [TestMethod]
+    public void TransmuteEssence_Success_LogsValidationConsumptionAndCompletionInOrder()
+    {
+        SetupSuccessfulTransmutation();
+
+        _service.TransmuteEssence(_player, IngredientId);
+
+        AssertOrder(TransmuteRequest, TransmuteValidatedSource, TransmuteResolvingDestination,
+            TransmuteResolvedDestination, TransmuteConsumed, TransmuteSuccess);
+    }
+
+    [TestMethod]
+    public void CraftRune_InvalidRecipe_DoesNotLogValidationOrMutation()
+    {
+        var recipe = CreateRecipe(3);
+        recipe.Ingredients[0].Ingredient = null!;
+        _recipeDaoMock.Setup(d => d.GetRecipeById(RecipeId)).Returns(recipe);
+        AddOwnedIngredient(IngredientId, 5);
+
+        Assert.ThrowsException<InvalidRecipeException>(() => _service.CraftRune(_player, RecipeId));
+
+        AssertLog(LogLevel.Debug, CraftRequest, 1);
+        AssertLog(LogLevel.Debug, CraftValidatedRecipe, 0);
+        AssertLog(LogLevel.Trace, CraftValidatedIngredient, 0);
+        AssertNoMutationLogs();
+    }
+
+    [TestMethod]
+    public void CraftRune_LaterIngredientMissing_DoesNotLogMutation()
+    {
+        SetupRecipe(3, CreateRecipeIngredient(31, 2));
+        AddOwnedIngredient(IngredientId, 5);
+
+        Assert.ThrowsException<IngredientNotFoundException>(() => _service.CraftRune(_player, RecipeId));
+
+        AssertLog(LogLevel.Trace, CraftValidatedIngredient, 1, ("IngredientId", IngredientId));
+        AssertNoMutationLogs();
+    }
+
+    [TestMethod]
+    public void FuseRune_InsufficientUnequippedCopies_DoesNotLogSourceValidatedOrDestinationLookup()
+    {
+        AddOwnedRune(quantity: 4, equippedCount: 2);
+
+        Assert.ThrowsException<RuneQuantityException>(() => _service.FuseRune(_player, RuneId, 1));
+
+        AssertLog(LogLevel.Debug, FuseRequest, 1);
+        AssertLog(LogLevel.Debug, FuseValidatedSource, 0);
+        AssertLog(LogLevel.Debug, FuseResolvingDestination, 0);
+        AssertNoMutationLogs();
+    }
+
+    [TestMethod]
+    public void DestroyRune_InvalidRecipe_DoesNotLogCalculatedRefundsOrMutation()
+    {
+        AddOwnedRune(quantity: 2);
+        var recipe = CreateRecipe(3);
+        recipe.Ingredients[0].Quantity = 0;
+        _recipeDaoMock.Setup(d => d.GetRecipeByRuneId(RuneId)).Returns(recipe);
+
+        Assert.ThrowsException<InvalidRecipeException>(() => _service.DestroyRune(_player, RuneId, 1));
+
+        AssertLog(LogLevel.Debug, DestroyRequest, 1);
+        AssertLog(LogLevel.Trace, DestroyCalculatedRefund, 0);
+        AssertLog(LogLevel.Debug, DestroyValidatedRefunds, 0);
+        AssertNoMutationLogs();
+    }
+
+    [TestMethod]
+    public void DestroyRune_LaterRefundCalculationOverflow_DoesNotLogMutationOrValidationSummary()
+    {
+        AddOwnedRune(quantity: 2, tier: 3);
+        var recipe = CreateRecipe(2, CreateRecipeIngredient(31, int.MaxValue));
+        _recipeDaoMock.Setup(d => d.GetRecipeByRuneId(RuneId)).Returns(recipe);
+
+        Assert.ThrowsException<OverflowException>(() => _service.DestroyRune(_player, RuneId, 3));
+
+        AssertLog(LogLevel.Trace, DestroyCalculatedRefund, 1, ("IngredientId", IngredientId));
+        AssertLog(LogLevel.Debug, DestroyValidatedRefunds, 0);
+        AssertNoMutationLogs();
+    }
+
+    [TestMethod]
+    public void TransmuteEssence_MaximumRarity_DoesNotLogValidationOrLookup()
+    {
+        AddOwnedIngredient(IngredientId, 5, ComponentType.Essence, RarityLevel.Mythic);
+
+        Assert.ThrowsException<InvalidIngredientException>(() => _service.TransmuteEssence(_player, IngredientId));
+
+        AssertLog(LogLevel.Debug, TransmuteRequest, 1);
+        AssertLog(LogLevel.Debug, TransmuteValidatedSource, 0);
+        AssertLog(LogLevel.Debug, TransmuteResolvingDestination, 0);
+        AssertNoMutationLogs();
+    }
+
+    [DataTestMethod]
+    [DataRow("Craft")]
+    [DataRow("Fuse")]
+    [DataRow("Destroy")]
+    [DataRow("Transmute")]
+    public void DaoLookupFailure_DoesNotLogSuccessOrMutation(string operation)
+    {
+        var error = new InvalidOperationException("Unexpected DAO failure.");
+        Action execute;
+        switch (operation)
+        {
+            case "Craft":
+                _recipeDaoMock.Setup(d => d.GetRecipeById(RecipeId)).Throws(error);
+                execute = () => _service.CraftRune(_player, RecipeId);
+                break;
+            case "Fuse":
+                AddOwnedRune();
+                _runeDaoMock.Setup(d => d.FindRune(ElementType.Fire, RarityLevel.Common, "WeaponRune")).Throws(error);
+                execute = () => _service.FuseRune(_player, RuneId, 1);
+                break;
+            case "Destroy":
+                AddOwnedRune();
+                _recipeDaoMock.Setup(d => d.GetRecipeByRuneId(RuneId)).Throws(error);
+                execute = () => _service.DestroyRune(_player, RuneId, 1);
+                break;
+            case "Transmute":
+                AddOwnedIngredient(IngredientId, 7);
+                _ingredientDaoMock.Setup(d => d.GetEssenceByRarity(RarityLevel.Uncommon)).Throws(error);
+                execute = () => _service.TransmuteEssence(_player, IngredientId);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(operation));
+        }
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(execute));
+        AssertNoMutationLogs();
     }
 
     private static Rune CreateRuneDefinition(int id, RarityLevel rarity, bool isArmor = false)
@@ -560,7 +763,7 @@ public class CraftingServiceLoggingTests
         var expectedRarity = tier == 3 ? rarity + 1 : rarity;
         _runeDaoMock.Setup(d => d.FindRune(ElementType.Fire, expectedRarity,
                 isArmor ? "ArmorRune" : "WeaponRune"))
-            .Returns(CreateRuneDefinition(tier == 3 ? ExpectedRuneId : RuneId, expectedRarity, isArmor));
+            .Returns(tier == 3 ? CreateRuneDefinition(ExpectedRuneId, expectedRarity, isArmor) : OwnedRune(RuneId, tier).Rune);
     }
 
     private void SetupRuneAndRecipeForDestruction(
@@ -588,24 +791,53 @@ public class CraftingServiceLoggingTests
                 EssenceRarity = expectedRarity
             });
     }
-    
-    // Inspect the structured state instead of depending on rendered log text.
-    private void AssertLog(LogLevel level, string templatePrefix, int expectedCount, params (string Key, object? Value)[] properties)
-    {
-        var matching = _loggerMock.Invocations
-            .Where(i => i.Method.Name == nameof(ILogger.Log) && Equals(i.Arguments[0], level))
-            .Select(i => i.Arguments[2])
-            .OfType<IReadOnlyList<KeyValuePair<string, object?>>>()
-            .Where(state => state.Any(p => p.Key == "{OriginalFormat}" && p.Value is string template && template.StartsWith(templatePrefix, StringComparison.Ordinal)))
-            .Where(state => properties.All(expected => state.Any(actual => actual.Key == expected.Key && Equals(actual.Value, expected.Value))))
-            .ToList();
 
-        Assert.AreEqual(expectedCount, matching.Count, $"Unexpected log count for {level}: {templatePrefix}.");
+    private sealed record LogEntry(LogLevel Level, Dictionary<string, object?> State, Exception? Exception)
+    {
+        public string Template => (string)State["{OriginalFormat}"]!;
     }
 
-    private void AssertNoLogging()
-        => Assert.IsFalse(_loggerMock.Invocations.Any(i => i.Method.Name == nameof(ILogger.Log)));
+    private List<LogEntry> Logs() => _loggerMock.Invocations
+        .Where(i => i.Method.Name == nameof(ILogger.Log))
+        .Select(i => new LogEntry((LogLevel)i.Arguments[0],
+            ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value),
+            (Exception?)i.Arguments[3])).ToList();
+
+    private void AssertLog(LogLevel level, string template, int expectedCount, params (string Key, object? Value)[] properties)
+    {
+        var matching = Logs().Where(e => string.Equals(e.Template, template, StringComparison.Ordinal))
+            .Where(e => properties.All(p => e.State.TryGetValue(p.Key, out var value) && Equals(p.Value, value))).ToList();
+
+        Assert.AreEqual(expectedCount, matching.Count, $"Unexpected log count: {template}");
+        foreach (var entry in matching)
+        {
+            Assert.AreEqual(level, entry.Level, template);
+            Assert.IsNull(entry.Exception, $"Unexpected exception payload: {template}");
+        }
+    }
+
+    private void AssertOrder(params string[] templates)
+    {
+        var logs = Logs();
+        var previous = -1;
+        foreach (var template in templates)
+        {
+            var index = logs.FindIndex(previous + 1, e => string.Equals(e.Template, template, StringComparison.Ordinal));
+            Assert.IsTrue(index > previous, $"Missing or out-of-order event: {template}");
+            previous = index;
+        }
+    }
+
+    private void AssertNoLogging() => Assert.AreEqual(0, Logs().Count);
 
     private void AssertNoSuccess()
-        => Assert.IsFalse(_loggerMock.Invocations.Any(i => i.Method.Name == nameof(ILogger.Log) && Equals(i.Arguments[0], LogLevel.Information)));
+        => Assert.IsFalse(Logs().Any(e => e.Level == LogLevel.Information ||
+            e.Template == CraftSuccess || e.Template == FuseSuccess || e.Template == DestroySuccess || e.Template == TransmuteSuccess));
+
+    private void AssertNoMutationLogs()
+    {
+        var mutationTemplates = new[] { CraftConsumed, FuseConsumed, DestroyRemoved, DestroyReturned, TransmuteConsumed };
+        Assert.IsFalse(Logs().Any(e => mutationTemplates.Contains(e.Template)), "A failed transaction must not report a mutation.");
+        AssertNoSuccess();
+    }
 }

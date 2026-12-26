@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao;
+using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
@@ -867,5 +867,51 @@ public void SavePlayerState_EquippedCursedEquipment_PreservesEquipmentAndCurse()
     Assert.IsFalse(spareArmor.IsCursed());
 }
 
+    [DataTestMethod]
+    [DataRow("Weapon")]
+    [DataRow("Armor")]
+    [DataRow("Consumable")]
+    [DataRow("Valuable")]
+    public void SavePlayerState_NewItem_RepeatedSaveWithoutReload_PreservesDiscriminator(string itemType)
+    {
+        var playerId = SeedPlayer();
+        var player = Reload(playerId);
+        Item item = itemType switch
+        {
+            "Weapon" => NewWeapon("Discriminator Sword"),
+            "Armor" => NewArmor("Discriminator Armor"),
+            "Consumable" => new Consumable { Name = "Test Potion", Description = "Checkpoint potion", RequiredLevel = 1, Durability = 2, Power = 10, ConsumableType = ConsumableType.Health, Value = 5M, Weight = 1M },
+            "Valuable" => new Valuable { Name = "Test Gem", Description = "Checkpoint gem", RequiredLevel = 1, Durability = 1, Value = 15M, Weight = 1M },
+            _ => throw new ArgumentOutOfRangeException(nameof(itemType))
+        };
+        // A newly generated runtime item need not carry EF's discriminator.
+        item.ItemType = null!;
+        player.Inventory.AddItem(item);
 
+        _playerDao.SavePlayerState(player);
+        var itemId = item.Id;
+        Assert.IsTrue(itemId > 0);
+        Assert.AreEqual(itemType, item.ItemType);
+
+        var firstRow = _context.Items.AsNoTracking().Single(i => i.InventoryId == player.Inventory.Id);
+        Assert.AreEqual(itemId, firstRow.Id);
+        Assert.AreEqual(itemType, firstRow.ItemType);
+        Assert.AreEqual(item.GetType(), firstRow.GetType());
+
+        // Save ordinary runtime mutations through the same object and DAO.
+        item.Value += 3M;
+        _playerDao.SavePlayerState(player);
+        _playerDao.SavePlayerState(player);
+
+        var saved = Reload(playerId);
+        var persisted = saved.Inventory.Items.Single();
+        Assert.AreEqual(itemId, item.Id);
+        Assert.AreEqual(itemId, persisted.Id);
+        Assert.AreEqual(itemType, persisted.ItemType);
+        Assert.AreEqual(itemType, item.ItemType);
+        Assert.AreEqual(item.GetType(), persisted.GetType());
+        Assert.AreEqual(item.Value, persisted.Value);
+        Assert.AreEqual(item.Name, persisted.Name);
+        Assert.AreEqual(1, _context.Items.AsNoTracking().Count(i => i.InventoryId == player.Inventory.Id));
+    }
 }

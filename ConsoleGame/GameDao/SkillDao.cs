@@ -1,4 +1,5 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+﻿using ConsoleGame.Diagnostics.Profiling;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -9,7 +10,7 @@ namespace ConsoleGame.GameDao;
 
 public class SkillDao(GameContext context) : ISkillDao
 {
-    private readonly GameContext _context = context;
+    private readonly GameContext _context = context ?? throw new ArgumentNullException(nameof(context));
 
     public void AddSkill(Skill skill)
     {
@@ -26,8 +27,7 @@ public class SkillDao(GameContext context) : ISkillDao
     public void DeleteSkill(Skill skill)
     {
         if (skill.IsCore)
-            throw new InvalidOperationException(
-                "Core game skills cannot be deleted.");
+            throw new InvalidOperationException("Core game skills cannot be deleted.");
 
         _context.Skills.Remove(skill);
         _context.SaveChanges();
@@ -132,6 +132,8 @@ public class SkillDao(GameContext context) : ISkillDao
 
     public List<Skill> GetUnassignedSkillsByMaxLevel(int level)
     {
+        using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterSkillTemplateQuery);
+
         return
         [
             .. _context.Skills

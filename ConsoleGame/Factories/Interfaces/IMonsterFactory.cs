@@ -1,13 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using ConsoleGameEntities.Helpers;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGame.Factories.Interfaces;
 
 public interface IMonsterFactory
 {
-    List<Monster> GenerateMonsters(int level, bool campaign, int roomCount);
+    List<Monster> GenerateMonsters(int level, bool campaign, int roomCount, MonsterScalingProfile profile);
+    Monster GenerateMonsterByThreat(int level, ThreatLevel threat, MonsterScalingProfile profile);
 }

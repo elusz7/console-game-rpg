@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao;
+using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
@@ -709,4 +709,240 @@ public void SavePlayerState_SoldItem_ReloadPreservesGoldAndInventory()
         _context.EquippedRunes.AsNoTracking().Count());
 }
 
+    [TestMethod]
+    public void SavePlayerState_NewEquippedRune_RepeatedSaveWithoutReload_PreservesIdentity()
+    {
+        var playerId = SeedPlayer(NewWeapon("Checkpoint Sword"));
+        var runeId = SeedRune(false, ElementType.Fire);
+        var player = Reload(playerId);
+        var weapon = player.Inventory.Items.OfType<Weapon>().Single();
+        player.EquipRune(weapon, AddStack(player, runeId, 2));
+
+        _playerDao.SavePlayerState(player);
+        var rowId = _context.EquippedRunes.AsNoTracking().Single().Id;
+
+        _playerDao.SavePlayerState(player);
+        _playerDao.SavePlayerState(player);
+
+        var row = _context.EquippedRunes.AsNoTracking().Single();
+        Assert.AreEqual(rowId, row.Id, "An unchanged equipped rune should not be deleted and recreated.");
+        Assert.AreEqual(runeId, row.RuneId);
+        Assert.AreEqual(weapon.Id, row.WeaponId);
+        Assert.AreEqual(2, Reload(playerId).Inventory.Runes.Single().Quantity);
+    }
+
+    [TestMethod]
+    public void SavePlayerState_ReplacedRune_RepeatedSaveWithoutReload_DoesNotDuplicateRecord()
+    {
+        var playerId = SeedPlayer(NewWeapon("Replacement Sword"));
+        var fire = SeedRune(false, ElementType.Fire);
+        var ice = SeedRune(false, ElementType.Ice);
+        var player = Reload(playerId);
+        var weapon = player.Inventory.Items.OfType<Weapon>().Single();
+        player.EquipRune(weapon, AddStack(player, fire, 2));
+        _playerDao.SavePlayerState(player);
+
+        player.EquipRune(weapon, AddStack(player, ice, 3, 2));
+        _playerDao.SavePlayerState(player);
+        var replacementId = _context.EquippedRunes.AsNoTracking().Single().Id;
+        _playerDao.SavePlayerState(player);
+
+        var row = _context.EquippedRunes.AsNoTracking().Single();
+        Assert.AreEqual(replacementId, row.Id);
+        Assert.AreEqual(ice, row.RuneId);
+        Assert.AreEqual(2, row.Tier);
+        var saved = Reload(playerId);
+        Assert.AreEqual(1, saved.Inventory.Runes.Single(r => r.RuneId == fire).Quantity);
+        Assert.AreEqual(3, saved.Inventory.Runes.Single(r => r.RuneId == ice).Quantity);
+    }
+
+    [TestMethod]
+    public void SavePlayerState_NewRunedItem_RepeatedSaveWithoutReload_PreservesOwnership()
+    {
+        var playerId = SeedPlayer();
+        var runeId = SeedRune(false, ElementType.Fire);
+        var player = Reload(playerId);
+        var weapon = NewWeapon("New Runed Blade");
+        player.Inventory.AddItem(weapon);
+        player.EquipRune(weapon, AddStack(player, runeId, 3));
+        _playerDao.SavePlayerState(player);
+        var weaponId = weapon.Id;
+        Assert.IsTrue(weaponId > 0);
+        var runeRowId = _context.EquippedRunes.AsNoTracking().Single().Id;
+
+        _playerDao.SavePlayerState(player);
+
+        var saved = Reload(playerId);
+        var savedWeapon = saved.Inventory.Items.OfType<Weapon>().Single();
+        var row = _context.EquippedRunes.AsNoTracking().Single();
+        Assert.AreEqual(weaponId, savedWeapon.Id);
+        Assert.AreEqual(weaponId, row.WeaponId);
+        Assert.AreEqual(runeRowId, row.Id);
+        Assert.AreEqual(runeId, savedWeapon.EquippedRune!.RuneId);
+        Assert.AreEqual(3, saved.Inventory.Runes.Single().Quantity);
+    }
+
+    [TestMethod]
+    public void SavePlayerState_MultipleCheckpoints_PreservesEquippedAndUnequippedQuantities()
+    {
+        var playerId = SeedPlayer(NewWeapon("First"), NewWeapon("Second"));
+        var runeId = SeedRune(false, ElementType.Fire);
+        var player = Reload(playerId);
+        var weapons = player.Inventory.Items.OfType<Weapon>().ToList();
+        var stack = AddStack(player, runeId, 5);
+        player.EquipRune(weapons[0], stack);
+        _playerDao.SavePlayerState(player);
+        player.EquipRune(weapons[1], stack);
+        _playerDao.SavePlayerState(player);
+        player.RemoveRune(runeId, 1, 1);
+        _playerDao.SavePlayerState(player);
+        _playerDao.SavePlayerState(player);
+
+        var savedStack = Reload(playerId).Inventory.Runes.Single();
+        Assert.AreEqual(4, savedStack.Quantity);
+        Assert.AreEqual(2, savedStack.EquippedRunes.Count);
+        Assert.AreEqual(2, savedStack.GetNumberOfUnequippedCopies());
+        Assert.AreEqual(2, _context.EquippedRunes.AsNoTracking().Count());
+    }
+
+    [TestMethod]
+    public void SavePlayerState_EquipCheckpointReplaceCheckpointSellCheckpoint_PreservesExactQuantities()
+    {
+        var playerId = SeedPlayer(NewWeapon("Rune Sale Blade"));
+        var fire = SeedRune(false, ElementType.Fire);
+        var ice = SeedRune(false, ElementType.Ice);
+        var player = Reload(playerId);
+        var weapon = player.Inventory.Items.OfType<Weapon>().Single();
+        var original = AddStack(player, fire, 3);
+        var replacement = AddStack(player, ice, 4);
+        player.EquipRune(weapon, original);
+        _playerDao.SavePlayerState(player);
+        player.EquipRune(weapon, replacement);
+        _playerDao.SavePlayerState(player);
+
+        var expectedGold = player.Inventory.Gold + weapon.GetSellPrice();
+        player.Sell(weapon);
+        _playerDao.SavePlayerState(player);
+        _playerDao.SavePlayerState(player);
+
+        var saved = Reload(playerId);
+        Assert.AreEqual(expectedGold, saved.Inventory.Gold);
+        Assert.AreEqual(0, saved.Inventory.Items.Count);
+        Assert.AreEqual(0, _context.EquippedRunes.AsNoTracking().Count());
+        Assert.AreEqual(2, saved.Inventory.Runes.Single(r => r.RuneId == fire).Quantity);
+        Assert.AreEqual(3, saved.Inventory.Runes.Single(r => r.RuneId == ice).Quantity);
+        Assert.IsTrue(saved.Inventory.Runes.All(r => r.EquippedRunes.Count == 0));
+    }
+
+    [TestMethod]
+    public void SavePlayerState_NewArmorRune_RepeatedSaveWithoutReload_PreservesIdentity()
+    {
+        var playerId = SeedPlayer(NewArmor("Checkpoint Armor"));
+        var runeId = SeedRune(true, ElementType.Fire);
+        var player = Reload(playerId);
+        var armor = player.Inventory.Items.OfType<Armor>().Single();
+        var stack = AddStack(player, runeId, 3, 2);
+        player.EquipRune(armor, stack);
+        var equippedRune = armor.EquippedRune!;
+
+        _playerDao.SavePlayerState(player);
+        var rowId = _context.EquippedRunes.AsNoTracking().Single().Id;
+        Assert.IsTrue(rowId > 0);
+        Assert.AreEqual(rowId, equippedRune.Id);
+
+        _playerDao.SavePlayerState(player);
+        _playerDao.SavePlayerState(player);
+
+        var row = _context.EquippedRunes.AsNoTracking().Single();
+        Assert.AreEqual(rowId, row.Id);
+        Assert.AreEqual(armor.Id, row.ArmorId);
+        Assert.IsNull(row.WeaponId);
+        Assert.AreEqual(runeId, row.RuneId);
+        Assert.AreEqual(2, row.Tier);
+        Assert.AreSame(equippedRune, armor.EquippedRune);
+        Assert.AreEqual(rowId, equippedRune.Id);
+
+        var saved = Reload(playerId);
+        var savedStack = saved.Inventory.Runes.Single();
+        Assert.AreEqual(3, savedStack.Quantity);
+        Assert.AreEqual(2, savedStack.GetNumberOfUnequippedCopies());
+        Assert.AreEqual(rowId, savedStack.EquippedRunes.Single().Id);
+        Assert.AreEqual(rowId, saved.Inventory.Items.OfType<Armor>().Single().EquippedRune!.Id);
+    }
+
+    [TestMethod]
+    public void SavePlayerState_ReplaceWithSameRuneType_CreatesNewIdentityAndConsumesOldCopy()
+    {
+        var playerId = SeedPlayer(NewWeapon("Same Rune Sword"));
+        var runeId = SeedRune(false, ElementType.Fire);
+        var player = Reload(playerId);
+        var weapon = player.Inventory.Items.OfType<Weapon>().Single();
+        var stack = AddStack(player, runeId, 3);
+        player.EquipRune(weapon, stack);
+
+        _playerDao.SavePlayerState(player);
+        var originalRune = weapon.EquippedRune!;
+        var originalId = _context.EquippedRunes.AsNoTracking().Single().Id;
+        Assert.AreEqual(originalId, originalRune.Id);
+
+        // Replace with an identical definition and tier, but a different owned copy.
+        player.EquipRune(weapon, stack);
+        var replacement = weapon.EquippedRune!;
+        Assert.AreNotSame(originalRune, replacement);
+        Assert.AreEqual(0, replacement.Id);
+        Assert.AreEqual(2, stack.Quantity);
+        Assert.AreSame(replacement, stack.EquippedRunes.Single());
+
+        _playerDao.SavePlayerState(player);
+        var replacementId = _context.EquippedRunes.AsNoTracking().Single().Id;
+        Assert.AreNotEqual(originalId, replacementId);
+        Assert.AreEqual(replacementId, replacement.Id);
+
+        _playerDao.SavePlayerState(player);
+        var row = _context.EquippedRunes.AsNoTracking().Single();
+        Assert.AreEqual(replacementId, row.Id);
+        Assert.AreEqual(runeId, row.RuneId);
+        Assert.AreEqual(1, row.Tier);
+        Assert.AreEqual(weapon.Id, row.WeaponId);
+        Assert.AreEqual(replacementId, replacement.Id);
+        Assert.AreEqual(originalId, originalRune.Id);
+
+        var savedStack = Reload(playerId).Inventory.Runes.Single();
+        Assert.AreEqual(2, savedStack.Quantity);
+        Assert.AreEqual(1, savedStack.GetNumberOfUnequippedCopies());
+        Assert.AreEqual(replacementId, savedStack.EquippedRunes.Single().Id);
+    }
+
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void SavePlayerState_SuccessfulSave_SynchronizesRuntimeEquippedRuneId(bool armor)
+    {
+        Item equipment = armor ? NewArmor("Runtime Armor") : NewWeapon("Runtime Sword");
+        var playerId = SeedPlayer();
+        var runeId = SeedRune(armor, ElementType.Fire);
+        var player = Reload(playerId);
+        player.Inventory.AddItem(equipment);
+        var equippable = (ConsoleGameEntities.Interfaces.ItemAttributes.IEquippable)equipment;
+        var stack = AddStack(player, runeId, 2, 3);
+        player.EquipRune(equippable, stack);
+        var runtimeRune = equippable.EquippedRune!;
+        Assert.AreEqual(0, equipment.Id);
+        Assert.AreEqual(0, runtimeRune.Id);
+
+        _playerDao.SavePlayerState(player);
+
+        var row = _context.EquippedRunes.AsNoTracking().Single();
+        Assert.IsTrue(row.Id > 0);
+        Assert.IsTrue(equipment.Id > 0);
+        Assert.AreEqual(row.Id, runtimeRune.Id, "The generated identity must reach the original runtime rune.");
+        Assert.AreSame(runtimeRune, equippable.EquippedRune);
+        Assert.AreSame(runtimeRune, stack.EquippedRunes.Single());
+        Assert.AreSame(stack, runtimeRune.InventoryRune);
+        Assert.AreEqual(player.Inventory.Id, row.InventoryId);
+        Assert.AreEqual(runeId, row.RuneId);
+        Assert.AreEqual(3, row.Tier);
+        Assert.AreEqual(armor ? equipment.Id : (int?)null, row.ArmorId);
+        Assert.AreEqual(armor ? (int?)null : equipment.Id, row.WeaponId);
+    }
 }

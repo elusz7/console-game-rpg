@@ -2,7 +2,7 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
-using ConsoleGameEntities.Models.Monsters.Strategies;
+using ConsoleGameEntities.Models.Skills;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -33,7 +33,7 @@ public class MonsterTakeDamageTests
         };
     }
 
-    private static ActiveEffect CreateBlindedEffect(int power)
+    private static ActiveEffect CreateBlindedEffect(decimal power)
     {
         return new ActiveEffect(
             ActiveEffectType.ElementalStatus,
@@ -142,6 +142,8 @@ public class MonsterTakeDamageTests
         var result = monster.TakeDamage(attack);
 
         Assert.IsTrue(result.TargetDied);
+        Assert.AreEqual(-969, monster.CurrentHealth);
+        Assert.IsTrue(monster.ActionItems.Values.Any(a => a.Contains("is now dead")));
     }
 
     [TestMethod]
@@ -191,7 +193,7 @@ public class MonsterTakeDamageTests
     }
 
     [TestMethod]
-    public void TakeDamage_Blinded_CombinedDamage_OddBonus_GivesExtraPointToStandard()
+    public void TakeDamage_Blinded_CombinedDamage_OddBonus_SplitsEvenlyBeforeRounding()
     {
         var monster = CreateMonster();
         monster.DefensePower = 0;
@@ -202,9 +204,13 @@ public class MonsterTakeDamageTests
         var result = monster.TakeDamage(attack);
 
         Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(12.5M, result.IncomingStandardDamage);
+        Assert.AreEqual(10.5M, result.IncomingElementalDamage);
         Assert.AreEqual(13, result.FinalStandardDamage);
-        Assert.AreEqual(10, result.FinalElementalDamage);
-        Assert.AreEqual(177, monster.CurrentHealth);
+        Assert.AreEqual(11, result.FinalElementalDamage);
+        Assert.AreEqual(176, monster.CurrentHealth);
+        Assert.AreEqual(10M, attack.StandardDamage);
+        Assert.AreEqual(8M, attack.ElementalDamage);
     }
 
     [TestMethod]
@@ -234,9 +240,9 @@ public class MonsterTakeDamageTests
         var attack = new AttackDamage(1, DamageType.Magical, 8, ElementType.Fire);
         monster.TakeDamage(attack);
 
-        // Standard: 1 + 3 = 4, reduced by Resistance 30 to minimum 1.
-        // Elemental: 8 + 2 = 10, then Fire resilience halves it to 5.
-        // Total: 1 + 5 = 6.
+        // Standard: 1 + 2.5 = 3.5, reduced by Resistance 30 to minimum 1.
+        // Elemental: 8 + 2.5 = 10.5, then Fire resilience halves it to 5.25.
+        // Final elemental damage rounds to 5; total damage is 6.
         Assert.AreEqual(194, monster.CurrentHealth);
     }
 
@@ -296,7 +302,7 @@ public class MonsterTakeDamageTests
 
     private static ActiveEffect CreateStatusEffect(
         ElementalStatusEffectType status,
-        int power)
+        decimal power)
     {
         return new ActiveEffect(
             ActiveEffectType.ElementalStatus,
@@ -361,12 +367,9 @@ public class MonsterTakeDamageTests
 
         // Assert
         Assert.IsFalse(result.IsDodged);
-
-        var expectedHealth = (int)Math.Max(
-            int.MinValue,
-            200L - (long)result.FinalStandardDamage
-                 - result.FinalElementalDamage);
-        Assert.AreEqual(expectedHealth, monster.CurrentHealth);
+        Assert.AreEqual(10, result.FinalStandardDamage);
+        Assert.AreEqual(int.MaxValue, result.FinalElementalDamage);
+        Assert.AreEqual(-2147483457, monster.CurrentHealth);
 
         Assert.IsTrue(result.TargetDied);
     }
@@ -406,7 +409,7 @@ public class MonsterTakeDamageTests
 
 
         monster.ActiveEffectManager.Register(
-            CreateBlindedEffect(int.MaxValue));
+            CreateBlindedEffect(decimal.MaxValue));
 
         var attack = new AttackDamage(
             10,
@@ -501,7 +504,7 @@ public class MonsterTakeDamageTests
     public void TakeDamage_SuccessfulDodge_DoesNotReduceHealth()
     {
         var monster = CreateMonster(0.0);
-        monster.DodgeChance = 20;
+        monster.DodgeChance = 0.20M;
         monster.DefensePower = 0;
 
         var originalHealth = monster.CurrentHealth;
@@ -521,7 +524,7 @@ public class MonsterTakeDamageTests
     public void TakeDamage_CombinedDamageDodged_PreventsStandardAndElementalDamage()
     {
         var monster = CreateMonster(0.0);
-        monster.DodgeChance = 20;
+        monster.DodgeChance = 0.20M;
         monster.DefensePower = 0;
 
         var attack = new AttackDamage(10, DamageType.Martial, 20, ElementType.Fire);
@@ -539,7 +542,7 @@ public class MonsterTakeDamageTests
     public void TakeDamage_DodgedMartialAttack_DoesNotIncrementDamageRecord()
     {
         var monster = CreateMonster(0.0);
-        monster.DodgeChance = 20;
+        monster.DodgeChance = 0.20M;
         monster.DefensePower = 0;
 
         var attack = new AttackDamage(10, DamageType.Martial, 0, null);
@@ -551,5 +554,286 @@ public class MonsterTakeDamageTests
         Assert.IsTrue(result.IsDodged);
         Assert.IsFalse(monster.MoreMartialDamageTaken());
         Assert.AreEqual(200, monster.CurrentHealth);
+    }
+
+    ///
+    /// DECIMAL DAMAGE AND EFFECTIVE MITIGATION
+    ///
+
+    [DataTestMethod]
+    [DataRow(DamageType.Martial, 8)]
+    [DataRow(DamageType.Magical, 4)]
+    [DataRow(DamageType.Hybrid, 7)]
+    public void TakeDamage_FractionalMitigation_UsesAppropriateDefenseAndRoundsAtEnd(DamageType damageType, int expectedDamage)
+    {
+        var monster = CreateMonster();
+        monster.DefensePower = 2.75M;
+        monster.Resistance = 6.5M;
+
+        var result = monster.TakeDamage(new AttackDamage(10.25M, damageType, 0M, null));
+
+        Assert.AreEqual(10.25M, result.IncomingStandardDamage);
+        Assert.AreEqual(damageType, result.StandardDamageType);
+        Assert.AreEqual(expectedDamage, result.FinalStandardDamage);
+        Assert.AreEqual(200 - expectedDamage, monster.CurrentHealth);
+        Assert.IsFalse(result.TargetDied);
+    }
+
+    [DataTestMethod]
+    [DataRow(false, 7)]
+    [DataRow(true, 4)]
+    public void TakeDamage_HybridDamage_UsesHalfOfGreaterEffectiveMitigation(bool defenseDominant, int expectedDamage)
+    {
+        var monster = CreateMonster();
+        monster.DefensePower = defenseDominant ? 12M : 2M;
+        monster.Resistance = defenseDominant ? 2M : 6M;
+
+        var result = monster.TakeDamage(new AttackDamage(10M, DamageType.Hybrid, 0M, null));
+
+        Assert.AreEqual(expectedDamage, result.FinalStandardDamage);
+        Assert.AreEqual(200 - expectedDamage, monster.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void TakeDamage_SupportAndElementalModifiers_UseEffectiveDefense()
+    {
+        var monster = CreateMonster();
+        monster.DefensePower = 10.5M;
+
+        var skill = new SupportSkill { StatAffected = StatType.Defense, SupportEffect = SupportEffectType.Boost };
+        monster.ActiveEffectManager.Register(new ActiveEffect(ActiveEffectType.SupportStatModifier,
+            new SupportSkillEffectKey(skill), 4.25M, 3, sourceSkill: skill));
+        monster.ActiveEffectManager.Register(CreateStatusEffect(ElementalStatusEffectType.Charred, 2.5M));
+
+        var result = monster.TakeDamage(new AttackDamage(20.75M, DamageType.Martial, 0M, null));
+
+        // Effective defense: 10.5 + 4.25 - 2.5 = 12.25. Damage: 8.5 -> 9.
+        Assert.AreEqual(20.75M, result.IncomingStandardDamage);
+        Assert.AreEqual(9, result.FinalStandardDamage);
+        Assert.AreEqual(191, monster.CurrentHealth);
+        Assert.AreEqual(10.5M, monster.DefensePower);
+    }
+
+    [TestMethod]
+    public void TakeDamage_FractionalBlindedBonus_IsAppliedBeforeMitigationAndRounding()
+    {
+        var monster = CreateMonster();
+        monster.DefensePower = 2.25M;
+        monster.Vulnerability = ElementType.Fire;
+        monster.ActiveEffectManager.Register(CreateBlindedEffect(2.5M));
+
+        var attack = new AttackDamage(10M, DamageType.Martial, 4.25M, ElementType.Fire);
+        var result = monster.TakeDamage(attack);
+
+        // Standard: 11.25 - 2.25 = 9. Elemental: 5.5 * 1.5 = 8.25 -> 8.
+        Assert.AreEqual(11.25M, result.IncomingStandardDamage);
+        Assert.AreEqual(5.5M, result.IncomingElementalDamage);
+        Assert.AreEqual(9, result.FinalStandardDamage);
+        Assert.AreEqual(8, result.FinalElementalDamage);
+        Assert.AreEqual(ElementType.Fire, result.Element);
+        Assert.AreEqual(183, monster.CurrentHealth);
+        Assert.AreEqual(10M, attack.StandardDamage);
+        Assert.AreEqual(4.25M, attack.ElementalDamage);
+    }
+
+    [TestMethod]
+    public void TakeDamage_ElementalResilience_FractionalDamageRoundsToZero_LogsNegation()
+    {
+        var monster = CreateMonster();
+        monster.Resilience = ElementType.Fire;
+
+        var result = monster.TakeDamage(new AttackDamage(0M, DamageType.Magical, 0.75M, ElementType.Fire));
+
+        Assert.AreEqual(0M, result.IncomingStandardDamage);
+        Assert.AreEqual(0.75M, result.IncomingElementalDamage);
+        Assert.AreEqual(0, result.FinalStandardDamage);
+        Assert.AreEqual(0, result.FinalElementalDamage);
+        Assert.AreEqual(200, monster.CurrentHealth);
+        Assert.IsFalse(result.IsDodged);
+        Assert.IsFalse(result.TargetDied);
+        Assert.IsTrue(monster.ActionItems.Values.Any(a => a.Contains("shrugs off the Fire damage")));
+    }
+
+    [TestMethod]
+    public void TakeDamage_ElementalOnly_VulnerabilityRoundsMidpointAwayFromZero()
+    {
+        var monster = CreateMonster();
+        monster.Vulnerability = ElementType.Fire;
+
+        var result = monster.TakeDamage(new AttackDamage(0M, DamageType.Magical, 7M, ElementType.Fire));
+
+        Assert.AreEqual(0, result.FinalStandardDamage);
+        Assert.AreEqual(11, result.FinalElementalDamage);
+        Assert.AreEqual(189, monster.CurrentHealth);
+        Assert.IsFalse(result.TargetDied);
+    }
+
+    ///
+    /// DAMAGE BOUNDS AND VALIDATION
+    ///
+
+    [TestMethod]
+    public void TakeDamage_BlindedBonusExceedsIntMaxValue_ClampsFinalDamageWithoutOverflow()
+    {
+        var monster = CreateMonster();
+        monster.DefensePower = 0M;
+        monster.ActiveEffectManager.Register(CreateBlindedEffect(int.MaxValue));
+
+        var result = monster.TakeDamage(new AttackDamage(10M, DamageType.Martial, 0M, null));
+
+        Assert.AreEqual(2147483657M, result.IncomingStandardDamage);
+        Assert.AreEqual(int.MaxValue, result.FinalStandardDamage);
+        Assert.AreEqual(-2147483447, monster.CurrentHealth);
+        Assert.IsTrue(result.TargetDied);
+        Assert.IsTrue(monster.MoreMartialDamageTaken());
+    }
+
+    [TestMethod]
+    public void TakeDamage_NullAttack_ThrowsWithoutChangingState()
+    {
+        var monster = CreateMonster();
+
+        Assert.ThrowsException<ArgumentNullException>(() => monster.TakeDamage(null!));
+
+        Assert.AreEqual(200, monster.CurrentHealth);
+        Assert.AreEqual(0, monster.ActionItems.Count);
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+    }
+
+    [TestMethod]
+    public void TakeDamage_InvalidAttack_ThrowsWithoutChangingState()
+    {
+        var monster = CreateMonster();
+        var invalidAttacks = new[]
+        {
+            new AttackDamage(-0.5M, DamageType.Martial, 0M, null),
+            new AttackDamage(10M, DamageType.Martial, -0.5M, ElementType.Fire),
+            new AttackDamage(0M, DamageType.Martial, 0M, null),
+            new AttackDamage(10M, (DamageType)999, 0M, null),
+            new AttackDamage(10M, DamageType.Martial, 1M, null),
+            new AttackDamage(10M, DamageType.Martial, 1M, (ElementType)999)
+        };
+
+        foreach (var attack in invalidAttacks)
+        {
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => monster.TakeDamage(attack));
+
+            Assert.AreEqual(200, monster.CurrentHealth);
+            Assert.AreEqual(0, monster.ActionItems.Count);
+            Assert.IsFalse(monster.MoreMartialDamageTaken());
+        }
+    }
+
+    [DataTestMethod]
+    [DataRow(double.NaN)]
+    [DataRow(double.PositiveInfinity)]
+    [DataRow(-0.01)]
+    [DataRow(1.0)]
+    public void TakeDamage_InvalidDodgeRoll_ThrowsWithoutChangingState(double roll)
+    {
+        var monster = CreateMonster(roll);
+
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            monster.TakeDamage(new AttackDamage(10M, DamageType.Martial, 0M, null)));
+
+        Assert.AreEqual(200, monster.CurrentHealth);
+        Assert.AreEqual(0, monster.ActionItems.Count);
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+    }
+
+    ///
+    /// EFFECTIVE DODGE AND DAMAGE HISTORY
+    ///
+
+    [DataTestMethod]
+    [DataRow(0.1499, true)]
+    [DataRow(0.15, false)]
+    public void TakeDamage_EffectiveDodgeChance_UsesBaseChancePlusSpeed(double roll, bool expectedDodge)
+    {
+        var monster = CreateMonster(roll);
+        monster.DodgeChance = 0.05M;
+        monster.AggressionLevel = 10M;
+        monster.DefensePower = 0M;
+
+        var result = monster.TakeDamage(new AttackDamage(10M, DamageType.Martial, 0M, null));
+
+        Assert.AreEqual(expectedDodge, result.IsDodged);
+        Assert.AreEqual(expectedDodge ? 200 : 190, monster.CurrentHealth);
+        Assert.AreEqual(!expectedDodge, monster.MoreMartialDamageTaken());
+    }
+
+    [TestMethod]
+    public void TakeDamage_Snared_ReducesEffectiveDodgeChance()
+    {
+        var monster = CreateMonster(0.12);
+        monster.DodgeChance = 0.05M;
+        monster.AggressionLevel = 10M;
+        monster.DefensePower = 0M;
+
+        var attack = new AttackDamage(10M, DamageType.Martial, 0M, null);
+
+        Assert.IsTrue(monster.TakeDamage(attack).IsDodged);
+
+        monster.ActiveEffectManager.Register(CreateStatusEffect(ElementalStatusEffectType.Snared, 4M));
+
+        Assert.IsFalse(monster.TakeDamage(attack).IsDodged);
+        Assert.AreEqual(190, monster.CurrentHealth);
+    }
+
+    [DataTestMethod]
+    [DataRow(0.329, true)]
+    [DataRow(0.33, false)]
+    public void TakeDamage_EffectiveDodgeChanceAboveCap_ClampsTo33Percent(double roll, bool expectedDodge)
+    {
+        var monster = CreateMonster(roll);
+        monster.DodgeChance = 0.30M;
+        monster.AggressionLevel = 10M;
+        monster.DefensePower = 0M;
+
+        var result = monster.TakeDamage(new AttackDamage(10M, DamageType.Martial, 0M, null));
+
+        Assert.AreEqual(expectedDodge, result.IsDodged);
+        Assert.AreEqual(expectedDodge ? 200 : 190, monster.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void TakeDamage_DodgedWithBlinded_PreservesAdjustedIncomingDamage()
+    {
+        var monster = CreateMonster(0.01);
+        monster.ActiveEffectManager.Register(CreateBlindedEffect(1.5M));
+
+        var result = monster.TakeDamage(new AttackDamage(10M, DamageType.Hybrid, 5M, ElementType.Fire));
+
+        Assert.AreEqual(10.75M, result.IncomingStandardDamage);
+        Assert.AreEqual(5.75M, result.IncomingElementalDamage);
+        Assert.AreEqual(DamageType.Hybrid, result.StandardDamageType);
+        Assert.AreEqual(ElementType.Fire, result.Element);
+        Assert.AreEqual(0, result.FinalStandardDamage);
+        Assert.AreEqual(0, result.FinalElementalDamage);
+        Assert.IsTrue(result.IsDodged);
+        Assert.IsFalse(result.TargetDied);
+        Assert.AreEqual(200, monster.CurrentHealth);
+        Assert.AreEqual(1, monster.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void TakeDamage_HybridAttack_DoesNotIncrementMartialOrMagicalRecord()
+    {
+        var monster = CreateMonster();
+        monster.DefensePower = 0M;
+        monster.Resistance = 0M;
+
+        monster.TakeDamage(new AttackDamage(10M, DamageType.Hybrid, 0M, null));
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+
+        monster.TakeDamage(new AttackDamage(10M, DamageType.Martial, 0M, null));
+        Assert.IsTrue(monster.MoreMartialDamageTaken());
+
+        monster.TakeDamage(new AttackDamage(10M, DamageType.Hybrid, 0M, null));
+        Assert.IsTrue(monster.MoreMartialDamageTaken());
+
+        monster.TakeDamage(new AttackDamage(10M, DamageType.Magical, 0M, null));
+        Assert.IsFalse(monster.MoreMartialDamageTaken());
+        Assert.AreEqual(160, monster.CurrentHealth);
     }
 }

@@ -11,8 +11,27 @@ public class EliteMonster(IRandomProvider randomProvider) : Monster(randomProvid
     {
     }
 
-    public EliteMonster(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : this(new RandomProvider())
+    public EliteMonster(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : this(skillSelector, behavior, new RandomProvider())
     {
-        Strategy = new EliteStrategy(skillSelector, behavior);
+    }
+
+    public EliteMonster(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior, IRandomProvider randomProvider) : this(randomProvider)
+    {
+        InitializeStrategy(behavior, skillSelector);
+    }
+
+    public override void SetStrategy(MonsterBehaviorType behavior, IMonsterSkillSelector skillSelector) => InitializeStrategy(behavior, skillSelector);
+
+    private void InitializeStrategy(MonsterBehaviorType behavior, IMonsterSkillSelector skillSelector)
+    {
+        ArgumentNullException.ThrowIfNull(skillSelector);
+
+        if (behavior == MonsterBehaviorType.Boss)
+            throw new ArgumentException("Elite monsters cannot use the Boss behavior type.", nameof(behavior));
+
+        var strategy = new EliteStrategy(skillSelector, GetStrategyFor(behavior, skillSelector));
+
+        BehaviorType = behavior;
+        Strategy = strategy;
     }
 }

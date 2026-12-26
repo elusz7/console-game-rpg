@@ -6,29 +6,32 @@ namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
 public class BerserkerStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    /*
-     *  Use a damage skill if available; otherwise, strike once with 1.5× base attack
-     */
-    public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
+    protected override decimal GetBasicAttackMultiplier(IMonster monster)
     {
         ArgumentNullException.ThrowIfNull(monster);
-        ArgumentNullException.ThrowIfNull(target);
-        
-        var damageSkill = SkillSelector.GetHighestDamageSkill(monster);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monster.MaxHealth);
 
-        if (damageSkill != null)
+        var healthRatio = Math.Clamp((decimal)monster.CurrentHealth / monster.MaxHealth, 0.0M, 1.0M);
+
+        return healthRatio switch
         {
-            var skillResult = damageSkill.Activate(monster, target);
-            
-            if (skillResult.AttackResults.Count != 1)
-                throw new InvalidOperationException(
-                    "Monster damage skills must produce exactly one attack result."); //this shouldn't ever throw because of all the target validation
-            
-            var attackAction = skillResult.AttackResults[0];
+            <= 0.20M => 1.50M,
+            <= 0.40M => 1.35M,
+            <= 0.70M => 1.20M,
+            _ => 1.00M
+        };
+    }
 
-            return attackAction with { SkillResult = skillResult };
-        }
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
 
-        return monster.MakeBasicAttack(target, 1.5);
+        var monster = context.Caster;
+        var target = context.Target;
+
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+
+        return FinishAttack(monster, target);
     }
 }

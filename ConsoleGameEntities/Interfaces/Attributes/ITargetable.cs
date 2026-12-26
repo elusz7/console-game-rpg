@@ -8,15 +8,16 @@ namespace ConsoleGameEntities.Interfaces.Attributes;
 public interface ITargetable
 {
     ActiveEffectManager ActiveEffectManager { get; }
-    
+
     AttackResolutionResult TakeDamage(AttackDamage attack);
-    DoTEffectResult ApplyElementalDamage(int damage, ElementType element);
-    
-    void Heal(int regainedHealth);
-    
-    int GetStat(StatType stat);
-    
-    Dictionary<long, string> ActionItems { get; }
+    DoTEffectResult ApplyElementalDamage(decimal damage, ElementType element);
+
+    void Heal(decimal regainedHealth);
+
+    decimal GetBaseStat(StatType stat);
+    decimal GetStat(StatType stat);
+
+    IReadOnlyDictionary<long, string> ActionItems { get; }
     void AddActionItem(Skill skill);
     void AddActionItem(string action);
     void ClearActionItems();

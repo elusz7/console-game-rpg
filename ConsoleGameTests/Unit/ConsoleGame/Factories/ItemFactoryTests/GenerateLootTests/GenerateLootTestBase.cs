@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Factories;
+using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
@@ -8,6 +8,7 @@ using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
+[TestClass]
 public abstract class GenerateLootTestBase
 {
     protected Mock<IItemDao> _itemDaoMock = null!;

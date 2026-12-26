@@ -1,4 +1,4 @@
-﻿using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
@@ -366,5 +366,76 @@ public class EquippedRuneTests
 
         // Assert
         Assert.AreEqual(RarityLevel.Common, equippedRune.InventoryRune.Rune.Rarity);
+    }
+
+    [DataTestMethod]
+    [DataRow(RarityLevel.Common, 1, 8)]
+    [DataRow(RarityLevel.Common, 2, 16)]
+    [DataRow(RarityLevel.Common, 3, 24)]
+    [DataRow(RarityLevel.Uncommon, 1, 16)]
+    [DataRow(RarityLevel.Uncommon, 2, 32)]
+    [DataRow(RarityLevel.Uncommon, 3, 48)]
+    [DataRow(RarityLevel.Rare, 1, 24)]
+    [DataRow(RarityLevel.Rare, 2, 48)]
+    [DataRow(RarityLevel.Rare, 3, 72)]
+    [DataRow(RarityLevel.Epic, 1, 32)]
+    [DataRow(RarityLevel.Epic, 2, 64)]
+    [DataRow(RarityLevel.Epic, 3, 96)]
+    [DataRow(RarityLevel.Legendary, 1, 40)]
+    [DataRow(RarityLevel.Legendary, 2, 80)]
+    [DataRow(RarityLevel.Legendary, 3, 120)]
+    [DataRow(RarityLevel.Mythic, 1, 48)]
+    [DataRow(RarityLevel.Mythic, 2, 96)]
+    [DataRow(RarityLevel.Mythic, 3, 144)]
+    public void GetSaleValue_EveryRarityAndTier_ReturnsExpectedValue(RarityLevel rarity, int tier, int expected)
+    {
+        var equipped = CreateEquippedRune(rarity);
+        equipped.Tier = tier;
+        equipped.InventoryRune.Rune.Power = 4;
+
+        Assert.AreEqual((decimal)expected, equipped.GetSaleValue());
+    }
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void GetSaleValue_InvalidTier_Throws(int tier)
+    {
+        var equipped = CreateEquippedRune(RarityLevel.Common);
+        equipped.Tier = tier;
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equipped.GetSaleValue());
+    }
+
+    [TestMethod]
+    public void GetSaleValue_NegativePower_Throws()
+    {
+        var equipped = CreateEquippedRune(RarityLevel.Common);
+        equipped.InventoryRune.Rune.Power = -1;
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => equipped.GetSaleValue());
+    }
+
+    [TestMethod]
+    public void GetSaleValue_InvalidRarity_Throws()
+    {
+        var equipped = CreateEquippedRune((RarityLevel)999);
+        Assert.ThrowsException<RuneException>(() => equipped.GetSaleValue());
+    }
+
+    [TestMethod]
+    public void GetSaleValue_ZeroPower_ReturnsZero()
+    {
+        var equipped = CreateEquippedRune(RarityLevel.Mythic);
+        equipped.InventoryRune.Rune.Power = 0;
+        Assert.AreEqual(0M, equipped.GetSaleValue());
+    }
+
+    [TestMethod]
+    public void GetSaleValue_NullInventoryRuneOrDefinition_Throws()
+    {
+        var missingOwner = new EquippedRune { Tier = 1 };
+        var missingDefinition = new EquippedRune { Tier = 1, InventoryRune = new InventoryRune() };
+
+        Assert.ThrowsException<ArgumentNullException>(() => missingOwner.GetSaleValue());
+        Assert.ThrowsException<ArgumentNullException>(() => missingDefinition.GetSaleValue());
     }
 }

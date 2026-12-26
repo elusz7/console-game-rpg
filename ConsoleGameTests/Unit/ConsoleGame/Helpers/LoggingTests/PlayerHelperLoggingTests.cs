@@ -2,6 +2,8 @@
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Skills;
 using Microsoft.Extensions.Logging;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -20,31 +22,31 @@ public class PlayerHelperLoggingTests
     private readonly Mock<ILogger<PlayerHelper>> _logger = new();
     private PlayerHelper _helper = null!;
 
-    private const string Request = "Player initialization requested.";
+    private const string Request = "Player initialization requested. Campaign mode: {IsCampaign}";
     private const string CreationStart = "Starting creation of a new campaign character.";
-    private const string NameEntered = "Entered name {PlayerName}";
-    private const string ArchetypeCount = "Retrieved archetypes for character creation.";
-    private const string ArchetypeCancelled = "Archetype selection cancelled";
-    private const string ArchetypeSelected = "Selected archetype {ArchetypeName}";
-    private const string RuntimeArchetype = "Created runtime archetype";
-    private const string NewInitialized = "Initialized new player";
-    private const string Persisting = "Persisting new campaign player";
-    private const string PersistenceError = "Persistence validation failed";
-    private const string Created = "Created campaign player";
-    private const string Characters = "Retrieved available characters";
-    private const string NoCharacters = "No existing characters";
-    private const string CharacterCancelled = "Existing character selection cancelled";
-    private const string Selected = "Selected existing character";
-    private const string NotFound = "Unable to load selected character";
-    private const string Independent = "Loaded independent player state";
-    private const string Loaded = "Loaded existing character";
-    private const string RuntimeStart = "Initializing runtime state";
-    private const string RuntimeSkill = "Initialized runtime skill";
-    private const string Health = "Restored runtime health";
-    private const string Resource = "Restored runtime resources";
-    private const string RuntimeComplete = "Completed runtime initialization";
-    private const string SaveStart = "Saving player state";
-    private const string Saved = "Successfully saved player state";
+    private const string NameEntered = "Entered name {PlayerName} for new campaign character.";
+    private const string ArchetypeCount = "Retrieved archetypes for character creation. Available archetypes: {ArchetypeCount}";
+    private const string ArchetypeCancelled = "Archetype selection cancelled during creation of character {PlayerName}.";
+    private const string ArchetypeSelected = "Selected archetype {ArchetypeName} for new character {PlayerName}. Archetype ID: {ArchetypeId}, Archetype type: {ArchetypeType}";
+    private const string RuntimeArchetype = "Created runtime archetype for player {PlayerName}. Archetype ID: {ArchetypeId}, Runtime skills: {SkillCount}";
+    private const string NewInitialized = "Initialized new player {PlayerName}. Level: {PlayerLevel}, Maximum health: {MaxHealth}, Current health: {CurrentHealth}, Maximum resource: {MaxResource}, Current resource: {CurrentResource}";
+    private const string Persisting = "Persisting new campaign player {PlayerName}. Archetype ID: {ArchetypeId}";
+    private const string PersistenceError = "Persistence validation failed for new campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}";
+    private const string Created = "Created campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}";
+    private const string Characters = "Retrieved available characters for player selection. Available characters: {CharacterCount}";
+    private const string NoCharacters = "No existing characters are available for selection.";
+    private const string CharacterCancelled = "Existing character selection cancelled or unavailable.";
+    private const string Selected = "Selected existing character {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}";
+    private const string NotFound = "Unable to load selected character {PlayerName}. Player ID: {PlayerId}";
+    private const string Independent = "Loaded independent player state for {PlayerName}. Player ID: {PlayerId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}";
+    private const string Loaded = "Loaded existing character {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Current health: {CurrentHealth}, Current resource: {CurrentResource}";
+    private const string RuntimeStart = "Initializing runtime state for player {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Skills: {SkillCount}";
+    private const string RuntimeSkill = "Initialized runtime skill {SkillName} for player {PlayerName}. Player level: {PlayerLevel}, Required level: {RequiredLevel}";
+    private const string Health = "Restored runtime health for player {PlayerName}. Health before: {HealthBefore}, Health after: {HealthAfter}, Maximum health: {MaxHealth}";
+    private const string Resource = "Restored runtime resources for player {PlayerName}. Resource before: {ResourceBefore}, Resource after: {ResourceAfter}, Maximum resource: {MaxResource}";
+    private const string RuntimeComplete = "Completed runtime initialization for player {PlayerName}. Player ID: {PlayerId}, Initialized skills: {SkillCount}";
+    private const string SaveStart = "Saving player state for {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Gold: {CurrentGold}, Inventory items: {ItemCount}";
+    private const string Saved = "Successfully saved player state for {PlayerName}. Player ID: {PlayerId}";
 
     [TestInitialize]
     public void Setup()
@@ -53,6 +55,8 @@ public class PlayerHelperLoggingTests
         _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
         _archetypes.Setup(x => x.GetAllArchetypes()).Returns(new List<Archetype>());
         _players.Setup(x => x.GetAllPlayers()).Returns(new List<Player>());
+        _input.Setup(x => x.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(), It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>())).Returns((Archetype?)null);
+        _input.Setup(x => x.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns((Player?)null);
     }
 
     private sealed record LogEntry(LogLevel Level, Dictionary<string, object?> Properties)
@@ -65,12 +69,12 @@ public class PlayerHelperLoggingTests
         .Select(i => new LogEntry((LogLevel)i.Arguments[0], ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value)))
         .ToList();
 
-    private void Check(string prefix, LogLevel level, params (string Key, object? Value)[] properties)
+    private void Check(string template, LogLevel level, params (string Key, object? Value)[] properties)
     {
-        var matches = Logs().Where(l => l.Template.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-        Assert.AreEqual(1, matches.Count, prefix);
+        var matches = Logs().Where(l => string.Equals(l.Template, template, StringComparison.Ordinal)).ToList();
+        Assert.AreEqual(1, matches.Count, template);
         var log = matches[0];
-        Assert.AreEqual(level, log.Level, prefix);
+        Assert.AreEqual(level, log.Level, template);
         foreach (var (key, value) in properties)
         {
             Assert.IsTrue(log.Properties.ContainsKey(key), key);
@@ -78,14 +82,14 @@ public class PlayerHelperLoggingTests
         }
     }
 
-    private void Absent(string prefix) => Assert.IsFalse(Logs().Any(l => l.Template.StartsWith(prefix, StringComparison.Ordinal)), prefix);
+    private void Absent(string template) => Assert.IsFalse(Logs().Any(l => string.Equals(l.Template, template, StringComparison.Ordinal)), template);
 
-    private void Order(params string[] prefixes)
+    private void Order(params string[] templates)
     {
         var logs = Logs();
-        Assert.AreEqual(prefixes.Length, logs.Count);
-        for (var i = 0; i < prefixes.Length; i++)
-            Assert.IsTrue(logs[i].Template.StartsWith(prefixes[i], StringComparison.Ordinal), logs[i].Template);
+        Assert.AreEqual(templates.Length, logs.Count);
+        for (var i = 0; i < templates.Length; i++)
+            Assert.IsTrue(string.Equals(logs[i].Template, templates[i], StringComparison.Ordinal), logs[i].Template);
     }
 
     private static Archetype NewArchetype(int skillCount = 2)
@@ -308,6 +312,8 @@ public class PlayerHelperLoggingTests
         _players.Setup(x => x.AddPlayer(It.IsAny<Player>())).Throws(failure);
         Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true)));
         Absent(Created);
+        Absent(PersistenceError); // The DAO threw before ID validation.
+        Order(Request, CreationStart, NameEntered, ArchetypeCount, ArchetypeSelected, RuntimeArchetype, NewInitialized, Persisting);
     }
 
     [TestMethod]
@@ -324,6 +330,7 @@ public class PlayerHelperLoggingTests
         Assert.IsNull(_helper.InitializePlayer(false));
         Check(Characters, Trace, ("CharacterCount", 0));
         Check(NoCharacters, Debug);
+        Order(Request, Characters, NoCharacters, CharacterCancelled);
     }
 
     [TestMethod]
@@ -377,6 +384,8 @@ public class PlayerHelperLoggingTests
         _players.Setup(x => x.GetPlayerByIdNoTracking(11)).Throws(failure);
         Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(false)));
         Absent(Loaded);
+        Absent(NotFound); // A thrown exception is not a missing record.
+        Order(Request, Characters, Selected);
     }
 
     [TestMethod]
@@ -392,7 +401,7 @@ public class PlayerHelperLoggingTests
     {
         var player = ArrangeLoading();
         Load();
-        var logs = Logs().Where(l => l.Template.StartsWith(RuntimeSkill, StringComparison.Ordinal)).ToList();
+        var logs = Logs().Where(l => string.Equals(l.Template, RuntimeSkill, StringComparison.Ordinal)).ToList();
         Assert.AreEqual(2, logs.Count);
         foreach (var skill in player.Archetype.Skills)
         {
@@ -453,6 +462,10 @@ public class PlayerHelperLoggingTests
         Check(RuntimeStart, Trace);
         Absent(RuntimeComplete);
         Absent(Loaded);
+        Absent(Health);
+        Absent(Resource);
+        Absent(RuntimeSkill);
+        Order(Request, Characters, Selected, Independent, RuntimeStart);
     }
 
     [TestMethod]
@@ -534,5 +547,122 @@ public class PlayerHelperLoggingTests
         Absent(RuntimeStart);
         Absent(RuntimeComplete);
         Absent(Loaded);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_InvalidHealthBase_DoesNotLogInitializationOrPersistence()
+    {
+        var definition = ArrangeCreation();
+        definition.HealthBase = 1;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true));
+
+        Check(RuntimeArchetype, Trace, ("PlayerName", "Hero"), ("ArchetypeId", 3), ("SkillCount", 2));
+        Order(Request, CreationStart, NameEntered, ArchetypeCount, ArchetypeSelected, RuntimeArchetype);
+        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_ArchetypeDaoThrows_LogsOnlyPrecedingEvents()
+    {
+        var failure = new InvalidOperationException("Archetype query failed");
+        _archetypes.Setup(x => x.GetAllArchetypes()).Throws(failure);
+
+        Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true)));
+
+        Order(Request, CreationStart, NameEntered);
+        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_PlayerListThrows_DoesNotLogSelectionOrLoad()
+    {
+        var failure = new InvalidOperationException("Player query failed");
+        _players.Setup(x => x.GetAllPlayers()).Throws(failure);
+
+        Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(false)));
+
+        Check(Request, Debug, ("IsCampaign", false));
+        Order(Request);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_MixedSkills_LogsEachInitializationInOrder()
+    {
+        var player = ArrangeLoading(0);
+        var basic = CreateSkill("Strike", TestSkillType.Martial);
+        var ultimate = (UltimateSkill)CreateSkill("Ultimate", TestSkillType.Ultimate);
+        ultimate.RequiredLevel = 3;
+        ultimate.ElapsedTime = ultimate.Cooldown + 1;
+        var locked = CreateSkill("Future Skill", TestSkillType.Magical);
+        locked.RequiredLevel = 7;
+        player.Archetype.Skills.Add(basic);
+        player.Archetype.Skills.Add(ultimate);
+        player.Archetype.Skills.Add(locked);
+
+        Assert.AreSame(player, Load());
+
+        Check(RuntimeStart, Trace, ("SkillCount", 3), ("PlayerLevel", 4));
+        var skills = Logs().Where(l => l.Template == RuntimeSkill).ToList();
+        CollectionAssert.AreEqual(new[] { "Strike", "Ultimate", "Future Skill" }, skills.Select(l => (string)l.Properties["SkillName"]!).ToArray());
+        CollectionAssert.AreEqual(new[] { 1, 3, 7 }, skills.Select(l => (int)l.Properties["RequiredLevel"]!).ToArray());
+        Assert.IsTrue(skills.All(l => l.Level == Trace && Equals(l.Properties["PlayerLevel"], 4) && Equals(l.Properties["PlayerName"], "Hero")));
+        Assert.IsFalse(basic.IsOnCooldown);
+        Assert.AreEqual(0, ultimate.ElapsedTime);
+        Assert.IsFalse(ultimate.IsReady);
+        Assert.IsFalse(locked.IsOnCooldown);
+        Assert.IsTrue(locked.RequiredLevel > player.Level);
+        Check(RuntimeComplete, Debug, ("SkillCount", 3));
+        Order(Request, Characters, Selected, Independent, RuntimeStart, RuntimeSkill, RuntimeSkill, RuntimeSkill, Health, Resource, RuntimeComplete, Loaded);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_SecondSkillInvalid_LogsOnlyCompletedSkill()
+    {
+        var player = ArrangeLoading();
+        var skills = player.Archetype.Skills.ToList();
+        skills[1].Cooldown = -1;
+        var healthBefore = player.CurrentHealth;
+        var resourceBefore = player.Archetype.CurrentResource;
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _helper.InitializePlayer(false));
+
+        Check(RuntimeSkill, Trace, ("SkillName", skills[0].Name), ("PlayerLevel", player.Level), ("RequiredLevel", skills[0].RequiredLevel));
+        Assert.AreEqual(healthBefore, player.CurrentHealth);
+        Assert.AreEqual(resourceBefore, player.Archetype.CurrentResource);
+        Order(Request, Characters, Selected, Independent, RuntimeStart, RuntimeSkill);
+    }
+
+    [TestMethod]
+    public void SavePlayer_PopulatedInventory_LogsCurrentGoldAndItemCount()
+    {
+        var player = NewPlayer();
+        player.Inventory.Gold = 123.45m;
+        player.Inventory.AddItem(new Weapon { Name = "Sword", RequiredLevel = 1, Durability = 10, DamageType = DamageType.Martial });
+        player.Inventory.AddItem(new Consumable { Name = "Potion", RequiredLevel = 1, Durability = 1, ConsumableType = ConsumableType.Health });
+        _players.Setup(x => x.SavePlayerState(player)).Callback(() =>
+        {
+            Check(SaveStart, Debug, ("PlayerName", "Hero"), ("PlayerId", 11), ("PlayerLevel", 4), ("CurrentGold", 123.45m), ("ItemCount", 2));
+            Absent(Saved);
+        });
+
+        _helper.SavePlayer(player);
+
+        Check(Saved, Debug, ("PlayerName", "Hero"), ("PlayerId", 11));
+        Order(SaveStart, Saved);
+    }
+
+    [DataTestMethod]
+    [DataRow(-1, 22)]
+    [DataRow(11, -1)]
+    [DataRow(0, 0)]
+    public void InitializePlayer_Campaign_NonpositiveIds_LogActualFailedIds(int playerId, int inventoryId)
+    {
+        ArrangeCreation(playerId, inventoryId);
+
+        Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true));
+
+        Check(PersistenceError, Error, ("PlayerName", "Hero"), ("PlayerId", playerId), ("InventoryId", inventoryId));
+        Order(Request, CreationStart, NameEntered, ArchetypeCount, ArchetypeSelected, RuntimeArchetype, NewInitialized, Persisting, PersistenceError);
     }
 }

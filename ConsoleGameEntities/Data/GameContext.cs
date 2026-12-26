@@ -50,7 +50,6 @@ namespace ConsoleGameEntities.Data
                 .HasForeignKey<Item>(i => i.MonsterId)
                 .OnDelete(DeleteBehavior.SetNull);
 
-
             //set up inventory      
             modelBuilder.Entity<Item>()
                 .HasDiscriminator<string>(i => i.ItemType)
@@ -326,6 +325,12 @@ namespace ConsoleGameEntities.Data
                 .WithMany(m => m.Skills)
                 .HasForeignKey(s => s.MonsterId)
                 .OnDelete(DeleteBehavior.SetNull);
+            
+            modelBuilder.Entity<Archetype>().Property(a => a.AttackBonus).HasPrecision(5, 2);
+            modelBuilder.Entity<Archetype>().Property(a => a.MagicBonus).HasPrecision(5, 2);
+            modelBuilder.Entity<Archetype>().Property(a => a.DefenseBonus).HasPrecision(5, 2);
+            modelBuilder.Entity<Archetype>().Property(a => a.ResistanceBonus).HasPrecision(5, 2);
+            modelBuilder.Entity<Archetype>().Property(a => a.Speed).HasPrecision(5, 2);
 
             modelBuilder.Entity<Archetype>()
                 .Property("AttackMultiplier")
@@ -350,6 +355,10 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<Archetype>()
                 .Property("ResourceMultiplier")
                 .HasColumnType("decimal(3,2)");
+            
+            modelBuilder.Entity<Archetype>()
+                .Property(a => a.RecoveryGrowth)
+                .HasPrecision(5, 2);
 
             base.OnModelCreating(modelBuilder);
         }

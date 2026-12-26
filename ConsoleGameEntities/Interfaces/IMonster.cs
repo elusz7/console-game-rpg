@@ -18,23 +18,25 @@ public interface IMonster : ITargetable, ILootable, IElemental
     string MonsterType { get; set; }
     bool IsCore {get; set;}
 
-    int AggressionLevel { get; set; } //same as speed for player
-    int DefensePower { get; set; } //defense power of monster
-    int AttackPower { get; set; } //attack power of monster
-    int Resistance { get; set; } //resistance to damage
+    decimal AggressionLevel { get; set; } //same as speed for player
+    decimal DefensePower { get; set; } //defense power of monster
+    decimal AttackPower { get; set; } //attack power of monster
+    decimal Resistance { get; set; } //resistance to damage
     
     DamageType DamageType { get; set; }
     ThreatLevel ThreatLevel { get; set; }
+    MonsterBehaviorType BehaviorType { get; }
 
     List<Skill> Skills { get; set; }
     Item? Treasure { get; set; }
     Room? Room { get; set; }
 
-    AttackResolutionResult Attack(IPlayer target);
+    AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies);
     
     Item? Loot();
     void SetLoot(Item item);
 
-    AttackResolutionResult MakeBasicAttack(IPlayer target, double multiplier = 1.0);
+    AttackDamage CreateBasicAttackDamage(decimal multiplier = 1.0M);
+    AttackResolutionResult MakeBasicAttack(IPlayer target, decimal multiplier = 1.0M);
     bool MoreMartialDamageTaken();
 }

@@ -1,5 +1,4 @@
-﻿
-using ConsoleGameEntities.Models.Entities;
+﻿using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -18,8 +17,9 @@ public enum CombatantType
 /// <summary>
 /// Represents one scheduled combat turn.
 /// Monster is null when the player is taking the turn.
+/// EffectiveSpeed represents the combatant's speed at the start of the round.
 /// </summary>
-public record CombatTurn(CombatantType Type, Monster? Monster = null);
+public record CombatTurn(CombatantType Type, Monster? Monster = null, decimal EffectiveSpeed = 0M);
 
 /// <summary>
 /// Determines the order in which combatants take their turns.
@@ -84,7 +84,7 @@ public class CombatTurnScheduler(ILogger<CombatTurnScheduler> logger)
 
         // Build the complete turn sequence immediately using captured Speeds.
         var scheduledTurns = new List<CombatTurn>();
-        bool playerTurnScheduled = false;
+        var playerTurnScheduled = false;
 
         foreach (var entry in orderedMonsters)
         {
@@ -98,13 +98,13 @@ public class CombatTurnScheduler(ILogger<CombatTurnScheduler> logger)
                 }
 
                 playerTurnScheduled = true;
-                scheduledTurns.Add(new CombatTurn(CombatantType.Player));
+                scheduledTurns.Add(new CombatTurn(CombatantType.Player, EffectiveSpeed: roundStartPlayerSpeed));
 
                 _logger.LogTrace("Scheduled player {PlayerName} at turn position {TurnPosition}. Effective Speed: {PlayerSpeed}",
                     player.Name, scheduledTurns.Count, roundStartPlayerSpeed);
             }
 
-            scheduledTurns.Add(new CombatTurn(CombatantType.Monster, entry.Monster));
+            scheduledTurns.Add(new CombatTurn(CombatantType.Monster, entry.Monster, entry.Speed));
 
             _logger.LogTrace("Scheduled monster {MonsterName} at turn position {TurnPosition}. Effective Speed: {MonsterSpeed}, Original index: {OriginalIndex}",
                 entry.Monster.Name, scheduledTurns.Count, entry.Speed, entry.Index);
@@ -113,7 +113,7 @@ public class CombatTurnScheduler(ILogger<CombatTurnScheduler> logger)
         // If every monster was faster, the player acts last.
         if (!playerTurnScheduled)
         {
-            scheduledTurns.Add(new CombatTurn(CombatantType.Player));
+            scheduledTurns.Add(new CombatTurn(CombatantType.Player, EffectiveSpeed: roundStartPlayerSpeed));
 
             _logger.LogTrace("Scheduled player {PlayerName} last at turn position {TurnPosition}. Effective Speed: {PlayerSpeed}",
                 player.Name, scheduledTurns.Count, roundStartPlayerSpeed);

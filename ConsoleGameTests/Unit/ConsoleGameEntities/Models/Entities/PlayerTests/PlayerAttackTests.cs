@@ -6,7 +6,9 @@ using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes;
+using ConsoleGameEntities.Models.Skills;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -15,10 +17,11 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Entities.PlayerTests;
 [TestClass]
 public class PlayerAttackTests
 {
-    private static Player CreatePlayer()
+    private static Player CreatePlayer(ArchetypeType type = ArchetypeType.Martial)
     {
         var player = new Player
         {
+            Level = 1,
             CurrentHealth = 100,
             MaxHealth = 100,
             DodgeChance = 0
@@ -27,7 +30,7 @@ public class PlayerAttackTests
         var archetype = new Archetype(10)
         {
             Name = "Test",
-            ArchetypeType = ArchetypeType.Martial,
+            ArchetypeType = type,
             AttackMultiplier = 1.5m,
             MagicMultiplier = 1.2m,
             DefenseMultiplier = 1.0m,
@@ -78,7 +81,7 @@ public class PlayerAttackTests
         }
     }
 
-    private static ActiveEffect CreateCorruptedEffect(int power)
+    private static ActiveEffect CreateCorruptedEffect(decimal power)
     {
         return new ActiveEffect(
             ActiveEffectType.ElementalStatus,
@@ -102,11 +105,35 @@ public class PlayerAttackTests
         return targetMock;
     }
 
+    private static Mock<ITargetable> CreateOutgoingAttackTargetMock(Action<AttackDamage>? capture = null)
+    {
+        var targetMock = new Mock<ITargetable>();
+        targetMock.Setup(t => t.ActiveEffectManager).Returns(new ActiveEffectManager());
+        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
+            .Returns((AttackDamage attack) =>
+            {
+                capture?.Invoke(attack);
+
+                // These tests inspect outgoing damage, not the target's mitigation.
+                return new AttackResolutionResult(attack.StandardDamage, 0, attack.DamageType, attack.ElementalDamage, 0, attack.Element, false, false);
+            });
+
+        return targetMock;
+    }
+
+    private static ActiveEffect RegisterSupportEffect(Player player, StatType stat, SupportEffectType type, decimal power)
+    {
+        var skill = new SupportSkill { Name = $"Test {stat} {type}", StatAffected = stat, SupportEffect = type };
+        var effect = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), power: power, duration: 3, sourceSkill: skill);
+        player.ActiveEffectManager.Register(effect);
+        return effect;
+    }
+
     private static Weapon CreateWeaponWithRune(
         ElementType element,
         int tier,
         int power,
-        bool? statusEffectSucceeds = null,
+        bool statusEffectSucceeds = false,
         RarityLevel rarity = RarityLevel.Common)
     {
         var weaponRune = new WeaponRune
@@ -189,10 +216,10 @@ public class PlayerAttackTests
         var player = CreatePlayer();
         var weapon = CreateWeapon();
         player.Inventory.AddItem(weapon);
-        player.Equipment.Add(weapon);
+        player.Equip(weapon);
 
         var oldDurability = weapon.Durability;
-        var targetMock = new Mock<ITargetable>();
+        var targetMock = CreateOutgoingAttackTargetMock();
 
         player.Attack(targetMock.Object);
 
@@ -202,11 +229,48 @@ public class PlayerAttackTests
     }
 
     [TestMethod]
+    public void Attack_WithWeapon_RaisesResolvedBasicAttackEvent()
+    {
+        var player = CreatePlayer();
+        var weapon = CreateWeapon();
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+        var target = new Monster
+        {
+            Name = "Test monster",
+            CurrentHealth = 100,
+            MaxHealth = 100,
+            DefensePower = 0,
+            Resistance = 0,
+            AggressionLevel = 0,
+            DodgeChance = 0
+        };
+        Player? observedPlayer = null;
+        ITargetable? observedTarget = null;
+        AttackResolutionResult observedResult = null!;
+        var observedHealthBefore = 0;
+        player.BasicAttackResolved += (attacker, defender, result, healthBefore) =>
+        {
+            observedPlayer = attacker;
+            observedTarget = defender;
+            observedResult = result;
+            observedHealthBefore = healthBefore;
+        };
+
+        var actualResult = player.Attack(target);
+
+        Assert.AreSame(player, observedPlayer);
+        Assert.AreSame(target, observedTarget);
+        Assert.AreEqual(actualResult.FinalStandardDamage, observedResult.FinalStandardDamage);
+        Assert.AreEqual(100, observedHealthBefore);
+    }
+
+    [TestMethod]
     public void Attack_WithoutWeapon_ThrowsException()
     {
         var player = CreatePlayer();
 
-        var targetMock = new Mock<ITargetable>();
+        var targetMock = CreateOutgoingAttackTargetMock();
 
         var ex = Assert.ThrowsException<EquipmentException>(() => player.Attack(targetMock.Object));
 
@@ -223,7 +287,7 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
+        var targetMock = CreateOutgoingAttackTargetMock();
 
         player.Attack(targetMock.Object);
 
@@ -243,15 +307,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(0, capturedAttack.ElementalDamage);
+        Assert.AreEqual(0M, capturedAttack.ElementalDamage);
         Assert.IsNull(capturedAttack.Element);
     }
 
@@ -264,15 +326,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.IsTrue(capturedAttack.StandardDamage > 0);
+        Assert.AreEqual(12M, capturedAttack.StandardDamage);
     }
 
     // ── Attack: Each Elemental Rune ──
@@ -286,15 +346,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(5, capturedAttack.ElementalDamage);
+        Assert.AreEqual(5M, capturedAttack.ElementalDamage);
         Assert.AreEqual(ElementType.Fire, capturedAttack.Element);
     }
 
@@ -313,15 +371,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(expectedDamage, capturedAttack.ElementalDamage);
+        Assert.AreEqual((decimal)(expectedDamage), capturedAttack.ElementalDamage);
         Assert.AreEqual(element, capturedAttack.Element);
     }
 
@@ -336,15 +392,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(5, capturedAttack.ElementalDamage);
+        Assert.AreEqual(5M, capturedAttack.ElementalDamage);
     }
 
     [TestMethod]
@@ -356,15 +410,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(10, capturedAttack.ElementalDamage);
+        Assert.AreEqual(10M, capturedAttack.ElementalDamage);
     }
 
     [TestMethod]
@@ -376,15 +428,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(15, capturedAttack.ElementalDamage);
+        Assert.AreEqual(15M, capturedAttack.ElementalDamage);
     }
 
     [DataTestMethod]
@@ -401,15 +451,13 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(expectedDamage, capturedAttack.ElementalDamage);
+        Assert.AreEqual((decimal)(expectedDamage), capturedAttack.ElementalDamage);
     }
 
     // ── Attack: Combined Standard + Elemental ──
@@ -423,16 +471,14 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.IsTrue(capturedAttack.StandardDamage > 0);
-        Assert.AreEqual(5, capturedAttack.ElementalDamage);
+        Assert.AreEqual(12M, capturedAttack.StandardDamage);
+        Assert.AreEqual(5M, capturedAttack.ElementalDamage);
     }
 
     // ── Attack: Dodge with Rune ──
@@ -446,16 +492,14 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.IsTrue(capturedAttack.StandardDamage > 0);
-        Assert.AreEqual(5, capturedAttack.ElementalDamage);
+        Assert.AreEqual(12M, capturedAttack.StandardDamage);
+        Assert.AreEqual(5M, capturedAttack.ElementalDamage);
         Assert.AreEqual(ElementType.Fire, capturedAttack.Element);
     }
 
@@ -470,7 +514,7 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
+        var targetMock = CreateOutgoingAttackTargetMock();
 
         player.Attack(targetMock.Object);
 
@@ -487,7 +531,7 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
+        var targetMock = CreateOutgoingAttackTargetMock();
 
         player.Attack(targetMock.Object);
 
@@ -499,8 +543,9 @@ public class PlayerAttackTests
     [TestMethod]
     public void Attack_MagicalArchetype_WithRune_DealsElementalDamage()
     {
-        var player = CreatePlayer();
-        player.Archetype.ArchetypeType = ArchetypeType.Magical;
+        var player = CreatePlayer(ArchetypeType.Magical);
+        player.Archetype.AttackBonus = 2M;
+        player.Archetype.MagicBonus = 4.75M;
 
         var weapon = CreateWeaponWithRune(ElementType.Ice, tier: 2, power: 4);
         weapon.RequiredLevel = player.Level;
@@ -508,15 +553,14 @@ public class PlayerAttackTests
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(8, capturedAttack.ElementalDamage);
+        Assert.AreEqual(16.75M, capturedAttack.StandardDamage);
+        Assert.AreEqual(8M, capturedAttack.ElementalDamage);
         Assert.AreEqual(ElementType.Ice, capturedAttack.Element);
         Assert.AreEqual(DamageType.Magical, capturedAttack.DamageType);
     }
@@ -533,17 +577,14 @@ public class PlayerAttackTests
         player.ActiveEffectManager.Register(
             CreateCorruptedEffect(power: 3));
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(weapon.AttackPower - 3, capturedAttack.StandardDamage);
-        Assert.AreEqual(2, capturedAttack.ElementalDamage);
+        Assert.AreEqual((decimal)(weapon.AttackPower - 3), capturedAttack.StandardDamage);
+        Assert.AreEqual(2M, capturedAttack.ElementalDamage);
         Assert.AreEqual(ElementType.Fire, capturedAttack.Element);
     }
     
@@ -559,17 +600,14 @@ public class PlayerAttackTests
         player.ActiveEffectManager.Register(
             CreateCorruptedEffect(power: 5));
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(weapon.AttackPower - 5, capturedAttack.StandardDamage);
-        Assert.AreEqual(0, capturedAttack.ElementalDamage);
+        Assert.AreEqual((decimal)(weapon.AttackPower - 5), capturedAttack.StandardDamage);
+        Assert.AreEqual(0M, capturedAttack.ElementalDamage);
         Assert.IsNull(capturedAttack.Element);
     }
     
@@ -585,7 +623,11 @@ public class PlayerAttackTests
         player.ActiveEffectManager.Register(
             CreateCorruptedEffect(power: weapon.AttackPower));
 
-        var targetMock = new Mock<ITargetable>();
+        var targetMock = CreateOutgoingAttackTargetMock();
+        var originalDurability = weapon.Durability;
+        var originalActionCount = player.ActionItems.Count;
+        var eventCount = 0;
+        player.BasicAttackResolved += (_, _, _, _) => eventCount++;
 
         Assert.ThrowsException<AttackException>(
             () => player.Attack(targetMock.Object));
@@ -593,6 +635,9 @@ public class PlayerAttackTests
         targetMock.Verify(
             t => t.TakeDamage(It.IsAny<AttackDamage>()),
             Times.Never);
+        Assert.AreEqual(originalDurability, weapon.Durability);
+        Assert.AreEqual(originalActionCount, player.ActionItems.Count);
+        Assert.AreEqual(0, eventCount);
     }
     
     [TestMethod]
@@ -607,17 +652,14 @@ public class PlayerAttackTests
         player.ActiveEffectManager.Register(
             CreateCorruptedEffect(power: weapon.AttackPower));
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(0, capturedAttack.StandardDamage);
-        Assert.AreEqual(3, capturedAttack.ElementalDamage);
+        Assert.AreEqual(0M, capturedAttack.StandardDamage);
+        Assert.AreEqual(3M, capturedAttack.ElementalDamage);
     }
     
     [TestMethod]
@@ -634,17 +676,14 @@ public class PlayerAttackTests
 
         player.ActiveEffectManager.RemoveById(effect.EffectId);
 
-        var targetMock = new Mock<ITargetable>();
         AttackDamage? capturedAttack = null;
-
-        targetMock.Setup(t => t.TakeDamage(It.IsAny<AttackDamage>()))
-            .Callback<AttackDamage>(a => capturedAttack = a);
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
 
         player.Attack(targetMock.Object);
 
         Assert.IsNotNull(capturedAttack);
-        Assert.AreEqual(weapon.AttackPower, capturedAttack.StandardDamage);
-        Assert.AreEqual(5, capturedAttack.ElementalDamage);
+        Assert.AreEqual((decimal)(weapon.AttackPower), capturedAttack.StandardDamage);
+        Assert.AreEqual(5M, capturedAttack.ElementalDamage);
     }
     
     [TestMethod]
@@ -699,7 +738,7 @@ public class PlayerAttackTests
         var effect = effectManager.GetByType(
             ActiveEffectType.ElementalDamageOverTime).Single();
 
-        Assert.AreEqual(expectedDoTPower, effect.Power);
+        Assert.AreEqual((decimal)expectedDoTPower, effect.Power);
     }
     
     [TestMethod]
@@ -986,7 +1025,7 @@ public class PlayerAttackTests
         var effect = effectManager.GetByType(
             ActiveEffectType.ElementalStatus).Single();
 
-        Assert.AreEqual(expectedPower, effect.Power);
+        Assert.AreEqual((decimal)expectedPower, effect.Power);
     }
     
     [TestMethod]
@@ -1094,5 +1133,208 @@ public class PlayerAttackTests
 
         Assert.AreSame(player, effect.SourceCaster);
         Assert.AreSame(rune, effect.SourceRune);
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial, DamageType.Martial, 14.5)]
+    [DataRow(ArchetypeType.Martial, DamageType.Hybrid, 14.5)]
+    [DataRow(ArchetypeType.Magical, DamageType.Magical, 19.25)]
+    [DataRow(ArchetypeType.Magical, DamageType.Hybrid, 19.25)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Martial, 14.5)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Magical, 19.25)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Hybrid, 16.875)]
+    public void Attack_CompatibleArchetypeAndWeapon_UsesCorrectOffensiveStat(ArchetypeType archetypeType, DamageType damageType, double expectedDamage)
+    {
+        var player = CreatePlayer(archetypeType);
+        player.Archetype.AttackBonus = 2.5M;
+        player.Archetype.MagicBonus = 7.25M;
+        var weapon = CreateWeapon();
+        weapon.DamageType = damageType;
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+
+        AttackDamage? capturedAttack = null;
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
+
+        var result = player.Attack(targetMock.Object);
+
+        Assert.IsNotNull(capturedAttack);
+        Assert.AreEqual((decimal)expectedDamage, capturedAttack.StandardDamage);
+        Assert.AreEqual(damageType, capturedAttack.DamageType);
+        Assert.AreEqual(0M, capturedAttack.ElementalDamage);
+        Assert.IsNull(capturedAttack.Element);
+        Assert.AreEqual((decimal)expectedDamage, result.IncomingStandardDamage);
+        Assert.AreEqual(damageType, result.StandardDamageType);
+        Assert.AreEqual(2, weapon.Durability);
+        targetMock.Verify(t => t.TakeDamage(It.IsAny<AttackDamage>()), Times.Once);
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial, DamageType.Hybrid, 18.0)]
+    [DataRow(ArchetypeType.Magical, DamageType.Hybrid, 15.0)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Martial, 18.0)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Magical, 15.0)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Hybrid, 16.5)]
+    public void Attack_SupportBuffAndDebuff_UseEffectiveOffensiveStats(ArchetypeType archetypeType, DamageType damageType, double expectedDamage)
+    {
+        var player = CreatePlayer(archetypeType);
+        player.Archetype.AttackBonus = 2.5M;
+        player.Archetype.MagicBonus = 7.25M;
+        var weapon = CreateWeapon();
+        weapon.DamageType = damageType;
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+        RegisterSupportEffect(player, StatType.Attack, SupportEffectType.Boost, 3.5M);
+        RegisterSupportEffect(player, StatType.Magic, SupportEffectType.Reduce, 4.25M);
+
+        AttackDamage? capturedAttack = null;
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
+
+        player.Attack(targetMock.Object);
+
+        Assert.IsNotNull(capturedAttack);
+        Assert.AreEqual((decimal)expectedDamage, capturedAttack.StandardDamage);
+        Assert.AreEqual(damageType, capturedAttack.DamageType);
+        Assert.AreEqual(0M, capturedAttack.ElementalDamage);
+        Assert.AreEqual(2.5M, player.Archetype.AttackBonus);
+        Assert.AreEqual(7.25M, player.Archetype.MagicBonus);
+    }
+
+    [TestMethod]
+    public void Attack_HybridWeaponWithRuneAndCorruption_PreservesFractionalDamage()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        player.Archetype.AttackBonus = 2.5M;
+        player.Archetype.MagicBonus = 7.25M;
+        var weapon = CreateWeaponWithRune(ElementType.Fire, tier: 2, power: 5);
+        weapon.DamageType = DamageType.Hybrid;
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+        RegisterSupportEffect(player, StatType.Attack, SupportEffectType.Boost, 3.5M);
+        RegisterSupportEffect(player, StatType.Magic, SupportEffectType.Reduce, 4.25M);
+        player.ActiveEffectManager.Register(CreateCorruptedEffect(2.25M));
+
+        AttackDamage? capturedAttack = null;
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
+
+        player.Attack(targetMock.Object);
+
+        Assert.IsNotNull(capturedAttack);
+        Assert.AreEqual(14.25M, capturedAttack.StandardDamage); // (18 + 15) / 2 - 2.25
+        Assert.AreEqual(7.75M, capturedAttack.ElementalDamage); // 10 - 2.25
+        Assert.AreEqual(DamageType.Hybrid, capturedAttack.DamageType);
+        Assert.AreEqual(ElementType.Fire, capturedAttack.Element);
+    }
+
+    [TestMethod]
+    public void Attack_HybridWeapon_RemovingSupportEffectRestoresDamage()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        player.Archetype.AttackBonus = 2.5M;
+        player.Archetype.MagicBonus = 7.25M;
+        var weapon = CreateWeapon();
+        weapon.DamageType = DamageType.Hybrid;
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+        var effect = RegisterSupportEffect(player, StatType.Magic, SupportEffectType.Boost, 4.5M);
+
+        AttackDamage? capturedAttack = null;
+        var targetMock = CreateOutgoingAttackTargetMock(a => capturedAttack = a);
+
+        player.Attack(targetMock.Object);
+
+        Assert.IsNotNull(capturedAttack);
+        Assert.AreEqual(19.125M, capturedAttack.StandardDamage);
+
+        player.ActiveEffectManager.RemoveById(effect.EffectId);
+        player.Attack(targetMock.Object);
+
+        Assert.IsNotNull(capturedAttack);
+        Assert.AreEqual(16.875M, capturedAttack.StandardDamage);
+        Assert.AreEqual(1, weapon.Durability);
+        targetMock.Verify(t => t.TakeDamage(It.IsAny<AttackDamage>()), Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public void Attack_HybridWeapon_DecimalDamageIsRoundedOnlyAfterMitigation()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        player.Archetype.AttackBonus = 2.5M;
+        player.Archetype.MagicBonus = 7.25M;
+        var weapon = CreateWeapon();
+        weapon.DamageType = DamageType.Hybrid;
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+
+        var monster = new Monster
+        {
+            Name = "Test Monster",
+            CurrentHealth = 100,
+            MaxHealth = 100,
+            DefensePower = 4.5M,
+            Resistance = 2M,
+            AggressionLevel = 0M,
+            DodgeChance = 0M
+        };
+
+        var result = player.Attack(monster);
+
+        Assert.IsFalse(result.IsDodged);
+        Assert.AreEqual(16.875M, result.IncomingStandardDamage);
+        Assert.AreEqual(DamageType.Hybrid, result.StandardDamageType);
+        Assert.AreEqual(15, result.FinalStandardDamage); // 16.875 - (4.5 * 0.5) = 14.625
+        Assert.AreEqual(85, monster.CurrentHealth);
+        Assert.AreEqual(2, weapon.Durability);
+    }
+
+    [TestMethod]
+    public void Attack_NoStandardOrElementalPower_ThrowsWithoutConsumingDurability()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        var weapon = CreateWeapon();
+        weapon.AttackPower = 0;
+        weapon.DamageType = DamageType.Hybrid;
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+        player.ClearActionItems();
+        var targetMock = CreateOutgoingAttackTargetMock();
+        var eventCount = 0;
+        player.BasicAttackResolved += (_, _, _, _) => eventCount++;
+
+        Assert.ThrowsException<AttackException>(() => player.Attack(targetMock.Object));
+
+        Assert.AreEqual(3, weapon.Durability);
+        Assert.AreEqual(0, player.ActionItems.Count);
+        Assert.AreEqual(0, eventCount);
+        targetMock.Verify(t => t.TakeDamage(It.IsAny<AttackDamage>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void Attack_DodgedAttack_ReturnsResolutionAndStillConsumesDurability()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        var weapon = CreateWeaponWithRune(ElementType.Fire, tier: 1, power: 5, statusEffectSucceeds: true);
+        weapon.DamageType = DamageType.Hybrid;
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+        var effects = new ActiveEffectManager();
+        var dodgedResult = new AttackResolutionResult(12M, 0, DamageType.Hybrid, 5M, 0, ElementType.Fire, true, false);
+        var targetMock = CreateTargetMock(dodgedResult, effects);
+        var eventCount = 0;
+        AttackResolutionResult? receivedResult = null;
+        player.BasicAttackResolved += (_, _, result, _) =>
+        {
+            eventCount++;
+            receivedResult = result;
+        };
+
+        var actualResult = player.Attack(targetMock.Object);
+
+        Assert.AreSame(dodgedResult, actualResult);
+        Assert.AreSame(dodgedResult, receivedResult);
+        Assert.AreEqual(1, eventCount);
+        Assert.AreEqual(2, weapon.Durability);
+        Assert.AreEqual(0, effects.ActiveEffects.Count);
+        targetMock.Verify(t => t.TakeDamage(It.IsAny<AttackDamage>()), Times.Once);
     }
 }

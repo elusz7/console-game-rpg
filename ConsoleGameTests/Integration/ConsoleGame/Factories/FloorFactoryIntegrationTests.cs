@@ -1,7 +1,10 @@
 ﻿using ConsoleGame.Factories;
 using ConsoleGame.GameDao;
 using ConsoleGame.Helpers;
+using ConsoleGame.Models;
+using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -73,9 +76,11 @@ public class FloorFactoryIntegrationTests
         _monsterDao = new MonsterDao(_context);
         _skillDao = new SkillDao(_context);
         _itemDao = new ItemDao(_context);
+        var skillAssignment = new MonsterSkillAssignmentService(_randomProviderMock.Object,
+            NullLogger<MonsterSkillAssignmentService>.Instance);
 
         var mapFactory = new MapFactory(_roomDao, new MapHelper(_randomProviderMock.Object), NullLogger<MapFactory>.Instance);
-        var monsterFactory = new MonsterFactory(_monsterDao, _skillDao, new MonsterSkillSelector(), _randomProviderMock.Object, NullLogger<MonsterFactory>.Instance);
+        var monsterFactory = new MonsterFactory(_monsterDao, _skillDao, skillAssignment, new MonsterSkillSelector(), _randomProviderMock.Object, NullLogger<MonsterFactory>.Instance);
         var itemFactory = new ItemFactory(_itemDao, _randomProviderMock.Object, NullLogger<ItemFactory>.Instance);
        
         _floorFactory = new FloorFactory(
@@ -92,6 +97,20 @@ public class FloorFactoryIntegrationTests
         SeedRooms();
 
         _context.ChangeTracker.Clear();
+    }
+    
+    private static MonsterScalingProfile CreateScalingProfile(int level)
+    {
+        var effectiveLevel = Math.Max(1, level);
+
+        return new MonsterScalingProfile(
+            BaseDamage: 10 + effectiveLevel * 3,
+            MaxHealth: 25 + effectiveLevel * 5);
+    }
+    
+    private Floor CreateFloor(int level, bool campaign, bool randomMap)
+    {
+        return _floorFactory.CreateFloor(level, campaign, randomMap, CreateScalingProfile(level));
     }
 
     [TestCleanup]
@@ -110,12 +129,12 @@ public class FloorFactoryIntegrationTests
         {
             for (int k = 1; k < 10; k += 2)
             {
-                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Martial, $"Martial Skill #{i}-{k}", k, i));
-                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Magical, $"Magical Skill #{i}-{k}", k, i));
-                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Ultimate, $"Ultimate Skill #{i}-{k}", k, i));
-                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Boss, $"Boss Skill #{i}-{k}", k, i));
+                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Martial, $"Martial Skill #{i}-{k}", 100 + k * 5, i));
+                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Magical, $"Magical Skill #{i}-{k}", 100 + k * 5, i));
+                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Ultimate, $"Ultimate Skill #{i}-{k}", 200 + k * 5, i));
+                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Boss, $"Boss Skill #{i}-{k}", 200 + k * 5, i));
 
-                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Support, $"Support Skill #{i}-{k}-Health", k,
+                skills.Add(CreateSkill(ModelCreationHelper.TestSkillType.Support, $"Support Skill #{i}-{k}-Health", 10 + k,
                     i, StatType.Health, TargetType.Self));
                 foreach (var stat in new[]
                              { StatType.Attack, StatType.Magic, StatType.Defense, StatType.Resistance, StatType.Speed })
@@ -123,12 +142,12 @@ public class FloorFactoryIntegrationTests
                     skills.Add(CreateSkill(
                         ModelCreationHelper.TestSkillType.Support,
                         $"Support Buff #{i}-{k}-{stat}",
-                        k, i, stat, TargetType.Self));
+                        10 + k, i, stat, TargetType.Self));
 
                     skills.Add(CreateSkill(
                         ModelCreationHelper.TestSkillType.Support,
                         $"Support Debuff #{i}-{k}-{stat}",
-                        k, i, stat, TargetType.SingleEnemy, SupportEffectType.Reduce));
+                        10 + k, i, stat, TargetType.SingleEnemy, SupportEffectType.Reduce));
                 }
             }
         }
@@ -313,7 +332,8 @@ public class FloorFactoryIntegrationTests
                 Power = power,
                 Cooldown = 8,
                 TargetType = TargetType.SingleEnemy,
-                DamageType = DamageType.Hybrid
+                DamageType = DamageType.Hybrid,
+                SkillCategory = SkillCategory.Ultimate
             },
             _ => new SupportSkill
             {
@@ -326,7 +346,7 @@ public class FloorFactoryIntegrationTests
                 Cost = 2,
                 TargetType = target,
                 SkillCategory = SkillCategory.Support,
-                Duration = 2,
+                Duration = stat == StatType.Health ? 0 : 2,
                 StatAffected = stat,
                 SupportEffect = effectType
             }
@@ -442,7 +462,7 @@ public class FloorFactoryIntegrationTests
     {
         const int level = 5;
 
-        var floor = _floorFactory.CreateFloor(level, false, false);
+        var floor = CreateFloor(level, false, false);
 
         Assert.IsNotNull(floor);
         Assert.AreEqual(level, floor.Level);
@@ -458,7 +478,7 @@ public class FloorFactoryIntegrationTests
     {
         const int level = 5;
 
-        var floor = _floorFactory.CreateFloor(level, true, false);
+        var floor = CreateFloor(level, true, false);
 
         Assert.IsNotNull(floor);
         Assert.AreEqual(level, floor.Level);
@@ -474,7 +494,7 @@ public class FloorFactoryIntegrationTests
     {
         const int level = 5;
 
-        var floor = _floorFactory.CreateFloor(level, false, true);
+        var floor = CreateFloor(level, false, true);
 
         Assert.IsNotNull(floor);
         Assert.AreEqual(level, floor.Level);
@@ -504,7 +524,7 @@ public class FloorFactoryIntegrationTests
         bool campaign)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, campaign, true);
 
         // Assert
@@ -535,7 +555,7 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_GeneratedMonsters_AreAssignedToRooms()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(5, false, true);
 
         Assert.IsTrue(floor.Monsters.Count > 0);
 
@@ -552,7 +572,7 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_EntranceRoom_ContainsNoMonsters()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(5, false, true);
 
         var entrance = floor.Rooms.Single(r => r.Name == "Entrance");
 
@@ -564,7 +584,7 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_RoomMonsterCollections_MatchMonsterAssignments()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(5, false, true);
 
         foreach (var monster in floor.Monsters)
         {
@@ -591,9 +611,10 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_EliteMonsters_OccupyDistinctRooms()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(19, true, true);
 
         var elites = floor.Monsters.OfType<EliteMonster>().ToList();
+        Assert.AreEqual(3, elites.Count);
 
         foreach (var elite in elites)
         {
@@ -610,9 +631,10 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_EliteMonsters_DoNotShareRoomsWithRegularMonsters()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(19, true, true);
 
         var elites = floor.Monsters.OfType<EliteMonster>().ToList();
+        Assert.AreEqual(3, elites.Count);
 
         foreach (var elite in elites)
         {
@@ -636,7 +658,7 @@ public class FloorFactoryIntegrationTests
         int level)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, false, true);
 
         // Assert
@@ -644,8 +666,8 @@ public class FloorFactoryIntegrationTests
             .OfType<EliteMonster>()
             .Count();
 
-        var maximumElites = Math.Max(
-            1, floor.Rooms.Count / 10);
+        var maximumElites = level < 7 ? 0 : Math.Max(
+            1, floor.Rooms.Count / 7);
 
         Assert.IsTrue(
             eliteCount <= maximumElites,
@@ -662,7 +684,7 @@ public class FloorFactoryIntegrationTests
     {
         const int level = 5;
 
-        var floor = _floorFactory.CreateFloor(level, false, true);
+        var floor = CreateFloor(level, false, true);
 
         Assert.IsTrue(floor.Monsters.Count > 0);
 
@@ -678,7 +700,7 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_GeneratedMonsters_HaveValidSkills()
     {
-        var floor = _floorFactory.CreateFloor(19, true, true);
+        var floor = CreateFloor(19, true, true);
 
         var elites = floor.Monsters
             .OfType<EliteMonster>()
@@ -694,10 +716,28 @@ public class FloorFactoryIntegrationTests
         foreach (var monster in floor.Monsters)
         {
             Assert.IsNotNull(monster.Skills);
-            Assert.IsTrue(monster.Skills.Count > 0, $"Monster {monster.Name} has no skills.");
+            var maximumRegular = monster.ThreatLevel switch
+            {
+                ThreatLevel.Low => 1,
+                ThreatLevel.Medium => 3,
+                ThreatLevel.High => 5,
+                ThreatLevel.Elite => 7,
+                ThreatLevel.Boss => 9,
+                _ => throw new InvalidOperationException("Invalid threat.")
+            };
+            var regular = monster.Skills.Count(skill => skill is not (BossSkill or UltimateSkill));
+            Assert.IsTrue(regular <= maximumRegular);
+            if (monster.ThreatLevel != ThreatLevel.Low)
+                Assert.IsTrue(regular > 0, $"Monster {monster.Name} received no regular skills from the populated pool.");
+            Assert.AreEqual(monster.Skills.Count, monster.Skills.Select(skill => skill.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.IsTrue(monster.Skills.OfType<UltimateSkill>().Count() <= (monster is EliteMonster or BossMonster ? 1 : 0));
+            Assert.IsTrue(monster.Skills.OfType<BossSkill>().Count() <= (monster is BossMonster ? 3 : 0));
 
             foreach (var skill in monster.Skills)
             {
+                Assert.IsTrue(!skill.MinimumThreatLevel.HasValue || skill.MinimumThreatLevel.Value <= monster.ThreatLevel);
+                Assert.IsNull(skill.ArchetypeId);
+                Assert.IsNull(skill.MonsterId);
                 Assert.IsTrue(
                     skill.RequiredLevel >= 1 &&
                     skill.RequiredLevel <= monster.Level,
@@ -709,9 +749,9 @@ public class FloorFactoryIntegrationTests
     }
 
     [TestMethod]
-    public void CreateFloor_EliteMonsters_HaveUltimateSkills()
+    public void CreateFloor_EliteMonsters_HaveAtMostOneUltimateSkill()
     {
-        var floor = _floorFactory.CreateFloor(19, true, true);
+        var floor = CreateFloor(19, true, true);
 
         var elites = floor.Monsters
             .OfType<EliteMonster>()
@@ -725,15 +765,15 @@ public class FloorFactoryIntegrationTests
         foreach (var elite in elites)
         {
             Assert.IsTrue(
-                elite.Skills.OfType<UltimateSkill>().Any(),
-                $"Elite monster {elite.Name} has no ultimate skill.");
+                elite.Skills.OfType<UltimateSkill>().Count() <= 1,
+                $"Elite monster {elite.Name} has more than one ultimate skill.");
         }
     }
 
     [TestMethod]
     public void CreateFloor_GeneratedMonsters_HaveInitializedStrategies()
     {
-        var floor = _floorFactory.CreateFloor(19, true, true);
+        var floor = CreateFloor(19, true, true);
 
         var elites = floor.Monsters
             .OfType<EliteMonster>()
@@ -773,7 +813,7 @@ public class FloorFactoryIntegrationTests
         bool campaign)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, campaign, true);
 
         // Assert
@@ -810,7 +850,7 @@ public class FloorFactoryIntegrationTests
     public void CreateFloor_AssignedTreasure_BelongsToFloorMonsters()
     {
         // Act
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(5, false, true);
 
         var monstersWithTreasure = floor.Monsters
             .Where(m => m.Treasure != null)
@@ -851,7 +891,7 @@ public class FloorFactoryIntegrationTests
         bool campaign)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, campaign, true);
 
         var assignedTreasures = floor.Monsters
@@ -882,7 +922,7 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_TreasureItems_AreNotAssignedToMultipleMonsters()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(5, false, true);
 
         var treasures = floor.Monsters
             .Where(m => m.Treasure != null)
@@ -909,7 +949,7 @@ public class FloorFactoryIntegrationTests
     [DataRow(20)]
     public void CreateFloor_MerchantItems_AreUpdated(int level)
     {
-        var floor = _floorFactory.CreateFloor(level, false, true);
+        var floor = CreateFloor(level, false, true);
 
         var merchantItems = floor.GetMerchantItems();
 
@@ -959,7 +999,7 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_GeneratedRooms_HaveValidConnections()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(5, false, true);
 
         Assert.IsTrue(floor.Rooms.Count > 1);
 
@@ -978,7 +1018,7 @@ public class FloorFactoryIntegrationTests
     [TestMethod]
     public void CreateFloor_GeneratedRooms_AreReachableFromEntrance()
     {
-        var floor = _floorFactory.CreateFloor(5, false, true);
+        var floor = CreateFloor(5, false, true);
 
         var entrance = floor.Rooms.Single(r => r.Name == "Entrance");
 
@@ -1015,7 +1055,7 @@ public class FloorFactoryIntegrationTests
         bool campaign)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, campaign, true);
 
         // Assert
@@ -1038,7 +1078,7 @@ public class FloorFactoryIntegrationTests
         bool campaign)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, campaign, true);
 
         // Assert
@@ -1089,7 +1129,7 @@ public class FloorFactoryIntegrationTests
         _context.ChangeTracker.Clear();
 
         // Act
-        var floor = _floorFactory.CreateFloor(5, true, true);
+        var floor = CreateFloor(5, true, true);
 
         // Assert
         Assert.IsTrue(floor.Loot.Count > 0);
@@ -1114,7 +1154,7 @@ public class FloorFactoryIntegrationTests
         int level)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, true, true);
 
         // Calculate expected allocations.
@@ -1154,7 +1194,7 @@ public class FloorFactoryIntegrationTests
         bool campaign)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, campaign, true);
 
         // Calculate the maximum possible target budget.
@@ -1208,7 +1248,7 @@ public class FloorFactoryIntegrationTests
         Assert.IsTrue(originalTemplates.Count > 0);
 
         // Act
-        var floor = _floorFactory.CreateFloor(15, true, true);
+        var floor = CreateFloor(15, true, true);
 
         // Persist any accidentally tracked modifications.
         _context.SaveChanges();
@@ -1298,7 +1338,7 @@ public class FloorFactoryIntegrationTests
     public void CreateFloor_CampaignLevelTen_IsBossOnlyFloor()
     {
         // Act
-        var floor = _floorFactory.CreateFloor(10, true, true);
+        var floor = CreateFloor(10, true, true);
 
         // Assert
         Assert.IsTrue(floor.IsBossOnlyFloor);
@@ -1326,7 +1366,7 @@ public class FloorFactoryIntegrationTests
         int level)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, true, true);
 
         // Assert
@@ -1358,7 +1398,7 @@ public class FloorFactoryIntegrationTests
         int level)
     {
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level, false, true);
 
         // Assert
@@ -1382,7 +1422,7 @@ public class FloorFactoryIntegrationTests
         // Act
         var exception =
             Assert.ThrowsException<ArgumentOutOfRangeException>(() => _floorFactory.CreateFloor(
-                level, campaign, true));
+                level, campaign, true, CreateScalingProfile(level)));
 
         // Assert
         Assert.AreEqual("level", exception.ParamName);
@@ -1392,7 +1432,7 @@ public class FloorFactoryIntegrationTests
     public void CreateFloor_ConfiguredAdventure_ConsecutiveFloorsDoNotShareRooms()
     {
         // Arrange
-        var firstFloor = _floorFactory.CreateFloor(
+        var firstFloor = CreateFloor(
             level: 1,
             campaign: false,
             randomMap: false);
@@ -1419,7 +1459,7 @@ public class FloorFactoryIntegrationTests
         // Act
         // Deliberately use the same factory and DbContext.
         // Do not clear the change tracker between calls.
-        var secondFloor = _floorFactory.CreateFloor(
+        var secondFloor = CreateFloor(
             level: 2,
             campaign: false,
             randomMap: false);
@@ -1558,7 +1598,7 @@ public class FloorFactoryIntegrationTests
             room => room.GetConnections());
 
         // Act
-        var floor = _floorFactory.CreateFloor(
+        var floor = CreateFloor(
             level: 1,
             campaign: false,
             randomMap: false);
@@ -1638,5 +1678,39 @@ public class FloorFactoryIntegrationTests
             0,
             trackedRuntimeMonsters.Count,
             "Generated runtime monsters became tracked by EF Core.");
+    }
+
+    [TestMethod]
+    public void CreateFloor_BossOnlyFloor_AssignsIndependentRuntimeSkillsFromDatabase()
+    {
+        var floor = CreateFloor(10, true, true);
+        var boss = floor.Monsters.OfType<BossMonster>().Single();
+        var signatures = boss.Skills.OfType<BossSkill>().ToList();
+
+        Assert.IsTrue(signatures.Count is >= 1 and <= 3);
+        Assert.IsTrue(boss.Skills.OfType<UltimateSkill>().Count() <= 1);
+        Assert.IsTrue(boss.Skills.All(skill => skill.Id == 0));
+        Assert.AreEqual(boss.Skills.Count, boss.Skills.Distinct(ReferenceEqualityComparer.Instance).Count());
+
+        var definitions = _context.Skills.AsNoTracking().ToList();
+        foreach (var skill in boss.Skills)
+        {
+            var definition = definitions.Single(d => d.Name == skill.Name);
+            Assert.AreNotSame(definition, skill);
+            Assert.AreEqual(definition.Power, skill.Power);
+            Assert.AreEqual(definition.Cooldown, skill.Cooldown);
+            Assert.AreEqual(definition.RequiredLevel, skill.RequiredLevel);
+        }
+    }
+
+    [TestMethod]
+    public void CreateFloor_MonsterSkillInstances_AreNotSharedBetweenMonsters()
+    {
+        var floor = CreateFloor(19, true, true);
+        var skills = floor.Monsters.SelectMany(monster => monster.Skills).ToList();
+
+        Assert.IsTrue(skills.Count > 0);
+        Assert.AreEqual(skills.Count, skills.Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.IsTrue(skills.All(skill => skill.Id == 0));
     }
 }

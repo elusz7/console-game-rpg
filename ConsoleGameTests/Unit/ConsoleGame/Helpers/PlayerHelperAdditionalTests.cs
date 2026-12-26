@@ -30,7 +30,13 @@ public class PlayerHelperAdditionalTests
         _sut = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object, NullLogger<PlayerHelper>.Instance);
     }
 
-    private static Archetype NewArchetype() => CreateArchetype("Test Martial", ArchetypeType.Martial, 30);
+    private static Archetype NewArchetype()
+    {
+        var archetype = CreateArchetype("Test Martial", ArchetypeType.Martial, 30);
+        // Percentage-based resistance boosts need a positive underlying stat.
+        archetype.ResistanceBonus = 10m;
+        return archetype;
+    }
 
     private static Player NewInitializedPlayer(int id = 21)
     {
@@ -212,7 +218,7 @@ public class PlayerHelperAdditionalTests
     }
 
     [TestMethod]
-    public void InitializePlayer_Adventure_RestoresEquippedItems()
+    public void InitializePlayer_Adventure_PreservesEquipmentReconstructedByDao()
     {
         var player = NewInitializedPlayer();
         var sword = new Weapon
@@ -222,7 +228,7 @@ public class PlayerHelperAdditionalTests
         };
         player.Inventory.AddItem(sword);
         player.Equip(sword);
-        player.Equipment.Clear(); // Simulates the unmapped equipment list after EF loading.
+        player.Equipment.Clear(); // The DAO reconstructs this runtime collection before returning the player.
         Assert.IsTrue(sword.IsEquipped());
         ArrangeExistingCharacter(player, player);
 
@@ -280,12 +286,13 @@ public class PlayerHelperAdditionalTests
             .Returns("New Hero");
         _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
         SelectArchetype(archetype);
+        var failure = new InvalidOperationException("Database insert failed");
         _players.Setup(x => x.AddPlayer(It.IsAny<Player>()))
-            .Throws(new InvalidOperationException("Database insert failed"));
+            .Throws(failure);
 
         var ex = Assert.ThrowsException<InvalidOperationException>(() => _sut.InitializePlayer(campaign: true));
 
-        Assert.AreEqual("Database insert failed", ex.Message);
+        Assert.AreSame(failure, ex);
         _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Once);
         _players.Verify(x => x.SavePlayerState(It.IsAny<Player>()), Times.Never);
     }
@@ -294,12 +301,13 @@ public class PlayerHelperAdditionalTests
     public void SavePlayer_DaoThrows_PropagatesException()
     {
         var player = NewInitializedPlayer();
+        var failure = new InvalidOperationException("Database save failed");
         _players.Setup(x => x.SavePlayerState(player))
-            .Throws(new InvalidOperationException("Database save failed"));
+            .Throws(failure);
 
         var ex = Assert.ThrowsException<InvalidOperationException>(() => _sut.SavePlayer(player));
 
-        Assert.AreEqual("Database save failed", ex.Message);
+        Assert.AreSame(failure, ex);
         _players.Verify(x => x.SavePlayerState(player), Times.Once);
     }
 
@@ -394,8 +402,9 @@ public class PlayerHelperAdditionalTests
 
         SelectPlayer(selected);
 
+        var failure = new InvalidOperationException("Database load failed");
         _players.Setup(x => x.GetPlayerByIdNoTracking(selected.Id))
-            .Throws(new InvalidOperationException("Database load failed"));
+            .Throws(failure);
 
         var originalLevel = selected.Level;
         var originalMaxHealth = selected.MaxHealth;
@@ -403,7 +412,7 @@ public class PlayerHelperAdditionalTests
 
         var ex = Assert.ThrowsException<InvalidOperationException>(() => _sut.InitializePlayer(campaign: false));
 
-        Assert.AreEqual("Database load failed", ex.Message);
+        Assert.AreSame(failure, ex);
 
         // The failed load must not modify the selected character.
         Assert.AreEqual(originalLevel, selected.Level);
@@ -706,10 +715,15 @@ public class PlayerHelperAdditionalTests
         Assert.IsFalse(firstSkill.IsOnCooldown);
         Assert.IsFalse(secondSkill.IsOnCooldown);
 
+        var firstResistance = first.GetStat(StatType.Resistance);
+        var secondResistance = second.GetStat(StatType.Resistance);
+
         // Act
         firstSkill.Activate(first);
 
         // Assert
+        Assert.IsTrue(first.GetStat(StatType.Resistance) > firstResistance);
+        Assert.AreEqual(secondResistance, second.GetStat(StatType.Resistance));
         Assert.AreEqual(0, firstSkill.ElapsedTime);
         Assert.IsTrue(firstSkill.IsOnCooldown);
 
@@ -792,5 +806,150 @@ public class PlayerHelperAdditionalTests
                 originalSkill.Cooldown,
                 newSkill.Cooldown);
         }
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_NoArchetypes_ReturnsNullWithoutPersistence()
+    {
+        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([]);
+        SelectArchetype(null);
+
+        Assert.IsNull(_sut.InitializePlayer(true));
+
+        _archetypes.Verify(x => x.GetAllArchetypes(), Times.Once);
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_NoCharacters_ReturnsNullWithoutLoading()
+    {
+        _players.Setup(x => x.GetAllPlayers()).Returns([]);
+        SelectPlayer(null);
+
+        Assert.IsNull(_sut.InitializePlayer(false));
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
+        _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_InvalidHealthBase_DoesNotPersist()
+    {
+        var definition = NewArchetype();
+        definition.HealthBase = 1;
+        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([definition]);
+        SelectArchetype(definition);
+
+        Assert.ThrowsException<InvalidOperationException>(() => _sut.InitializePlayer(true));
+
+        _players.VerifyNoOtherCalls();
+        Assert.AreEqual(1, definition.HealthBase);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_ReturnsIndependentLoadedPlayerWithoutMutatingSelection()
+    {
+        var selected = NewInitializedPlayer();
+        var loaded = NewInitializedPlayer(selected.Id);
+        selected.CurrentHealth = 2;
+        selected.Archetype.UseResource(3);
+        var selectedResource = selected.Archetype.CurrentResource;
+        loaded.LevelUp();
+        loaded.CurrentHealth = 4;
+        loaded.Archetype.UseResource(5);
+        loaded.Inventory.Gold = 123m;
+        loaded.Inventory.Capacity = 77m;
+        var inventory = loaded.Inventory;
+        var health = loaded.MaxHealth;
+        var maxResource = loaded.Archetype.MaxResource;
+        ArrangeExistingCharacter(selected, loaded);
+
+        var result = _sut.InitializePlayer(false);
+
+        Assert.AreSame(loaded, result);
+        Assert.AreNotSame(selected, result);
+        Assert.AreEqual(2, selected.CurrentHealth);
+        Assert.AreEqual(selectedResource, selected.Archetype.CurrentResource);
+        Assert.AreEqual(1, selected.Level);
+        Assert.AreEqual(2, loaded.Level);
+        Assert.AreEqual(health, loaded.CurrentHealth);
+        Assert.AreEqual(maxResource, loaded.Archetype.CurrentResource);
+        Assert.AreSame(inventory, loaded.Inventory);
+        Assert.AreEqual(123m, inventory.Gold);
+        Assert.AreEqual(77m, inventory.Capacity);
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
+        _players.Verify(x => x.GetPlayerByIdNoTracking(selected.Id), Times.Once);
+        _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_MixedSkillTypes_RestoresCorrectCooldownStates()
+    {
+        var player = NewInitializedPlayer();
+        player.LevelUp();
+        var basic = CreateSkill("Strike", TestSkillType.Martial);
+        var locked = CreateSkill("Future Skill", TestSkillType.Magical);
+        locked.RequiredLevel = player.Level + 3;
+        var ultimate = (UltimateSkill)CreateSkill("Ultimate", TestSkillType.Ultimate);
+        basic.ElapsedTime = 1;
+        locked.ElapsedTime = 0;
+        ultimate.ElapsedTime = ultimate.Cooldown + 1;
+        player.Archetype.Skills.Add(basic);
+        player.Archetype.Skills.Add(locked);
+        player.Archetype.Skills.Add(ultimate);
+        ArrangeExistingCharacter(player, player);
+        var level = player.Level;
+        var power = ultimate.Power;
+
+        Assert.AreSame(player, _sut.InitializePlayer(false));
+
+        Assert.AreEqual(basic.Cooldown + 1, basic.ElapsedTime);
+        Assert.IsFalse(basic.IsOnCooldown);
+        // Skill initialization resets runtime time; required-level validation is separate.
+        Assert.AreEqual(locked.Cooldown + 1, locked.ElapsedTime);
+        Assert.IsTrue(locked.RequiredLevel > player.Level);
+        Assert.AreEqual(0, ultimate.ElapsedTime);
+        Assert.IsFalse(ultimate.IsReady);
+        Assert.AreEqual(power, ultimate.Power);
+        Assert.AreEqual(level, player.Level);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_MaximumCooldown_DoesNotOverflowElapsedTime()
+    {
+        var player = NewInitializedPlayer();
+        var skill = CreateSkill("Long Cooldown", TestSkillType.Martial);
+        skill.Cooldown = int.MaxValue;
+        skill.ElapsedTime = 0;
+        player.Archetype.Skills.Add(skill);
+        ArrangeExistingCharacter(player, player);
+
+        Assert.AreSame(player, _sut.InitializePlayer(false));
+
+        Assert.AreEqual(int.MaxValue, skill.ElapsedTime);
+        Assert.IsFalse(skill.IsOnCooldown);
+    }
+
+    [DataTestMethod]
+    [DataRow(-1, 34)]
+    [DataRow(21, -1)]
+    [DataRow(0, 0)]
+    public void InitializePlayer_Campaign_NonpositivePersistenceIds_RejectsCreation(int playerId, int inventoryId)
+    {
+        var definition = NewArchetype();
+        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([definition]);
+        SelectArchetype(definition);
+        _players.Setup(x => x.AddPlayer(It.IsAny<Player>())).Callback<Player>(p => { p.Id = playerId; p.Inventory.Id = inventoryId; });
+
+        var ex = Assert.ThrowsException<InvalidOperationException>(() => _sut.InitializePlayer(true));
+
+        StringAssert.Contains(ex.Message, "Failed to persist the new campaign player and inventory.");
+        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Once);
+        _players.VerifyNoOtherCalls();
     }
 }

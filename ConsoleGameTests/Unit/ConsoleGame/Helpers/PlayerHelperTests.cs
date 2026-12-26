@@ -2,6 +2,7 @@
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging.Abstractions;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -34,14 +35,19 @@ public class PlayerHelperTests
             _archetypeDao.Object, NullLogger<PlayerHelper>.Instance);
     }
 
+    private static Player NewInitializedPlayer()
+    {
+        var player = new Player { Id = 21, Name = "Test Player", Archetype = CreateArchetype("Warrior", ArchetypeType.Martial) };
+        player.Initialize();
+        player.Inventory.Id = 34;
+        return player;
+    }
+
     [TestMethod]
     public void SavePlayer_ValidPlayer_CallsSavePlayerState()
     {
         // Arrange
-        var player = new Player
-        {
-            Name = "Test Player"
-        };
+        var player = NewInitializedPlayer();
 
         // Act
         _helper.SavePlayer(player);
@@ -56,10 +62,7 @@ public class PlayerHelperTests
     public void SavePlayer_ValidPlayer_DoesNotCallLegacyPersistenceMethods()
     {
         // Arrange
-        var player = new Player
-        {
-            Name = "Test Player"
-        };
+        var player = NewInitializedPlayer();
 
         // Act
         _helper.SavePlayer(player);
@@ -82,10 +85,7 @@ public class PlayerHelperTests
     public void SavePlayer_CalledTwice_CallsSavePlayerStateTwice()
     {
         // Arrange
-        var player = new Player
-        {
-            Name = "Test Player"
-        };
+        var player = NewInitializedPlayer();
 
         // Act
         _helper.SavePlayer(player);
@@ -140,7 +140,7 @@ public class PlayerHelperTests
                    "Campaign character initialization failed.");
     }
 
-    private static int[] CaptureArchetypeProgressionStats(
+    private static decimal[] CaptureArchetypeProgressionStats(
         Archetype archetype)
     {
         return
@@ -158,6 +158,7 @@ public class PlayerHelperTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void InitializePlayer_SameArchetype_CreatesIndependentRuntimeInstances(
         ArchetypeType archetypeType)
     {
@@ -208,6 +209,7 @@ public class PlayerHelperTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void InitializePlayer_OneCharacterLevelsUp_DoesNotModifyOtherCharacter(
         ArchetypeType archetypeType)
     {
@@ -270,6 +272,7 @@ public class PlayerHelperTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void InitializePlayer_MultipleLevelUps_DoNotModifyArchetypeDefinition(
         ArchetypeType archetypeType)
     {
@@ -311,6 +314,7 @@ public class PlayerHelperTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void InitializePlayer_PreviousCharacterLeveledUp_NewCharacterHasBaseStats(
         ArchetypeType archetypeType)
     {
@@ -354,7 +358,7 @@ public class PlayerHelperTests
                 newPlayer.Archetype));
 
         Assert.AreEqual(
-            (int)Math.Round(archetype.HealthBase * 1.5),
+            (int)Math.Round(archetype.HealthBase * 1.5) + 10,
             newPlayer.MaxHealth);
 
         Assert.AreEqual(
@@ -398,4 +402,65 @@ public class PlayerHelperTests
     }
 
     #endregion
+
+    [TestMethod]
+    public void SavePlayer_NullPlayer_ThrowsBeforeCallingDao()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => _helper.SavePlayer(null!));
+
+        Assert.AreEqual("player", exception.ParamName);
+        _playerDao.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SavePlayer_ValidPlayer_PassesCurrentStateWithoutReinitializing()
+    {
+        var player = NewInitializedPlayer();
+        player.LevelUp();
+        player.CurrentHealth = 3;
+        player.UseResource(2);
+        var item = new Weapon { Name = "Sword", RequiredLevel = 1, Durability = 7, AttackPower = 10, DamageType = DamageType.Martial };
+        player.Inventory.AddItem(item);
+        player.Equip(item);
+        var inventory = player.Inventory;
+        var level = player.Level;
+        var gold = inventory.Gold;
+        var resource = player.Archetype.CurrentResource;
+        var maxHealth = player.MaxHealth;
+
+        _helper.SavePlayer(player);
+
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once);
+        Assert.AreSame(inventory, player.Inventory);
+        Assert.AreSame(item, player.Equipment.Single());
+        Assert.AreEqual(level, player.Level);
+        Assert.AreEqual(3, player.CurrentHealth);
+        Assert.AreEqual(maxHealth, player.MaxHealth);
+        Assert.AreEqual(resource, player.Archetype.CurrentResource);
+        Assert.AreEqual(gold, inventory.Gold);
+        Assert.AreEqual(7, item.Durability);
+        _inputManager.VerifyNoOtherCalls();
+        _archetypeDao.VerifyNoOtherCalls();
+        _playerDao.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_SameArchetype_CreatesIndependentInventories()
+    {
+        var definition = CreateArchetype("Shared Warrior", ArchetypeType.Martial);
+        ConfigureCharacterCreation(definition);
+        var first = CreateCampaignCharacter();
+        var second = CreateCampaignCharacter();
+        var secondGold = second.Inventory.Gold;
+
+        first.Inventory.Gold += 100;
+        first.Inventory.AddItem(new Weapon { Name = "Sword", RequiredLevel = 1, Durability = 10, DamageType = DamageType.Martial });
+
+        Assert.AreNotSame(first.Inventory, second.Inventory);
+        Assert.AreNotSame(first.Inventory.Items, second.Inventory.Items);
+        Assert.AreSame(first, first.Inventory.Player);
+        Assert.AreSame(second, second.Inventory.Player);
+        Assert.AreEqual(secondGold, second.Inventory.Gold);
+        Assert.AreEqual(0, second.Inventory.Items.Count);
+    }
 }

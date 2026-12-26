@@ -1,9 +1,10 @@
-﻿using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.ItemFactoryTests.GenerateLootTests;
 
+[TestClass]
 public class ItemIntegrityTests : GenerateLootTestBase
 {
     [TestMethod]
@@ -335,6 +336,7 @@ public class ItemIntegrityTests : GenerateLootTestBase
     [DataTestMethod]
     [DataRow(ModelEnums.DamageType.Martial)]
     [DataRow(ModelEnums.DamageType.Magical)]
+    [DataRow(ModelEnums.DamageType.Hybrid)]
     public void GeneratedWeapon_PreservesDamageType(
         ModelEnums.DamageType damageType)
     {

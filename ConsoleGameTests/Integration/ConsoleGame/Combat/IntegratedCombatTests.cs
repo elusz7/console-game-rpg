@@ -36,7 +36,7 @@ public class IntegratedCombatTests
 
         public int Next(int minValue, int maxValue) => minValue + (int)(value * (maxValue - minValue));
     }
-    
+
     // ---------------------------------------------------------------------------
     // Concrete (non-mocked) IInputManager implementation
     // ---------------------------------------------------------------------------
@@ -136,13 +136,29 @@ public class IntegratedCombatTests
 
     private sealed class EmptySkillSelector : MonsterSkillSelector
     {
-        public override Skill? GetHighestDamageSkill(IMonster monster) => null;
-        public override BossSkill? GetStrongestBossSkill(IMonster monster) => null;
-        public override SupportSkill? GetDebuffSkill(IMonster monster, StatType? affectedStat = null) => null;
-        public override SupportSkill? GetHealingSkill(IMonster monster, int desiredHealingPower) => null;
+        public override Skill? GetHighestDamageSkill(IMonster monster, IPlayer target, decimal basicAttackMultiplier = 1M) => null;
+
+        public override BossSkill? GetStrongestBossSkill(IMonster monster, IPlayer target) => null;
+
+        public override SupportSkill? GetDebuffSkill(IMonster monster, IPlayer target, StatType? affectedStat = null) => null;
+
+        public override SupportSkill? GetHealingSkill(IMonster monster, decimal desiredHealingPower) => null;
+
         public override SupportSkill? GetBuffSkill(IMonster monster, StatType? affectedStat = null) => null;
+
         public override List<SupportSkill> GetSupportSkills(IMonster monster) => [];
-        public override UltimateSkill? GetUltimateSkill(IMonster monster) => null;
+
+        public override UltimateSkill? GetUltimateSkill(IMonster monster, IPlayer target) => null;
+
+        public override SupportSkillSelection? GetAllyHealingSkill(MonsterCombatContext context, decimal healthThreshold = 1M) => null;
+
+        public override SupportSkillSelection? GetAllyBuffSkill(MonsterCombatContext context, StatType? affectedStat = null, TargetType? targetType = null, int minimumTargets = 1) => null;
+
+        public override SupportSkillSelection? GetBestAllySupportSkill(MonsterCombatContext context, StatType? affectedStat = null, decimal healingThreshold = 1M) => null;
+
+        public override Skill? GetFinishingDamageSkill(IMonster monster, IPlayer target) => null;
+
+        public override bool CanBasicAttackDefeatTarget(IMonster monster, IPlayer target, decimal basicAttackMultiplier = 1M) => false;
     }
 
     // ---------------------------------------------------------------------------
@@ -152,7 +168,7 @@ public class IntegratedCombatTests
     {
         public int HealthAtScheduledTurn { get; private set; }
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             HealthAtScheduledTurn = CurrentHealth;
             CurrentHealth = 0;
@@ -170,13 +186,13 @@ public class IntegratedCombatTests
         // Keep this monster alive until the specified attack.
         public int KillAfterAttack { get; init; } = 1;
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             AttackCount++;
 
             OnAttack?.Invoke((Player)target);
 
-            var result = base.Attack(target);
+            var result = base.Attack(target, []);
 
             if (AttackCount < KillAfterAttack)
                 CurrentHealth = MaxHealth;
@@ -185,7 +201,8 @@ public class IntegratedCombatTests
         }
     }
 
-    private sealed class ObservingBossMonster(IMonsterSkillSelector skillSelector) : BossMonster(skillSelector, new FixedRandomProvider())
+    private sealed class ObservingBossMonster(IMonsterSkillSelector skillSelector)
+        : BossMonster(skillSelector, new FixedRandomProvider())
     {
         public Action? OnPhaseTransition { get; set; }
 
@@ -204,28 +221,35 @@ public class IntegratedCombatTests
             return result;
         }
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             MaxHealthAtAttack.Add(MaxHealth);
 
-            var result = base.Attack(target);
+            var result = base.Attack(target, []);
             AttackResults.Add(result);
 
             return result;
         }
     }
 
-    private static void RegisterSupportEffect(
-        ITargetable target,
-        Monster sourceMonster)
+    private static ActiveEffect RegisterSupportEffect(ITargetable target, Monster sourceMonster, int power = 10,
+        int duration = 3, StatType stat = StatType.Attack, SupportEffectType supportEffect = SupportEffectType.Boost)
     {
         var supportSkill = new SupportSkill
         {
             Name = "Test Support",
-            Power = 10,
-            Duration = 3,
-            StatAffected = StatType.Attack,
-            SupportEffect = SupportEffectType.Boost
+            Power = power,
+            Duration = duration,
+            Cooldown = duration + 2,
+            RequiredLevel = 1,
+            SkillCategory = SkillCategory.Support,
+            StatAffected = stat,
+            SupportEffect = supportEffect,
+            TargetType = supportEffect == SupportEffectType.Reduce
+                ? TargetType.SingleEnemy
+                : ReferenceEquals(target, sourceMonster)
+                    ? TargetType.Self
+                    : TargetType.SingleAlly
         };
 
         sourceMonster.Skills.Add(supportSkill);
@@ -233,19 +257,17 @@ public class IntegratedCombatTests
         var effect = new ActiveEffect(
             ActiveEffectType.SupportStatModifier,
             new SupportSkillEffectKey(supportSkill),
-            power: 10,
-            duration: 3,
+            power,
+            duration,
             sourceCaster: sourceMonster,
             sourceSkill: supportSkill);
 
         target.ActiveEffectManager.Register(effect);
+
+        return effect;
     }
 
-    private static EffectObservingMonster CreateEffectObservingMonster(
-        string name,
-        int health = 100,
-        int speed = 1,
-        int killAfterAttack = 1)
+    private static EffectObservingMonster CreateEffectObservingMonster(string name, int health = 100, decimal speed = 1M, int killAfterAttack = 1)
     {
         return new EffectObservingMonster
         {
@@ -257,10 +279,7 @@ public class IntegratedCombatTests
         };
     }
 
-    private static ObservingBossMonster CreateObservingBoss(
-        int health = 30,
-        int attackPower = 20,
-        int speed = 1)
+    private static ObservingBossMonster CreateObservingBoss(int health = 30, decimal attackPower = 20M, decimal speed = 1M)
     {
         return new ObservingBossMonster(new EmptySkillSelector())
         {
@@ -273,37 +292,15 @@ public class IntegratedCombatTests
             MaxHealth = health,
             CurrentHealth = health,
             DamageType = DamageType.Martial,
+            AttackElement = ElementType.Fire,
+            ElementalPower = 3,
             Skills = new List<Skill>()
         };
     }
 
-    private static ActiveEffect RegisterSpeedBoostEffect(
-        Monster target,
-        int power,
-        int duration)
+    private static ActiveEffect RegisterSpeedBoostEffect(Monster target, int power, int duration)
     {
-        var skill = new SupportSkill
-        {
-            Name = "Test Speed Boost",
-            Power = power,
-            Duration = duration,
-            StatAffected = StatType.Speed,
-            SupportEffect = SupportEffectType.Boost
-        };
-
-        target.Skills.Add(skill);
-
-        var effect = new ActiveEffect(
-            ActiveEffectType.SupportStatModifier,
-            new SupportSkillEffectKey(skill),
-            power: power,
-            duration: duration,
-            sourceCaster: target,
-            sourceSkill: skill);
-
-        target.ActiveEffectManager.Register(effect);
-
-        return effect;
+        return RegisterSupportEffect(target, target, power, duration, StatType.Speed);
     }
 
     // ---------------------------------------------------------------------------
@@ -315,9 +312,11 @@ public class IntegratedCombatTests
         IOutputManager outputManager)
     {
         var equipmentHelper = new EquipmentHelper(inputManager, outputManager, NullLogger<EquipmentHelper>.Instance);
-        var consumableHelper = new CombatConsumableHelper(inputManager, outputManager, NullLogger<CombatConsumableHelper>.Instance);
+        var consumableHelper =
+            new CombatConsumableHelper(inputManager, outputManager, NullLogger<CombatConsumableHelper>.Instance);
         var turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
-        var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
+        var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+            NullLogger<DamageResolver>.Instance);
         var actionDisplayHelper = new CombatActionDisplayHelper(outputManager);
         var menuDisplayHelper = new CombatMenuDisplayHelper(outputManager);
         var combatDisplayerHelper = new CombatDisplayHelper(actionDisplayHelper, menuDisplayHelper);
@@ -349,12 +348,13 @@ public class IntegratedCombatTests
         var equipmentHelper = new EquipmentHelper(
             inputMock.Object,
             output, NullLogger<EquipmentHelper>.Instance);
-        
+
         var consumableHelper = new CombatConsumableHelper(inputMock.Object,
             output, NullLogger<CombatConsumableHelper>.Instance);
 
         var roundCoordinator = new CombatRoundCoordinator(
-            new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, 
+            new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
+            NullLogger<CombatRoundCoordinator>.Instance,
             NullLogger<DamageResolver>.Instance);
 
         var actionDisplayHelper = new CombatActionDisplayHelper(output);
@@ -372,7 +372,7 @@ public class IntegratedCombatTests
             NullLogger<CombatHelper>.Instance);
     }
 
-    private static Player CreatePlayer(int speed = 10, int health = 100, int maxResource = 100, ArchetypeType archetypeType = ArchetypeType.Martial)
+    private static Player CreatePlayer(decimal speed = 10M, int health = 100, int maxResource = 100, ArchetypeType archetypeType = ArchetypeType.Martial)
     {
         var player = new Player(new FixedRandomProvider())
         {
@@ -393,9 +393,9 @@ public class IntegratedCombatTests
         player.Inventory = new Inventory
         {
             Player = player,
-            Items = new List<Item>(),
-            Runes = new List<InventoryRune>(),
-            Ingredients = new List<InventoryIngredient>()
+            Items = [],
+            Runes = [],
+            Ingredients = []
         };
 
         return player;
@@ -417,7 +417,7 @@ public class IntegratedCombatTests
         player.Equip(weapon);
     }
 
-    private static Monster CreateTestMonster(string name = "Test Monster", int speed = 1, int health = 100)
+    private static Monster CreateTestMonster(string name = "Test Monster", decimal speed = 1M, int health = 100)
     {
         return new EndingCombatMonster
         {
@@ -431,11 +431,7 @@ public class IntegratedCombatTests
         };
     }
 
-    private static ActiveEffect CreateDoT(
-        ElementType element,
-        int power,
-        int duration,
-        ITargetable? sourceCaster = null)
+    private static ActiveEffect CreateDoT(ElementType element, decimal power, int duration, ITargetable? sourceCaster = null)
     {
         return new ActiveEffect(
             ActiveEffectType.ElementalDamageOverTime,
@@ -445,11 +441,7 @@ public class IntegratedCombatTests
             sourceCaster: sourceCaster);
     }
 
-    private static ActiveEffect CreateElementalStatus(
-        ElementalStatusEffectType statusType,
-        int power,
-        int duration,
-        ITargetable? sourceCaster = null)
+    private static ActiveEffect CreateElementalStatus(ElementalStatusEffectType statusType, decimal power, int duration, ITargetable? sourceCaster = null)
     {
         return new ActiveEffect(
             ActiveEffectType.ElementalStatus,
@@ -686,39 +678,36 @@ public class IntegratedCombatTests
     [TestMethod]
     public void CombatRunner_MonsterKilledByPlayerSkill_ClearsDeadMonsterEffects()
     {
-        // Arrange
         var player = CreatePlayer();
+        EquipTestWeapon(player);
+
         var monster = CreateEffectObservingMonster("Defeated Monster", health: 1);
 
-        var skill = new MagicSkill
+        var skill = new MartialSkill
         {
-            Name = "Fireball",
-            Description = "Test spell.",
+            Name = "Power Slash",
+            Description = "Test martial attack.",
             RequiredLevel = 1,
             Cost = 10,
-            Power = 20,
+            Power = 150,
             Cooldown = 2,
             TargetType = TargetType.SingleEnemy,
             SkillCategory = SkillCategory.Basic,
-            DamageType = DamageType.Magical
+            DamageType = DamageType.Martial
         };
+
         skill.InitializeSkill(1);
         player.Archetype.Skills.Add(skill);
 
         monster.ActiveEffectManager.Register(CreateElementalStatus(ElementalStatusEffectType.Charred, 5, 3));
 
-        var output = new CaptureOutputManager();
-        var input = new QueueInputManager(intQueue: [2, 1]); // Use Skill, then skill index 1
-        var combatHelper = CreateCombatHelper(input, output);
+        var combatHelper = CreateCombatHelper(new QueueInputManager([2, 1]), new CaptureOutputManager());
 
-        // Act
         combatHelper.CombatRunner(player, [monster]);
 
-        // Assert
         Assert.AreEqual(0, monster.AttackCount);
-        Assert.IsTrue(monster.CurrentHealth <= 0, "Monster should be dead from skill.");
-        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count,
-            "Dead monster's effects should be cleared after skill kill.");
+        Assert.IsTrue(monster.CurrentHealth <= 0);
+        Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
     }
 
     /// <summary>
@@ -1126,7 +1115,7 @@ public class IntegratedCombatTests
     }
 
     /// <summary>
-    /// Boss survives the transition and acts normally.
+    /// Boss survives phase transitions and continues receiving scheduled turns.
     /// </summary>
     [TestMethod]
     public void CombatRunner_BossPhaseTransition_BossStillGetsScheduledTurn()
@@ -1142,6 +1131,8 @@ public class IntegratedCombatTests
 
         var combatHelper = CreateCombatHelper(input, output);
 
+        var initialHealth = player.CurrentHealth;
+
         // Act
         combatHelper.CombatRunner(player, [boss]);
 
@@ -1151,21 +1142,25 @@ public class IntegratedCombatTests
             "Boss should be defeated after all three phases.");
 
         Assert.AreEqual(
-            5,
+            4,
             boss.AttackResults.Count,
-            "Boss should receive five scheduled attacks; its increased speed lets it act before the final player attack.");
+            "Boss should receive four scheduled attacks across its three phases.");
 
         CollectionAssert.AreEqual(
-            new[] { 30, 22, 22, 15, 15 },
-            boss.MaxHealthAtAttack,
-            "Boss should receive scheduled turns in all three phases, including its faster phase-three turn.");
+            new[] { 30, 21, 21, 15 },
+            boss.MaxHealthAtAttack.ToArray(),
+            $"Unexpected boss phase attack sequence. Actual: [{string.Join(", ", boss.MaxHealthAtAttack)}]");
 
-        var totalDamage = boss.AttackResults.Sum(result => result.FinalStandardDamage + result.FinalElementalDamage);
+        var directDamage = boss.AttackResults.Sum(result => result.FinalStandardDamage + result.FinalElementalDamage);
+
+        const int expectedDoTDamage = 4;
+
+        var totalDamage = directDamage + expectedDoTDamage;
 
         Assert.AreEqual(
-            100 - totalDamage,
+            initialHealth - totalDamage,
             player.CurrentHealth,
-            "Player health should reflect the damage dealt by the boss's scheduled attacks.");
+            "Player health should reflect both direct boss attack damage and scheduled elemental DoT damage.");
 
         Assert.IsTrue(
             output.WrittenLines.Any(line => line.Contains("phase 2")),
@@ -1175,7 +1170,7 @@ public class IntegratedCombatTests
             output.WrittenLines.Any(line => line.Contains("phase 3")),
             "Boss should have transitioned to phase 3.");
     }
-
+    
     /// <summary>
     /// Final boss death clears its own effects.
     /// </summary>
@@ -1249,13 +1244,15 @@ public class IntegratedCombatTests
         var supportSkill = new SupportSkill
         {
             Name = "Boss Buff",
+            RequiredLevel = 1,
             Duration = 10,
-            Cooldown = 5,
+            Cooldown = 12,
             Power = 4,
             StatAffected = StatType.Speed,
             SupportEffect = SupportEffectType.Boost,
             TargetType = TargetType.Self,
-            ElapsedTime = 5
+            SkillCategory = SkillCategory.Support,
+            ElapsedTime = 12
         };
 
         supportSkill.InitializeSkill(1);
@@ -1429,7 +1426,7 @@ public class IntegratedCombatTests
     {
         private int _turnCount;
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             _turnCount++;
 
@@ -1594,131 +1591,174 @@ public class IntegratedCombatTests
         Assert.AreEqual(2, durationAfterDotTick);
     }
 
-    /// <summary>
-    /// Player's non-DoT effect decrements at the correct boundary.
-    /// </summary>
     [TestMethod]
-    public void CombatRunner_NonDoTEffect_DurationDecrementsAtEndOfPlayerTurn()
+    public void CombatRunner_PlayerSupportEffect_DoesNotDecrementAtEndOfPlayerTurn()
     {
-        // Arrange
         var player = CreatePlayer();
-        var monster = CreateEffectObservingMonster("Monster");
+        var monster = CreateEffectObservingMonster("Observer", killAfterAttack: 2);
 
-        RegisterSupportEffect(player, monster);
+        var effect = RegisterSupportEffect(player, monster);
 
-        var effect = player.ActiveEffectManager.ActiveEffects.Single();
-        var durationAtMonsterTurn = -1;
+        var observedDurations = new List<int>();
 
-        monster.OnAttack = _ => { durationAtMonsterTurn = effect.RemainingDuration; };
+        monster.OnAttack = _ => observedDurations.Add(effect.RemainingDuration);
 
-        var combatHelper = CreateCombatHelper(
-            new QueueInputManager([3]),
-            new CaptureOutputManager());
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3, 3]), new CaptureOutputManager());
 
-        // Act
         combatHelper.CombatRunner(player, [monster]);
 
-        // Assert
-        Assert.AreEqual(
-            2,
-            durationAtMonsterTurn,
-            "The player's non-DoT effect should lose one duration at the end of the player's turn.");
+        CollectionAssert.AreEqual(new[] { 3, 2 }, observedDurations);
     }
 
-    /// <summary>
-    /// Monster's non-DoT effect decrements at the correct boundary.
-    /// </summary>
     [TestMethod]
-    public void CombatRunner_NonDoTEffect_DurationDecrementsAtEndOfMonsterTurn()
+    public void CombatRunner_MonsterSupportEffect_DoesNotDecrementAtEndOfMonsterTurn()
     {
-        // Arrange
-        var player = CreatePlayer();
+        var player = CreatePlayer(speed: 10);
 
-        var affectedMonster = CreateEffectObservingMonster(
-            "Affected Monster",
-            killAfterAttack: 1);
+        var affectedMonster = CreateEffectObservingMonster("Affected Monster", speed: 5, killAfterAttack: 2);
+        var observer = CreateEffectObservingMonster("Observer", speed: 1, killAfterAttack: 2);
 
-        var observer = CreateEffectObservingMonster(
-            "Observer",
-            killAfterAttack: 1);
+        var effect = RegisterSupportEffect(affectedMonster, affectedMonster);
 
-        RegisterSupportEffect(affectedMonster, affectedMonster);
+        var observedDurations = new List<int>();
 
-        var effect = affectedMonster.ActiveEffectManager.ActiveEffects.Single();
-        var durationAfterAffectedMonsterTurn = -1;
+        observer.OnAttack = _ => observedDurations.Add(effect.RemainingDuration);
 
-        observer.OnAttack = _ => { durationAfterAffectedMonsterTurn = effect.RemainingDuration; };
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3, 3]), new CaptureOutputManager());
 
-        var combatHelper = CreateCombatHelper(
-            new QueueInputManager([3]),
-            new CaptureOutputManager());
-
-        // Act
         combatHelper.CombatRunner(player, [affectedMonster, observer]);
 
-        // Assert
-        Assert.AreEqual(
-            2,
-            durationAfterAffectedMonsterTurn,
-            "The non-DoT effect should lose one duration at the end of its owner's monster turn.");
+        CollectionAssert.AreEqual(new[] { 3, 2 }, observedDurations);
     }
 
-    /// <summary>
-    /// Other effect advancement does not consume DoT duration.
-    /// </summary>
     [TestMethod]
-    public void CombatRunner_DoTDuration_IsConsumedOnlyByScheduledTicks()
+    public void CombatRunner_PreexistingSupportEffect_DecrementsExactlyOncePerRound()
     {
-        // Arrange
         var player = CreatePlayer();
 
-        var affectedMonster = CreateEffectObservingMonster(
-            "Affected Monster",
-            killAfterAttack: 1);
+        var monster = CreateEffectObservingMonster("Observer", killAfterAttack: 4);
 
-        var observer = CreateEffectObservingMonster(
-            "Observer",
-            killAfterAttack: 1);
+        var effect = RegisterSupportEffect(player, monster, duration: 3);
 
-        var dot = CreateDoT(
-            ElementType.Fire,
-            power: 0,
-            duration: 3,
+        var observedDurations = new List<int>();
+        var observedPresence = new List<bool>();
+
+        monster.OnAttack = _ =>
+        {
+            observedDurations.Add(effect.RemainingDuration);
+            observedPresence.Add(player.ActiveEffectManager.ActiveEffects.Contains(effect));
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3, 3, 3, 3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster]);
+
+        CollectionAssert.AreEqual(new[] { 3, 2, 1, 0 }, observedDurations);
+        CollectionAssert.AreEqual(new[] { true, true, true, false }, observedPresence);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportEffectAppliedDuringRound_DoesNotDecrementDuringCastingRound()
+    {
+        var player = CreatePlayer();
+
+        var monster = CreateEffectObservingMonster("Caster", killAfterAttack: 4);
+
+        ActiveEffect? effect = null;
+        var observedDurations = new List<int>();
+        var observedPresence = new List<bool>();
+
+        monster.OnAttack = _ =>
+        {
+            if (monster.AttackCount == 1)
+                effect = RegisterSupportEffect(player, monster, duration: 2);
+
+            Assert.IsNotNull(effect);
+
+            observedDurations.Add(effect.RemainingDuration);
+            observedPresence.Add(player.ActiveEffectManager.ActiveEffects.Contains(effect));
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3, 3, 3, 3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster]);
+
+        Assert.IsNotNull(effect);
+
+        CollectionAssert.AreEqual(new[] { 2, 2, 1, 0 }, observedDurations);
+        CollectionAssert.AreEqual(new[] { true, true, true, false }, observedPresence);
+    }
+
+    [TestMethod]
+    public void CombatRunner_SupportAppliedBeforeRecipientTurn_RetainsFullDurationDuringCastingRound()
+    {
+        var player = CreatePlayer(speed: 10);
+
+        var caster = CreateEffectObservingMonster("Caster", speed: 20, killAfterAttack: 2);
+
+        ActiveEffect? effect = null;
+        var observedDurations = new List<int>();
+
+        caster.OnAttack = _ =>
+        {
+            if (caster.AttackCount == 1)
+                effect = RegisterSupportEffect(player, caster, duration: 2);
+        };
+
+        var input = new QueueInputManager([3, 3])
+        {
+            OnIntDequeued = _ =>
+            {
+                Assert.IsNotNull(effect);
+                observedDurations.Add(effect.RemainingDuration);
+            }
+        };
+
+        var combatHelper = CreateCombatHelper(input, new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [caster]);
+
+        CollectionAssert.AreEqual(new[] { 2, 2 }, observedDurations);
+    }
+
+    [TestMethod]
+    public void CombatRunner_CombinedActiveEffects_AdvanceAtTheirRespectiveBoundaries()
+    {
+        var player = CreatePlayer(speed: 10);
+
+        var affectedMonster = CreateEffectObservingMonster("Affected Monster", speed: 5, killAfterAttack: 2);
+        var observer = CreateEffectObservingMonster("Observer", speed: 1, killAfterAttack: 2);
+
+        var dot = CreateDoT(ElementType.Fire, power: 1, duration: 3, sourceCaster: player);
+        var status = CreateElementalStatus(ElementalStatusEffectType.Charred, power: 1, duration: 3,
             sourceCaster: player);
 
         affectedMonster.ActiveEffectManager.Register(dot);
+        affectedMonster.ActiveEffectManager.Register(status);
 
-        RegisterSupportEffect(affectedMonster, affectedMonster);
+        var support = RegisterSupportEffect(affectedMonster, affectedMonster, duration: 3);
 
-        var nonDotEffect = affectedMonster.ActiveEffectManager.ActiveEffects
-            .Single(effect => effect.EffectType == ActiveEffectType.SupportStatModifier);
-
-        var dotDurationAfterTurn = -1;
-        var nonDotDurationAfterTurn = -1;
+        var dotDuration = -1;
+        var statusDuration = -1;
+        var supportDuration = -1;
 
         observer.OnAttack = _ =>
         {
-            dotDurationAfterTurn = dot.RemainingDuration;
-            nonDotDurationAfterTurn = nonDotEffect.RemainingDuration;
+            if (observer.AttackCount != 1)
+                return;
+
+            dotDuration = dot.RemainingDuration;
+            statusDuration = status.RemainingDuration;
+            supportDuration = support.RemainingDuration;
         };
 
-        var combatHelper = CreateCombatHelper(
-            new QueueInputManager([3]),
-            new CaptureOutputManager());
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3, 3]), new CaptureOutputManager());
 
-        // Act
         combatHelper.CombatRunner(player, [affectedMonster, observer]);
 
-        // Assert
-        Assert.AreEqual(
-            2,
-            dotDurationAfterTurn,
-            "The DoT should consume one duration through its scheduled tick, but not through general turn-based advancement.");
-
-        Assert.AreEqual(
-            2,
-            nonDotDurationAfterTurn,
-            "The non-DoT effect should consume one duration through end-of-turn advancement.");
+        Assert.AreEqual(2, dotDuration);
+        Assert.AreEqual(2, statusDuration);
+        Assert.AreEqual(3, supportDuration);
     }
 
     // ===========================================================================
@@ -1731,41 +1771,30 @@ public class IntegratedCombatTests
     [TestMethod]
     public void CombatRunner_UsesEffectiveSpeedAtRoundStart()
     {
-        // Arrange
         var order = new List<string>();
 
         var player = CreatePlayer(speed: 5);
 
-        var fastMonster = CreateEffectObservingMonster(
-            "Fast Monster",
-            speed: 5);
-
-        var mediumMonster = CreateEffectObservingMonster(
-            "Medium Monster",
-            speed: 10);
+        var fastMonster = CreateEffectObservingMonster("Fast Monster", speed: 6, killAfterAttack: 2);
+        var mediumMonster = CreateEffectObservingMonster("Medium Monster", speed: 10, killAfterAttack: 2);
 
         RegisterSpeedBoostEffect(fastMonster, power: 10, duration: 3);
 
         fastMonster.OnAttack = _ => order.Add("Fast Monster");
         mediumMonster.OnAttack = _ => order.Add("Medium Monster");
 
-        var input = new QueueInputManager([3])
+        var input = new QueueInputManager([3, 3])
         {
             OnIntDequeued = _ => order.Add("Player")
         };
 
-        var combatHelper = CreateCombatHelper(
-            input,
-            new CaptureOutputManager());
+        var combatHelper = CreateCombatHelper(input, new CaptureOutputManager());
 
-        // Act
         combatHelper.CombatRunner(player, [mediumMonster, fastMonster]);
 
-        // Assert
         CollectionAssert.AreEqual(
             new[] { "Fast Monster", "Medium Monster", "Player" },
-            order,
-            "Turn order should use effective Speed, including active Speed modifiers.");
+            order.Take(3).ToArray());
     }
 
     /// <summary>
@@ -1877,23 +1906,16 @@ public class IntegratedCombatTests
     /// Expiration affects the next round's schedule, not the current one.
     /// </summary>
     [TestMethod]
-    public void CombatRunner_SpeedEffectExpiresDuringRound_AffectsNextRoundOnly()
+    public void CombatRunner_SpeedEffectExpiresAtRoundEnd_AffectsNextRoundOnly()
     {
-        // Arrange
         var order = new List<string>();
-        var playerSpeedsAtTurn = new List<int>();
+        var monsterSpeedsAtPlayerTurn = new List<decimal>();
 
         var player = CreatePlayer(speed: 10);
 
-        var monster = CreateEffectObservingMonster(
-            "Monster",
-            speed: 5,
-            killAfterAttack: 2);
+        var monster = CreateEffectObservingMonster("Monster", speed: 6, killAfterAttack: 2);
 
-        var speedEffect = RegisterSpeedBoostEffect(
-            monster,
-            power: 10,
-            duration: 1);
+        var speedEffect = RegisterSpeedBoostEffect(monster, power: 10, duration: 1);
 
         monster.OnAttack = _ => order.Add("Monster");
 
@@ -1902,32 +1924,23 @@ public class IntegratedCombatTests
             OnIntDequeued = _ =>
             {
                 order.Add("Player");
-                playerSpeedsAtTurn.Add(monster.GetStat(StatType.Speed));
+                monsterSpeedsAtPlayerTurn.Add(monster.GetStat(StatType.Speed));
             }
         };
 
-        var combatHelper = CreateCombatHelper(
-            input,
-            new CaptureOutputManager());
+        var combatHelper = CreateCombatHelper(input, new CaptureOutputManager());
 
-        // Act
         combatHelper.CombatRunner(player, [monster]);
 
-        // Assert
         CollectionAssert.AreEqual(
             new[] { "Monster", "Player", "Player", "Monster" },
-            order,
-            "The monster should act first while boosted, but the player should act first after the effect expires.");
+            order);
 
         CollectionAssert.AreEqual(
-            new[] { 5, 5 },
-            playerSpeedsAtTurn,
-            "The monster's effective Speed should be back to its base value when the player acts.");
+            new[] { 12M, 6M },
+            monsterSpeedsAtPlayerTurn);
 
-        Assert.AreEqual(
-            0,
-            speedEffect.RemainingDuration,
-            "The one-turn Speed effect should expire at the end of the monster's first turn.");
+        Assert.AreEqual(0, speedEffect.RemainingDuration);
     }
 
     /// <summary>
@@ -1990,11 +2003,11 @@ public class IntegratedCombatTests
 
         public Action<IPlayer>? BeforeAttack { get; set; }
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             BeforeAttack?.Invoke(target);
 
-            LastAttackResult = base.Attack(target);
+            LastAttackResult = base.Attack(target, []);
             CurrentHealth = 0;
 
             return LastAttackResult;
@@ -2052,7 +2065,7 @@ public class IntegratedCombatTests
 
         player.ActiveEffectManager.Register(CreateElementalStatus(statusType, power: 5, duration: 3));
 
-        var observedValue = -1;
+        var observedValue = -1.0M;
 
         monster.OnAttack = _ =>
         {
@@ -2262,7 +2275,7 @@ public class IntegratedCombatTests
         };
 
         // Capture Defense before the attack, while Charred is still active.
-        var defenseAtAttack = -1;
+        var defenseAtAttack = -1M;
         monster.BeforeAttack = _ =>
             defenseAtAttack = player.GetStat(StatType.Defense);
 
@@ -2310,7 +2323,7 @@ public class IntegratedCombatTests
             Strategy = new DefaultStrategy(new EmptySkillSelector())
         };
 
-        var resistanceAtAttack = -1;
+        var resistanceAtAttack = -1M;
         monster.BeforeAttack = _ =>
             resistanceAtAttack = player.GetStat(StatType.Resistance);
 
@@ -2358,7 +2371,7 @@ public class IntegratedCombatTests
             speed: 7,
             killAfterAttack: 2);
 
-        var playerSpeedAtTurn = -1;
+        var playerSpeedAtTurn = -1M;
 
         monster.OnAttack = _ => order.Add("Monster");
 
@@ -2438,7 +2451,7 @@ public class IntegratedCombatTests
     {
         public int HealthAtScheduledTurn { get; private set; }
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             HealthAtScheduledTurn = CurrentHealth;
             CurrentHealth = 0;
@@ -2521,13 +2534,13 @@ public class IntegratedCombatTests
     }
 
     /// <summary>
-    /// Stronger refresh retains original DoT source ownership.
+    /// A stronger DoT transfers source ownership to the stronger effect's caster.
     /// </summary>
     [TestMethod]
-    public void CombatRunner_RefreshedDoT_PreservesOriginalSource()
+    public void CombatRunner_StrengthenedDoT_AdoptsStrongerSource()
     {
-        // Arrange
         var player = CreatePlayer();
+
         var monster = new RecordingMonster
         {
             Name = "Recording Monster",
@@ -2540,58 +2553,34 @@ public class IntegratedCombatTests
             DamageType = DamageType.Martial
         };
 
-        var sourceCaster = new Player(new FixedRandomProvider())
-        {
-            Name = "Source",
-            Level = 1,
-            CurrentHealth = 100,
-            MaxHealth = 100,
-            Archetype = new Archetype(10)
-            {
-                Name = "Source Archetype",
-                ArchetypeType = ArchetypeType.Martial,
-                Skills = new List<Skill>()
-            }
-        };
-        sourceCaster.Inventory = new Inventory
-        {
-            Player = sourceCaster,
-            Items = new List<Item>(),
-            Runes = new List<InventoryRune>(),
-            Ingredients = new List<InventoryIngredient>()
-        };
+        var sourceCaster = CreatePlayer();
+        sourceCaster.Name = "Original Source";
 
-        // Source A applies the original DoT.
-        var originalDoT = CreateDoT(
-            ElementType.Fire, 10, 3,
-            sourceCaster: sourceCaster);
-
-        // Source B applies a stronger DoT of the same element.
         var secondCaster = CreatePlayer();
+        secondCaster.Name = "Stronger Source";
 
-        var strongerDoT = CreateDoT(
-            ElementType.Fire, 20, 5,
-            sourceCaster: secondCaster);
+        var originalDoT = CreateDoT(ElementType.Fire, 10, 3, sourceCaster);
+        var strongerDoT = CreateDoT(ElementType.Fire, 20, 5, secondCaster);
 
         monster.ActiveEffectManager.Register(originalDoT);
         monster.ActiveEffectManager.Register(strongerDoT);
 
-        // Verify refresh ownership before CombatRunner's cleanup can clear it.
         var refreshedEffect = monster.ActiveEffectManager.ActiveEffects.Single();
 
-        Assert.AreSame(sourceCaster, refreshedEffect.SourceCaster,
-            "Refreshing a DoT should preserve its original source caster.");
+        Assert.AreSame(originalDoT, refreshedEffect);
+        Assert.AreSame(secondCaster, refreshedEffect.SourceCaster);
+        Assert.AreEqual(20M, refreshedEffect.Power);
+        Assert.AreEqual(5, refreshedEffect.Duration);
+        Assert.AreEqual(5, refreshedEffect.RemainingDuration);
 
-        var output = new CaptureOutputManager();
-        var input = new QueueInputManager(intQueue: [3]); // Skip Turn
-        var combatHelper = CreateCombatHelper(input, output);
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
 
-// Act
         combatHelper.CombatRunner(player, [monster]);
 
-// Assert
         Assert.AreEqual(80, monster.HealthAtScheduledTurn,
-            "The refreshed Fire DoT should deal 20 damage.");
+            "The strengthened Fire DoT should deal 20 damage.");
+
+        Assert.AreEqual(4, refreshedEffect.RemainingDuration);
     }
 
     /// <summary>
@@ -2630,12 +2619,12 @@ public class IntegratedCombatTests
             "The boss should defeat the player after its phase transition.");
 
         Assert.AreEqual(
-            15,
+            14,
             boss.MaxHealth,
             "The 20-point Fire DoT should defeat the first phase and transition the boss to phase two.");
 
         Assert.AreEqual(
-            15,
+            14,
             boss.CurrentHealth,
             "The boss should have its phase-two health after transitioning.");
 
@@ -2650,14 +2639,17 @@ public class IntegratedCombatTests
 
         public Action? OnAttack { get; init; }
 
-        public override AttackResolutionResult Attack(IPlayer target)
+        public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
         {
             AttackCount++;
             OnAttack?.Invoke();
 
             target.CurrentHealth = 0;
 
-            return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
+            return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false)
+            {
+                TargetDied = true
+            };
         }
     }
 
@@ -2953,5 +2945,681 @@ public class IntegratedCombatTests
             0,
             output.WrittenLines.Count(line => line.Contains("Your turn")),
             "The player should not receive a combat turn when no living monsters exist.");
+    }
+
+    private static Monster CreateStrategyMonster(string name, IMonsterStrategy strategy, int health = 100, decimal attackPower = 20M, decimal speed = 5M)
+    {
+        return new Monster(new FixedRandomProvider())
+        {
+            Name = name,
+            Level = 1,
+            CurrentHealth = health,
+            MaxHealth = health,
+            AttackPower = attackPower,
+            DefensePower = 0,
+            Resistance = 0,
+            AggressionLevel = speed,
+            DodgeChance = 0,
+            DamageType = DamageType.Martial,
+            Strategy = strategy,
+            Skills = []
+        };
+    }
+
+    private static SupportSkill CreateIntegrationSupportSkill(string name, StatType stat, TargetType targetType,
+        int power = 25, int duration = 2, int cooldown = 5)
+    {
+        var skill = new SupportSkill
+        {
+            Name = name,
+            RequiredLevel = 1,
+            Power = power,
+            Duration = stat == StatType.Health ? 0 : duration,
+            Cooldown = cooldown,
+            TargetType = targetType,
+            SkillCategory = SkillCategory.Support,
+            StatAffected = stat,
+            SupportEffect = targetType == TargetType.SingleEnemy
+                ? SupportEffectType.Reduce
+                : SupportEffectType.Boost
+        };
+
+        skill.InitializeSkill(1);
+        skill.ElapsedTime = cooldown;
+
+        return skill;
+    }
+
+    private static MartialSkill CreateIntegrationDamageSkill(int power = 150, int cooldown = 3)
+    {
+        var skill = new MartialSkill
+        {
+            Name = "Test Damage Skill",
+            RequiredLevel = 1,
+            Power = power,
+            Cooldown = cooldown,
+            TargetType = TargetType.SingleEnemy,
+            SkillCategory = SkillCategory.Basic,
+            DamageType = DamageType.Martial
+        };
+
+        skill.InitializeSkill(1);
+        skill.ElapsedTime = cooldown;
+
+        return skill;
+    }
+
+    private sealed class ContextRecordingStrategy : IMonsterStrategy
+    {
+        public MonsterCombatContext? LastContext { get; private set; }
+
+        public int ExecutionCount { get; private set; }
+
+        public AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
+        {
+            LastContext = context;
+            ExecutionCount++;
+
+            context.Caster.CurrentHealth = 0;
+
+            return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
+        }
+    }
+
+    [TestMethod]
+    public void CombatRunner_MonsterStrategy_ReceivesEncounterCombatContext()
+    {
+        var player = CreatePlayer(speed: 10);
+
+        var strategy = new ContextRecordingStrategy();
+
+        var caster = CreateStrategyMonster("Caster", strategy, speed: 5);
+        var firstAlly = CreateEffectObservingMonster("First Ally", speed: 3);
+        var secondAlly = CreateEffectObservingMonster("Second Ally", speed: 1);
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [caster, firstAlly, secondAlly]);
+
+        Assert.AreEqual(1, strategy.ExecutionCount);
+        Assert.IsNotNull(strategy.LastContext);
+
+        Assert.AreSame(caster, strategy.LastContext.Caster);
+        Assert.AreSame(player, strategy.LastContext.Target);
+
+        Assert.IsTrue(strategy.LastContext.Allies.Any(ally => ReferenceEquals(ally, firstAlly)));
+        Assert.IsTrue(strategy.LastContext.Allies.Any(ally => ReferenceEquals(ally, secondAlly)));
+    }
+
+    [TestMethod]
+    public void CombatRunner_GuardianWithInjuredAlly_HealsAllyBeforeScheduledTurn()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var guardian = CreateStrategyMonster(
+            "Guardian",
+            new GuardianStrategy(new MonsterSkillSelector()),
+            speed: 5);
+
+        guardian.Skills.Add(CreateIntegrationSupportSkill(
+            "Emergency Heal",
+            StatType.Health,
+            TargetType.SingleAlly,
+            power: 25));
+
+        var ally = CreateEffectObservingMonster("Injured Ally", health: 100, speed: 1);
+        ally.CurrentHealth = 20;
+
+        var observedHealth = -1;
+
+        ally.OnAttack = _ =>
+        {
+            observedHealth = ally.CurrentHealth;
+            guardian.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [guardian, ally]);
+
+        // 20 current HP + 25% of 100 maximum HP.
+        Assert.AreEqual(45, observedHealth);
+
+        // Guardian still performs its 0.8x basic attack.
+        Assert.AreEqual(484, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_GuardianGroupHealing_RestoresMultipleAllies()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var guardian = CreateStrategyMonster(
+            "Guardian",
+            new GuardianStrategy(new MonsterSkillSelector()),
+            speed: 5);
+
+        guardian.Skills.Add(CreateIntegrationSupportSkill(
+            "Group Heal",
+            StatType.Health,
+            TargetType.AllAllies,
+            power: 25));
+
+        var first = CreateEffectObservingMonster("First Ally", health: 100, speed: 3);
+        var second = CreateEffectObservingMonster("Second Ally", health: 100, speed: 1);
+
+        first.CurrentHealth = 20;
+        second.CurrentHealth = 60;
+
+        var firstObservedHealth = -1;
+        var secondObservedHealth = -1;
+
+        first.OnAttack = _ => firstObservedHealth = first.CurrentHealth;
+
+        second.OnAttack = _ =>
+        {
+            secondObservedHealth = second.CurrentHealth;
+            guardian.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [guardian, first, second]);
+
+        Assert.AreEqual(45, firstObservedHealth);
+        Assert.AreEqual(85, secondObservedHealth);
+        Assert.AreEqual(484, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_GuardianHealsFrozenAlly_AppliesHealingReduction()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var guardian = CreateStrategyMonster(
+            "Guardian",
+            new GuardianStrategy(new MonsterSkillSelector()),
+            speed: 5);
+
+        guardian.Skills.Add(CreateIntegrationSupportSkill(
+            "Emergency Heal",
+            StatType.Health,
+            TargetType.SingleAlly,
+            power: 25));
+
+        var ally = CreateEffectObservingMonster("Frozen Ally", health: 100, speed: 1);
+        ally.CurrentHealth = 20;
+
+        ally.ActiveEffectManager.Register(CreateElementalStatus(ElementalStatusEffectType.Frozen, power: 10,
+            duration: 3));
+
+        var observedHealth = -1;
+
+        ally.OnAttack = _ =>
+        {
+            observedHealth = ally.CurrentHealth;
+            guardian.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [guardian, ally]);
+
+        // 20 + (25 - 10) = 35.
+        Assert.AreEqual(35, observedHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_GuardianHealing_DoesNotResurrectDefeatedAlly()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var guardian = CreateStrategyMonster(
+            "Guardian",
+            new GuardianStrategy(new MonsterSkillSelector()),
+            speed: 5);
+
+        guardian.Skills.Add(CreateIntegrationSupportSkill(
+            "Group Heal",
+            StatType.Health,
+            TargetType.AllAllies,
+            power: 25));
+
+        var defeated = CreateEffectObservingMonster("Defeated Ally");
+        defeated.CurrentHealth = 0;
+
+        var survivor = CreateEffectObservingMonster("Surviving Ally", speed: 1);
+        survivor.CurrentHealth = 20;
+
+        var observedHealth = -1;
+
+        survivor.OnAttack = _ =>
+        {
+            observedHealth = survivor.CurrentHealth;
+            guardian.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [guardian, defeated, survivor]);
+
+        Assert.AreEqual(45, observedHealth);
+        Assert.AreEqual(0, defeated.CurrentHealth);
+        Assert.AreEqual(0, defeated.AttackCount);
+    }
+
+    [TestMethod]
+    public void CombatRunner_CommanderGroupBuff_IncreasesMultipleAlliesEffectiveAttack()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var commander = CreateStrategyMonster(
+            "Commander",
+            new CommanderStrategy(new MonsterSkillSelector()),
+            speed: 5);
+
+        var buffSkill = CreateIntegrationSupportSkill(
+            "Rally",
+            StatType.Attack,
+            TargetType.AllAllies,
+            power: 25);
+
+        commander.Skills.Add(buffSkill);
+
+        var first = CreateEffectObservingMonster("First Ally", speed: 3);
+        var second = CreateEffectObservingMonster("Second Ally", speed: 1);
+
+        first.AttackPower = 40;
+        second.AttackPower = 80;
+
+        first.DamageType = DamageType.Martial;
+        second.DamageType = DamageType.Martial;
+
+        var firstObservedAttack = -1M;
+        var secondObservedAttack = -1M;
+
+        first.OnAttack = _ => firstObservedAttack = first.GetStat(StatType.Attack);
+
+        second.OnAttack = _ =>
+        {
+            secondObservedAttack = second.GetStat(StatType.Attack);
+            commander.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [commander, first, second]);
+
+        // Each recipient receives a modifier based on its own base stat.
+        Assert.AreEqual(50, firstObservedAttack);
+        Assert.AreEqual(100, secondObservedAttack);
+
+        Assert.AreEqual(480, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_CommanderBuffsAlly_AllyAttackUsesEffectiveAttackPower()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var commander = CreateStrategyMonster(
+            "Commander",
+            new CommanderStrategy(new MonsterSkillSelector()),
+            speed: 5);
+
+        commander.Skills.Add(CreateIntegrationSupportSkill(
+            "Rally",
+            StatType.Attack,
+            TargetType.SingleAlly,
+            power: 50));
+
+        var ally = new RecordingAttackingMonster
+        {
+            Name = "Attacking Ally",
+            Level = 1,
+            MaxHealth = 100,
+            CurrentHealth = 100,
+            AttackPower = 40,
+            AggressionLevel = 3,
+            DamageType = DamageType.Martial,
+            DodgeChance = 0,
+            Strategy = new DefaultStrategy(new EmptySkillSelector())
+        };
+
+        var observer = CreateEffectObservingMonster("Observer", speed: 1);
+
+        observer.OnAttack = _ => commander.CurrentHealth = 0;
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [commander, ally, observer]);
+
+        Assert.IsNotNull(ally.LastAttackResult);
+
+        // Ally: 40 base Attack + 20 support modifier.
+        Assert.AreEqual(60, ally.LastAttackResult.FinalStandardDamage);
+
+        // Commander: 20 damage.
+        // Ally: 60 damage.
+        Assert.AreEqual(420, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_StackedAttackBoosts_RespectAggregateBoostCap()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = new RecordingAttackingMonster
+        {
+            Name = "Boosted Monster",
+            Level = 1,
+            MaxHealth = 100,
+            CurrentHealth = 100,
+            AttackPower = 20,
+            AggressionLevel = 1,
+            DamageType = DamageType.Martial,
+            Strategy = new DefaultStrategy(new EmptySkillSelector())
+        };
+
+        RegisterSupportEffect(monster, monster, power: 15);
+        RegisterSupportEffect(monster, monster, power: 15);
+
+        var effectiveAttackAtTurn = -1M;
+
+        monster.BeforeAttack = _ => effectiveAttackAtTurn = monster.GetStat(StatType.Attack);
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster]);
+
+        // Raw Attack: 20.
+        // Combined boosts: 30.
+        // Maximum permitted boost: 20.
+        Assert.AreEqual(40, effectiveAttackAtTurn);
+
+        Assert.IsNotNull(monster.LastAttackResult);
+        Assert.AreEqual(40, monster.LastAttackResult.FinalStandardDamage);
+        Assert.AreEqual(460, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_StackedAttackReductions_RespectAggregateReductionCap()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = new RecordingAttackingMonster
+        {
+            Name = "Weakened Monster",
+            Level = 1,
+            MaxHealth = 100,
+            CurrentHealth = 100,
+            AttackPower = 20,
+            AggressionLevel = 1,
+            DamageType = DamageType.Martial,
+            Strategy = new DefaultStrategy(new EmptySkillSelector())
+        };
+
+        RegisterSupportEffect(monster, monster, power: 10, supportEffect: SupportEffectType.Reduce);
+        RegisterSupportEffect(monster, monster, power: 10, supportEffect: SupportEffectType.Reduce);
+
+        var effectiveAttackAtTurn = -1M;
+
+        monster.BeforeAttack = _ => effectiveAttackAtTurn = monster.GetStat(StatType.Attack);
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster]);
+
+        // Maximum reduction: 60% of 20 = 12.
+        Assert.AreEqual(8, effectiveAttackAtTurn);
+
+        Assert.IsNotNull(monster.LastAttackResult);
+        Assert.AreEqual(8, monster.LastAttackResult.FinalStandardDamage);
+        Assert.AreEqual(492, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_OpposingAttackModifiers_ApplyIndependentCaps()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = new RecordingAttackingMonster
+        {
+            Name = "Modified Monster",
+            Level = 1,
+            MaxHealth = 100,
+            CurrentHealth = 100,
+            AttackPower = 20,
+            AggressionLevel = 1,
+            DamageType = DamageType.Martial,
+            Strategy = new DefaultStrategy(new EmptySkillSelector())
+        };
+
+        RegisterSupportEffect(monster, monster, power: 100);
+        RegisterSupportEffect(monster, monster, power: 100, supportEffect: SupportEffectType.Reduce);
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster]);
+
+        // 20 + capped boost of 20 - capped reduction of 12 = 28.
+        Assert.IsNotNull(monster.LastAttackResult);
+        Assert.AreEqual(28, monster.LastAttackResult.FinalStandardDamage);
+        Assert.AreEqual(472, player.CurrentHealth);
+    }
+
+    [DataTestMethod]
+    [DataRow(100, 20)]
+    [DataRow(71, 20)]
+    [DataRow(70, 24)]
+    [DataRow(41, 24)]
+    [DataRow(40, 27)]
+    [DataRow(21, 27)]
+    [DataRow(20, 30)]
+    [DataRow(1, 30)]
+    public void CombatRunner_BerserkerBasicAttack_AppliesHealthBasedMultiplier(int health, int expectedDamage)
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = new RecordingAttackingMonster
+        {
+            Name = "Berserker",
+            Level = 1,
+            MaxHealth = 100,
+            CurrentHealth = health,
+            AttackPower = 20,
+            AggressionLevel = 1,
+            DamageType = DamageType.Martial,
+            DodgeChance = 0,
+            Strategy = new BerserkerStrategy(new MonsterSkillSelector())
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster]);
+
+        Assert.IsNotNull(monster.LastAttackResult);
+        Assert.AreEqual(expectedDamage, monster.LastAttackResult.FinalStandardDamage);
+        Assert.AreEqual(500 - expectedDamage, player.CurrentHealth);
+    }
+
+    [DataTestMethod]
+    [DataRow(100, true, 28)]
+    [DataRow(70, true, 28)]
+    [DataRow(40, true, 28)]
+    [DataRow(20, false, 30)]
+    public void CombatRunner_BerserkerDamageSelection_AccountsForHealthBasedBasicAttackDamage(int health,
+        bool expectedSkill, int expectedDamage)
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = new RecordingAttackingMonster
+        {
+            Name = "Berserker",
+            Level = 1,
+            MaxHealth = 100,
+            CurrentHealth = health,
+            AttackPower = 20,
+            AggressionLevel = 1,
+            DamageType = DamageType.Martial,
+            DodgeChance = 0,
+            Strategy = new BerserkerStrategy(new MonsterSkillSelector())
+        };
+
+        var damageSkill = CreateIntegrationDamageSkill(power: 140);
+        monster.Skills.Add(damageSkill);
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster]);
+
+        Assert.IsNotNull(monster.LastAttackResult);
+        Assert.AreEqual(expectedDamage, monster.LastAttackResult.FinalStandardDamage);
+        Assert.AreEqual(500 - expectedDamage, player.CurrentHealth);
+
+        if (expectedSkill)
+        {
+            Assert.IsNotNull(monster.LastAttackResult.SkillResult);
+            Assert.AreSame(damageSkill, monster.LastAttackResult.SkillResult.Skill);
+        }
+        else
+        {
+            Assert.IsNull(monster.LastAttackResult.SkillResult);
+        }
+    }
+
+    [TestMethod]
+    public void CombatRunner_TacticianCriticalHealth_SelectsHealingOverDamage()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = CreateStrategyMonster(
+            "Tactician",
+            new TacticianStrategy(new MonsterSkillSelector()),
+            attackPower: 20,
+            speed: 5);
+
+        monster.CurrentHealth = 20;
+
+        var healingSkill = CreateIntegrationSupportSkill(
+            "Recovery",
+            StatType.Health,
+            TargetType.Self,
+            power: 25);
+
+        var damageSkill = CreateIntegrationDamageSkill(power: 200);
+
+        monster.Skills.Add(healingSkill);
+        monster.Skills.Add(damageSkill);
+
+        var observer = CreateEffectObservingMonster("Observer", speed: 1);
+
+        var healthAfterAction = -1;
+
+        observer.OnAttack = _ =>
+        {
+            healthAfterAction = monster.CurrentHealth;
+            monster.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster, observer]);
+
+        // Basic attack: 20.
+        // Damage skill score: 40.
+        // Healing score: 20 + 25 * 1.5 = 57.5.
+        Assert.AreEqual(45, healthAfterAction);
+        Assert.AreEqual(480, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_TacticianMinorInjury_SelectsDamageOverHealing()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = CreateStrategyMonster(
+            "Tactician",
+            new TacticianStrategy(new MonsterSkillSelector()),
+            attackPower: 20,
+            speed: 5);
+
+        monster.CurrentHealth = 95;
+
+        monster.Skills.Add(CreateIntegrationSupportSkill(
+            "Recovery",
+            StatType.Health,
+            TargetType.Self,
+            power: 25));
+
+        monster.Skills.Add(CreateIntegrationDamageSkill(power: 200));
+
+        var observer = CreateEffectObservingMonster("Observer", speed: 1);
+
+        var healthAfterAction = -1;
+
+        observer.OnAttack = _ =>
+        {
+            healthAfterAction = monster.CurrentHealth;
+            monster.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster, observer]);
+
+        // Healing score: 20 + 5 * 0.40 = 22.
+        // Damage skill score: 40.
+        Assert.AreEqual(95, healthAfterAction);
+        Assert.AreEqual(460, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void CombatRunner_TacticianSelectsOffensiveBuff_FollowUpAttackUsesBoostedStat()
+    {
+        var player = CreatePlayer(speed: 10, health: 500);
+
+        var monster = CreateStrategyMonster(
+            "Tactician",
+            new TacticianStrategy(new MonsterSkillSelector()),
+            attackPower: 20,
+            speed: 5);
+
+        var buffSkill = CreateIntegrationSupportSkill(
+            "Power Boost",
+            StatType.Attack,
+            TargetType.Self,
+            power: 50,
+            duration: 3,
+            cooldown: 5);
+
+        monster.Skills.Add(buffSkill);
+        monster.Skills.Add(CreateIntegrationDamageSkill(power: 150));
+
+        var observer = CreateEffectObservingMonster("Observer", speed: 1);
+
+        var effectiveAttack = -1M;
+        var buffPresent = false;
+
+        observer.OnAttack = _ =>
+        {
+            effectiveAttack = monster.GetStat(StatType.Attack);
+
+            buffPresent = monster.ActiveEffectManager.ActiveEffects.Any(effect =>
+                ReferenceEquals(effect.SourceSkill, buffSkill));
+
+            monster.CurrentHealth = 0;
+        };
+
+        var combatHelper = CreateCombatHelper(new QueueInputManager([3]), new CaptureOutputManager());
+
+        combatHelper.CombatRunner(player, [monster, observer]);
+
+        // Damage skill score = 30.
+        // Buff score = 20 + (10 * 4 * 0.65) = 46.
+        // Actual follow-up attack = 20 + 10 = 30.
+        Assert.IsTrue(buffPresent);
+        Assert.AreEqual(30, effectiveAttack);
+        Assert.AreEqual(470, player.CurrentHealth);
     }
 }

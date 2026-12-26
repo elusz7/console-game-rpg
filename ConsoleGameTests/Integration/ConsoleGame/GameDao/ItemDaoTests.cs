@@ -1056,7 +1056,7 @@ public class ItemDaoTests
     }
 
     [TestMethod]
-    public void GetItemsAvailableAtLevel_Valuables_ReturnsAllItemsAtOrBelowLevel()
+    public void GetItemsAvailableAtLevel_WithoutFunctionalItems_ReturnsValuablesAtOrBelowLevel()
     {
         // Arrange
         _itemDao.AddItem(CreateCoreItem(
@@ -1162,7 +1162,7 @@ public class ItemDaoTests
         _itemDao.AddItem(CreateCoreItem(
             "Eligible Consumable", 10, 10, TestItemType.Consumable));
 
-        // Eligible valuables, including an older tier.
+        // Valuables inside and below the permitted range.
         _itemDao.AddItem(CreateCoreItem(
             "Old Valuable", 1, 10, TestItemType.Valuable));
 
@@ -1199,7 +1199,8 @@ public class ItemDaoTests
         var result = _itemDao.GetItemsAvailableAtLevel(10);
 
         // Assert
-        Assert.AreEqual(5, result.Count);
+        // Assert
+        Assert.AreEqual(4, result.Count);
 
         CollectionAssert.AreEquivalent(
             new[]
@@ -1207,24 +1208,20 @@ public class ItemDaoTests
                 "Eligible Weapon",
                 "Eligible Armor",
                 "Eligible Consumable",
-                "Old Valuable",
                 "Current Valuable"
             },
             result.Select(i => i.Name).ToArray());
 
         Assert.IsTrue(result.All(i => i.IsCore));
+        Assert.IsTrue(result.All(i => i.RequiredLevel <= 10));
 
-        Assert.IsTrue(result.All(i =>
-            i.RequiredLevel <= 10));
-
-        Assert.IsTrue(result
-            .Where(i => i is not Valuable)
-            .All(i => i.RequiredLevel >= 5));
+        Assert.IsTrue(result.Where(i => i is not Valuable).All(i => i.RequiredLevel >= 5));
+        Assert.IsTrue(result.OfType<Valuable>().All(i => i.RequiredLevel >= 3));
 
         Assert.AreEqual(1, result.OfType<Weapon>().Count());
         Assert.AreEqual(1, result.OfType<Armor>().Count());
         Assert.AreEqual(1, result.OfType<Consumable>().Count());
-        Assert.AreEqual(2, result.OfType<Valuable>().Count());
+        Assert.AreEqual(1, result.OfType<Valuable>().Count());
     }
 
     [DataTestMethod]
@@ -1595,12 +1592,13 @@ public class ItemDaoTests
         var result = _itemDao.GetItemsAvailableAtLevel(25);
 
         // Assert
-        Assert.AreEqual(7, result.Count);
+        // Assert
+        Assert.AreEqual(5, result.Count);
 
         Assert.AreEqual(1, result.OfType<Weapon>().Count());
         Assert.AreEqual(1, result.OfType<Armor>().Count());
         Assert.AreEqual(1, result.OfType<Consumable>().Count());
-        Assert.AreEqual(4, result.OfType<Valuable>().Count());
+        Assert.AreEqual(2, result.OfType<Valuable>().Count());
 
         CollectionAssert.AreEquivalent(
             new List<string>
@@ -1608,21 +1606,20 @@ public class ItemDaoTests
                 "Highest Weapon",
                 "Highest Armor",
                 "Highest Consumable",
-                "Common Gem",
-                "Rare Gem",
                 "Epic Gem",
                 "Legendary Gem"
             },
             result.Select(item => item.Name).ToList());
 
-        Assert.IsFalse(
-            result.Any(item => item.Name == "Future Gem"));
+        Assert.IsFalse(result.Any(item => item.Name == "Future Gem"));
+        Assert.IsFalse(result.Any(item => item.Name == "Old Weapon"));
+        Assert.IsFalse(result.Any(item => item.Name == "Common Gem"));
+        Assert.IsFalse(result.Any(item => item.Name == "Rare Gem"));
 
-        Assert.IsFalse(
-            result.Any(item => item.Name == "Old Weapon"));
-
-        Assert.IsTrue(
-            result.All(item => item.RequiredLevel <= 25));
+        Assert.IsTrue(result.All(item => item.IsCore));
+        Assert.IsTrue(result.All(item => item.RequiredLevel <= 25));
+        Assert.IsTrue(result.Where(item => item is not Valuable).All(item => item.RequiredLevel >= 14));
+        Assert.IsTrue(result.OfType<Valuable>().All(item => item.RequiredLevel >= 12));
     }
     
     [DataTestMethod]
@@ -1880,12 +1877,13 @@ public class ItemDaoTests
             _itemDao.GetItemsAvailableAtLevel(requestedLevel);
 
         // Assert
-        Assert.AreEqual(5, result.Count);
+        // Assert
+        Assert.AreEqual(4, result.Count);
 
         Assert.AreEqual(2, result.OfType<Weapon>().Count());
         Assert.AreEqual(1, result.OfType<Armor>().Count());
         Assert.AreEqual(1, result.OfType<Consumable>().Count());
-        Assert.AreEqual(1, result.OfType<Valuable>().Count());
+        Assert.AreEqual(0, result.OfType<Valuable>().Count());
 
         CollectionAssert.AreEquivalent(
             new List<string>
@@ -1893,16 +1891,57 @@ public class ItemDaoTests
                 "Minimum Level Weapon",
                 "High Level Weapon",
                 "High Level Armor",
-                "High Level Consumable",
-                "Common Gem"
+                "High Level Consumable"
             },
             result.Select(item => item.Name).ToList());
 
-        Assert.IsFalse(
-            result.Any(item =>
-                item.Name == "Excluded Weapon"));
+        Assert.IsFalse(result.Any(item => item.Name == "Excluded Weapon"));
+        Assert.IsFalse(result.Any(item => item.Name == "Common Gem"));
 
         Assert.IsTrue(result.All(item => item.IsCore));
+        Assert.IsTrue(result.All(item => item.RequiredLevel is >= 14 and <= 19));
+    }
+    
+    [DataTestMethod]
+    [DataRow(19)]
+    [DataRow(25)]
+    [DataRow(100)]
+    [DataRow(int.MaxValue)]
+    public void GetItemsAvailableAtLevel_Valuables_PreservesSevenLevelWindow(int requestedLevel)
+    {
+        // Arrange
+        _itemDao.AddItem(CreateCoreItem("Highest Weapon", 19, 10, TestItemType.Weapon));
+
+        _itemDao.AddItem(CreateCoreItem("Below Minimum Gem", 11, 10, TestItemType.Valuable));
+        _itemDao.AddItem(CreateCoreItem("Minimum Level Gem", 12, 10, TestItemType.Valuable));
+        _itemDao.AddItem(CreateCoreItem("Older Gem", 13, 10, TestItemType.Valuable));
+        _itemDao.AddItem(CreateCoreItem("Middle Level Gem", 15, 10, TestItemType.Valuable));
+        _itemDao.AddItem(CreateCoreItem("Highest Level Gem", 19, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetItemsAvailableAtLevel(requestedLevel);
+        var valuables = result.OfType<Valuable>().ToList();
+
+        // Assert
+        Assert.AreEqual(5, result.Count);
+        Assert.AreEqual(4, valuables.Count);
+        Assert.AreEqual(1, result.OfType<Weapon>().Count());
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "Minimum Level Gem",
+                "Older Gem",
+                "Middle Level Gem",
+                "Highest Level Gem"
+            },
+            valuables.Select(item => item.Name).ToArray());
+
+        Assert.IsTrue(valuables.All(item => item.RequiredLevel >= 12));
+        Assert.IsTrue(result.All(item => item.IsCore));
+        Assert.IsFalse(result.Any(item => item.Name == "Below Minimum Gem"));
     }
     
     

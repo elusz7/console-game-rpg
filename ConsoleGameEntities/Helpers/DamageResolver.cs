@@ -7,23 +7,25 @@ namespace ConsoleGameEntities.Helpers;
 
 /// <summary>
 /// Resolves incoming attacks by determining dodge outcomes
-/// and calculating damage.
+/// and calculating final applied damage.
 /// </summary>
 public class DamageResolver(IRandomProvider randomProvider, ILogger<DamageResolver> logger)
 {
     private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
     private readonly ILogger<DamageResolver> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    private const double MaximumDodgeChance = 0.33;
+    private const decimal MaximumDodgeChance = 0.33M;
 
     public DamageResolver(IRandomProvider randomProvider) : this(randomProvider, NullLogger<DamageResolver>.Instance)
     {
     }
 
+    #region Damage Resolution
+
     /// <summary>
     /// Resolves an incoming attack against a monster.
     /// </summary>
-    public AttackResolutionResult ResolveMonsterDamage(AttackDamage attack, MonsterDamageModifiers modifiers, double dodgeChance)
+    public AttackResolutionResult ResolveMonsterDamage(AttackDamage attack, MonsterDamageModifiers modifiers, decimal dodgeChance)
     {
         DamageCalculator.ValidateInputs(attack);
         DamageCalculator.ValidateMonsterModifiers(modifiers);
@@ -36,12 +38,13 @@ public class DamageResolver(IRandomProvider randomProvider, ILogger<DamageResolv
         if (ResolveDodge("Monster", dodgeChance))
             return CreateDodgedResult("Monster", attack);
 
-        var finalStandardDamage = CalculateStandardDamage("Monster", attack, modifiers.Defense, modifiers.Resistance);
+        var (standardDamage, elementalDamage) = DamageCalculator.CalculateMonsterDamage(attack, modifiers);
 
-        var finalElementalDamage = attack.ElementalDamage is 0
-            ? 0
-            : DamageCalculator.CalculateMonsterPrimordialDamage(
-                attack.ElementalDamage, attack.Element!.Value, modifiers.Resilience, modifiers.Vulnerability);
+        var finalStandardDamage = DamageCalculator.RoundFinalDamage(standardDamage);
+        var finalElementalDamage = DamageCalculator.RoundFinalDamage(elementalDamage);
+
+        _logger.LogTrace("Standard damage calculated for {TargetType}. Incoming standard damage: {IncomingStandardDamage}, Damage type: {DamageType}, Defense: {Defense}, Resistance: {Resistance}, Final damage: {FinalStandardDamage}",
+            "Monster", attack.StandardDamage, attack.DamageType, modifiers.Defense, modifiers.Resistance, finalStandardDamage);
 
         _logger.LogTrace("Monster elemental damage calculated. Incoming damage: {IncomingElementalDamage}, Element: {Element}, Resilience: {Resilience}, Vulnerability: {Vulnerability}, Final damage: {FinalElementalDamage}",
             attack.ElementalDamage, attack.Element, modifiers.Resilience, modifiers.Vulnerability, finalElementalDamage);
@@ -52,7 +55,7 @@ public class DamageResolver(IRandomProvider randomProvider, ILogger<DamageResolv
     /// <summary>
     /// Resolves an incoming attack against a player.
     /// </summary>
-    public AttackResolutionResult ResolvePlayerDamage(AttackDamage attack, PlayerDamageModifiers modifiers, double dodgeChance)
+    public AttackResolutionResult ResolvePlayerDamage(AttackDamage attack, PlayerDamageModifiers modifiers, decimal dodgeChance)
     {
         DamageCalculator.ValidateInputs(attack);
         DamageCalculator.ValidatePlayerModifiers(modifiers);
@@ -65,11 +68,13 @@ public class DamageResolver(IRandomProvider randomProvider, ILogger<DamageResolv
         if (ResolveDodge("Player", dodgeChance))
             return CreateDodgedResult("Player", attack);
 
-        var finalStandardDamage = CalculateStandardDamage("Player", attack, modifiers.Defense, modifiers.Resistance);
+        var (standardDamage, elementalDamage) = DamageCalculator.CalculatePlayerDamage(attack, modifiers);
 
-        var finalElementalDamage = attack.ElementalDamage is 0
-            ? 0
-            : DamageCalculator.CalculatePlayerPrimordialDamage(attack.ElementalDamage, modifiers.ArmorResilience);
+        var finalStandardDamage = DamageCalculator.RoundFinalDamage(standardDamage);
+        var finalElementalDamage = DamageCalculator.RoundFinalDamage(elementalDamage);
+
+        _logger.LogTrace("Standard damage calculated for {TargetType}. Incoming standard damage: {IncomingStandardDamage}, Damage type: {DamageType}, Defense: {Defense}, Resistance: {Resistance}, Final damage: {FinalStandardDamage}",
+            "Player", attack.StandardDamage, attack.DamageType, modifiers.Defense, modifiers.Resistance, finalStandardDamage);
 
         _logger.LogTrace("Player elemental damage calculated. Incoming damage: {IncomingElementalDamage}, Element: {Element}, Armor resilience: {ArmorResilience}, Final damage: {FinalElementalDamage}",
             attack.ElementalDamage, attack.Element, modifiers.ArmorResilience, finalElementalDamage);
@@ -77,16 +82,19 @@ public class DamageResolver(IRandomProvider randomProvider, ILogger<DamageResolv
         return CreateResolvedResult("Player", attack, finalStandardDamage, finalElementalDamage);
     }
 
-    private void LogIncomingAttack(string targetType, AttackDamage attack)
-    {
-        _logger.LogTrace("Resolving incoming damage against {TargetType}. Standard damage: {IncomingStandardDamage}, Damage type: {DamageType}, Elemental damage: {IncomingElementalDamage}, Element: {Element}",
-            targetType, attack.StandardDamage, attack.DamageType, attack.ElementalDamage, attack.Element);
-    }
+    #endregion
 
-    private bool ResolveDodge(string targetType, double dodgeChance)
+    #region Dodge Resolution
+
+    private bool ResolveDodge(string targetType, decimal dodgeChance)
     {
-        var chance = Math.Clamp(dodgeChance, 0.0, MaximumDodgeChance);
-        var roll = _random.NextDouble();
+        var chance = Math.Clamp(dodgeChance, 0M, MaximumDodgeChance);
+        var randomRoll = _random.NextDouble();
+
+        if (!double.IsFinite(randomRoll) || randomRoll < 0.0 || randomRoll >= 1.0)
+            throw new InvalidOperationException("The random provider returned an invalid dodge roll.");
+
+        var roll = (decimal)randomRoll;
         var dodged = roll < chance;
 
         _logger.LogTrace("Dodge roll resolved for {TargetType}. Requested chance: {RequestedDodgeChance}, Effective chance: {EffectiveDodgeChance}, Roll: {DodgeRoll}, Dodged: {IsDodged}",
@@ -95,17 +103,9 @@ public class DamageResolver(IRandomProvider randomProvider, ILogger<DamageResolv
         return dodged;
     }
 
-    private int CalculateStandardDamage(string targetType, AttackDamage attack, int defense, int resistance)
-    {
-        var finalStandardDamage = attack.StandardDamage == 0
-            ? 0
-            : DamageCalculator.CalculateStandardDamage(attack.StandardDamage, attack.DamageType, defense, resistance);
+    #endregion
 
-        _logger.LogTrace("Standard damage calculated for {TargetType}. Incoming damage: {IncomingStandardDamage}, Damage type: {DamageType}, Defense: {Defense}, Resistance: {Resistance}, Final damage: {FinalStandardDamage}",
-            targetType, attack.StandardDamage, attack.DamageType, defense, resistance, finalStandardDamage);
-
-        return finalStandardDamage;
-    }
+    #region Result Construction
 
     private AttackResolutionResult CreateDodgedResult(string targetType, AttackDamage attack)
     {
@@ -138,4 +138,16 @@ public class DamageResolver(IRandomProvider randomProvider, ILogger<DamageResolv
             false,
             false);
     }
+
+    #endregion
+
+    #region Logging
+
+    private void LogIncomingAttack(string targetType, AttackDamage attack)
+    {
+        _logger.LogTrace("Resolving incoming damage against {TargetType}. Standard damage: {IncomingStandardDamage}, Damage type: {DamageType}, Elemental damage: {IncomingElementalDamage}, Element: {Element}",
+            targetType, attack.StandardDamage, attack.DamageType, attack.ElementalDamage, attack.Element);
+    }
+
+    #endregion
 }

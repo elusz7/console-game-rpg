@@ -389,4 +389,115 @@ public class EquipRuneTests
         // Assert
         Assert.IsNull(weapon.EquippedRune);
     }
+
+    [TestMethod]
+    public void EquipRune_PreservesInventoryRuneIdentityAndTier()
+    {
+        var player = CreatePlayer();
+        var weapon = CreateWeapon(player);
+        var rune = CreateInventoryRune(player);
+        rune.RuneId = 42;
+        rune.Rune.Id = 42;
+
+        player.EquipRune(weapon, rune);
+
+        var equipped = weapon.EquippedRune!;
+        Assert.AreEqual(player.Inventory.Id, equipped.InventoryId);
+        Assert.AreEqual(rune.RuneId, equipped.RuneId);
+        Assert.AreEqual(rune.Tier, equipped.Tier);
+        Assert.AreSame(rune, equipped.InventoryRune);
+        Assert.IsNull(equipped.Armor);
+    }
+
+    [TestMethod]
+    public void EquipRune_TwoAvailableCopies_RegistersDifferentEquipmentRelationships()
+    {
+        var player = CreatePlayer();
+        var first = CreateWeapon(player);
+        var second = CreateWeapon(player);
+        var rune = CreateInventoryRune(player);
+
+        player.EquipRune(first, rune);
+        player.EquipRune(second, rune);
+
+        Assert.AreNotSame(first.EquippedRune, second.EquippedRune);
+        Assert.AreSame(first, first.EquippedRune!.Weapon);
+        Assert.AreSame(second, second.EquippedRune!.Weapon);
+        CollectionAssert.AreEquivalent(new[] { first.EquippedRune, second.EquippedRune }, rune.EquippedRunes);
+        Assert.AreEqual(2, rune.Quantity);
+        Assert.AreEqual(0, rune.GetNumberOfUnequippedCopies());
+    }
+
+    [TestMethod]
+    public void EquipRune_ReplacingArmorRune_PreservesOtherEquippedCopy()
+    {
+        var player = CreatePlayer();
+        var first = CreateArmor(player);
+        var second = CreateArmor(player);
+        var oldRune = CreateInventoryRune(player, weaponRune: false);
+        var newRune = CreateInventoryRune(player, weaponRune: false);
+        player.EquipRune(first, oldRune);
+        player.EquipRune(second, oldRune);
+        var otherCopy = second.EquippedRune;
+
+        player.EquipRune(first, newRune);
+
+        Assert.AreSame(newRune, first.EquippedRune!.InventoryRune);
+        Assert.AreSame(first, first.EquippedRune.Armor);
+        Assert.AreSame(otherCopy, second.EquippedRune);
+        Assert.AreSame(otherCopy, oldRune.EquippedRunes.Single());
+        Assert.AreEqual(1, oldRune.Quantity);
+        Assert.AreEqual(0, oldRune.GetNumberOfUnequippedCopies());
+        Assert.AreEqual(2, newRune.Quantity);
+        Assert.AreSame(first.EquippedRune, newRune.EquippedRunes.Single());
+    }
+
+    [TestMethod]
+    public void EquipRune_IncompatibleReplacement_PreservesExistingArmorRune()
+    {
+        var player = CreatePlayer();
+        var armor = CreateArmor(player);
+        var existing = CreateInventoryRune(player, weaponRune: false);
+        var incompatible = CreateInventoryRune(player);
+        player.EquipRune(armor, existing);
+        var original = armor.EquippedRune;
+
+        Assert.ThrowsException<EquippedRuneException>(() => player.EquipRune(armor, incompatible));
+
+        Assert.AreSame(original, armor.EquippedRune);
+        Assert.AreSame(original, existing.EquippedRunes.Single());
+        Assert.AreEqual(2, existing.Quantity);
+        Assert.AreEqual(2, incompatible.Quantity);
+        Assert.AreEqual(0, incompatible.EquippedRunes.Count);
+    }
+
+    [TestMethod]
+    public void EquipRune_ReplacingWithSameRuneWithoutSpare_PreservesExistingRune()
+    {
+        var player = CreatePlayer();
+        var weapon = CreateWeapon(player);
+        var rune = CreateInventoryRune(player, quantity: 1);
+        player.EquipRune(weapon, rune);
+        var original = weapon.EquippedRune;
+
+        Assert.ThrowsException<InventoryException>(() => player.EquipRune(weapon, rune));
+
+        Assert.AreSame(original, weapon.EquippedRune);
+        Assert.AreSame(original, rune.EquippedRunes.Single());
+        Assert.AreEqual(1, rune.Quantity);
+    }
+
+    [TestMethod]
+    public void EquipRune_ZeroQuantity_ThrowsWithoutChangingEquipment()
+    {
+        var player = CreatePlayer();
+        var weapon = CreateWeapon(player);
+        var rune = CreateInventoryRune(player, quantity: 0);
+
+        Assert.ThrowsException<InventoryException>(() => player.EquipRune(weapon, rune));
+
+        Assert.IsNull(weapon.EquippedRune);
+        Assert.AreEqual(0, rune.Quantity);
+        Assert.AreEqual(0, rune.EquippedRunes.Count);
+    }
 }

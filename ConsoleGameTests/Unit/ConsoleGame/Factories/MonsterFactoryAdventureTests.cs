@@ -1,5 +1,7 @@
 ﻿using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Services.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
@@ -14,8 +16,10 @@ public class MonsterFactoryAdventureTests
 {
     private readonly Mock<IMonsterDao> _monsterDaoMock = new();
     private readonly Mock<ISkillDao> _skillDaoMock = new();
+    private readonly Mock<IMonsterSkillAssignmentService> _skillAssignmentMock = new();
     private readonly Mock<IMonsterSkillSelector> _skillSelectorMock = new();
     private readonly Mock<IRandomProvider> _randomProviderMock = new();
+    private readonly MonsterScalingProfile _profile = new(20m, 60);
     private Mock<ILogger<MonsterFactory>> _loggerMock = null!;
     private MonsterFactory _monsterFactory = null!;
 
@@ -50,6 +54,7 @@ public class MonsterFactoryAdventureTests
         _monsterFactory = new MonsterFactory(
             _monsterDaoMock.Object,
             _skillDaoMock.Object,
+            _skillAssignmentMock.Object,
             _skillSelectorMock.Object,
             _randomProviderMock.Object,
             _loggerMock.Object);
@@ -78,7 +83,7 @@ public class MonsterFactoryAdventureTests
     private EliteMonster CreateEliteMonster(int level, params Skill[] skills)
     {
         return new EliteMonster(
-            _skillSelectorMock.Object, (MonsterBehaviorType)1)
+            _skillSelectorMock.Object, MonsterBehaviorType.Berserker)
         {
             Name = "Elite Goblin",
             Level = level,
@@ -98,13 +103,13 @@ public class MonsterFactoryAdventureTests
     [TestMethod]
     public void GenerateMonsters_ZeroLevel_ThrowsArgumentOutOfRangeException()
     {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _monsterFactory.GenerateMonsters(0, false, 10));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _monsterFactory.GenerateMonsters(0, false, 10, _profile));
     }
 
     [TestMethod]
     public void GenerateMonsters_NegativeLevel_ThrowsArgumentOutOfRangeException()
     {
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _monsterFactory.GenerateMonsters(-5, false, 10));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _monsterFactory.GenerateMonsters(-5, false, 10, _profile));
     }
 
     [TestMethod]
@@ -125,7 +130,7 @@ public class MonsterFactoryAdventureTests
             .Returns([]);
 
         // Act
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
         // Assert
         Assert.IsTrue(monsters.Count > 0);
@@ -145,7 +150,7 @@ public class MonsterFactoryAdventureTests
                 Assert.IsTrue(monster.AttackElement.HasValue);
                 Assert.IsTrue(ValidElements.Contains(monster.AttackElement.Value));
                 var expectedPower = Math.Max(1,
-                    (int)Math.Round(monster.AttackPower * 0.15, MidpointRounding.AwayFromZero));
+                    (int)Math.Round(monster.AttackPower * 0.15M, MidpointRounding.AwayFromZero));
                 Assert.AreEqual(expectedPower, monster.ElementalPower,
                     $"ElementalPower {monster.ElementalPower} should be {expectedPower} for AttackPower {monster.AttackPower}");
 
@@ -185,38 +190,9 @@ public class MonsterFactoryAdventureTests
 
         // Act & Assert
         Assert.ThrowsException<InvalidOperationException>(() =>
-            _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10));
+            _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile));
     }
 
-    [TestMethod]
-    public void GenerateMonsters_AssignsAvailableSupportSkills()
-    {
-        var level = 5;
-        var monster = CreateMonster("Slime", level, ThreatLevel.Low);
-        var skill = new SupportSkill
-        {
-            Name = "Heal",
-            RequiredLevel = 1
-        };
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([monster]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([skill]);
-
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        Assert.IsTrue(monsters.Count > 0);
-        Assert.IsTrue(monsters.All(m =>
-            m.Skills.Any(s => s.Name == "Heal")));
-
-        // Ensure the assigned skill is a clone, not the DAO instance.
-        Assert.IsFalse(monsters.Any(m =>
-            m.Skills.Any(s => ReferenceEquals(s, skill))));
-    }
 
     [TestMethod]
     public void GenerateMonsters_AssignsValidAttackElement()
@@ -232,8 +208,9 @@ public class MonsterFactoryAdventureTests
             .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
             .Returns([]);
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m.AttackElement.HasValue &&
             ValidElements.Contains(m.AttackElement.Value)));
@@ -242,7 +219,7 @@ public class MonsterFactoryAdventureTests
     [TestMethod]
     public void GenerateMonsters_AssignsValidVulnerability()
     {
-        var level = 3;
+        var level = 5;
         var monster = CreateMonster("Orc", level, ThreatLevel.High);
 
         _monsterDaoMock
@@ -253,8 +230,9 @@ public class MonsterFactoryAdventureTests
             .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
             .Returns([]);
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m.Vulnerability.HasValue &&
             ValidElements.Contains(m.Vulnerability.Value)));
@@ -263,8 +241,8 @@ public class MonsterFactoryAdventureTests
     [TestMethod]
     public void GenerateMonsters_AssignsValidResilience()
     {
-        var level = 3;
-        var monster = CreateMonster("Orc", level, ThreatLevel.Elite);
+        var level = 7;
+        var monster = CreateEliteMonster(level);
 
         _monsterDaoMock
             .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
@@ -274,8 +252,9 @@ public class MonsterFactoryAdventureTests
             .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
             .Returns([]);
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m.Resilience.HasValue &&
             ValidElements.Contains(m.Resilience.Value)));
@@ -284,7 +263,7 @@ public class MonsterFactoryAdventureTests
     [TestMethod]
     public void GenerateMonsters_AttackElementAndVulnerabilityAreDifferent()
     {
-        var level = 3;
+        var level = 5;
         var monster = CreateMonster("Orc", level, ThreatLevel.High);
 
         _monsterDaoMock
@@ -295,8 +274,9 @@ public class MonsterFactoryAdventureTests
             .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
             .Returns([]);
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m.AttackElement != m.Vulnerability));
     }
@@ -304,8 +284,8 @@ public class MonsterFactoryAdventureTests
     [TestMethod]
     public void GenerateMonsters_ResilienceElementAndVulnerabilityAreDifferent()
     {
-        var level = 3;
-        var monster = CreateMonster("Orc", level, ThreatLevel.Elite);
+        var level = 7;
+        var monster = CreateEliteMonster(level);
 
         _monsterDaoMock
             .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
@@ -316,8 +296,9 @@ public class MonsterFactoryAdventureTests
             .Returns([]);
 
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m.Resilience != m.Vulnerability));
     }
@@ -337,19 +318,20 @@ public class MonsterFactoryAdventureTests
             .Returns([]);
 
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m.ElementalPower.HasValue &&
             m.ElementalPower.Value == Math.Max(
                 1,
                 (int)Math.Round(
-                    m.AttackPower * 0.15,
+                    m.AttackPower * 0.15M,
                     MidpointRounding.AwayFromZero))));
     }
 
     [TestMethod]
-    public void GenerateMonsters_LowThreat_HasNoElementalProperties()
+    public void GenerateMonsters_LowThreat_HasAffinityButNoElementalAttackProperties()
     {
         var level = 3;
         var monster = CreateMonster("Goblin", level, ThreatLevel.Low);
@@ -363,10 +345,11 @@ public class MonsterFactoryAdventureTests
             .Returns([]);
 
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
-            !m.AttackElement.HasValue &&
+            m.Affinity is { } affinity && ValidElements.Contains(affinity) && !m.AttackElement.HasValue &&
             !m.ElementalPower.HasValue &&
             !m.Vulnerability.HasValue &&
             !m.Resilience.HasValue));
@@ -387,8 +370,9 @@ public class MonsterFactoryAdventureTests
             .Returns([]);
 
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m is { AttackElement: not null, ElementalPower: not null, Vulnerability: null, Resilience: null }));
     }
@@ -396,7 +380,7 @@ public class MonsterFactoryAdventureTests
     [TestMethod]
     public void GenerateMonsters_HighThreat_HasNoResilience()
     {
-        var level = 3;
+        var level = 5;
         var monster = CreateMonster("Orc", level, ThreatLevel.High);
 
         _monsterDaoMock
@@ -408,310 +392,39 @@ public class MonsterFactoryAdventureTests
             .Returns([]);
 
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
 
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m =>
             m is { AttackElement: not null, ElementalPower: not null, Vulnerability: not null, Resilience: null }));
     }
 
-    [TestMethod]
-    public void GenerateMonsters_MartialMonsterReceivesMartialSkills()
+
+    [DataTestMethod]
+    [DataRow(3)]
+    [DataRow(5)]
+    [DataRow(10)]
+    [DataRow(20)]
+    public void GenerateMonsters_ElementalPowerIs15PercentOfAttackPower(int level)
     {
-        var level = 2;
-        var monster = CreateMonster(
-            "Goblin", level, ThreatLevel.Medium);
-
-        var martialSkill = new MartialSkill
-        {
-            Name = "Slash",
-            RequiredLevel = 1
-        };
-
-        var magicSkill = new MagicSkill
-        {
-            Name = "Fireball",
-            RequiredLevel = 1
-        };
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([monster]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([martialSkill, magicSkill]);
-
-
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        Assert.IsTrue(monsters.All(m =>
-            m.Skills.OfType<MartialSkill>().Any()));
-
-        Assert.IsFalse(monsters.Any(m =>
-            m.Skills.OfType<MagicSkill>().Any()));
-    }
-
-    [TestMethod]
-    public void GenerateMonsters_MagicalMonsterReceivesMagicSkills()
-    {
-        var level = 2;
-        var monster = CreateMonster(
-            "Mage", level, ThreatLevel.Medium, DamageType.Magical);
-
-        var martialSkill = new MartialSkill
-        {
-            Name = "Slash",
-            RequiredLevel = 1
-        };
-
-        var magicSkill = new MagicSkill
-        {
-            Name = "Fireball",
-            RequiredLevel = 1
-        };
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([monster]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([martialSkill, magicSkill]);
-
-
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        Assert.IsTrue(monsters.All(m =>
-            m.Skills.OfType<MagicSkill>().Any()));
-
-        Assert.IsFalse(monsters.Any(m =>
-            m.Skills.OfType<MartialSkill>().Any()));
-    }
-
-    [TestMethod]
-    public void GenerateMonsters_HybridMonsterReceivesAttackSkills()
-    {
-        var level = 2;
-        var monster = CreateMonster(
-            "Chimera", level, ThreatLevel.Medium, DamageType.Hybrid);
-
-        var skills = new List<Skill>
-        {
-            new MartialSkill { Name = "Slash", RequiredLevel = 1 },
-            new MartialSkill { Name = "Strike", RequiredLevel = 1 },
-            new MagicSkill { Name = "Fireball", RequiredLevel = 1 },
-            new MagicSkill { Name = "Ice Shard", RequiredLevel = 1 }
-        };
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([monster]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns(skills);
-
-
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        Assert.IsTrue(monsters.All(m =>
-            m.Skills.Any(s => s is MartialSkill || s is MagicSkill)));
-    }
-
-    [TestMethod]
-    public void GenerateMonsters_DoesNotAssignAttackSkillsToUnsupportedDamageType()
-    {
-        var level = 2;
-        var monster = CreateMonster("Oddity", level, ThreatLevel.Medium, (DamageType)999);
-
-        var skills = new List<Skill>
-        {
-            new MartialSkill { Name = "Slash", RequiredLevel = 1 },
-            new MagicSkill { Name = "Fireball", RequiredLevel = 1 }
-        };
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([monster]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns(skills);
-
-
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10));
-    }
-
-    private static UltimateSkill CreateUltimateSkill(string name) =>
-        new() { Name = name, RequiredLevel = 1 };
-
-    [TestMethod]
-    public void GenerateMonsters_EliteWithoutUltimateReceivesUltimateSkill()
-    {
-        var level = 2;
-        var elite = CreateEliteMonster(level);
-
-        var ultimate = CreateUltimateSkill("Apocalypse");
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([elite]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([ultimate]);
-
-
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        Assert.IsTrue(monsters.All(m =>
-            m.Skills.OfType<UltimateSkill>().Count() == 1));
-
-        var generatedElite = monsters.OfType<EliteMonster>().Single();
-
-        Assert.AreEqual(
-            1,
-            generatedElite.Skills.OfType<UltimateSkill>().Count());
-    }
-
-    [TestMethod]
-    public void GenerateMonsters_EliteWithOneUltimateDoesNotReceiveAnother()
-    {
-        var level = 2;
-
-        var existingUltimate = CreateUltimateSkill("Apocalypse");
-        var elite = CreateEliteMonster(level, existingUltimate);
-
-        var availableUltimate = CreateUltimateSkill("Armageddon");
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([elite]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([availableUltimate]);
-
-
-        var monsters = _monsterFactory.GenerateMonsters(
-            level, campaign: false, roomCount: 10);
-
-        var generatedElite = monsters.OfType<EliteMonster>().Single();
-
-        var ultimateSkills = generatedElite.Skills
-            .OfType<UltimateSkill>()
-            .ToList();
-
-        Assert.AreEqual(1, ultimateSkills.Count);
-        Assert.AreEqual("Apocalypse", ultimateSkills[0].Name);
-    }
-
-    [TestMethod]
-    public void GenerateMonsters_EliteWithTwoUltimatesDoesNotReceiveAnother()
-    {
-        var level = 2;
-
-        var elite = CreateEliteMonster(
-            level,
-            CreateUltimateSkill("Apocalypse"),
-            CreateUltimateSkill("Armageddon"));
-
-        var availableUltimate = CreateUltimateSkill("Oblivion");
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([elite]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([availableUltimate]);
-
-
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        Assert.IsTrue(monsters.All(m =>
-            m.Skills.OfType<UltimateSkill>().Count() == 2));
-    }
-
-    [TestMethod]
-    public void GenerateMonsters_NonEliteDoesNotReceiveUltimateSkills()
-    {
-        var level = 2;
-        var monster = CreateMonster("Goblin", level, ThreatLevel.Medium);
-
-        var ultimate = CreateUltimateSkill("Apocalypse");
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([monster]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([ultimate]);
-
-
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        Assert.IsTrue(monsters.All(m =>
-            !m.Skills.OfType<UltimateSkill>().Any()));
-    }
-
-    [TestMethod]
-    public void GenerateMonsters_ElementalPowerIs15PercentOfAttackPower()
-    {
-        // Arrange
-        var level = 20;
-
-
-        var attackPowers = new[] { 10, 20, 50, 100 };
-        var expectedPowers = new List<int>();
-
-        foreach (var attackPower in attackPowers)
-        {
-            var monster = CreateMonster("Orc", level, ThreatLevel.Medium);
-            monster.AttackPower = attackPower;
-
-            _monsterDaoMock
-                .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-                .Returns([monster]);
-
-            _skillDaoMock
-                .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-                .Returns([]);
-
-            var generated = _monsterFactory.GenerateMonsters(
-                level, campaign: false, roomCount: 10);
-
-            var expectedPower = Math.Max(
-                1,
-                (int)Math.Round(
-                    attackPower * 0.15,
-                    MidpointRounding.AwayFromZero));
-
-            expectedPowers.Add(expectedPower);
-
-            Assert.IsTrue(
-                generated.All(m => m.ElementalPower == expectedPower),
-                $"All monsters with AttackPower {attackPower} should have ElementalPower {expectedPower}");
-        }
-
-        // Assert
-        for (var i = 1; i < expectedPowers.Count; i++)
-        {
-            Assert.IsTrue(
-                expectedPowers[i] > expectedPowers[i - 1],
-                $"ElementalPower for AttackPower {attackPowers[i]} ({expectedPowers[i]}) should be greater than for AttackPower {attackPowers[i - 1]} ({expectedPowers[i - 1]})");
-        }
+        var template = CreateMonster("Orc", level, ThreatLevel.Medium);
+        _monsterDaoMock.Setup(m => m.GetNonBossMonstersByMaxLevel(level)).Returns([template]);
+        _skillDaoMock.Setup(s => s.GetUnassignedSkillsByMaxLevel(level)).Returns([]);
+
+        var generated = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, _profile);
+
+        Assert.IsTrue(generated.Count > 0);
+        foreach (var monster in generated)
+            Assert.AreEqual(Math.Max(1, (int)Math.Round(monster.AttackPower * 0.15M, MidpointRounding.AwayFromZero)), monster.ElementalPower);
     }
 
     [TestMethod]
     public void GenerateMonsters_LowAttackPower_ElementalPowerIsAtLeast1()
     {
         // Arrange: Use Medium threat so monsters have ElementalPower
-        var level = 1;
+        var level = 3;
         var monster = CreateMonster("Goblin", level, ThreatLevel.Medium);
-        monster.AttackPower = 1;
+        // A small positive profile makes the unrounded elemental power less than one.
 
         _monsterDaoMock
             .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
@@ -722,19 +435,20 @@ public class MonsterFactoryAdventureTests
             .Returns([]);
 
 
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
+        var monsters = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10, new MonsterScalingProfile(20m, 4));
 
-        // Act & Assert: Even with very low AttackPower, ElementalPower should be at least 1
+        // Act & Assert: At the minimum generated AttackPower, ElementalPower should be at least 1
+        Assert.IsTrue(monsters.Count > 0);
         Assert.IsTrue(monsters.All(m => m.ElementalPower!.Value == 1),
-            "ElementalPower should be at least 1 for low-level monsters with elemental properties");
+            "ElementalPower should be at least 1 for medium-threat monsters with elemental properties");
     }
 
     [TestMethod]
     public void GenerateMonsters_AttackElementCanEqualResilience()
     {
         // Arrange
-        var level = 3;
-        var monster = CreateMonster("Orc", level, ThreatLevel.Elite);
+        var level = 7;
+        var monster = CreateEliteMonster(level);
 
         _monsterDaoMock
             .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
@@ -744,20 +458,11 @@ public class MonsterFactoryAdventureTests
             .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
             .Returns([]);
 
-        // Candidate selection uses Next(1), so it must not consume
-        // the sequence used for selecting elemental properties.
-        var elementSequence = new[] { 0, 1, 0 };
-        var elementIndex = 0;
-
-        _randomProviderMock
-            .Setup(r => r.Next(It.IsAny<int>()))
-            .Returns((int max) =>
-            {
-                if (max == 6)
-                    return elementSequence[elementIndex++ % elementSequence.Length];
-
-                return 0;
-            });
+        // Affinity: Fire (index 0 of 6). Vulnerability: Ice (index 1 of 5).
+        // Resilience: Fire (index 0 of 5 after Ice is excluded).
+        var excludedElementIndex = 0;
+        _randomProviderMock.Setup(r => r.Next(It.IsAny<int>()))
+            .Returns((int max) => max == 5 && excludedElementIndex++ == 0 ? 1 : 0);
 
         _randomProviderMock
             .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
@@ -765,7 +470,7 @@ public class MonsterFactoryAdventureTests
         
         // Act
         var generated = _monsterFactory.GenerateMonsters(
-            level, campaign: false, roomCount: 1);
+            level, campaign: false, roomCount: 2, _profile);
 
         // Assert
         var elite = generated.Single();
@@ -777,51 +482,6 @@ public class MonsterFactoryAdventureTests
         Assert.AreEqual(elite.AttackElement, elite.Resilience);
     }
 
-    [TestMethod]
-    public void GenerateMonsters_BaseSkillsAreClonedIndependently()
-    {
-        // Arrange: A base monster with a skill should have that skill cloned
-        // so the generated monster's skill is an independent copy.
-        var level = 2;
-        var baseSkill = new SupportSkill
-        {
-            Name = "Regenerate",
-            RequiredLevel = 1
-        };
-        var monster = CreateMonster("Goblin", level, ThreatLevel.Low);
-        monster.Skills.Add(baseSkill);
-
-        _monsterDaoMock
-            .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
-            .Returns([monster]);
-
-        _skillDaoMock
-            .Setup(s => s.GetUnassignedSkillsByMaxLevel(level))
-            .Returns([]);
-
-
-        // Act: Generate two batches, each should have independent clones of the base skill
-        var firstBatch = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-        var secondBatch = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 10);
-
-        var firstBaseSkills = firstBatch.SelectMany(m => m.Skills)
-            .Where(s => s.Name == "Regenerate").ToList();
-        var secondBaseSkills = secondBatch.SelectMany(m => m.Skills)
-            .Where(s => s.Name == "Regenerate").ToList();
-
-        // Assert: Each generated monster should have a clone, not the original
-        Assert.IsFalse(firstBaseSkills.Any(s => ReferenceEquals(s, baseSkill)),
-            "Generated monster should have a clone of the base skill, not the original");
-        Assert.IsFalse(secondBaseSkills.Any(s => ReferenceEquals(s, baseSkill)),
-            "Second batch should also have clones, not the original");
-
-        // Assert: The two batches should have independent clones (different references)
-        foreach (var s1 in firstBaseSkills)
-        {
-            Assert.IsTrue(secondBaseSkills.All(s2 => !ReferenceEquals(s1, s2)),
-                "Clones from different batches should be independent references");
-        }
-    }
 
     [TestMethod]
     public void GenerateMonsters_DoesNotExceedTwiceTheRoomCount()
@@ -842,17 +502,20 @@ public class MonsterFactoryAdventureTests
 
         // Act
         var generated = _monsterFactory.GenerateMonsters(
-            level, campaign: false, roomCount);
+            level, campaign: false, roomCount, _profile);
 
         // Assert
         Assert.AreEqual(roomCount * 2, generated.Count);
     }
 
     [DataTestMethod]
-    [DataRow(1, 1)]
+    [DataRow(2, 1)]
     [DataRow(9, 1)]
     [DataRow(10, 1)]
+    [DataRow(13, 1)]
+    [DataRow(14, 2)]
     [DataRow(20, 2)]
+    [DataRow(21, 3)]
     public void GenerateMonsters_EliteCountDoesNotExceedRoomLimit(
         int roomCount,
         int expectedEliteCount)
@@ -872,7 +535,7 @@ public class MonsterFactoryAdventureTests
 
         // Act
         var generated = _monsterFactory.GenerateMonsters(
-            level, campaign: false, roomCount);
+            level, campaign: false, roomCount, _profile);
 
         // Assert
         Assert.AreEqual(
@@ -887,14 +550,11 @@ public class MonsterFactoryAdventureTests
     public void GenerateMonsters_StopsWhenNoCandidateFitsRemainingBudget()
     {
         // Arrange
-        var level = 1;
+        var level = 3;
         var roomCount = 1;
 
-        var monster = CreateMonster("Orc", level, ThreatLevel.Low);
+        var monster = CreateMonster("Orc", level, ThreatLevel.Medium);
 
-        monster.AttackPower = 5;
-        monster.DefensePower = 1;
-        monster.Resistance = 1;
 
         _monsterDaoMock
             .Setup(m => m.GetNonBossMonstersByMaxLevel(level))
@@ -907,10 +567,201 @@ public class MonsterFactoryAdventureTests
 
         // Act
         var generated = _monsterFactory.GenerateMonsters(
-            level, campaign: false, roomCount);
+            level, campaign: false, roomCount, _profile);
 
         // Assert
         Assert.AreEqual(1, generated.Count);
         Assert.IsTrue(generated[0].Name.StartsWith("Orc"));
+    }
+
+    [TestMethod]
+    public void GenerateMonsters_Adventure_AssignsOnlySelectedMonstersWithSharedPool()
+    {
+        const int level = 1;
+        var templates = new List<Monster> { CreateMonster("Goblin", level, ThreatLevel.Low), CreateMonster("Slime", level, ThreatLevel.Low) };
+        var oldSkill = new SupportSkill { Name = "Old Skill" };
+        foreach (var template in templates)
+            template.Skills.Add(oldSkill);
+        var pool = new List<Skill> { new MartialSkill { Name = "Slash", RequiredLevel = 1 } };
+        var assigned = new List<Monster>();
+        _monsterDaoMock.Setup(m => m.GetNonBossMonstersByMaxLevel(level)).Returns(templates);
+        _skillDaoMock.Setup(s => s.GetUnassignedSkillsByMaxLevel(level)).Returns(pool);
+        _skillAssignmentMock.Setup(a => a.AssignSkills(It.IsAny<Monster>(), It.IsAny<IEnumerable<Skill>>()))
+            .Callback<Monster, IEnumerable<Skill>>((monster, skills) =>
+            {
+                Assert.AreSame(pool, skills);
+                Assert.AreEqual(0, monster.Skills.Count);
+                Assert.AreEqual(level, monster.Level);
+                Assert.IsNotNull(monster.Strategy);
+                Assert.IsTrue(monster.Affinity is { } affinity && ValidElements.Contains(affinity));
+                monster.Skills.Add(pool[0].Clone());
+                assigned.Add(monster);
+            });
+
+        var generated = _monsterFactory.GenerateMonsters(level, campaign: false, roomCount: 2, _profile);
+
+        Assert.AreEqual(2, generated.Count);
+        CollectionAssert.AreEqual(generated, assigned);
+        Assert.IsTrue(generated.All(m => m.Skills.Single().Name == "Slash"));
+        Assert.IsTrue(templates.All(m => ReferenceEquals(m.Skills.Single(), oldSkill)));
+        _skillDaoMock.Verify(s => s.GetUnassignedSkillsByMaxLevel(level), Times.Once);
+        _skillAssignmentMock.Verify(a => a.AssignSkills(It.IsAny<Monster>(), It.IsAny<IEnumerable<Skill>>()), Times.Exactly(generated.Count));
+    }
+
+    [DataTestMethod]
+    [DataRow(1, ThreatLevel.Medium)]
+    [DataRow(2, ThreatLevel.Medium)]
+    [DataRow(4, ThreatLevel.High)]
+    [DataRow(6, ThreatLevel.Elite)]
+    public void GenerateMonsters_ThreatNotUnlocked_RejectsPoolContainingOnlyLockedThreat(int level, ThreatLevel threat)
+    {
+        var template = threat == ThreatLevel.Elite ? CreateEliteMonster(level) : CreateMonster("Locked", level, threat);
+        _monsterDaoMock.Setup(m => m.GetNonBossMonstersByMaxLevel(level)).Returns([template]);
+
+        Assert.ThrowsException<InvalidOperationException>(() => _monsterFactory.GenerateMonsters(level, false, 10, _profile));
+
+        _skillDaoMock.Verify(s => s.GetUnassignedSkillsByMaxLevel(It.IsAny<int>()), Times.Never);
+        _skillAssignmentMock.Verify(a => a.AssignSkills(It.IsAny<Monster>(), It.IsAny<IEnumerable<Skill>>()), Times.Never);
+    }
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void GenerateMonsters_InvalidAdventureRoomCount_Throws(int roomCount)
+    {
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => _monsterFactory.GenerateMonsters(1, false, roomCount, _profile));
+        Assert.AreEqual("roomCount", exception.ParamName);
+        _monsterDaoMock.Verify(m => m.GetNonBossMonstersByMaxLevel(It.IsAny<int>()), Times.Never);
+    }
+
+    [TestMethod]
+    [DataRow(2, ThreatLevel.Medium)]
+    [DataRow(4, ThreatLevel.High)]
+    [DataRow(6, ThreatLevel.Elite)]
+    [DataRow(20, ThreatLevel.Boss)]
+    public void GenerateMonsters_MixedPool_ExcludesLockedThreatsAndBosses(int level, ThreatLevel excluded)
+    {
+        var low = CreateMonster("Goblin", 1, ThreatLevel.Low);
+        Monster locked = excluded switch
+        {
+            ThreatLevel.Elite => CreateEliteMonster(1),
+            ThreatLevel.Boss => new BossMonster(_randomProviderMock.Object) { Name = "Boss", Level = 1, ThreatLevel = ThreatLevel.Boss, DamageType = DamageType.Martial },
+            _ => CreateMonster("Locked", 1, excluded)
+        };
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(level)).Returns([low, locked]);
+        _skillDaoMock.Setup(d => d.GetUnassignedSkillsByMaxLevel(level)).Returns([]);
+
+        var result = _monsterFactory.GenerateMonsters(level, false, 10, _profile);
+
+        Assert.IsTrue(result.Count > 0);
+        Assert.IsTrue(result.All(m => m.ThreatLevel == ThreatLevel.Low && m.Level == level));
+        _monsterDaoMock.Verify(d => d.GetNonBossMonstersByMaxLevel(level), Times.Once);
+        _monsterDaoMock.Verify(d => d.GetMonstersByMaxLevelAndThreatLevel(It.IsAny<int>(), It.IsAny<ThreatLevel>()), Times.Never);
+    }
+
+    [TestMethod]
+    [DataRow(3, ThreatLevel.Medium)]
+    [DataRow(5, ThreatLevel.High)]
+    [DataRow(7, ThreatLevel.Elite)]
+    public void GenerateMonsters_ThreatUnlockBoundary_AllowsNewThreat(int level, ThreatLevel threat)
+    {
+        var template = threat == ThreatLevel.Elite ? CreateEliteMonster(1) : CreateMonster("Unlocked", 1, threat);
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(level)).Returns([template]);
+        _skillDaoMock.Setup(d => d.GetUnassignedSkillsByMaxLevel(level)).Returns([]);
+
+        var monsters = _monsterFactory.GenerateMonsters(level, false, 10, _profile);
+
+        Assert.IsTrue(monsters.Count > 0);
+        Assert.IsTrue(monsters.All(m => m.ThreatLevel == threat && m.Level == level));
+    }
+
+    [TestMethod]
+    [DataRow(1, 1, 1)]
+    [DataRow(1, 2, 2)]
+    [DataRow(3, 1, 1)]
+    [DataRow(3, 2, 3)]
+    [DataRow(10, 2, 4)]
+    public void GenerateMonsters_LowThreatPool_RespectsCountAndWeightLimits(int level, int rooms, int expected)
+    {
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(level)).Returns([CreateMonster("Goblin", 1, ThreatLevel.Low)]);
+        _skillDaoMock.Setup(d => d.GetUnassignedSkillsByMaxLevel(level)).Returns([]);
+
+        var result = _monsterFactory.GenerateMonsters(level, false, rooms, _profile);
+
+        Assert.AreEqual(expected, result.Count);
+        Assert.IsTrue(result.Count <= rooms * 2);
+        Assert.IsTrue(result.Sum(m => 1.50m + m.Level * 1.40m) <= level * rooms * 3.5m);
+    }
+
+    [TestMethod]
+    public void GenerateMonsters_EliteCapReached_ContinuesSelectingEligibleLowThreatMonsters()
+    {
+        const int level = 7, rooms = 7;
+        var elite = CreateEliteMonster(1);
+        var low = CreateMonster("Goblin", 1, ThreatLevel.Low);
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(level)).Returns([low, elite]);
+        _skillDaoMock.Setup(d => d.GetUnassignedSkillsByMaxLevel(level)).Returns([]);
+        // Two candidates are initially eligible; select the elite first.
+        _randomProviderMock.Setup(r => r.Next(It.IsAny<int>())).Returns((int max) => max - 1);
+
+        var result = _monsterFactory.GenerateMonsters(level, false, rooms, _profile);
+
+        Assert.IsInstanceOfType<EliteMonster>(result.First());
+        Assert.AreEqual(1, result.OfType<EliteMonster>().Count());
+        Assert.IsTrue(result.Skip(1).Any());
+        Assert.IsTrue(result.Skip(1).All(m => m.ThreatLevel == ThreatLevel.Low));
+    }
+
+    [TestMethod]
+    public void GenerateMonsters_RejectedCandidates_DoNotConsumeNameNumbers()
+    {
+        var low = CreateMonster("Goblin", 1, ThreatLevel.Low);
+        var other = CreateMonster("Slime", 1, ThreatLevel.Low);
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(3)).Returns([low, other]);
+        _skillDaoMock.Setup(d => d.GetUnassignedSkillsByMaxLevel(3)).Returns([]);
+        _randomProviderMock.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
+
+        var result = _monsterFactory.GenerateMonsters(3, false, 2, _profile);
+
+        Assert.AreEqual(3, result.Count);
+        Assert.IsTrue(result[0].Name.StartsWith("Goblin I the "));
+        Assert.IsTrue(result[1].Name.StartsWith("Goblin II the "));
+        Assert.IsTrue(result[2].Name.StartsWith("Goblin III the "));
+        Assert.AreEqual(result.Count, result.Select(m => m.Name).Distinct().Count());
+        Assert.AreEqual("Goblin", low.Name);
+        Assert.AreEqual("Slime", other.Name);
+    }
+
+    [TestMethod]
+    public void GenerateMonsters_NoCandidateFitsInitialBudget_DoesNotRetrieveSkills()
+    {
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(7)).Returns([CreateEliteMonster(1)]);
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => _monsterFactory.GenerateMonsters(7, false, 1, _profile));
+
+        Assert.AreEqual("No monsters selected for combat", exception.Message);
+        _skillDaoMock.VerifyNoOtherCalls();
+        _skillAssignmentMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void GenerateMonsters_RoomCountOverflow_ThrowsBeforeSkillAssignment()
+    {
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(1)).Returns([CreateMonster("Goblin", 1, ThreatLevel.Low)]);
+
+        Assert.ThrowsException<OverflowException>(() => _monsterFactory.GenerateMonsters(1, false, int.MaxValue, _profile));
+        _skillDaoMock.VerifyNoOtherCalls();
+        _skillAssignmentMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void GenerateMonsters_SkillDaoFailure_PropagatesOriginalExceptionWithoutAssignment()
+    {
+        var error = new InvalidOperationException("Skill lookup failed.");
+        _monsterDaoMock.Setup(d => d.GetNonBossMonstersByMaxLevel(1)).Returns([CreateMonster("Goblin", 1, ThreatLevel.Low)]);
+        _skillDaoMock.Setup(d => d.GetUnassignedSkillsByMaxLevel(1)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _monsterFactory.GenerateMonsters(1, false, 1, _profile)));
+        _skillAssignmentMock.VerifyNoOtherCalls();
     }
 }

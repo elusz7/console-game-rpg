@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Factories;
+using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
@@ -142,7 +142,7 @@ public class CreateMerchantItemsTests
         // Arrange
         var templates = Enumerable
             .Range(1, availableCount)
-            .Select(i => CreateConsumable($"Potion {i}"))
+            .Select(i => CreateConsumable($"Potion {i}", (ConsumableType)((i - 1) % 3)))
             .ToArray<Item>();
 
         SetupAvailableItems(templates);
@@ -829,8 +829,8 @@ public class CreateMerchantItemsTests
         // Arrange
         SetupAvailableItems(
             CreateConsumable("Potion 1"),
-            CreateConsumable("Potion 2"),
-            CreateConsumable("Potion 3"),
+            CreateConsumable("Potion 2", ConsumableType.Resource),
+            CreateConsumable("Potion 3", ConsumableType.Durability),
             CreateConsumable("Potion 4"),
             CreateConsumable("Potion 5"));
 
@@ -846,7 +846,7 @@ public class CreateMerchantItemsTests
     [DataRow(ConsumableType.Health)]
     [DataRow(ConsumableType.Resource)]
     [DataRow(ConsumableType.Durability)]
-    public void CreateMerchantItems_Consumables_CanContainMultipleItemsOfSameConsumableType(
+    public void CreateMerchantItems_Consumables_SelectsOnlyOneItemPerConsumableType(
         ConsumableType consumableType)
     {
         // Arrange
@@ -865,15 +865,15 @@ public class CreateMerchantItemsTests
             .ToList();
 
         // Assert
-        Assert.AreEqual(3, items.Count);
-        Assert.AreEqual(3, consumables.Count);
+        Assert.AreEqual(1, items.Count);
+        Assert.AreEqual(1, consumables.Count);
 
         Assert.IsTrue(
             consumables.All(c =>
                 c.ConsumableType == consumableType));
 
         Assert.AreEqual(
-            3,
+            1,
             consumables.Select(c => c.Name).Distinct().Count());
     }
 
@@ -1449,8 +1449,8 @@ public class CreateMerchantItemsTests
 
             CreateConsumable("Health Potion", id: 12),
             CreateConsumable("Health Potion", id: 13),
-            CreateConsumable("Mana Potion", id: 14),
-            CreateConsumable("Repair Kit", id: 15),
+            CreateConsumable("Mana Potion", ConsumableType.Resource, id: 14),
+            CreateConsumable("Repair Kit", ConsumableType.Durability, id: 15),
             CreateConsumable("Greater Health Potion", id: 16),
 
             CreateValuable("Ruby", id: 17)
@@ -1750,16 +1750,16 @@ public class CreateMerchantItemsTests
                 c.Name == "Mana Potion"));
 
         _randomProviderMock.Verify(
-            r => r.Next(5),
-            Times.Once);
+            r => r.Next(2),
+            Times.Exactly(2));
 
         _randomProviderMock.Verify(
-            r => r.Next(4),
+            r => r.Next(1),
             Times.Once);
 
         _randomProviderMock.Verify(
             r => r.Next(3),
-            Times.Once);
+            Times.Never);
 
         _randomProviderMock.Verify(
             r => r.Next(0),
@@ -1848,5 +1848,65 @@ public class CreateMerchantItemsTests
             ItemType = nameof(ItemType.Valuable),
             IsCore = true
         };
+    }
+
+    [TestMethod]
+    [DataRow(ConsumableType.Health)]
+    [DataRow(ConsumableType.Resource)]
+    [DataRow(ConsumableType.Durability)]
+    public void CreateMerchantItems_ConsumableSlotCreatesFreshRuntimeItemOnEveryRefresh(ConsumableType type)
+    {
+        var template = CreateConsumable("Supply", type, requiredLevel: 5, id: 101);
+        template.Power = 1;
+        template.Value = 1m;
+        template.Durability = 1;
+        SetupAvailableItems(template);
+
+        var first = _factory.CreateMerchantItems(5).OfType<Consumable>().Single();
+        var second = _factory.CreateMerchantItems(5).OfType<Consumable>().Single();
+
+        Assert.AreNotSame(template, first);
+        Assert.AreNotSame(template, second);
+        Assert.AreNotSame(first, second);
+        Assert.AreEqual(type, first.ConsumableType);
+        Assert.AreEqual(type, second.ConsumableType);
+        Assert.AreEqual(0, first.Id);
+        Assert.AreEqual(0, second.Id);
+        Assert.IsFalse(first.IsCore);
+        Assert.IsFalse(second.IsCore);
+        Assert.IsTrue(first.Power > 1);
+        Assert.IsTrue(first.Value > 1m);
+        Assert.IsTrue(first.Durability > 1);
+
+        first.Power = 0;
+        first.Durability = 0;
+        Assert.IsTrue(second.Power > 1);
+        Assert.IsTrue(second.Durability > 1);
+        Assert.AreEqual(1, template.Power);
+        Assert.AreEqual(1, template.Durability);
+        Assert.AreEqual(101, template.Id);
+        Assert.IsTrue(template.IsCore);
+    }
+
+    [TestMethod]
+    public void CreateMerchantItems_OnlyHybridWeapons_FillsRemainingWeaponSlots()
+    {
+        SetupAvailableItems(CreateWeapon("Hybrid One", DamageType.Hybrid), CreateWeapon("Hybrid Two", DamageType.Hybrid), CreateWeapon("Hybrid Three", DamageType.Hybrid), CreateWeapon("Hybrid Four", DamageType.Hybrid));
+
+        var weapons = _factory.CreateMerchantItems(5).OfType<Weapon>().ToList();
+
+        Assert.AreEqual(3, weapons.Count);
+        Assert.IsTrue(weapons.All(w => w.DamageType == DamageType.Hybrid));
+        Assert.AreEqual(3, weapons.Select(w => w.Name).Distinct().Count());
+    }
+
+    [TestMethod]
+    public void CreateMerchantItems_DaoFailure_PropagatesOriginalException()
+    {
+        var error = new InvalidOperationException("Stock lookup failed.");
+        _itemDaoMock.Setup(d => d.GetItemsAvailableAtLevel(5)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.CreateMerchantItems(5)));
+        _randomProviderMock.VerifyNoOtherCalls();
     }
 }

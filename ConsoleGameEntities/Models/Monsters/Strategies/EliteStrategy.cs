@@ -1,33 +1,31 @@
-﻿using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Combat;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class EliteStrategy(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : DefaultStrategy(skillSelector)
+public class EliteStrategy(IMonsterSkillSelector skillSelector, IMonsterStrategy strategy) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterStrategy _strategy = Monster.GetStrategyFor(behavior, skillSelector);
+    private readonly IMonsterStrategy _strategy = strategy ?? throw new ArgumentNullException(nameof(strategy));
 
-   public override AttackResolutionResult ExecuteAttack(IMonster monster, IPlayer target)
+    public EliteStrategy(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : this(skillSelector, Monster.GetStrategyFor(behavior, skillSelector))
     {
+    }
+
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var monster = context.Caster;
+        var target = context.Target;
+
         ArgumentNullException.ThrowIfNull(monster);
         ArgumentNullException.ThrowIfNull(target);
-        
-        var ultimateSkill = SkillSelector.GetUltimateSkill(monster);
-        if (ultimateSkill is { IsReady: true })
-        {
-            var skillResult = ultimateSkill.Activate(monster, target);
-            
-            if (skillResult.AttackResults.Count != 1)
-                throw new InvalidOperationException(
-                    "Monster damage skills must produce exactly one attack result."); //this shouldn't ever throw because of all the target validation
-            
-            var attackAction = skillResult.AttackResults[0];
 
-            return attackAction with { SkillResult = skillResult };
-        }
+        var ultimateSkill = SkillSelector.GetUltimateSkill(monster, target);
 
-        return _strategy.ExecuteAttack(monster, target);
+        return ultimateSkill is { IsReady: true } ? 
+            ExecuteDamageSkill(ultimateSkill, monster, target) : 
+            _strategy.ExecuteAttack(context);
     }
 }

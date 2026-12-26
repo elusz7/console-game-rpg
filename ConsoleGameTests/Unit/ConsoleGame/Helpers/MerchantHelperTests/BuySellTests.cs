@@ -6,6 +6,7 @@ using ConsoleGame.Models;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -47,10 +48,10 @@ public class BuySellTests
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
             Inventory = new Inventory
             {
-                Id = 9, Gold = 100, Capacity = 100m,
-                Player = _player
+                Id = 9, Gold = 100m, Capacity = 100m
             }
         };
+        _player.Inventory.Player = _player;
 
         _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>()))
             .Returns(() => _stock.ToList());
@@ -67,7 +68,7 @@ public class BuySellTests
     }
 
     private static Weapon MakeWeapon(string name = "Test Sword", decimal value = 20m, decimal weight = 1m) =>
-        new() { Name = name, Value = value, Weight = weight, RequiredLevel = 5, AttackPower = 5 };
+        new() { Name = name, Value = value, Weight = weight, RequiredLevel = 5, AttackPower = 5, Durability = 10, DamageType = DamageType.Martial };
 
     private void Stock(Item item)
     {
@@ -107,9 +108,10 @@ public class BuySellTests
         ChooseService(1);
         Select(null);
         Meet();
-        Assert.AreEqual(100, _player.AvailableGold());
+        Assert.AreEqual(100m, _player.AvailableGold());
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
         Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
+        _itemFactory.Verify(f => f.TargetedStockRefresh(It.IsAny<Item>(), It.IsAny<int>()), Times.Never);
     }
 
     [TestMethod]
@@ -133,7 +135,7 @@ public class BuySellTests
         ChooseService(1);
         Select(item);
         Meet();
-        Assert.AreEqual(100 - item.GetBuyPrice(), _player.AvailableGold());
+        Assert.AreEqual(100m - item.GetBuyPrice(), _player.AvailableGold());
     }
 
     [TestMethod]
@@ -169,7 +171,7 @@ public class BuySellTests
         Meet();
         Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
-        Assert.AreEqual(100, _player.AvailableGold());
+        Assert.AreEqual(100m, _player.AvailableGold());
     }
 
     [TestMethod]
@@ -182,7 +184,7 @@ public class BuySellTests
         Select(item);
         Meet();
         Assert.IsTrue(HasMessage("issue with your purchase"));
-        Assert.AreEqual(100, _player.AvailableGold());
+        Assert.AreEqual(100m, _player.AvailableGold());
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
         Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
     }
@@ -203,7 +205,7 @@ public class BuySellTests
         ChooseService(2);
         Select(null);
         Meet();
-        Assert.AreEqual(100, _player.AvailableGold());
+        Assert.AreEqual(100m, _player.AvailableGold());
         Assert.IsTrue(_player.Inventory.Items.Contains(item));
     }
 
@@ -228,7 +230,7 @@ public class BuySellTests
         ChooseService(2);
         Select(item);
         Meet();
-        Assert.AreEqual(100 + item.GetSellPrice(), _player.AvailableGold());
+        Assert.AreEqual(100m + item.GetSellPrice(), _player.AvailableGold());
     }
 
     [TestMethod]
@@ -253,8 +255,108 @@ public class BuySellTests
         ChooseService(2);
         Select(unowned);
         Meet();
-        Assert.AreEqual(100, _player.AvailableGold());
+        Assert.AreEqual(100m, _player.AvailableGold());
         CollectionAssert.AreEqual(new List<Item> { owned }, _player.Inventory.Items);
         Assert.AreSame(_player.Inventory, owned.Inventory);
     }
+
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Meeting_Buy_FractionalPrice_RequiresFullRoundedPrice(bool exactBalance)
+    {
+        var item = MakeWeapon(value: 23.675m);
+        var price = item.GetBuyPrice();
+        Assert.AreEqual(23.68m, price);
+        _player.Inventory.Gold = exactBalance ? price : price - 0.01m;
+        Stock(item);
+        ChooseService(1);
+        Select(item);
+
+        Meet();
+
+        Assert.AreEqual(exactBalance ? 0m : 23.67m, _player.AvailableGold());
+        Assert.AreEqual(exactBalance, _player.Inventory.Items.Contains(item));
+        Assert.AreEqual(!exactBalance, _floor.GetMerchantItems().Contains(item));
+        _itemFactory.Verify(f => f.TargetedStockRefresh(item, _floor.Level), exactBalance ? Times.Once() : Times.Never());
+    }
+
+    [TestMethod]
+    public void Meeting_Buy_ConsumableCapacityReached_PreservesGoldAndStock()
+    {
+        _player.Inventory.Capacity = 10m;
+        for (var i = 0; i < 3; i++)
+            _player.Inventory.AddItem(new Consumable { Name = $"Health Potion {i}", ConsumableType = ConsumableType.Health, Durability = 1 });
+        var potion = new Consumable { Name = "Extra Health Potion", ConsumableType = ConsumableType.Health, Value = 5m, Durability = 1 };
+        Stock(potion);
+        ChooseService(1);
+        Select(potion);
+
+        Meet();
+
+        Assert.AreEqual(3, _player.Inventory.Items.Count);
+        Assert.AreEqual(100m, _player.AvailableGold());
+        Assert.IsTrue(_floor.GetMerchantItems().Contains(potion));
+        Assert.IsNull(potion.Inventory);
+        Assert.IsTrue(HasMessage("issue with your purchase"));
+        _itemFactory.Verify(f => f.TargetedStockRefresh(It.IsAny<Item>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void Meeting_Sell_EquippedWeapon_RejectsSaleAndPreservesRune()
+    {
+        var sword = MakeWeapon();
+        _player.Inventory.AddItem(sword);
+        _player.Equip(sword);
+        var rune = new WeaponRune { Id = 31, Name = "Fire Rune", Power = 2, Element = ElementType.Fire, Rarity = RarityLevel.Common, Duration = 3 };
+        _player.AddRune(rune, 1);
+        var stack = _player.Inventory.Runes.Single();
+        _player.EquipRune(sword, stack);
+        var attachment = sword.EquippedRune;
+        ChooseService(2);
+        Select(sword);
+
+        Meet();
+
+        Assert.AreEqual(100m, _player.AvailableGold());
+        Assert.AreSame(sword, _player.Equipment.Single());
+        Assert.AreSame(sword, _player.Inventory.Items.Single());
+        Assert.AreSame(attachment, sword.EquippedRune);
+        Assert.AreEqual(1, stack.Quantity);
+        Assert.AreSame(attachment, stack.EquippedRunes.Single());
+        Assert.IsTrue(HasMessage("Cannot sell an equipped item"));
+    }
+
+    [TestMethod]
+    public void Meeting_Sell_RunedWeapon_CreditsRuneInclusivePriceAndConsumesOnlySoldCopy()
+    {
+        var sold = MakeWeapon("Sold Sword", value: 20m);
+        var kept = MakeWeapon("Kept Sword");
+        _player.Inventory.AddItem(sold);
+        _player.Inventory.AddItem(kept);
+        var rune = new WeaponRune { Id = 32, Name = "Fire Rune", Power = 2, Element = ElementType.Fire, Rarity = RarityLevel.Common, Duration = 3 };
+        for (var i = 0; i < 3; i++)
+            _player.AddRune(rune, 2);
+        var stack = _player.Inventory.Runes.Single();
+        _player.EquipRune(sold, stack);
+        _player.EquipRune(kept, stack);
+        var keptAttachment = kept.EquippedRune;
+        // Durability 10/50 gives 43% resale; a tier-2 common rune adds 75% of 8 gold.
+        Assert.AreEqual(14.60m, sold.GetSellPrice());
+        ChooseService(2);
+        Select(sold);
+
+        Meet();
+
+        Assert.AreEqual(114.60m, _player.AvailableGold());
+        Assert.AreSame(kept, _player.Inventory.Items.Single());
+        Assert.IsNull(sold.Inventory);
+        Assert.IsNull(sold.EquippedRune);
+        Assert.AreEqual(2, stack.Quantity);
+        Assert.AreEqual(1, stack.GetNumberOfUnequippedCopies());
+        Assert.AreSame(keptAttachment, stack.EquippedRunes.Single());
+        Assert.AreSame(keptAttachment, kept.EquippedRune);
+        _itemFactory.Verify(f => f.TargetedStockRefresh(It.IsAny<Item>(), It.IsAny<int>()), Times.Never);
+    }
+
 }

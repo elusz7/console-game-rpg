@@ -10,8 +10,6 @@ namespace ConsoleGameEntities.Models.Items;
 
 public class Consumable(IRandomProvider random) : Item(random)
 {
-    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
-
     public Consumable() : this(new RandomProvider())
     {
     }
@@ -64,7 +62,7 @@ public class Consumable(IRandomProvider random) : Item(random)
         if (item.Durability <= 0)
             throw new ItemDurabilityException("Broken equipment cannot be repaired.");
 
-        if (item.Durability >= MaxDurability)
+        if (item.Durability >= MAX_DURABILITY)
             throw new ItemDurabilityException("This item is already at maximum durability.");
     }
 
@@ -108,7 +106,7 @@ public class Consumable(IRandomProvider random) : Item(random)
         var durabilityValue = Durability * 1.5M;
         var powerValue = Power * 1.8M;
 
-        var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
+        var variance = (decimal)(Random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue + powerValue) * variance;
 
@@ -122,9 +120,9 @@ public class Consumable(IRandomProvider random) : Item(random)
         Durability = 3;
         Power = ConsumableType switch
         {
-            ConsumableType.Health => _random.Next(RequiredLevel * 3, RequiredLevel * 5),
-            ConsumableType.Durability => _random.Next(RequiredLevel, RequiredLevel * 2),
-            ConsumableType.Resource => _random.Next(RequiredLevel * 2, RequiredLevel * 4),
+            ConsumableType.Health => Random.Next(RequiredLevel * 3, RequiredLevel * 5),
+            ConsumableType.Durability => Random.Next(RequiredLevel, RequiredLevel * 2),
+            ConsumableType.Resource => Random.Next(RequiredLevel * 2, RequiredLevel * 4),
             _ => RequiredLevel * 2, // fallback value
         };
     }
@@ -150,5 +148,17 @@ public class Consumable(IRandomProvider random) : Item(random)
             1M);
 
         return GoldCalculator.Round(Value * 0.60M * durabilityMultiplier);
+    }
+    
+    public override Consumable Clone()
+    {
+        var clone = new Consumable(Random);
+
+        CopyTo(clone);
+
+        clone.Power = Power;
+        clone.ConsumableType = ConsumableType;
+
+        return clone;
     }
 }

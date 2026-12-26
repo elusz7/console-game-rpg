@@ -7,6 +7,7 @@ using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
 
@@ -23,8 +24,11 @@ public class AdventureService(
     FloorProgressionService floorProgressionService,
     ILootService lootService,
     CampaignService campaignService,
-    CraftMenu craftMenu)
+    CraftMenu craftMenu,
+    IMonsterScalingProfileService monsterScalingProfileService,
+    ILogger<AdventureService> logger)
 {
+    private readonly ILogger<AdventureService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
@@ -34,6 +38,8 @@ public class AdventureService(
     private readonly EquipmentHelper _equipmentHelper = equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
     private readonly MerchantHelper _merchantHelper = merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
     private readonly CraftMenu _craftMenu = craftMenu ?? throw new ArgumentNullException(nameof(craftMenu));
+    private readonly IMonsterScalingProfileService _monsterScalingProfileService =
+        monsterScalingProfileService ?? throw new ArgumentNullException(nameof(monsterScalingProfileService));
 
     private readonly IFloorFactory _floorFactory = floorFactory ?? throw new ArgumentNullException(nameof(floorFactory));
 
@@ -59,6 +65,7 @@ public class AdventureService(
 
     private bool SetUp(bool isCampaign)
     {
+        _logger.LogDebug("Game session initialization requested. Campaign mode: {IsCampaign}", isCampaign);
         // Clear any previous session before starting a new one.
         _session = null;
         _hasRested = false;
@@ -75,16 +82,23 @@ public class AdventureService(
         _outputManager.Display();
 
         // Initialize the player before creating the game session.
-        Player player;
+        Player? player;
 
         try
         {
-            player = _playerHelper.InitializePlayer(isCampaign)
-                     ?? throw new InvalidOperationException("No player selected.");
+            player = _playerHelper.InitializePlayer(isCampaign);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Game session initialization failed during player initialization. Campaign mode: {IsCampaign}", isCampaign);
             _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            return false;
+        }
+
+        if (player == null)
+        {
+            _logger.LogDebug("Game session initialization stopped because no player was selected or available. Campaign mode: {IsCampaign}", isCampaign);
+            _outputManager.WriteLine("No player selected.", ConsoleColor.Red);
             return false;
         }
 
@@ -103,14 +117,19 @@ public class AdventureService(
             map = GetAdventureMapOption();
         }
 
+        var profile = _monsterScalingProfileService.CreateProfile(player);
+
         // Create the first floor.
-        var floor = _floorFactory.CreateFloor(player.Level, isCampaign, map == 2);
+        var floor = _floorFactory.CreateFloor(player.Level, isCampaign, map == 2, profile);
 
         // Place the player at the entrance.
         player.CurrentRoom = floor.GetEntrance();
 
         // Create the session after the player and floor are ready.
         _session = new GameSession(player, floor, isCampaign);
+
+        _logger.LogInformation("Game session initialized for player {PlayerName}. Player ID: {PlayerId}, Campaign mode: {IsCampaign}, Floor: {FloorLevel}, Player level: {PlayerLevel}, Random map: {RandomMap}",
+            player.Name, player.Id, isCampaign, floor.Level, player.Level, map == 2);
 
         return true;
     }
@@ -268,6 +287,7 @@ public class AdventureService(
                             {
                                 // Record that the player chose to end the session.
                                 Session.End(AdventureStatus.Quit);
+                                LogSessionEnd();
 
                                 _outputManager.WriteLine("\nThanks for playing!\n", ConsoleColor.Yellow);
                                 _campaignService.SaveIfCampaign(Session);
@@ -316,8 +336,6 @@ public class AdventureService(
 
     private void Move()
     {
-        PlayerDebugHelper.DumpPlayer(Session.Player);
-
         var room = Session.Player.CurrentRoom ?? throw new InvalidOperationException("Current room is null.");
 
         _mapManager.UpdateCurrentRoom(room);
@@ -375,6 +393,8 @@ public class AdventureService(
         }
         catch (TreasureException ex)
         {
+            _logger.LogWarning(ex, "Treasure collection failed for player {PlayerName}. Player ID: {PlayerId}, Floor: {FloorLevel}, Room: {RoomName}, Monster: {MonsterName}",
+                Session.Player.Name, Session.Player.Id, Session.CurrentFloor.Level, Session.Player.CurrentRoom?.Name, selection.Name);
             _outputManager.WriteLine($"\n{ex.Message}", ConsoleColor.Red);
         }
         finally
@@ -454,112 +474,116 @@ public class AdventureService(
     // Handles the console interaction for advancing to the next floor.
     // The actual gameplay state changes are delegated to FloorProgressionService.
     private bool TryAdvanceFloor()
-{
-    if (Session.Status != AdventureStatus.Running ||
-        Session.Player.CurrentHealth <= 0 ||
-        !Session.IsFloorCleared ||
-        !ReferenceEquals(
-            Session.Player.CurrentRoom,
-            Session.CurrentFloor.GetEntrance()))
     {
-        _outputManager.WriteLine(
-            "You cannot advance at this time.",
-            ConsoleColor.Red);
-
-        _outputManager.Display();
-
-        return false;
-    }
-
-    var completingCampaign =
-        Session is { IsCampaign: true, CurrentFloor.Level: >= 20 };
-
-    var uncollectedTreasures =
-        Session.CurrentFloor.Monsters.Count(monster =>
-            monster is { CurrentHealth: <= 0, TreasureLooted: false, Treasure: not null });
-
-    if (uncollectedTreasures > 0)
-    {
-        var action = completingCampaign
-            ? "complete the campaign"
-            : "advance to the next floor";
-
-        _outputManager.WriteLine(
-            $"\nUncollected treasures: {uncollectedTreasures}",
-            ConsoleColor.Yellow);
-
-        _outputManager.WriteLine(
-            "Outstanding boss gold and crafting ingredients " +
-            "will be collected automatically.",
-            ConsoleColor.Cyan);
-
-        _outputManager.WriteLine(
-            "Any remaining physical treasure will be left behind.",
-            ConsoleColor.Yellow);
-
-        _outputManager.Display();
-
-        if (!_inputManager.ConfirmAction(
-                $"Leave the remaining treasure behind and {action}?"))
+        if (Session.Status != AdventureStatus.Running ||
+            Session.Player.CurrentHealth <= 0 ||
+            !Session.IsFloorCleared ||
+            !ReferenceEquals(
+                Session.Player.CurrentRoom,
+                Session.CurrentFloor.GetEntrance()))
         {
             _outputManager.WriteLine(
-                "You may continue exploring the current floor.",
-                ConsoleColor.Cyan);
+                "You cannot advance at this time.",
+                ConsoleColor.Red);
 
             _outputManager.Display();
 
             return false;
         }
-    }
 
-    // Adventure mode allows the player to choose
-    // the map configuration for the next floor.
-    var generateRandomMap = false;
+        var completingCampaign =
+            Session is { IsCampaign: true, CurrentFloor.Level: >= 20 };
 
-    if (!Session.IsCampaign)
-    {
-        generateRandomMap =
-            GetAdventureMapOption() == 2;
-    }
+        var uncollectedTreasures =
+            Session.CurrentFloor.Monsters.Count(monster =>
+                monster is { CurrentHealth: <= 0, TreasureLooted: false, Treasure: not null });
 
-    _outputManager.WriteLine(
-        completingCampaign
-            ? "Completing campaign..."
-            : "Setting up next floor...",
-        ConsoleColor.DarkGray);
+        if (uncollectedTreasures > 0)
+        {
+            var action = completingCampaign
+                ? "complete the campaign"
+                : "advance to the next floor";
 
-    _outputManager.Display();
+            _outputManager.WriteLine(
+                $"\nUncollected treasures: {uncollectedTreasures}",
+                ConsoleColor.Yellow);
 
-    try
-    {
-        _floorProgressionService.AdvanceToNextFloor(Session, generateRandomMap);
-    }
-    catch (Exception ex) when (ex is InvalidOperationException or OverflowException or TreasureException)
-    {
-        DisplayAdvancementFailure(ex);
-        return false;
-    }
+            _outputManager.WriteLine(
+                "Outstanding boss gold and crafting ingredients " +
+                "will be collected automatically.",
+                ConsoleColor.Cyan);
 
-    DisplayPlayerActionItems();
+            _outputManager.WriteLine(
+                "Any remaining physical treasure will be left behind.",
+                ConsoleColor.Yellow);
 
-    if (Session.Status == AdventureStatus.Completed)
+            _outputManager.Display();
+
+            if (!_inputManager.ConfirmAction(
+                    $"Leave the remaining treasure behind and {action}?"))
+            {
+                _outputManager.WriteLine(
+                    "You may continue exploring the current floor.",
+                    ConsoleColor.Cyan);
+
+                _outputManager.Display();
+
+                return false;
+            }
+        }
+
+        // Adventure mode allows the player to choose
+        // the map configuration for the next floor.
+        var generateRandomMap = false;
+
+        if (!Session.IsCampaign)
+        {
+            generateRandomMap =
+                GetAdventureMapOption() == 2;
+        }
+
+        _outputManager.WriteLine(
+            completingCampaign
+                ? "Completing campaign..."
+                : "Setting up next floor...",
+            ConsoleColor.DarkGray);
+
+        _outputManager.Display();
+
+        try
+        {
+            _floorProgressionService.AdvanceToNextFloor(Session, generateRandomMap);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or OverflowException or TreasureException)
+        {
+            _logger.LogWarning(ex, "Floor advancement failed for player {PlayerName}. Player ID: {PlayerId}, Current floor: {FloorLevel}, Campaign mode: {IsCampaign}, Completing campaign: {CompletingCampaign}, Random map: {RandomMap}",
+                Session.Player.Name, Session.Player.Id, Session.CurrentFloor.Level, Session.IsCampaign, completingCampaign, generateRandomMap);
+            DisplayAdvancementFailure(ex);
+            return false;
+        }
+
+        DisplayPlayerActionItems();
+
+        if (Session.Status == AdventureStatus.Completed)
+            return true;
+
+        // Reset floor-specific state only after successful progression.
+        _hasRested = false;
+        _floorCompletionNotice = false;
+
+        _outputManager.WriteLine($"You have advanced to Floor {Session.CurrentFloor.Level}!", ConsoleColor.Green);
+        _outputManager.WriteLine("Press any key to continue...", ConsoleColor.DarkCyan);
+
+        _outputManager.Display();
+        _inputManager.ReadKey();
+
         return true;
+    }
 
-    // Reset floor-specific state only after successful progression.
-    _hasRested = false;
-    _floorCompletionNotice = false;
-
-    _outputManager.WriteLine($"You have advanced to Floor {Session.CurrentFloor.Level}!", ConsoleColor.Green);
-    _outputManager.WriteLine("Press any key to continue...", ConsoleColor.DarkCyan);
-
-    _outputManager.Display();
-    _inputManager.ReadKey();
-
-    return true;
-}
-    
     private void HandleCampaignCompletion()
     {
+        LogSessionEnd();
+
         _outputManager.WriteLine(
             "\nCongratulations!",
             ConsoleColor.Green);
@@ -628,9 +652,16 @@ public class AdventureService(
         Session.Player.ClearActionItems();
     }
     
+    private void LogSessionEnd()
+    {
+        _logger.LogInformation("Game session ended for player {PlayerName}. Player ID: {PlayerId}, Campaign mode: {IsCampaign}, Session status: {SessionStatus}, Floor: {FloorLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}",
+            Session.Player.Name, Session.Player.Id, Session.IsCampaign, Session.Status, Session.CurrentFloor.Level, Session.Player.Level, Session.Player.CurrentHealth);
+    }
+
     private void HandlePlayerDeath()
     {
         Session.End(AdventureStatus.PlayerDead);
+        LogSessionEnd();
 
         _outputManager.WriteLine(
             "You have died! Adventure is now over.",

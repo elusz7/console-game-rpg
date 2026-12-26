@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -571,183 +572,219 @@ public class MapFactoryTests
         Assert.AreEqual(5, result.Count);
         Assert.IsTrue(result.Any(r => r.Name == "Entrance"));
     }
-    
+
     [TestMethod]
-    public void GenerateMap_ProceduralMap_LogsGenerationParameters()
+    public void Constructor_NullRoomDao_ThrowsArgumentNullException()
     {
-        // Arrange
-        var entrance = new Room { Name = "Entrance", Id = 1 };
-        var hall = new Room { Name = "Hall", Id = 2 };
-        var rooms = new List<Room> { entrance, hall };
-
-        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        // Act
-        _mapFactory.GenerateMap(2, true, false);
-
-        // Assert
-        _loggerMock.Verify(logger => logger.Log(
-                LogLevel.Debug,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, type) =>
-                    state.ToString()!.Contains("Generating map for floor 2") &&
-                    state.ToString()!.Contains("Campaign: True") &&
-                    state.ToString()!.Contains("Random map: False") &&
-                    state.ToString()!.Contains("Procedural: True")),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Once);
+        Assert.AreEqual("roomDao", Assert.ThrowsException<ArgumentNullException>(() => new MapFactory(null!, new MapHelper(_randomProvider.Object), _loggerMock.Object)).ParamName);
     }
-    
+
     [TestMethod]
-    public void GenerateMap_ProceduralMap_LogsRoomLimit()
+    public void Constructor_NullMapHelper_ThrowsArgumentNullException()
     {
-        // Arrange
-        var rooms = new List<Room>
-        {
-            new Room { Name = "Entrance", Id = 1 },
-            new Room { Name = "Room A", Id = 2 },
-            new Room { Name = "Room B", Id = 3 },
-            new Room { Name = "Room C", Id = 4 },
-            new Room { Name = "Room D", Id = 5 },
-            new Room { Name = "Room E", Id = 6 }
-        };
-
-        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        // Act
-        _mapFactory.GenerateMap(1, true, false);
-
-        // Assert
-        _loggerMock.Verify(logger => logger.Log(
-                LogLevel.Debug,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, type) =>
-                    state.ToString()!.Contains("Generating procedural map for floor 1 with a room limit of 5.")),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Once);
+        Assert.AreEqual("mapHelper", Assert.ThrowsException<ArgumentNullException>(() => new MapFactory(_roomDaoMock.Object, null!, _loggerMock.Object)).ParamName);
     }
-    
+
     [TestMethod]
-    public void GenerateMap_ConfiguredMap_LogsRemovedRoomCount()
+    public void Constructor_NullLogger_ThrowsArgumentNullException()
     {
-        // Arrange
-        var entrance = new Room { Name = "Entrance", Id = 1 };
-        var hall = new Room { Name = "Hall", Id = 2 };
-        var chamber = new Room { Name = "Chamber", Id = 3 };
-        var storage = new Room { Name = "Storage", Id = 4 };
-
-        entrance.East = hall;
-        hall.West = entrance;
-
-        var rooms = new List<Room> { entrance, hall, chamber, storage };
-
-        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        // Act
-        var result = _mapFactory.GenerateMap(2, false, false);
-
-        // Assert
-        Assert.AreEqual(2, result.Count);
-        Assert.IsTrue(result.Any(r => r.Name == "Entrance"));
-        Assert.IsTrue(result.Any(r => r.Name == "Hall"));
-
-        _loggerMock.Verify(logger => logger.Log(
-                LogLevel.Debug,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, type) =>
-                    state.ToString()!.Contains("Removed 2 unconnected rooms from configured map for floor 2.")),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Once);
+        Assert.AreEqual("logger", Assert.ThrowsException<ArgumentNullException>(() => new MapFactory(_roomDaoMock.Object, new MapHelper(_randomProvider.Object), null!)).ParamName);
     }
-    
-    [TestMethod]
-    [DataRow(true, false, "procedural")]
-    [DataRow(false, true, "procedural")]
-    [DataRow(true, true, "procedural")]
-    [DataRow(false, false, "configured")]
-    public void GenerateMap_Success_LogsFinalRoomCount(bool campaign, bool randomMap, string expectedMapType)
-    {
-        // Arrange
-        var entrance = new Room { Name = "Entrance", Id = 1 };
-        var hall = new Room { Name = "Hall", Id = 2 };
 
-        entrance.East = hall;
-        hall.West = entrance;
-
-        var rooms = new List<Room> { entrance, hall };
-
-        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        // Act
-        var result = _mapFactory.GenerateMap(2, campaign, randomMap);
-
-        // Assert
-        Assert.AreEqual(2, result.Count);
-
-        var expectedMessage = $"Completed {expectedMapType} map generation for floor 2 with 2 rooms.";
-
-        _loggerMock.Verify(logger => logger.Log(
-                LogLevel.Debug,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, type) => state.ToString()!.Contains(expectedMessage)),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Once);
-    }
-    
-    [TestMethod]
-    [DataRow(true, false)]
-    [DataRow(false, true)]
-    [DataRow(false, false)]
-    public void GenerateMap_NoEntrance_DoesNotLogCompletion(bool campaign, bool randomMap)
-    {
-        // Arrange
-        var rooms = new List<Room>
-        {
-            new Room { Name = "Hall", Id = 1 },
-            new Room { Name = "Chamber", Id = 2 }
-        };
-
-        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(() => _mapFactory.GenerateMap(2, campaign, randomMap));
-
-        // Assert
-        Assert.AreEqual("Cannot generate a map without an entrance", exception.Message);
-
-        _loggerMock.Verify(logger => logger.Log(
-                LogLevel.Debug,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, type) => state.ToString()!.StartsWith("Completed")),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Never);
-    }
-    
     [TestMethod]
     [DataRow(0)]
     [DataRow(-1)]
     [DataRow(int.MinValue)]
-    public void GenerateMap_InvalidLevel_DoesNotLogGeneration(int level)
+    public void GenerateMap_InvalidLevel_DoesNotAccessDependencies(int level)
     {
-        // Act
-        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => _mapFactory.GenerateMap(level, true, false));
+        var helper = new Mock<IMapHelper>();
+        var factory = new MapFactory(_roomDaoMock.Object, helper.Object, _loggerMock.Object);
 
-        // Assert
-        Assert.AreEqual("level", exception.ParamName);
-
+        Assert.AreEqual("level", Assert.ThrowsException<ArgumentOutOfRangeException>(() => factory.GenerateMap(level, true, false)).ParamName);
         _roomDaoMock.Verify(d => d.GetAllRooms(), Times.Never);
+        helper.VerifyNoOtherCalls();
+    }
 
-        _loggerMock.Verify(logger => logger.Log(
-                It.IsAny<LogLevel>(),
-                It.IsAny<EventId>(),
-                It.IsAny<It.IsAnyType>(),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Never);
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    [DataRow(false, false)]
+    public void GenerateMap_EmptyTemplates_ThrowsWithoutCallingMapHelper(bool campaign, bool randomMap)
+    {
+        var helper = new Mock<IMapHelper>();
+        var factory = new MapFactory(_roomDaoMock.Object, helper.Object, _loggerMock.Object);
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(new List<Room>());
+
+        var error = Assert.ThrowsException<InvalidOperationException>(() => factory.GenerateMap(1, campaign, randomMap));
+        Assert.AreEqual("Cannot generate a map without an entrance", error.Message);
+        helper.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(false, false)]
+    public void GenerateMap_EntranceNameDifferentCase_RecognizesEntrance(bool campaign, bool randomMap)
+    {
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns([new Room { Id = 1, Name = "eNtRaNcE" }]);
+
+        var result = _mapFactory.GenerateMap(1, campaign, randomMap);
+
+        Assert.AreEqual("eNtRaNcE", result.Single().Name);
+    }
+
+    [TestMethod]
+    [DataRow(1, true, false, 5)]
+    [DataRow(1, false, true, 5)]
+    [DataRow(2, true, true, 8)]
+    [DataRow(10, true, false, 9)]
+    [DataRow(int.MaxValue, false, true, 9)]
+    public void GenerateMap_ProceduralMode_PassesCorrectLimitAndDisconnectedClones(int level, bool campaign, bool randomMap, int expectedLimit)
+    {
+        var helper = new Mock<IMapHelper>();
+        var factory = new MapFactory(_roomDaoMock.Object, helper.Object, _loggerMock.Object);
+        var entrance = new Room { Id = 1, Name = "Entrance" };
+        var templates = new List<Room> { entrance };
+        templates.AddRange(Enumerable.Range(2, 6).Select(id => new Room { Id = id, Name = $"Room {id}" }));
+        entrance.East = templates[1];
+        entrance.EastId = templates[1].Id;
+        templates[1].West = entrance;
+        templates[1].WestId = entrance.Id;
+        entrance.Monsters.Add(new Monster { Name = "Existing monster" });
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns(templates);
+
+        var generated = new List<Room>();
+        helper.Setup(h => h.CreateCampaignMap(expectedLimit, It.IsAny<Room>(), It.IsAny<List<Room>>()))
+            .Returns((int limit, Room root, List<Room> rooms) =>
+            {
+                Assert.AreEqual(7, rooms.Count);
+                Assert.AreSame(rooms.Single(r => r.Id == 1), root);
+                foreach (var room in rooms)
+                {
+                    Assert.AreNotSame(templates.Single(t => t.Id == room.Id), room);
+                    Assert.AreEqual(0, room.GetConnections().Count);
+                    Assert.AreEqual(0, room.Monsters.Count);
+                    Assert.IsNull(room.NorthId);
+                    Assert.IsNull(room.SouthId);
+                    Assert.IsNull(room.EastId);
+                    Assert.IsNull(room.WestId);
+                }
+                generated.Add(root);
+                return generated;
+            });
+
+        Assert.AreSame(generated, factory.GenerateMap(level, campaign, randomMap));
+        helper.Verify(h => h.CreateCampaignMap(expectedLimit, It.IsAny<Room>(), It.IsAny<List<Room>>()), Times.Once);
+        helper.Verify(h => h.FindUnconnectedRooms(It.IsAny<Room>(), It.IsAny<List<Room>>()), Times.Never);
+        Assert.AreSame(templates[1], entrance.East);
+        Assert.AreEqual(1, entrance.Monsters.Count);
+    }
+
+    [TestMethod]
+    public void GenerateMap_ConfiguredMode_DelegatesPruningWithClonedGraph()
+    {
+        var helper = new Mock<IMapHelper>();
+        var factory = new MapFactory(_roomDaoMock.Object, helper.Object, _loggerMock.Object);
+        var entrance = new Room { Id = 1, Name = "Entrance", EastId = 2 };
+        var hall = new Room { Id = 2, Name = "Hall", WestId = 1 };
+        var isolated = new Room { Id = 3, Name = "Isolated" };
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns([entrance, hall, isolated]);
+
+        helper.Setup(h => h.FindUnconnectedRooms(It.IsAny<Room>(), It.IsAny<List<Room>>()))
+            .Returns((Room root, List<Room> rooms) =>
+            {
+                Assert.AreNotSame(entrance, root);
+                Assert.AreSame(root, rooms.Single(r => r.Id == 1));
+                Assert.AreSame(rooms.Single(r => r.Id == 2), root.East);
+                Assert.AreSame(root, root.East!.West);
+                return [rooms.Single(r => r.Id == 3)];
+            });
+
+        var result = factory.GenerateMap(1, false, false);
+
+        CollectionAssert.AreEquivalent(new[] { 1, 2 }, result.Select(r => r.Id).ToArray());
+        helper.Verify(h => h.FindUnconnectedRooms(It.IsAny<Room>(), It.IsAny<List<Room>>()), Times.Once);
+        helper.Verify(h => h.CreateCampaignMap(It.IsAny<int>(), It.IsAny<Room>(), It.IsAny<List<Room>>()), Times.Never);
+        Assert.IsNull(entrance.East);
+        Assert.IsNull(hall.West);
+    }
+
+    [TestMethod]
+    public void GenerateMap_ConfiguredMode_ResolvesDetachedNavigationById()
+    {
+        var entrance = new Room { Id = 1, Name = "Entrance", North = new Room { Id = 2, Name = "Detached" } };
+        var hall = new Room { Id = 2, Name = "Hall", SouthId = 1 };
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns([entrance, hall]);
+
+        var result = _mapFactory.GenerateMap(1, false, false);
+        var root = result.Single(r => r.Id == 1);
+        var clonedHall = result.Single(r => r.Id == 2);
+
+        Assert.AreSame(clonedHall, root.North);
+        Assert.AreEqual(2, root.NorthId);
+        Assert.AreSame(root, clonedHall.South);
+        Assert.AreEqual(1, clonedHall.SouthId);
+    }
+
+    [TestMethod]
+    public void GenerateMap_ConfiguredMode_ReferenceConnectionTakesPriorityOverStaleId()
+    {
+        var entrance = new Room { Id = 1, Name = "Entrance", EastId = 3 };
+        var hall = new Room { Id = 2, Name = "Hall", West = entrance };
+        var unrelated = new Room { Id = 3, Name = "Unrelated" };
+        entrance.East = hall;
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns([entrance, hall, unrelated]);
+
+        var result = _mapFactory.GenerateMap(1, false, false);
+        var root = result.Single(r => r.Id == 1);
+
+        Assert.AreEqual(2, result.Count);
+        Assert.AreSame(result.Single(r => r.Id == 2), root.East);
+        Assert.AreEqual(2, root.EastId);
+        Assert.AreEqual(3, entrance.EastId);
+    }
+
+    [TestMethod]
+    public void GenerateMap_ConfiguredMode_UnresolvedConnectionsAreCleared()
+    {
+        var entrance = new Room { Id = 1, Name = "Entrance", NorthId = 99, East = new Room { Id = 98, Name = "External" } };
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns([entrance]);
+
+        var result = _mapFactory.GenerateMap(1, false, false).Single();
+
+        Assert.IsNull(result.North);
+        Assert.IsNull(result.NorthId);
+        Assert.IsNull(result.East);
+        Assert.IsNull(result.EastId);
+        Assert.AreEqual(99, entrance.NorthId);
+        Assert.IsNotNull(entrance.East);
+    }
+
+    [TestMethod]
+    public void GenerateMap_ConfiguredMode_UnsavedRoomsResolveByReference()
+    {
+        var entrance = new Room { Name = "Entrance" };
+        var hall = new Room { Name = "Hall", West = entrance };
+        entrance.East = hall;
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Returns([entrance, hall]);
+
+        var result = _mapFactory.GenerateMap(1, false, false);
+        var root = result.Single(r => r.Name == "Entrance");
+        var clonedHall = result.Single(r => r.Name == "Hall");
+
+        Assert.AreSame(clonedHall, root.East);
+        Assert.AreSame(root, clonedHall.West);
+        Assert.AreEqual(0, root.EastId);
+        Assert.AreEqual(0, clonedHall.WestId);
+    }
+
+    [TestMethod]
+    public void GenerateMap_RoomDaoThrows_PropagatesOriginalException()
+    {
+        var error = new InvalidOperationException("Room retrieval failed.");
+        _roomDaoMock.Setup(d => d.GetAllRooms()).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _mapFactory.GenerateMap(1, true, false)));
     }
 }

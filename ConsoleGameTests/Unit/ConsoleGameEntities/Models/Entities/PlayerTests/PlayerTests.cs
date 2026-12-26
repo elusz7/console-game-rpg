@@ -7,6 +7,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
+using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
@@ -15,10 +16,11 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Entities.PlayerTests;
 [TestClass]
 public class PlayerTests
 {
-    private static Player CreatePlayer()
+    private static Player CreatePlayer(ArchetypeType type = ArchetypeType.Martial, IRandomProvider? randomProvider = null)
     {
-        var player = new Player
+        var player = new Player(randomProvider ?? new RandomProvider())
         {
+            Level = 1,
             CurrentHealth = 100,
             MaxHealth = 100,
             DodgeChance = 0
@@ -27,7 +29,7 @@ public class PlayerTests
         var archetype = new Archetype(10)
         {
             Name = "Test",
-            ArchetypeType = ArchetypeType.Martial,
+            ArchetypeType = type,
             AttackMultiplier = 1.5m,
             MagicMultiplier = 1.2m,
             DefenseMultiplier = 1.0m,
@@ -47,7 +49,7 @@ public class PlayerTests
             Items = []
         };
 
-        player.Archetype = archetype;
+        player.Archetype = randomProvider is null ? archetype : archetype.Clone(randomProvider);
         player.Inventory = inventory;
         inventory.Player = player;
 
@@ -105,7 +107,8 @@ public class PlayerTests
             DefensePower = 10,
             Resistance = 10,
             AttackPower = 20,
-            DamageType = DamageType.Martial
+            DamageType = DamageType.Martial,
+            Affinity = ElementType.Nature
         };
     }
 
@@ -314,7 +317,7 @@ public class PlayerTests
     public void GetStat_SupportStatModifier_AppliesSpeedBonus()
     {
         var player = CreatePlayer();
-        player.Archetype.Speed = 0;
+        player.Archetype.Speed = 6M;
 
         var skill = CreateSupportSkill(StatType.Speed, SupportEffectType.Boost);
 
@@ -327,7 +330,7 @@ public class PlayerTests
 
         player.ActiveEffectManager.Register(effect);
 
-        Assert.AreEqual(5, player.GetStat(StatType.Speed));
+        Assert.AreEqual(11M, player.GetStat(StatType.Speed));
     }
 
     [TestMethod]
@@ -422,7 +425,7 @@ public class PlayerTests
     }
 
     [TestMethod]
-    public void Sell_Item_Sucess()
+    public void Sell_Item_Success()
     {
         var player = CreatePlayer();
         var valuable = CreateValuable();
@@ -450,7 +453,7 @@ public class PlayerTests
     }
 
     [TestMethod]
-    public void Buy_Item_Sucess()
+    public void Buy_Item_Success()
     {
         var player = CreatePlayer();
         var weapon = CreateWeapon();
@@ -490,10 +493,16 @@ public class PlayerTests
         player.Initialize();
 
         Assert.AreEqual(1, player.Level);
-        Assert.AreEqual((int)(archetype.HealthBase * 1.5), player.MaxHealth);
+        Assert.AreEqual(25, player.MaxHealth);
         Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
         Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
         Assert.IsNotNull(player.Inventory);
+        Assert.AreSame(player, player.Inventory.Player);
+        Assert.IsTrue(player.Inventory.Gold is >= 15M and <= 23M);
+        Assert.IsTrue(player.Inventory.Capacity is >= 15M and <= 25M);
+        Assert.AreEqual(0, player.Inventory.Items.Count);
+        Assert.AreEqual(0, player.Inventory.Runes.Count);
+        Assert.AreEqual(0, player.Inventory.Ingredients.Count);
     }
 
     [TestMethod]
@@ -508,7 +517,7 @@ public class PlayerTests
 
         player.RecoverResource(5);
 
-        Assert.IsTrue(player.Archetype.CurrentResource > oldResource);
+        Assert.AreEqual(5, player.Archetype.CurrentResource);
     }
 
     [TestMethod]
@@ -524,11 +533,11 @@ public class PlayerTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        Assert.AreEqual(18, player.GetStat(StatType.Defense));
+        Assert.AreEqual(18M, player.GetStat(StatType.Defense));
 
         player.Unequip(armor);
 
-        Assert.AreEqual(3, player.GetStat(StatType.Defense));
+        Assert.AreEqual(3M, player.GetStat(StatType.Defense));
         Assert.IsFalse(player.Equipment.Contains(armor));
         Assert.IsFalse(armor.IsEquipped());
     }
@@ -584,26 +593,35 @@ public class PlayerTests
     }
 
     [TestMethod]
-    public void LevelUp_ResetsCooldowns_DoesNotRemoveSkills()
+    public void LevelUp_PreservesCooldownsAndSkills()
     {
         // Arrange
         var player = CreatePlayer();
         var attackSkill = CreateSkill("Test Skill", TestSkillType.Martial);
         var supportSkill = CreateSupportSkill(StatType.Speed, SupportEffectType.Boost);
 
+        var ultimateSkill = (UltimateSkill)CreateSkill("Test Ultimate", TestSkillType.Ultimate);
+        ultimateSkill.ElapsedTime = 1;
+
         attackSkill.ElapsedTime = 3;
         supportSkill.ElapsedTime = 2;
 
         player.Archetype.Skills.Add(attackSkill);
         player.Archetype.Skills.Add(supportSkill);
+        player.Archetype.Skills.Add(ultimateSkill);
 
         // Act
         player.LevelUp();
 
         // Assert
-        Assert.AreEqual(2, player.Archetype.Skills.Count);
+        Assert.AreEqual(3, player.Archetype.Skills.Count);
         Assert.IsTrue(player.Archetype.Skills.Contains(attackSkill));
         Assert.IsTrue(player.Archetype.Skills.Contains(supportSkill));
+        Assert.IsTrue(player.Archetype.Skills.Contains(ultimateSkill));
+        Assert.AreEqual(3, attackSkill.ElapsedTime);
+        Assert.AreEqual(2, supportSkill.ElapsedTime);
+        Assert.AreEqual(1, ultimateSkill.ElapsedTime);
+        Assert.IsFalse(ultimateSkill.IsReady);
     }
 
     [TestMethod]
@@ -667,7 +685,7 @@ public class PlayerTests
         var originalCapacity = player.Inventory.Capacity;
         var originalAttackBonus = player.Archetype.AttackBonus;
 
-        Assert.ThrowsException<OverflowException>(() => player.LevelUp());
+        Assert.ThrowsException<OverflowException>(player.LevelUp);
 
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalMaxHealth, player.MaxHealth);
@@ -691,7 +709,7 @@ public class PlayerTests
         var originalCapacity = player.Inventory.Capacity;
         var originalAttackBonus = player.Archetype.AttackBonus;
 
-        Assert.ThrowsException<OverflowException>(() => player.LevelUp());
+        Assert.ThrowsException<OverflowException>(player.LevelUp);
 
         Assert.AreEqual(originalLevel, player.Level);
         Assert.AreEqual(originalMaxHealth, player.MaxHealth);
@@ -799,24 +817,26 @@ public class PlayerTests
         Assert.AreEqual(0, player.ActionItems.Count);
     }
     
+    public static IEnumerable<object[]> EffectiveDodgeChanceData =>
+    [
+        [0M, 0.01M],
+        [5M, 0.06M],
+        [10M, 0.11M],
+        [20M, 0.21M],
+        [30M, 0.31M],
+        [31M, 0.32M],
+        [32M, 0.33M],
+        [33M, 0.33M],
+        [100M, 0.33M],
+        [(decimal)int.MaxValue, 0.33M]
+    ];
+
     [DataTestMethod]
-    [DataRow(0, 0.01)]
-    [DataRow(5, 0.06)]
-    [DataRow(10, 0.11)]
-    [DataRow(20, 0.21)]
-    [DataRow(30, 0.31)]
-    [DataRow(31, 0.32)]
-    [DataRow(32, 0.33)]
-    [DataRow(33, 0.33)]
-    [DataRow(100, 0.33)]
-    [DataRow(int.MaxValue, 0.33)]
-    public void GetEffectiveDodgeChance_ReturnsExpectedChance(
-        int speed, double expected)
+    [DynamicData(nameof(EffectiveDodgeChanceData), DynamicDataSourceType.Property)]
+    public void GetEffectiveDodgeChance_ReturnsExpectedChance(decimal speed, decimal expected)
     {
         // Arrange
-        var archetype = CreateArchetype(
-            "Test Warrior", ArchetypeType.Martial);
-
+        var archetype = CreateArchetype("Test Warrior", ArchetypeType.Martial);
         archetype.Speed = speed;
 
         var player = new Player
@@ -828,7 +848,7 @@ public class PlayerTests
         var result = player.GetEffectiveDodgeChance();
 
         // Assert
-        Assert.AreEqual(expected, result, 0.000001);
+        Assert.AreEqual(expected, result, 0.000001M);
     }
     
     [TestMethod]
@@ -846,16 +866,16 @@ public class PlayerTests
         };
 
         Assert.AreEqual(
-            0.11, player.GetEffectiveDodgeChance(), 0.000001);
+            0.11M, player.GetEffectiveDodgeChance(), 0.000001M);
 
         // Act
         archetype.Speed = 20;
 
         // Assert
         Assert.AreEqual(
-            0.21, player.GetEffectiveDodgeChance(), 0.000001);
+            0.21M, player.GetEffectiveDodgeChance(), 0.000001M);
 
-        Assert.AreEqual(0.01, player.DodgeChance, 0.000001);
+        Assert.AreEqual(0.01M, player.DodgeChance, 0.000001M);
     }
     
     [TestMethod]
@@ -882,10 +902,10 @@ public class PlayerTests
         Assert.AreEqual(20, player.Level);
 
         Assert.AreEqual(
-            0.01, player.DodgeChance, 0.000001);
+            0.01M, player.DodgeChance, 0.000001M);
 
         Assert.IsTrue(
-            player.GetEffectiveDodgeChance() <= 0.33);
+            player.GetEffectiveDodgeChance() <= 0.33M);
     }
 
     [TestMethod]
@@ -898,7 +918,7 @@ public class PlayerTests
         var player = new Player
         {
             Archetype = archetype,
-            DodgeChance = 0.25
+            DodgeChance = 0.25M
         };
 
         // Act
@@ -906,6 +926,234 @@ public class PlayerTests
 
         // Assert
         Assert.AreEqual(
-            0.01, player.DodgeChance, 0.000001);
+            0.01M, player.DodgeChance, 0.000001M);
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial, DamageType.Martial)]
+    [DataRow(ArchetypeType.Martial, DamageType.Hybrid)]
+    [DataRow(ArchetypeType.Magical, DamageType.Magical)]
+    [DataRow(ArchetypeType.Magical, DamageType.Hybrid)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Martial)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Magical)]
+    [DataRow(ArchetypeType.Hybrid, DamageType.Hybrid)]
+    public void Equip_CompatibleWeaponDamageType_EquipsWeapon(ArchetypeType archetypeType, DamageType damageType)
+    {
+        var player = CreatePlayer(archetypeType);
+        var weapon = CreateWeapon();
+        weapon.DamageType = damageType;
+        player.Inventory.AddItem(weapon);
+
+        player.Equip(weapon);
+
+        Assert.AreSame(weapon, player.Equipment.OfType<Weapon>().Single());
+        Assert.IsTrue(weapon.IsEquipped());
+        Assert.AreSame(player.Inventory, weapon.Inventory);
+        Assert.IsTrue(player.ActionItems.Values.Any(a => a.Contains($"equipped {weapon.Name}")));
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial, DamageType.Martial, DamageType.Magical)]
+    [DataRow(ArchetypeType.Magical, DamageType.Magical, DamageType.Martial)]
+    public void Equip_IncompatibleReplacement_PreservesExistingWeapon(ArchetypeType archetypeType, DamageType existingDamageType, DamageType replacementDamageType)
+    {
+        var player = CreatePlayer(archetypeType);
+        var existing = CreateWeapon();
+        existing.DamageType = existingDamageType;
+        var replacement = CreateWeapon();
+        replacement.Id = 8;
+        replacement.Name = "Replacement";
+        replacement.DamageType = replacementDamageType;
+        player.Inventory.AddItem(existing);
+        player.Inventory.AddItem(replacement);
+        player.Equip(existing);
+        player.ClearActionItems();
+
+        Assert.ThrowsException<EquipmentException>(() => player.Equip(replacement));
+
+        Assert.AreSame(existing, player.Equipment.OfType<Weapon>().Single());
+        Assert.IsTrue(existing.IsEquipped());
+        Assert.IsFalse(replacement.IsEquipped());
+        Assert.IsTrue(player.Inventory.Items.Contains(replacement));
+        Assert.AreEqual(0, player.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void Equip_HybridArchetype_SwitchesBetweenDifferentWeaponDamageTypes()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        var martial = CreateWeapon();
+        martial.DamageType = DamageType.Martial;
+        var magical = CreateWeapon();
+        magical.Id = 8;
+        magical.DamageType = DamageType.Magical;
+        var hybrid = CreateWeapon();
+        hybrid.Id = 9;
+        hybrid.DamageType = DamageType.Hybrid;
+        player.Inventory.AddItem(martial);
+        player.Inventory.AddItem(magical);
+        player.Inventory.AddItem(hybrid);
+
+        player.Equip(martial);
+        player.Equip(magical);
+
+        Assert.IsFalse(martial.IsEquipped());
+        Assert.AreSame(magical, player.Equipment.OfType<Weapon>().Single());
+
+        player.Equip(hybrid);
+
+        Assert.IsFalse(magical.IsEquipped());
+        Assert.IsTrue(hybrid.IsEquipped());
+        Assert.AreSame(hybrid, player.Equipment.OfType<Weapon>().Single());
+        Assert.AreEqual(3, player.Inventory.Items.Count);
+    }
+
+    [TestMethod]
+    public void RebuildEquipment_RestoresOnlyEquippedInventoryItems()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        var weapon = CreateWeapon();
+        weapon.DamageType = DamageType.Hybrid;
+        var armor = CreateArmor();
+        var unequippedWeapon = CreateWeapon();
+        unequippedWeapon.Id = 8;
+        player.Inventory.AddItem(weapon);
+        player.Inventory.AddItem(armor);
+        player.Inventory.AddItem(unequippedWeapon);
+        weapon.Equip();
+        armor.Equip();
+
+        // Simulate rebuilding the runtime list from persisted equipment flags.
+        player.Equipment.Add(unequippedWeapon);
+
+        player.RebuildEquipment();
+        player.RebuildEquipment();
+
+        Assert.AreEqual(2, player.Equipment.Count);
+        Assert.IsTrue(player.Equipment.Contains(weapon));
+        Assert.IsTrue(player.Equipment.Contains(armor));
+        Assert.IsFalse(player.Equipment.Contains(unequippedWeapon));
+        Assert.IsTrue(weapon.IsEquipped());
+        Assert.IsTrue(armor.IsEquipped());
+        Assert.IsFalse(unequippedWeapon.IsEquipped());
+    }
+
+    [TestMethod]
+    public void GetStat_SupportStatModifier_ZeroBaseSpeed_DoesNotIncreaseSpeed()
+    {
+        var player = CreatePlayer();
+        player.Archetype.Speed = 0M;
+        var skill = CreateSupportSkill(StatType.Speed, SupportEffectType.Boost);
+        var effect = new ActiveEffect(ActiveEffectType.SupportStatModifier, new SupportSkillEffectKey(skill), power: 5M, duration: 3, sourceSkill: skill);
+        player.ActiveEffectManager.Register(effect);
+
+        Assert.AreEqual(0M, player.GetStat(StatType.Speed));
+    }
+
+    [TestMethod]
+    public void Initialize_InitializesRegularAndUltimateSkillsAndRefillsResource()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        var regular = CreateSkill("Basic", TestSkillType.Martial);
+        regular.ElapsedTime = 0;
+        var ultimate = (UltimateSkill)CreateSkill("Ultimate", TestSkillType.Ultimate);
+        ultimate.ElapsedTime = ultimate.Cooldown;
+        player.Archetype.Skills.Add(regular);
+        player.Archetype.Skills.Add(ultimate);
+        player.Archetype.UseResource(7);
+
+        player.Initialize();
+
+        Assert.AreEqual(1, player.Level);
+        Assert.AreEqual(25, player.MaxHealth);
+        Assert.AreEqual(25, player.CurrentHealth);
+        Assert.AreEqual(10, player.Archetype.CurrentResource);
+        Assert.AreEqual(regular.Cooldown + 1, regular.ElapsedTime);
+        Assert.IsFalse(regular.IsOnCooldown);
+        Assert.AreEqual(0, ultimate.ElapsedTime);
+        Assert.IsFalse(ultimate.IsReady);
+    }
+
+    [TestMethod]
+    public void LevelUp_HybridArchetype_AppliesOneLevelOfProgression()
+    {
+        var randomMock = new Mock<IRandomProvider>(MockBehavior.Strict);
+        randomMock.Setup(r => r.Next(8, 13)).Returns(10);
+        randomMock.Setup(r => r.Next(2, 11)).Returns(6);
+        var player = CreatePlayer(ArchetypeType.Hybrid, randomMock.Object);
+        player.CurrentHealth = 40;
+        player.Archetype.AttackBonus = 2M;
+        player.Archetype.MagicBonus = 3M;
+        player.Archetype.UseResource(5);
+
+        player.LevelUp();
+
+        Assert.AreEqual(2, player.Level);
+        Assert.AreEqual(106, player.MaxHealth);
+        Assert.AreEqual(106, player.CurrentHealth);
+        Assert.AreEqual(120M, player.Inventory.Gold);
+        Assert.AreEqual(41M, player.Inventory.Capacity);
+        Assert.AreEqual(3.5M, player.Archetype.AttackBonus);
+        Assert.AreEqual(4.2M, player.Archetype.MagicBonus);
+        Assert.AreEqual(1M, player.Archetype.DefenseBonus);
+        Assert.AreEqual(0.5M, player.Archetype.ResistanceBonus);
+        Assert.AreEqual(2M, player.Archetype.Speed);
+        Assert.AreEqual(13, player.Archetype.MaxResource);
+        Assert.AreEqual(13, player.Archetype.CurrentResource);
+        Assert.AreEqual(3, player.Archetype.RecoveryRate);
+        randomMock.Verify(r => r.Next(8, 13), Times.Once);
+        randomMock.Verify(r => r.Next(2, 11), Times.Once);
+    }
+
+    [TestMethod]
+    public void LevelUp_MultipleLevels_AccumulatesFractionalHybridGrowth()
+    {
+        var randomMock = new Mock<IRandomProvider>();
+        randomMock.Setup(r => r.Next(8, 13)).Returns(10);
+        randomMock.Setup(r => r.Next(2, 11)).Returns(6);
+        var player = CreatePlayer(ArchetypeType.Hybrid, randomMock.Object);
+        player.Archetype.ResourceMultiplier = 0.8M;
+        player.Archetype.RecoveryGrowth = 0.25M;
+
+        for (var level = 2; level <= 5; level++)
+            player.LevelUp();
+
+        Assert.AreEqual(5, player.Level);
+        Assert.AreEqual(124, player.MaxHealth);
+        Assert.AreEqual(124, player.CurrentHealth);
+        Assert.AreEqual(240M, player.Inventory.Gold);
+        Assert.AreEqual(55.4M, player.Inventory.Capacity);
+        Assert.AreEqual(6M, player.Archetype.AttackBonus);
+        Assert.AreEqual(4.8M, player.Archetype.MagicBonus);
+        Assert.AreEqual(4M, player.Archetype.DefenseBonus);
+        Assert.AreEqual(2M, player.Archetype.ResistanceBonus);
+        Assert.AreEqual(8M, player.Archetype.Speed);
+        Assert.AreEqual(13, player.Archetype.MaxResource);
+        Assert.AreEqual(13, player.Archetype.CurrentResource);
+        Assert.AreEqual(3, player.Archetype.RecoveryRate);
+    }
+
+    [TestMethod]
+    public void LevelUp_ArchetypeProgressionFails_PreservesPlayerStateAndEffects()
+    {
+        var player = CreatePlayer(ArchetypeType.Hybrid);
+        player.CurrentHealth = 55;
+        player.Archetype.UseResource(4);
+        player.Archetype.MagicMultiplier = -1M;
+        var effect = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Charred), power: 2M, duration: 3);
+        player.ActiveEffectManager.Register(effect);
+
+        Assert.ThrowsException<ArgumentOutOfRangeException>(player.LevelUp);
+
+        Assert.AreEqual(1, player.Level);
+        Assert.AreEqual(100, player.MaxHealth);
+        Assert.AreEqual(55, player.CurrentHealth);
+        Assert.AreEqual(100M, player.Inventory.Gold);
+        Assert.AreEqual(36.2M, player.Inventory.Capacity);
+        Assert.AreEqual(0M, player.Archetype.AttackBonus);
+        Assert.AreEqual(0M, player.Archetype.MagicBonus);
+        Assert.AreEqual(10, player.Archetype.MaxResource);
+        Assert.AreEqual(6, player.Archetype.CurrentResource);
+        Assert.AreSame(effect, player.ActiveEffectManager.ActiveEffects.Single());
     }
 }

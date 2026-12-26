@@ -11,8 +11,6 @@ namespace ConsoleGameEntities.Models.Items;
 
 public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchantable, ICursable
 {
-    private readonly IRandomProvider _random = random ?? throw new ArgumentNullException(nameof(random));
-
     public Weapon() : this(new RandomProvider())
     {
     }
@@ -49,7 +47,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
 
         double failureChance = Math.Min(0.02 * RequiredLevel, 0.6);
 
-        if (_random.NextDouble() < failureChance)
+        if (Random.NextDouble() < failureChance)
         {
             Inventory.Gold = newGold;
             throw new ItemEnchantmentException("Enchantment attempt failed.");
@@ -58,7 +56,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
         // Calculate the new stats without changing the weapon.
         var newLevel = checked(RequiredLevel + 1);
 
-        var newStatMax = _random.Next(
+        var newStatMax = Random.Next(
             checked(newLevel * 3),
             checked(newLevel * 6 + 1));
 
@@ -66,7 +64,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
             1,
             Math.Floor(newStatMax * 0.33));
 
-        var attackIncrease = _random.Next(newStatMin, newStatMax);
+        var attackIncrease = Random.Next(newStatMin, newStatMax);
 
         var newAttackPower = checked(AttackPower + attackIncrease);
 
@@ -106,12 +104,12 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     {
         var baseValue = (decimal)Math.Pow(requiredLevel, 1.15) * 1.5M;
 
-        var normalizedDurability = Durability / (decimal)MaxDurability * 5.5M;
+        var normalizedDurability = Durability / (decimal)MAX_DURABILITY * 5.5M;
         var durabilityValue = normalizedDurability * 1.5M;
 
         var attackValue = attackPower * 1.2M;
 
-        var variance = (decimal)(_random.NextDouble() * 0.2) + 0.9M;
+        var variance = (decimal)(Random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue + attackValue) * variance;
 
@@ -125,8 +123,8 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
         var minimum = checked(RequiredLevel * 6);
         var maximum = checked(RequiredLevel * 9);
 
-        AttackPower = _random.Next(minimum, maximum);
-        Durability = MaxDurability;
+        AttackPower = Random.Next(minimum, maximum);
+        Durability = MAX_DURABILITY;
     }
 
     public override void CalculateLevelByStats()
@@ -140,7 +138,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     {
         const decimal minimumResaleMultiplier = 0.35M;
         const decimal maximumResaleMultiplier = 0.75M;
-        const decimal referenceDurability = MaxDurability;
+        const decimal referenceDurability = MAX_DURABILITY;
 
         var durabilityRatio = Math.Clamp(
             Durability / referenceDurability,
@@ -172,7 +170,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
         if (EquippedRune == null)
             return false;
 
-        return EquippedRune.ApplyStatusEffect();
+        return EquippedRune.ApplyStatusEffect(Random.NextDouble());
     }
 
     public ElementalStatusEffectType GetEquippedRuneElementalStatusEffect()
@@ -246,4 +244,17 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     }
     
     public bool RuneEquipped() => EquippedRune is not null;
+    
+    public override Weapon Clone()
+    {
+        var clone = new Weapon(Random);
+
+        CopyTo(clone);
+
+        clone.AttackPower = AttackPower;
+        clone.DamageType = DamageType;
+        clone.Cursed = Cursed;
+
+        return clone;
+    }
 }

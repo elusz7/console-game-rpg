@@ -35,14 +35,16 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<int>("ArchetypeType")
                         .HasColumnType("int");
 
-                    b.Property<int>("AttackBonus")
-                        .HasColumnType("int");
+                    b.Property<decimal>("AttackBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
 
                     b.Property<decimal>("AttackMultiplier")
                         .HasColumnType("decimal(3,2)");
 
-                    b.Property<int>("DefenseBonus")
-                        .HasColumnType("int");
+                    b.Property<decimal>("DefenseBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
 
                     b.Property<decimal>("DefenseMultiplier")
                         .HasColumnType("decimal(3,2)");
@@ -57,8 +59,9 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<bool>("IsCore")
                         .HasColumnType("bit");
 
-                    b.Property<int>("MagicBonus")
-                        .HasColumnType("int");
+                    b.Property<decimal>("MagicBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
 
                     b.Property<decimal>("MagicMultiplier")
                         .HasColumnType("decimal(3,2)");
@@ -70,14 +73,16 @@ namespace ConsoleGameEntities.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("RecoveryGrowth")
-                        .HasColumnType("int");
+                    b.Property<decimal>("RecoveryGrowth")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
 
                     b.Property<int>("RecoveryRate")
                         .HasColumnType("int");
 
-                    b.Property<int>("ResistanceBonus")
-                        .HasColumnType("int");
+                    b.Property<decimal>("ResistanceBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
 
                     b.Property<decimal>("ResistanceMultiplier")
                         .HasColumnType("decimal(3,2)");
@@ -89,8 +94,9 @@ namespace ConsoleGameEntities.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("Speed")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Speed")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
 
                     b.Property<decimal>("SpeedMultiplier")
                         .HasColumnType("decimal(3,2)");
@@ -308,22 +314,10 @@ namespace ConsoleGameEntities.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int?>("Affinity")
-                        .HasColumnType("int");
-
-                    b.Property<int>("AggressionLevel")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("AttackElement")
-                        .HasColumnType("int");
-
-                    b.Property<int>("AttackPower")
+                    b.Property<int>("CreatureFamily")
                         .HasColumnType("int");
 
                     b.Property<int>("DamageType")
-                        .HasColumnType("int");
-
-                    b.Property<int>("DefensePower")
                         .HasColumnType("int");
 
                     b.Property<string>("Description")
@@ -331,16 +325,10 @@ namespace ConsoleGameEntities.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("Description");
 
-                    b.Property<int?>("ElementalPower")
-                        .HasColumnType("int");
-
                     b.Property<bool>("IsCore")
                         .HasColumnType("bit");
 
                     b.Property<int>("Level")
-                        .HasColumnType("int");
-
-                    b.Property<int>("MaxHealth")
                         .HasColumnType("int");
 
                     b.Property<string>("MonsterType")
@@ -348,23 +336,17 @@ namespace ConsoleGameEntities.Migrations
                         .HasMaxLength(13)
                         .HasColumnType("nvarchar(13)");
 
+                    b.Property<int>("Mythos")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<int?>("Resilience")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Resistance")
-                        .HasColumnType("int");
 
                     b.Property<int?>("RoomId")
                         .HasColumnType("int");
 
                     b.Property<int>("ThreatLevel")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("Vulnerability")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -580,6 +562,9 @@ namespace ConsoleGameEntities.Migrations
 
                     b.Property<bool>("IsCore")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("MinimumThreatLevel")
+                        .HasColumnType("int");
 
                     b.Property<int?>("MonsterId")
                         .HasColumnType("int");

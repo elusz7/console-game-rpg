@@ -994,38 +994,38 @@ calculations.
 
 ## Step 13 --- Improve Error Handling and Dependency Injection
 
-**Status: In progress**
+**Status: Complete**
 
 **Goal:** Make failures easier to diagnose and prevent silent
 application errors.
 
--   [ ] Review broad exception handling.
--   [ ] Catch expected domain exceptions at appropriate boundaries.
--   [ ] Log unexpected exceptions with useful context.
--   [ ] Replace `GetService()` with `GetRequiredService()` where
+-   [x] Review broad exception handling.
+-   [x] Catch expected domain exceptions at appropriate boundaries.
+-   [x] Log unexpected exceptions with useful context.
+-   [x] Replace `GetService()` with `GetRequiredService()` where
     appropriate.
--   [ ] Review dependency registration and service lifetimes.
--   [ ] Add clear database configuration validation.
--   [ ] Ensure errors never expose connection strings or credentials.
--   [ ] Add a top-level exception boundary.
+-   [x] Review dependency registration and service lifetimes.
+-   [x] Add clear database configuration validation.
+-   [x] Ensure errors never expose connection strings or credentials.
+-   [x] Add a top-level exception boundary.
 
 **Completion criteria:** Errors are handled intentionally, logged
 appropriately, and presented to players in a user-friendly way.
 
 ## Step 14 --- Introduce Structured Logging
 
-**Status: Not started**
+**Status: Complete**
 
 **Goal:** Replace scattered diagnostic output with consistent
 application logging.
 
--   [ ] Locate existing `Debug.WriteLine()` calls.
--   [ ] Replace diagnostic output with `ILogger<T>`.
--   [ ] Establish appropriate log levels.
--   [ ] Separate diagnostic logging from normal console gameplay output.
--   [ ] Add useful context to important operations.
--   [ ] Review sensitive information in logs.
--   [ ] Document logging configuration and output locations.
+-   [x] Locate existing `Debug.WriteLine()` calls.
+-   [x] Replace diagnostic output with `ILogger<T>`.
+-   [x] Establish appropriate log levels.
+-   [x] Separate diagnostic logging from normal console gameplay output.
+-   [x] Add useful context to important operations.
+-   [x] Review sensitive information in logs.
+-   [ ] Document logging configuration and output locations. — deferred to Step 17
 
 **Completion criteria:** Application diagnostics are consistent,
 configurable, and separate from player-facing messages.
@@ -1152,8 +1152,8 @@ tested, documented, and safe to integrate into master.
   6\. Equipment Architecture                        Complete --- tested, committed, and pushed
   7\. Damage and Death Handling                     Complete --- committed
   8\. Reusable Damage System                        Foundational work complete
-  9\. Integration and Rune/Ingredient Persistence   Not started
-  10--18                                            Not started
+  9\. Integration and Rune/Ingredient Persistence   Complete
+  10--14                                            Complete
 
 **Current position:** Step 9 --- Integrate Elemental Systems and
 Implement Persistent Rune and Ingredient Inventory.
@@ -1262,3 +1262,102 @@ Restore 7 → 8	13.30 G
 
 change so that recipe and crafting is introduced in level 5? 8? another NPC that will take ingredients and craft runes for you, instead of an open-ended menu??
 if runes changes, all change monster generation to only start having elemental properties at the same level
+
+CombatEnduranceStats
+I agree with Junie that this class has become too broad.
+
+It currently serves several distinct purposes:
+Current statistics architecture
+CombatEnduranceStats
+Shared mutable accumulator
+Combat outcomes
+
+
+Initiative and rounds
+
+
+Damage and DoT
+
+
+Health and resources
+
+
+Consumables and durability
+
+
+Equipment progression
+
+
+Merchant and gold economy
+
+
+Ingredient and rune progression
+
+
+
+
+ConsumersCombatEndurance
+
+
+CombatSurvival
+
+
+EncounterDifficulty
+
+
+BossProgression
+
+
+IngredientEconomy
+
+
+
+
+However, I would go a little further than Junie's proposed narrow DiagnosticCombatMetrics extraction when we eventually address this.
+
+IngredientEconomy also uses CombatEnduranceStats to record Adaptive rune progression, despite not simulating combat at all.
+
+That suggests we have at least three genuinely reusable statistical responsibilities.
+Potential future statistics architecture
+CombatEnduranceStats
+Campaign-specific aggregation and floor outcomes
+CombatMetrics
+RoundsDamageInitiativeSkillsRecovery
+
+EquipmentMetrics
+PurchasesEnchantmentsUpgradesMerchant activity
+
+RuneProgressionMetrics
+CraftingFusionTransmutationReplacement
+
+
+
+Potential direct consumersCombat metrics	Boss, Survival, Encounter, Endurance
+Equipment metrics	Benchmark and Adaptive merchant helpers
+Rune metrics	IngredientEconomy and Endurance
+
+
+This is a conceptual design, not a finalized class structure.
+
+The benefit would be that ManageAdaptiveRunes() would no longer need an entire combat endurance accumulator simply to record crafting operations.
+Why I would defer this
+This refactor would potentially affect a substantial number of files:
+Component	Potential impact
+DiagnosticCombatSimulator	High
+DiagnosticCombatDecisionHelper	High
+DiagnosticConsumableHelper	High
+DiagnosticRecoveryHelper	Medium
+DiagnosticMerchantHelper	Medium
+DiagnosticAdaptiveMerchantHelper	High
+DiagnosticRuneProgressionHelper	High
+CombatEnduranceStats	High
+CombatEnduranceReporter	High
+CombatEnduranceValidator	High
+IngredientEconomyStats	Medium
+CombatSurvivalDiagnostic	High
+EncounterDifficultyStats	High
+BossProgressionDiagnostic	High
+
+Considering we're currently trying to stabilize and balance the base game, this introduces unnecessary regression risk.
+
+Add this to the post-roadmap technical debt backlog. It is a worthwhile refactor, but there is no confirmed statistical defect caused by the current structure.

@@ -17,6 +17,7 @@ public interface ISkill
 
 
     int RequiredLevel { get; set; }
+    ThreatLevel? MinimumThreatLevel { get; set; }
     int Cost { get; set; }
     int Power { get; set; }
     int ElapsedTime { get; set; }

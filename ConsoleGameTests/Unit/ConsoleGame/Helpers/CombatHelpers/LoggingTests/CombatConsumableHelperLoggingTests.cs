@@ -2,6 +2,8 @@
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging;
@@ -14,7 +16,7 @@ namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CombatHelpers.LoggingTests;
 [TestClass]
 public class CombatConsumableHelperLoggingTests
 {
-    private const string PlayerName = "Equipment helper test player";
+    private const string PlayerName = "Combat consumable test player";
     private const string Evaluation = "Evaluated available consumables for player {PlayerName}. Available consumables: {ConsumableCount}";
     private const string Unavailable = "No consumables available for player {PlayerName}.";
     private const string Cancelled = "Player {PlayerName} cancelled consumable selection.";
@@ -25,8 +27,6 @@ public class CombatConsumableHelperLoggingTests
     private const string NoTargets = "No equipment available for durability consumable {ConsumableName} for player {PlayerName}.";
     private const string TargetCancelled = "Player {PlayerName} cancelled target selection for durability consumable {ConsumableName}.";
     private const string Restored = "Player {PlayerName} used durability consumable {ConsumableName} on item {ItemName}. Item ID: {ItemId}, Durability before: {DurabilityBefore}, Durability after: {DurabilityAfter}";
-    // Set this to the intended equipment durability cap if your domain uses a different value.
-    private const int MaxEquipmentDurability = 50;
 
     private readonly Mock<IInputManager> _input = new();
     private readonly Mock<IOutputManager> _output = new();
@@ -99,6 +99,7 @@ public class CombatConsumableHelperLoggingTests
         Assert.IsInstanceOfType(log.Exception, typeof(T));
         Assert.AreEqual(log.Exception.Message, log.Properties["Reason"]);
         AssertAbsent(Success);
+        AssertAbsent(Restored);
     }
 
     [TestMethod]
@@ -153,6 +154,10 @@ public class CombatConsumableHelperLoggingTests
         Assert.IsFalse(_helper.UseConsumable(player));
         AssertLog(LogLevel.Trace, Evaluation, ("ConsumableCount", 0));
         AssertLog(LogLevel.Debug, Unavailable);
+        AssertAbsent(Selected);
+        AssertAbsent(Success);
+        AssertAbsent(Failure);
+        CollectionAssert.AreEqual(new[] { Evaluation, Unavailable }, Logs().Select(l => l.Template).ToArray());
         _input.Verify(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>()), Times.Never);
     }
 
@@ -166,6 +171,8 @@ public class CombatConsumableHelperLoggingTests
         AssertLog(LogLevel.Trace, Cancelled);
         AssertAbsent(Selected);
         AssertAbsent(Success);
+        AssertAbsent(Failure);
+        CollectionAssert.AreEqual(new[] { Evaluation, Cancelled }, Logs().Select(l => l.Template).ToArray());
         Assert.AreEqual(2, potion.Durability);
     }
 
@@ -185,11 +192,12 @@ public class CombatConsumableHelperLoggingTests
         var player = NewPlayer();
         player.CurrentHealth = player.MaxHealth - 2;
         var before = player.CurrentHealth;
+        var resourceBefore = player.Archetype.CurrentResource;
         var potion = AddPotion(player, power: 5);
         Select(potion);
         Assert.IsTrue(_helper.UseConsumable(player));
         Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
-        AssertLog(LogLevel.Debug, Success, ("ConsumableName", potion.Name), ("ConsumablePower", 5), ("HealthBefore", before), ("HealthAfter", player.MaxHealth));
+        AssertLog(LogLevel.Debug, Success, ("ConsumableName", potion.Name), ("ConsumableType", ConsumableType.Health), ("ConsumablePower", 5), ("UsesBefore", 2), ("UsesAfter", 1), ("HealthBefore", before), ("HealthAfter", player.MaxHealth), ("ResourceBefore", resourceBefore), ("ResourceAfter", resourceBefore));
     }
 
     [TestMethod]
@@ -198,11 +206,12 @@ public class CombatConsumableHelperLoggingTests
         var player = NewPlayer();
         player.Archetype.UseResource(2);
         var before = player.Archetype.CurrentResource;
+        var healthBefore = player.CurrentHealth;
         var potion = AddPotion(player, ConsumableType.Resource, power: 5);
         Select(potion);
         Assert.IsTrue(_helper.UseConsumable(player));
         Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
-        AssertLog(LogLevel.Debug, Success, ("ConsumableType", ConsumableType.Resource), ("ConsumablePower", 5), ("ResourceBefore", before), ("ResourceAfter", player.Archetype.MaxResource));
+        AssertLog(LogLevel.Debug, Success, ("ConsumableName", potion.Name), ("ConsumableType", ConsumableType.Resource), ("ConsumablePower", 5), ("UsesBefore", 2), ("UsesAfter", 1), ("HealthBefore", healthBefore), ("HealthAfter", healthBefore), ("ResourceBefore", before), ("ResourceAfter", player.Archetype.MaxResource));
     }
 
     [TestMethod]
@@ -264,7 +273,9 @@ public class CombatConsumableHelperLoggingTests
         var potion = AddPotion(player, ConsumableType.Durability);
         AddPotion(player);
         var sword = AddWeapon(player);
-        AddWeapon(player, 12);
+        player.Inventory.AddItem(new Armor { Name = "Test Armor", RequiredLevel = 1, Durability = 12, ArmorType = ArmorType.Chest });
+        AddWeapon(player, 0);
+        AddWeapon(player, Item.MAX_DURABILITY);
         Select(potion, sword);
         Assert.IsTrue(_helper.UseConsumable(player));
         AssertLog(LogLevel.Trace, Targets, ("ConsumableName", potion.Name), ("TargetCount", 2));
@@ -275,11 +286,17 @@ public class CombatConsumableHelperLoggingTests
     {
         var player = NewPlayer();
         var potion = AddPotion(player, ConsumableType.Durability);
+        AddWeapon(player, 0);
+        AddWeapon(player, Item.MAX_DURABILITY);
+        AddPotion(player, ConsumableType.Health);
         Select(potion);
         Assert.IsFalse(_helper.UseConsumable(player));
-        AssertLog(LogLevel.Trace, Targets, ("TargetCount", 0));
+        AssertLog(LogLevel.Trace, Targets, ("ConsumableName", potion.Name), ("TargetCount", 0));
         AssertLog(LogLevel.Debug, NoTargets, ("ConsumableName", potion.Name));
         AssertAbsent(Success);
+        AssertAbsent(Restored);
+        AssertAbsent(Failure);
+        CollectionAssert.AreEqual(new[] { Evaluation, Selected, Targets, NoTargets }, Logs().Select(l => l.Template).ToArray());
         Assert.AreEqual(2, potion.Durability);
     }
 
@@ -294,6 +311,8 @@ public class CombatConsumableHelperLoggingTests
         AssertLog(LogLevel.Trace, TargetCancelled, ("ConsumableName", potion.Name));
         AssertAbsent(Restored);
         AssertAbsent(Success);
+        AssertAbsent(Failure);
+        CollectionAssert.AreEqual(new[] { Evaluation, Selected, Targets, TargetCancelled }, Logs().Select(l => l.Template).ToArray());
         Assert.AreEqual(10, sword.Durability);
         Assert.AreEqual(2, potion.Durability);
     }
@@ -316,12 +335,12 @@ public class CombatConsumableHelperLoggingTests
     {
         var player = NewPlayer();
         var potion = AddPotion(player, ConsumableType.Durability);
-        var sword = AddWeapon(player, MaxEquipmentDurability - 2);
+        var sword = AddWeapon(player, Item.MAX_DURABILITY - 2);
         Select(potion, sword);
         Assert.IsTrue(_helper.UseConsumable(player));
-        Assert.AreEqual(MaxEquipmentDurability, sword.Durability);
+        Assert.AreEqual(Item.MAX_DURABILITY, sword.Durability);
         Assert.AreEqual(1, potion.Durability);
-        AssertLog(LogLevel.Debug, Restored, ("ConsumableName", potion.Name), ("ItemName", sword.Name), ("ItemId", sword.Id), ("DurabilityBefore", MaxEquipmentDurability - 2), ("DurabilityAfter", MaxEquipmentDurability));
+        AssertLog(LogLevel.Debug, Restored, ("ConsumableName", potion.Name), ("ItemName", sword.Name), ("ItemId", sword.Id), ("DurabilityBefore", Item.MAX_DURABILITY - 2), ("DurabilityAfter", Item.MAX_DURABILITY));
     }
 
     [TestMethod]
@@ -333,7 +352,7 @@ public class CombatConsumableHelperLoggingTests
         Select(potion, sword);
         Assert.IsFalse(_helper.UseConsumable(player));
         AssertFailure<ItemDurabilityException>(potion);
-        AssertAbsent(Restored);
+        CollectionAssert.AreEqual(new[] { Evaluation, Selected, Targets, Failure }, Logs().Select(l => l.Template).ToArray());
         Assert.AreEqual(10, sword.Durability);
         Assert.AreEqual(0, potion.Durability);
     }
@@ -348,5 +367,65 @@ public class CombatConsumableHelperLoggingTests
         Assert.IsTrue(_helper.UseConsumable(player));
         CollectionAssert.AreEqual(new[] { Evaluation, Selected, Targets, Restored, Success }, Logs().Select(l => l.Template).ToArray());
         _output.Verify(x => x.Display(), Times.Once);
+    }
+
+    [TestMethod]
+    public void UseConsumable_HealthConsumableWithFrozenStatus_LogsReducedHealing()
+    {
+        var player = NewPlayer();
+        player.CurrentHealth = player.MaxHealth - 10;
+        var healthBefore = player.CurrentHealth;
+        var frozen = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 3, 3, sourceCaster: Mock.Of<ITargetable>());
+        player.ActiveEffectManager.Register(frozen);
+        var potion = AddPotion(player, power: 5);
+        Select(potion);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        Assert.AreEqual(healthBefore + 2, player.CurrentHealth);
+        AssertLog(LogLevel.Debug, Success, ("ConsumableName", potion.Name), ("ConsumableType", ConsumableType.Health), ("ConsumablePower", 5), ("HealthBefore", healthBefore), ("HealthAfter", healthBefore + 2), ("UsesBefore", 2), ("UsesAfter", 1));
+        AssertAbsent(Failure);
+    }
+
+    [TestMethod]
+    public void UseConsumable_HealthConsumableWithFullyPreventedHealing_LogsUnchangedHealth()
+    {
+        var player = NewPlayer();
+        player.CurrentHealth = player.MaxHealth - 10;
+        var healthBefore = player.CurrentHealth;
+        var frozen = new ActiveEffect(ActiveEffectType.ElementalStatus, new ElementalStatusEffectKey(ElementalStatusEffectType.Frozen), 7, 3, sourceCaster: Mock.Of<ITargetable>());
+        player.ActiveEffectManager.Register(frozen);
+        var potion = AddPotion(player, power: 5);
+        Select(potion);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        Assert.AreEqual(healthBefore, player.CurrentHealth);
+        Assert.AreEqual(1, potion.Durability);
+        AssertLog(LogLevel.Debug, Success, ("ConsumablePower", 5), ("HealthBefore", healthBefore), ("HealthAfter", healthBefore), ("UsesBefore", 2), ("UsesAfter", 1));
+        AssertAbsent(Failure);
+    }
+
+    [TestMethod]
+    public void UseConsumable_DurabilityConsumableLastUse_LogsRemainingUsesAndUnchangedPlayerStats()
+    {
+        var player = NewPlayer();
+        player.CurrentHealth = player.MaxHealth - 10;
+        player.Archetype.UseResource(2);
+        var healthBefore = player.CurrentHealth;
+        var resourceBefore = player.Archetype.CurrentResource;
+        var potion = AddPotion(player, ConsumableType.Durability, durability: 1);
+        var sword = AddWeapon(player);
+        sword.Id = 42;
+        Select(potion, sword);
+
+        Assert.IsTrue(_helper.UseConsumable(player));
+
+        AssertLog(LogLevel.Debug, Restored, ("ConsumableName", potion.Name), ("ItemName", sword.Name), ("ItemId", 42), ("DurabilityBefore", 10), ("DurabilityAfter", 15));
+        AssertLog(LogLevel.Debug, Success, ("ConsumableName", potion.Name), ("ConsumableType", ConsumableType.Durability), ("ConsumablePower", 5), ("UsesBefore", 1), ("UsesAfter", 0), ("HealthBefore", healthBefore), ("HealthAfter", healthBefore), ("ResourceBefore", resourceBefore), ("ResourceAfter", resourceBefore));
+        Assert.IsFalse(player.Inventory.Items.Contains(potion));
+        Assert.IsNull(potion.Inventory);
+        Assert.IsNull(potion.InventoryId);
+        AssertAbsent(Failure);
     }
 }

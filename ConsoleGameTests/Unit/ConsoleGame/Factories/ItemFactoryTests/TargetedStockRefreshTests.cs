@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Factories;
+using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
@@ -598,7 +598,7 @@ public class TargetedStockRefreshTests
     [DataRow(ConsumableType.Resource, ConsumableType.Durability)]
     [DataRow(ConsumableType.Durability, ConsumableType.Health)]
     [DataRow(ConsumableType.Durability, ConsumableType.Resource)]
-    public void TargetedStockRefresh_Consumable_CanReturnDifferentConsumableType(
+    public void TargetedStockRefresh_Consumable_DifferentTypeAlternative_FallsBackToOriginalType(
         ConsumableType purchasedConsumableType,
         ConsumableType replacementConsumableType)
     {
@@ -631,19 +631,19 @@ public class TargetedStockRefreshTests
         var replacement = (Consumable)result;
 
         Assert.AreEqual(
-            replacementConsumableType,
-            replacement.ConsumableType);
-
-        Assert.AreNotEqual(
             purchasedConsumableType,
             replacement.ConsumableType);
 
+        Assert.AreNotEqual(
+            replacementConsumableType,
+            replacement.ConsumableType);
+
         Assert.AreEqual(
-            alternativeTemplate.Name,
+            originalTemplate.Name,
             replacement.Name);
 
         Assert.AreNotSame(
-            alternativeTemplate,
+            originalTemplate,
             replacement);
 
         _randomProviderMock.Verify(
@@ -1438,5 +1438,50 @@ public class TargetedStockRefreshTests
         _randomProviderMock.Verify(
             r => r.Next(1),
             Times.Once);
+    }
+
+    [TestMethod]
+    [DataRow(ConsumableType.Health, ConsumableType.Resource)]
+    [DataRow(ConsumableType.Resource, ConsumableType.Durability)]
+    [DataRow(ConsumableType.Durability, ConsumableType.Health)]
+    public void TargetedStockRefresh_Consumable_NoMatchingType_ReturnsNull(ConsumableType soldType, ConsumableType availableType)
+    {
+        var sold = CreateConsumable(0, "Sold", soldType);
+        SetupAvailableItems(CreateConsumable(1, "Wrong type", availableType));
+
+        Assert.IsNull(_factory.TargetedStockRefresh(sold, 5));
+        _randomProviderMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(ConsumableType.Health)]
+    [DataRow(ConsumableType.Resource)]
+    [DataRow(ConsumableType.Durability)]
+    public void TargetedStockRefresh_Consumable_PrefersDifferentNameWithinMatchingType(ConsumableType type)
+    {
+        var sold = CreateConsumable(0, "Sold", type);
+        var alternative = CreateConsumable(2, "Alternative", type, 5);
+        SetupAvailableItems(CreateConsumable(1, "Sold", type), alternative);
+
+        var replacement = (Consumable)_factory.TargetedStockRefresh(sold, 5)!;
+
+        Assert.IsNotNull(replacement);
+        Assert.AreEqual("Alternative", replacement.Name);
+        Assert.AreEqual(type, replacement.ConsumableType);
+        Assert.AreNotSame(alternative, replacement);
+        Assert.AreEqual(0, replacement.Id);
+        Assert.IsFalse(replacement.IsCore);
+        Assert.IsTrue(replacement.Power > 0);
+    }
+
+    [TestMethod]
+    public void TargetedStockRefresh_DaoFailure_PropagatesOriginalExceptionWithoutRandomSelection()
+    {
+        var sold = CreateWeapon(0, "Sold", DamageType.Martial);
+        var error = new InvalidOperationException("Refresh lookup failed.");
+        _itemDaoMock.Setup(d => d.GetItemsAvailableAtLevel(5)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _factory.TargetedStockRefresh(sold, 5)));
+        _randomProviderMock.VerifyNoOtherCalls();
     }
 }

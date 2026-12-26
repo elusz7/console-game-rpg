@@ -6,6 +6,7 @@ using ConsoleGameEntities.Models.Skills;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Rune = ConsoleGameEntities.Models.Runes.Rune;
 
@@ -33,6 +34,7 @@ public static class ColorfulToStringHelper
     {
         ArchetypeType.Martial => ConsoleColor.Red,
         ArchetypeType.Magical => ConsoleColor.Blue,
+        ArchetypeType.Hybrid => ConsoleColor.Magenta,
         _ => ConsoleColor.White
     };
 
@@ -64,8 +66,10 @@ public static class ColorfulToStringHelper
 
     public static string ArchetypeToString(Archetype archetype)
     {
-        return
-            $"{archetype.Name} [Health: {archetype.HealthBase}, Attack: {archetype.AttackBonus}, Magic: {archetype.MagicBonus}, Defense: {archetype.DefenseBonus}, Resistance: {archetype.ResistanceBonus}, Speed: {archetype.Speed}]";
+        return $"{archetype.Name} ({archetype.ArchetypeType}) " +
+               $"[Health: {archetype.HealthBase}, Attack: {archetype.AttackBonus}, Magic: {archetype.MagicBonus}, " +
+               $"Defense: {archetype.DefenseBonus}, Resistance: {archetype.ResistanceBonus}, Speed: {archetype.Speed}, " +
+               $"{archetype.ResourceName}: {archetype.MaxResource}, Recovery: {archetype.RecoveryRate}]";
     }
 
     public static string SkillToString(Skill skill)
@@ -233,11 +237,39 @@ public static class ColorfulToStringHelper
     
     public static string RuneToString(InventoryRune ir, int availableQty = 0)
     {
+        return RuneToString(ir.Rune, ir.Tier, ir.Rune.Power, availableQty, "Power");
+    }
+
+    public static string RuneToString(EquippedRune equippedRune)
+    {
+        var rune = equippedRune.InventoryRune.Rune;
+        return RuneToString(rune, equippedRune.Tier, equippedRune.GetElementalPower(),
+            powerLabel: "Effective Power");
+    }
+
+    public static string RuneTableRow(InventoryRune ir)
+    {
+        var availableQty = ir.GetNumberOfUnequippedCopies();
+        return $"{ir.Rune.Name,-24} | {ir.Rune.Rarity,-10} | {ir.Tier,4} | {RuneTypeString(ir.Rune),-6} | {ir.Rune.Element,-9} | {RuneEffectivePower(ir.Rune, ir.Tier),15} | {availableQty,18}";
+    }
+
+    public static int RuneEffectivePower(Rune rune, int tier) => rune.Use(tier);
+
+    public static string RuneTypeString(Rune rune) => rune switch
+    {
+        WeaponRune => "Weapon",
+        ArmorRune => "Armor",
+        _ => rune.RuneType.Split("Rune")[0]
+    };
+
+    private static string RuneToString(Rune rune, int tier, int power, int availableQty = 0,
+        string powerLabel = "Effective Power")
+    {
         var sb = new StringBuilder();
-        sb.AppendLine($"[{ir.Rune.Name}] - {ir.Rune.RuneType.Split("Rune")[0]}");
+        sb.AppendLine($"[{rune.Name}] - {RuneTypeString(rune)}");
         if (availableQty > 0)
             sb.AppendLine($"({availableQty})");
-        sb.AppendLine($"\tRarity: {ir.Rune.Rarity} | Element: {ir.Rune.Element} | Tier: {ir.Tier} | Power: {ir.Rune.Power}");
+        sb.AppendLine($"\tRarity: {rune.Rarity} | Element: {rune.Element} | Tier: {tier} | {powerLabel}: {power}");
         return sb.ToString();
     }
     

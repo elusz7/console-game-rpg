@@ -6,453 +6,315 @@ using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
-using Microsoft.Extensions.Logging;
+using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
+using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services;
 
 [TestClass]
 public class CampaignServiceTests
 {
-    // Mock the DAO so tests can verify persistence without a database.
-    private readonly Mock<IPlayerDao> _playerDaoMock = new();
-
+    private readonly Mock<IPlayerDao> _playerDao = new();
     private readonly Mock<IItemFactory> _itemFactory = new();
-    private readonly Mock<IRandomProvider> _randomProvider = new();
-    private readonly Mock<ILogger<CampaignService>> _loggerMock = new();
+    private readonly Mock<IRandomProvider> _random = new();
+    private PlayerHelper _playerHelper = null!;
+    private CampaignService _service = null!;
 
-    // The service being tested.
-    private readonly CampaignService _service;
-
-    public CampaignServiceTests()
+    [TestInitialize]
+    public void Setup()
     {
-        // PlayerHelper is real because its SavePlayer method is not virtual.
-        // Its dependencies are mocked so the tests remain isolated.
-        var playerHelper = new PlayerHelper(
-            new Mock<IInputManager>().Object,
-            new Mock<IOutputManager>().Object,
-            _playerDaoMock.Object,
-            new Mock<IArchetypeDao>().Object, NullLogger<PlayerHelper>.Instance);
-
-        _service = new CampaignService(playerHelper, _loggerMock.Object);
+        // SavePlayer is not virtual; use the real helper with a mocked DAO.
+        _playerHelper = new PlayerHelper(new Mock<IInputManager>().Object, new Mock<IOutputManager>().Object, _playerDao.Object, new Mock<IArchetypeDao>().Object, NullLogger<PlayerHelper>.Instance);
+        _service = new CampaignService(_playerHelper, NullLogger<CampaignService>.Instance);
     }
 
-    // Creates an initialized player with the dependencies required by Initialize().
-    private static Player CreatePlayer()
+    private GameSession CreateSession(bool campaign = true, AdventureStatus status = AdventureStatus.Running)
     {
         var player = new Player
         {
-            Name = "Test Player",
-            Archetype = new Archetype
-            {
-                Name = "Warrior",
-                HealthBase = 10,
-                ArchetypeType = ModelEnums.ArchetypeType.Martial
-            }
+            Name = "Campaign Test Hero",
+            Archetype = new Archetype { Name = "Warrior", HealthBase = 10, ArchetypeType = ArchetypeType.Martial }
         };
-
-        // Initialize the player's health, inventory, and starting level.
         player.Initialize();
+        player.Id = 17;
+        player.Level = 5;
+        player.Inventory.Gold = 100.75m;
+        player.Inventory.AddItem(new Valuable { Id = 21, Name = "Ruby", RequiredLevel = 1, Weight = 1m, Value = 12m });
+        player.AddRune(new WeaponRune { Id = 31, Name = "Fire Rune", RuneType = "WeaponRune", Element = ElementType.Fire, Rarity = RarityLevel.Common, Power = 2, Duration = 3 }, 1);
+        player.AddIngredient(new Ingredient { Id = 41, Name = "Fire Essence", ComponentType = ComponentType.Essence, EssenceRarity = RarityLevel.Common }, 2);
 
-        return player;
+        var floor = new Floor(_itemFactory.Object, _random.Object)
+        {
+            Level = 5,
+            Rooms = [new Room("Entrance", "Test entrance")],
+            HasMetMerchant = true,
+            HasReceivedStarterPack = true
+        };
+        player.CurrentRoom = floor.GetEntrance();
+
+        var session = new GameSession(player, floor, campaign);
+        if (status != AdventureStatus.Running) session.End(status);
+        return session;
+    }
+
+    // Check the session and its authoritative in-memory objects, not DAO implementation details.
+    private static Action CaptureState(GameSession session)
+    {
+        var player = session.Player;
+        var floor = session.CurrentFloor;
+        var room = player.CurrentRoom;
+        var inventory = player.Inventory;
+        var archetype = player.Archetype;
+        var status = session.Status;
+        var campaign = session.IsCampaign;
+        var id = player.Id;
+        var name = player.Name;
+        var level = player.Level;
+        var health = player.CurrentHealth;
+        var maxHealth = player.MaxHealth;
+        var gold = inventory.Gold;
+        var capacity = inventory.Capacity;
+        var items = inventory.Items;
+        var runes = inventory.Runes;
+        var ingredients = inventory.Ingredients;
+        var itemContents = items.ToArray();
+        var runeContents = runes.ToArray();
+        var ingredientContents = ingredients.ToArray();
+        var runeQuantities = runes.Select(r => r.Quantity).ToArray();
+        var ingredientQuantities = ingredients.Select(i => i.Quantity).ToArray();
+        var hasMetMerchant = floor.HasMetMerchant;
+        var hasReceivedStarterPack = floor.HasReceivedStarterPack;
+
+        return () =>
+        {
+            Assert.AreSame(player, session.Player);
+            Assert.AreSame(floor, session.CurrentFloor);
+            Assert.AreSame(room, player.CurrentRoom);
+            Assert.AreSame(inventory, player.Inventory);
+            Assert.AreSame(archetype, player.Archetype);
+            Assert.AreEqual(status, session.Status);
+            Assert.AreEqual(campaign, session.IsCampaign);
+            Assert.AreEqual(id, player.Id);
+            Assert.AreEqual(name, player.Name);
+            Assert.AreEqual(level, player.Level);
+            Assert.AreEqual(health, player.CurrentHealth);
+            Assert.AreEqual(maxHealth, player.MaxHealth);
+            Assert.AreEqual(gold, inventory.Gold);
+            Assert.AreEqual(capacity, inventory.Capacity);
+            Assert.AreSame(items, inventory.Items);
+            Assert.AreSame(runes, inventory.Runes);
+            Assert.AreSame(ingredients, inventory.Ingredients);
+            CollectionAssert.AreEqual(itemContents, inventory.Items.ToArray());
+            CollectionAssert.AreEqual(runeContents, inventory.Runes.ToArray());
+            CollectionAssert.AreEqual(ingredientContents, inventory.Ingredients.ToArray());
+            CollectionAssert.AreEqual(runeQuantities, inventory.Runes.Select(r => r.Quantity).ToArray());
+            CollectionAssert.AreEqual(ingredientQuantities, inventory.Ingredients.Select(i => i.Quantity).ToArray());
+            Assert.AreEqual(hasMetMerchant, floor.HasMetMerchant);
+            Assert.AreEqual(hasReceivedStarterPack, floor.HasReceivedStarterPack);
+        };
+    }
+
+    private void VerifySave(GameSession session, int expectedCount)
+    {
+        _playerDao.Verify(d => d.SavePlayerState(It.Is<Player>(p => ReferenceEquals(p, session.Player))), Times.Exactly(expectedCount));
+        _playerDao.VerifyNoOtherCalls();
+    }
+
+    private void Execute(GameSession session, bool checkpoint)
+    {
+        if (checkpoint) _service.Checkpoint(session);
+        else _service.SaveIfCampaign(session);
     }
 
     [TestMethod]
-    public void SaveIfCampaign_CampaignQuit_SavesPlayer()
+    public void Constructor_NullPlayerHelper_ThrowsArgumentNullException()
     {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
-
-        session.End(AdventureStatus.Quit);
-
-        // Act
-        _service.SaveIfCampaign(session);
-
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
+        var error = Assert.ThrowsException<ArgumentNullException>(() => new CampaignService(null!, NullLogger<CampaignService>.Instance));
+        Assert.AreEqual("playerHelper", error.ParamName);
+        _playerDao.VerifyNoOtherCalls();
     }
 
     [TestMethod]
-    public void SaveIfCampaign_CampaignPlayerDies_SavesPlayer()
+    public void Constructor_NullLogger_ThrowsArgumentNullException()
     {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
-
-        session.End(AdventureStatus.PlayerDead);
-
-        // Act
-        _service.SaveIfCampaign(session);
-
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void SaveIfCampaign_AdventureQuit_DoesNotSavePlayer()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, false);
-
-        // Indicate that the player chose to quit the adventure.
-        session.End(AdventureStatus.Quit);
-
-        // Act
-        _service.SaveIfCampaign(session);
-
-        // Assert
-        // A regular adventure should not access the persistence layer.
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
-    }
-
-    [TestMethod]
-    public void SaveIfCampaign_AdventurePlayerDies_DoesNotSavePlayer()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, false);
-
-        // Indicate that the player died during the adventure.
-        session.End(AdventureStatus.PlayerDead);
-
-        // Act
-        _service.SaveIfCampaign(session);
-
-        // Assert
-        // A regular adventure should never trigger a database operation.
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
-    }
-
-    [TestMethod]
-    public void SaveIfCampaign_ActiveCampaign_DoesNotSavePlayer()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
-
-        // Act: the campaign has not ended.
-        _service.SaveIfCampaign(session);
-
-        // Assert: no persistence operations should occur.
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
-    }
-
-
-    // --------------------------------------------------
-    // Checkpoint tests
-    // --------------------------------------------------
-
-    [TestMethod]
-    public void Checkpoint_ActiveCampaign_SavesPlayer()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
-
-        // Act
-        _service.Checkpoint(session);
-
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void Checkpoint_ActiveAdventure_DoesNotSavePlayer()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, false);
-
-        // Act
-        _service.Checkpoint(session);
-
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
-    }
-
-    [TestMethod]
-    public void Checkpoint_QuitCampaign_DoesNotSavePlayer()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
-
-        session.End(AdventureStatus.Quit);
-
-        // Act
-        _service.Checkpoint(session);
-
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
-    }
-
-    [TestMethod]
-    public void Checkpoint_PlayerDead_DoesNotSavePlayer()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
-
-        session.End(AdventureStatus.PlayerDead);
-
-        // Act
-        _service.Checkpoint(session);
-
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
-    }
-
-    [TestMethod]
-    public void Checkpoint_NullSession_ThrowsArgumentNullException()
-    {
-        // Act & Assert
-        Assert.ThrowsException<ArgumentNullException>(() => _service.Checkpoint(null!));
-
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
+        var error = Assert.ThrowsException<ArgumentNullException>(() => new CampaignService(_playerHelper, null!));
+        Assert.AreEqual("logger", error.ParamName);
+        _playerDao.VerifyNoOtherCalls();
     }
 
     [TestMethod]
     public void SaveIfCampaign_NullSession_ThrowsArgumentNullException()
     {
-        // Act
-        Assert.ThrowsException<ArgumentNullException>(() => _service.SaveIfCampaign(null!));
-
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never);
+        var error = Assert.ThrowsException<ArgumentNullException>(() => _service.SaveIfCampaign(null!));
+        Assert.AreEqual("session", error.ParamName);
+        _playerDao.VerifyNoOtherCalls();
     }
 
     [TestMethod]
-    public void SaveIfCampaign_CompletedCampaign_SavesPlayer()
+    public void Checkpoint_NullSession_ThrowsArgumentNullException()
     {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
+        var error = Assert.ThrowsException<ArgumentNullException>(() => _service.Checkpoint(null!));
+        Assert.AreEqual("session", error.ParamName);
+        _playerDao.VerifyNoOtherCalls();
+    }
 
-        session.End(AdventureStatus.Completed);
+    [DataTestMethod]
+    [DataRow(false, AdventureStatus.Running, 0)]
+    [DataRow(false, AdventureStatus.Quit, 0)]
+    [DataRow(false, AdventureStatus.PlayerDead, 0)]
+    [DataRow(false, AdventureStatus.Completed, 0)]
+    [DataRow(true, AdventureStatus.Running, 0)]
+    [DataRow(true, AdventureStatus.Quit, 1)]
+    [DataRow(true, AdventureStatus.PlayerDead, 1)]
+    [DataRow(true, AdventureStatus.Completed, 1)]
+    public void SaveIfCampaign_SessionModeAndStatus_SavesOnlyTerminalCampaigns(bool campaign, AdventureStatus status, int expectedCount)
+    {
+        var session = CreateSession(campaign, status);
+        var assertUnchanged = CaptureState(session);
 
-        // Act
         _service.SaveIfCampaign(session);
 
-        // Assert
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
+        VerifySave(session, expectedCount);
+        assertUnchanged();
+    }
 
-        Assert.AreEqual(AdventureStatus.Completed, session.Status);
+    [DataTestMethod]
+    [DataRow(false, AdventureStatus.Running, 0)]
+    [DataRow(false, AdventureStatus.Quit, 0)]
+    [DataRow(false, AdventureStatus.PlayerDead, 0)]
+    [DataRow(false, AdventureStatus.Completed, 0)]
+    [DataRow(true, AdventureStatus.Running, 1)]
+    [DataRow(true, AdventureStatus.Quit, 0)]
+    [DataRow(true, AdventureStatus.PlayerDead, 0)]
+    [DataRow(true, AdventureStatus.Completed, 0)]
+    public void Checkpoint_SessionModeAndStatus_SavesOnlyActiveCampaigns(bool campaign, AdventureStatus status, int expectedCount)
+    {
+        var session = CreateSession(campaign, status);
+        var assertUnchanged = CaptureState(session);
+
+        _service.Checkpoint(session);
+
+        VerifySave(session, expectedCount);
+        assertUnchanged();
+    }
+
+    [DataTestMethod]
+    [DataRow(false, AdventureStatus.Quit)]
+    [DataRow(false, AdventureStatus.PlayerDead)]
+    [DataRow(false, AdventureStatus.Completed)]
+    [DataRow(true, AdventureStatus.Running)]
+    public void PersistenceFailure_PropagatesOriginalExceptionWithoutRetryOrStateChange(bool checkpoint, AdventureStatus status)
+    {
+        var session = CreateSession(true, status);
+        var assertUnchanged = CaptureState(session);
+        var error = new InvalidOperationException("Simulated persistence failure.");
+        _playerDao.Setup(d => d.SavePlayerState(session.Player)).Throws(error);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() => Execute(session, checkpoint));
+
+        Assert.AreSame(error, actual);
+        VerifySave(session, 1);
+        assertUnchanged();
+    }
+
+    [DataTestMethod]
+    [DataRow(false, AdventureStatus.Quit)]
+    [DataRow(false, AdventureStatus.PlayerDead)]
+    [DataRow(false, AdventureStatus.Completed)]
+    [DataRow(true, AdventureStatus.Running)]
+    public void PersistenceFailureThenExplicitRetry_SavesSamePlayerAndPreservesSession(bool checkpoint, AdventureStatus status)
+    {
+        var session = CreateSession(true, status);
+        var assertUnchanged = CaptureState(session);
+        var error = new InvalidOperationException("Transient persistence failure.");
+        var attempts = 0;
+        _playerDao.Setup(d => d.SavePlayerState(session.Player)).Callback(() =>
+        {
+            if (++attempts == 1) throw error;
+        });
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => Execute(session, checkpoint)));
+        VerifySave(session, 1);
+        assertUnchanged();
+
+        Execute(session, checkpoint);
+
+        VerifySave(session, 2);
+        Assert.AreEqual(2, attempts);
+        assertUnchanged();
     }
 
     [TestMethod]
-    public void SaveIfCampaign_SaveThrows_PropagatesException()
+    public void SaveIfCampaign_DefeatedPlayer_PersistsActualZeroHealthPlayer()
     {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
+        var session = CreateSession(true, AdventureStatus.PlayerDead);
+        session.Player.CurrentHealth = 0;
+        _playerDao.Setup(d => d.SavePlayerState(session.Player)).Callback(() =>
+        {
+            Assert.AreEqual(0, session.Player.CurrentHealth);
+            Assert.AreEqual(AdventureStatus.PlayerDead, session.Status);
+        });
 
-        session.End(AdventureStatus.Quit);
+        _service.SaveIfCampaign(session);
 
-        _playerDaoMock
-            .Setup(dao => dao.SavePlayerState(player))
-            .Throws(new InvalidOperationException(
-                "Simulated database save failure."));
-
-        // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(() => _service.SaveIfCampaign(session));
-
-        // Assert
-        StringAssert.Contains(
-            exception.Message,
-            "Simulated database save failure");
-
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
-
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        VerifySave(session, 1);
+        Assert.AreEqual(0, session.Player.CurrentHealth);
     }
 
     [TestMethod]
-    public void Checkpoint_SaveThrows_PropagatesException()
+    public void Checkpoint_RepeatedCalls_PersistLatestPlayerStateEachTime()
     {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
+        var session = CreateSession();
+        var saved = new List<(int Level, decimal Gold)>();
+        _playerDao.Setup(d => d.SavePlayerState(session.Player)).Callback((Player p) => saved.Add((p.Level, p.Inventory.Gold)));
 
-        _playerDaoMock
-            .Setup(dao => dao.SavePlayerState(player))
-            .Throws(new InvalidOperationException(
-                "Simulated checkpoint failure."));
+        _service.Checkpoint(session);
+        session.Player.Level = 6;
+        session.Player.Inventory.Gold = 250.50m;
+        _service.Checkpoint(session);
 
-        // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(() => _service.Checkpoint(session));
+        VerifySave(session, 2);
+        CollectionAssert.AreEqual(new[] { (5, 100.75m), (6, 250.50m) }, saved.ToArray());
+    }
 
-        // Assert
-        StringAssert.Contains(
-            exception.Message,
-            "Simulated checkpoint failure");
+    [DataTestMethod]
+    [DataRow(AdventureStatus.Quit)]
+    [DataRow(AdventureStatus.PlayerDead)]
+    [DataRow(AdventureStatus.Completed)]
+    public void CampaignLifecycle_CheckpointThenEnd_SavesOnlyAtAppropriateStages(AdventureStatus status)
+    {
+        var session = CreateSession();
+        var savedStatuses = new List<AdventureStatus>();
+        _playerDao.Setup(d => d.SavePlayerState(session.Player)).Callback(() => savedStatuses.Add(session.Status));
 
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
+        _service.SaveIfCampaign(session); // Running: skip terminal save.
+        _service.Checkpoint(session); // Running: save.
+        session.End(status);
+        _service.Checkpoint(session); // Terminal: skip checkpoint.
+        _service.SaveIfCampaign(session); // Terminal: save.
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        VerifySave(session, 2);
+        CollectionAssert.AreEqual(new[] { AdventureStatus.Running, status }, savedStatuses.ToArray());
+        Assert.AreEqual(status, session.Status);
     }
 
     [TestMethod]
-    public void SaveIfCampaign_SaveThrows_PreservesSessionAndInventory()
+    public void Checkpoint_DifferentSessions_PersistEachOwnPlayer()
     {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
+        var first = CreateSession();
+        var second = CreateSession();
+        second.Player.Id = 18;
+        second.Player.Name = "Other Hero";
 
-        session.End(AdventureStatus.Quit);
+        _service.Checkpoint(first);
+        _service.Checkpoint(second);
 
-        player.Inventory.Gold = 250;
-
-        var originalPlayer = session.Player;
-        var originalInventory = player.Inventory;
-        var originalFloor = session.CurrentFloor;
-        var originalRoom = player.CurrentRoom;
-        var originalStatus = session.Status;
-        var originalLevel = player.Level;
-        var originalHealth = player.CurrentHealth;
-        var originalMaxHealth = player.MaxHealth;
-        var originalGold = player.Inventory.Gold;
-        var originalCapacity = player.Inventory.Capacity;
-
-        var originalItems = player.Inventory.Items;
-        var originalRunes = player.Inventory.Runes;
-        var originalIngredients = player.Inventory.Ingredients;
-
-        _playerDaoMock
-            .Setup(dao => dao.SavePlayerState(player))
-            .Throws(new InvalidOperationException(
-                "Simulated database failure."));
-
-        // Act
-        Assert.ThrowsException<InvalidOperationException>(() => _service.SaveIfCampaign(session));
-
-        // Assert - session unchanged.
-        Assert.AreSame(originalPlayer, session.Player);
-        Assert.AreSame(originalFloor, session.CurrentFloor);
-        Assert.AreSame(originalRoom, player.CurrentRoom);
-        Assert.AreEqual(originalStatus, session.Status);
-
-        // Player values unchanged.
-        Assert.AreEqual(originalLevel, player.Level);
-        Assert.AreEqual(originalHealth, player.CurrentHealth);
-        Assert.AreEqual(originalMaxHealth, player.MaxHealth);
-
-        // Inventory remains the authoritative in-memory instance.
-        Assert.AreSame(originalInventory, player.Inventory);
-
-        Assert.AreEqual(originalGold, player.AvailableGold());
-        Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
-
-        Assert.AreSame(originalItems, player.Inventory.Items);
-        Assert.AreSame(originalRunes, player.Inventory.Runes);
-        Assert.AreSame(originalIngredients, player.Inventory.Ingredients);
-
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
-    }
-
-    [TestMethod]
-    public void Checkpoint_SaveThrows_PreservesSessionAndInventory()
-    {
-        // Arrange
-        var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
-        var session = new GameSession(player, floor, true);
-
-        player.Inventory.Gold = 500;
-
-        var originalPlayer = session.Player;
-        var originalInventory = player.Inventory;
-        var originalFloor = session.CurrentFloor;
-        var originalRoom = player.CurrentRoom;
-        var originalStatus = session.Status;
-        var originalLevel = player.Level;
-        var originalHealth = player.CurrentHealth;
-        var originalMaxHealth = player.MaxHealth;
-        var originalGold = player.Inventory.Gold;
-        var originalCapacity = player.Inventory.Capacity;
-
-        var originalItems = player.Inventory.Items;
-        var originalRunes = player.Inventory.Runes;
-        var originalIngredients = player.Inventory.Ingredients;
-
-        _playerDaoMock
-            .Setup(dao => dao.SavePlayerState(player))
-            .Throws(new InvalidOperationException(
-                "Simulated checkpoint failure."));
-
-        // Act
-        Assert.ThrowsException<InvalidOperationException>(() => _service.Checkpoint(session));
-
-        // Assert - active session is preserved.
-        Assert.AreSame(originalPlayer, session.Player);
-        Assert.AreSame(originalFloor, session.CurrentFloor);
-        Assert.AreSame(originalRoom, player.CurrentRoom);
-        Assert.AreEqual(originalStatus, session.Status);
-
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
-
-        // Player values unchanged.
-        Assert.AreEqual(originalLevel, player.Level);
-        Assert.AreEqual(originalHealth, player.CurrentHealth);
-        Assert.AreEqual(originalMaxHealth, player.MaxHealth);
-
-        // Inventory references and values unchanged.
-        Assert.AreSame(originalInventory, player.Inventory);
-
-        Assert.AreEqual(originalGold, player.AvailableGold());
-        Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
-
-        Assert.AreSame(originalItems, player.Inventory.Items);
-        Assert.AreSame(originalRunes, player.Inventory.Runes);
-        Assert.AreSame(originalIngredients, player.Inventory.Ingredients);
-
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(player),
-            Times.Once);
+        _playerDao.Verify(d => d.SavePlayerState(It.Is<Player>(p => ReferenceEquals(p, first.Player))), Times.Once());
+        _playerDao.Verify(d => d.SavePlayerState(It.Is<Player>(p => ReferenceEquals(p, second.Player))), Times.Once());
+        _playerDao.VerifyNoOtherCalls();
     }
 }

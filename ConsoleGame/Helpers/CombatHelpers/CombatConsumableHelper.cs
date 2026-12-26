@@ -108,7 +108,7 @@ public class CombatConsumableHelper(
     private bool UseDurabilityConsumable(Player player, Consumable consumable)
     {
         var items = player.Inventory.Items.Where(i => i is IEquippable &&
-                                                      i.Durability is > 0 and < Item.MaxDurability).ToList();
+                                                      i.Durability is > 0 and < Item.MAX_DURABILITY).ToList();
 
         _logger.LogTrace(
             "Evaluated durability consumable targets for player {PlayerName}. Consumable: {ConsumableName}, Available targets: {TargetCount}",

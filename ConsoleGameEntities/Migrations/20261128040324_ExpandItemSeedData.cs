@@ -752,361 +752,497 @@ public partial class ExpandItemSeedData : Migration
                     34, 93, (int)ArmorType.Legs, true, false
                 }
             });
-        
+
         migrationBuilder.InsertData(
-    table: "Items",
-    columns: new[]
-    {
-        "Name", "Description", "Value", "Durability", "Weight",
-        "RequiredLevel", "ItemType", "IsCore"
-    },
-    values: new object[,]
-    {
-        // ============================
-        // Level 11 - Runeforged Valuables
-        // ============================
+            table: "Items",
+            columns: new[]
+            {
+                "Name", "Description", "Value", "Durability", "Weight",
+                "RequiredLevel", "ItemType", "IsCore"
+            },
+            values: new object[,]
+            {
+                // ============================
+                // Level 11 - Runeforged Valuables
+                // ============================
 
-        { "Runic Amethyst Brooch",
-            "A deep violet amethyst surrounded by silver runes of forgotten origin.",
-            59.34M, 2, 3.15M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Runic Amethyst Brooch",
+                    "A deep violet amethyst surrounded by silver runes of forgotten origin.",
+                    59.34M, 2, 3.15M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Glyphbound Citrine Pendant",
-            "A golden citrine suspended within a delicate frame of interlocking glyphs.",
-            64.67M, 2, 3.42M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Glyphbound Citrine Pendant",
+                    "A golden citrine suspended within a delicate frame of interlocking glyphs.",
+                    64.67M, 2, 3.42M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Runesteel Ring with Peridot",
-            "A polished runesteel band crowned with a brilliant olive-green peridot.",
-            68.47M, 2, 2.85M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Runesteel Ring with Peridot",
+                    "A polished runesteel band crowned with a brilliant olive-green peridot.",
+                    68.47M, 2, 2.85M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Engraved Labradorite Talisman",
-            "An engraved stone that flashes blue and green whenever tilted toward the light.",
-            72.27M, 2, 4.12M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Engraved Labradorite Talisman",
+                    "An engraved stone that flashes blue and green whenever tilted toward the light.",
+                    72.27M, 2, 4.12M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Sapphire Runestone",
-            "A rich blue sapphire carved with tiny symbols that follow its crystalline facets.",
-            76.08M, 2, 3.65M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Sapphire Runestone",
+                    "A rich blue sapphire carved with tiny symbols that follow its crystalline facets.",
+                    76.08M, 2, 3.65M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Glyphwoven Garnet Choker",
-            "A fine silver necklace set with crimson garnets and intricate runic patterns.",
-            79.12M, 2, 4.20M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Glyphwoven Garnet Choker",
+                    "A fine silver necklace set with crimson garnets and intricate runic patterns.",
+                    79.12M, 2, 4.20M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Runebound Aquamarine Bracelet",
-            "Pale blue aquamarines linked together by bands of engraved white gold.",
-            82.92M, 2, 3.92M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Runebound Aquamarine Bracelet",
+                    "Pale blue aquamarines linked together by bands of engraved white gold.",
+                    82.92M, 2, 3.92M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Runic Emerald Signet",
-            "A golden signet ring bearing a flawless emerald engraved with an ancient seal.",
-            87.49M, 2, 2.76M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Runic Emerald Signet",
+                    "A golden signet ring bearing a flawless emerald engraved with an ancient seal.",
+                    87.49M, 2, 2.76M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Runeforged Topaz Diadem",
-            "An elaborate diadem of engraved metal crowned with golden topaz gemstones.",
-            89.77M, 2, 4.75M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Runeforged Topaz Diadem",
+                    "An elaborate diadem of engraved metal crowned with golden topaz gemstones.",
+                    89.77M, 2, 4.75M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        { "Diamond Seal of the Runekeeper",
-            "A finely cut diamond mounted upon a ceremonial seal covered in minute inscriptions.",
-            92.05M, 2, 4.55M, 11, ItemType.Valuable.ToString(), true },
+                {
+                    "Diamond Seal of the Runekeeper",
+                    "A finely cut diamond mounted upon a ceremonial seal covered in minute inscriptions.",
+                    92.05M, 2, 4.55M, 11, ItemType.Valuable.ToString(), true
+                },
 
-        // ============================
-        // Level 13 - Elemental Valuables
-        // ============================
+                // ============================
+                // Level 13 - Elemental Valuables
+                // ============================
 
-        { "Glacial Blue Topaz",
-            "An exceptionally clear blue topaz resembling a fragment of frozen glacial water.",
-            71.65M, 2, 3.10M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Glacial Blue Topaz",
+                    "An exceptionally clear blue topaz resembling a fragment of frozen glacial water.",
+                    71.65M, 2, 3.10M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Volcanic Obsidian Cameo",
-            "A polished obsidian carving surrounded by a delicate border of reddish gold.",
-            78.08M, 2, 3.82M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Volcanic Obsidian Cameo",
+                    "A polished obsidian carving surrounded by a delicate border of reddish gold.",
+                    78.08M, 2, 3.82M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Tempest Tanzanite Pendant",
-            "A violet-blue tanzanite whose changing colors resemble the gathering of a storm.",
-            82.67M, 2, 3.46M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Tempest Tanzanite Pendant",
+                    "A violet-blue tanzanite whose changing colors resemble the gathering of a storm.",
+                    82.67M, 2, 3.46M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Emberheart Carnelian",
-            "A translucent orange-red carnelian polished into the shape of a flickering flame.",
-            87.26M, 2, 3.28M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Emberheart Carnelian",
+                    "A translucent orange-red carnelian polished into the shape of a flickering flame.",
+                    87.26M, 2, 3.28M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Tidal Aquamarine Necklace",
-            "Graduated aquamarine gemstones arranged along a silver chain resembling flowing water.",
-            91.85M, 2, 4.35M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Tidal Aquamarine Necklace",
+                    "Graduated aquamarine gemstones arranged along a silver chain resembling flowing water.",
+                    91.85M, 2, 4.35M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Earthbound Malachite Idol",
-            "A miniature idol carved from malachite with intricate bands of dark and light green.",
-            95.53M, 2, 4.84M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Earthbound Malachite Idol",
+                    "A miniature idol carved from malachite with intricate bands of dark and light green.",
+                    95.53M, 2, 4.84M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Frostfire Tourmaline Ring",
-            "A two-colored tourmaline displaying icy blue and fiery pink within a platinum setting.",
-            100.12M, 2, 2.95M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Frostfire Tourmaline Ring",
+                    "A two-colored tourmaline displaying icy blue and fiery pink within a platinum setting.",
+                    100.12M, 2, 2.95M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Stormglass Alexandrite",
-            "A faceted alexandrite shifting from green to reddish purple under changing light.",
-            105.63M, 2, 3.58M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Stormglass Alexandrite",
+                    "A faceted alexandrite shifting from green to reddish purple under changing light.",
+                    105.63M, 2, 3.58M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Prismatic Opal",
-            "A magnificent opal displaying brilliant flashes of nearly every color of the rainbow.",
-            108.39M, 2, 4.02M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Prismatic Opal",
+                    "A magnificent opal displaying brilliant flashes of nearly every color of the rainbow.",
+                    108.39M, 2, 4.02M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        { "Elemental Crown of Confluence",
-            "A golden crown decorated with ruby, sapphire, emerald, topaz, amethyst and diamond.",
-            111.14M, 2, 4.96M, 13, ItemType.Valuable.ToString(), true },
+                {
+                    "Elemental Crown of Confluence",
+                    "A golden crown decorated with ruby, sapphire, emerald, topaz, amethyst and diamond.",
+                    111.14M, 2, 4.96M, 13, ItemType.Valuable.ToString(), true
+                },
 
-        // ============================
-        // Level 15 - Mythical Valuables
-        // ============================
+                // ============================
+                // Level 15 - Mythical Valuables
+                // ============================
 
-        { "Griffin's Eye Chrysoberyl",
-            "A golden-green cat's-eye chrysoberyl with a luminous band resembling a griffin's pupil.",
-            84.34M, 2, 3.24M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Griffin's Eye Chrysoberyl",
+                    "A golden-green cat's-eye chrysoberyl with a luminous band resembling a griffin's pupil.",
+                    84.34M, 2, 3.24M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Wyvernscale Jade Pendant",
-            "Deep green jade carved into the overlapping scales of a mythical wyvern.",
-            91.91M, 2, 3.74M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Wyvernscale Jade Pendant",
+                    "Deep green jade carved into the overlapping scales of a mythical wyvern.",
+                    91.91M, 2, 3.74M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Sphinx's Lapis Lazuli Amulet",
-            "A deep blue amulet decorated with golden flecks and the likeness of an ancient sphinx.",
-            97.31M, 2, 4.18M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Sphinx's Lapis Lazuli Amulet",
+                    "A deep blue amulet decorated with golden flecks and the likeness of an ancient sphinx.",
+                    97.31M, 2, 4.18M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Leviathan Pearl",
-            "An unusually large iridescent pearl rumored to have come from a legendary sea creature.",
-            102.72M, 2, 4.52M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Leviathan Pearl",
+                    "An unusually large iridescent pearl rumored to have come from a legendary sea creature.",
+                    102.72M, 2, 4.52M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Phoenix Ember Jewel",
-            "A vivid orange spessartine garnet cut into the shape of a rising phoenix.",
-            108.13M, 2, 3.86M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Phoenix Ember Jewel",
+                    "A vivid orange spessartine garnet cut into the shape of a rising phoenix.",
+                    108.13M, 2, 3.86M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Dragonblood Spinel Ring",
-            "A brilliant blood-red spinel mounted between two sculpted golden dragon claws.",
-            112.45M, 2, 3.05M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Dragonblood Spinel Ring",
+                    "A brilliant blood-red spinel mounted between two sculpted golden dragon claws.",
+                    112.45M, 2, 3.05M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Morganite Blossom of the World Tree",
-            "A delicate pink morganite carved into a blossom and framed by golden branches.",
-            117.86M, 2, 4.27M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Morganite Blossom of the World Tree",
+                    "A delicate pink morganite carved into a blossom and framed by golden branches.",
+                    117.86M, 2, 4.27M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Hydra's Emerald Medallion",
-            "A ceremonial medallion bearing seven emerald-eyed serpent heads.",
-            124.35M, 2, 4.70M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Hydra's Emerald Medallion",
+                    "A ceremonial medallion bearing seven emerald-eyed serpent heads.",
+                    124.35M, 2, 4.70M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Titan's Golden Beryl Torque",
-            "A thick golden necklace decorated with exceptionally large heliodor gemstones.",
-            127.59M, 2, 4.88M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Titan's Golden Beryl Torque",
+                    "A thick golden necklace decorated with exceptionally large heliodor gemstones.",
+                    127.59M, 2, 4.88M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        { "Diadem of the Chimera",
-            "A royal diadem combining crimson rubies, golden sapphires and violet amethysts.",
-            130.83M, 2, 4.95M, 15, ItemType.Valuable.ToString(), true },
+                {
+                    "Diadem of the Chimera",
+                    "A royal diadem combining crimson rubies, golden sapphires and violet amethysts.",
+                    130.83M, 2, 4.95M, 15, ItemType.Valuable.ToString(), true
+                },
 
-        // ============================
-        // Level 17 - Astral Valuables
-        // ============================
+                // ============================
+                // Level 17 - Astral Valuables
+                // ============================
 
-        { "Moonshadow Moonstone",
-            "A translucent moonstone with a silvery glow that drifts beneath its polished surface.",
-            97.37M, 2, 3.18M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Moonshadow Moonstone",
+                    "A translucent moonstone with a silvery glow that drifts beneath its polished surface.",
+                    97.37M, 2, 3.18M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Comet-Trail Iolite Pendant",
-            "A violet-blue iolite suspended from a sweeping silver setting resembling a comet's tail.",
-            106.11M, 2, 3.52M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Comet-Trail Iolite Pendant",
+                    "A violet-blue iolite suspended from a sweeping silver setting resembling a comet's tail.",
+                    106.11M, 2, 3.52M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Nebula Rhodolite Brooch",
-            "A raspberry-purple garnet surrounded by tiny diamonds arranged like distant stars.",
-            112.36M, 2, 3.90M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Nebula Rhodolite Brooch",
+                    "A raspberry-purple garnet surrounded by tiny diamonds arranged like distant stars.",
+                    112.36M, 2, 3.90M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Astral Star Sapphire",
-            "A deep blue cabochon sapphire displaying a luminous six-rayed star across its surface.",
-            118.60M, 2, 3.72M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Astral Star Sapphire",
+                    "A deep blue cabochon sapphire displaying a luminous six-rayed star across its surface.",
+                    118.60M, 2, 3.72M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Eclipse Black Diamond Ring",
-            "A black diamond encircled by a thin halo of polished yellow gold.",
-            124.84M, 2, 2.94M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Eclipse Black Diamond Ring",
+                    "A black diamond encircled by a thin halo of polished yellow gold.",
+                    124.84M, 2, 2.94M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Celestial Sunstone Medallion",
-            "A golden-orange sunstone filled with shimmering inclusions resembling scattered starlight.",
-            129.83M, 2, 4.08M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Celestial Sunstone Medallion",
+                    "A golden-orange sunstone filled with shimmering inclusions resembling scattered starlight.",
+                    129.83M, 2, 4.08M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Constellation Tanzanite Necklace",
-            "An intricate necklace connecting violet-blue tanzanites in the shapes of ancient constellations.",
-            136.07M, 2, 4.56M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Constellation Tanzanite Necklace",
+                    "An intricate necklace connecting violet-blue tanzanites in the shapes of ancient constellations.",
+                    136.07M, 2, 4.56M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Voidbound Black Opal",
-            "An extraordinary black opal whose brilliant flashes resemble stars against a dark sky.",
-            143.57M, 2, 4.12M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Voidbound Black Opal",
+                    "An extraordinary black opal whose brilliant flashes resemble stars against a dark sky.",
+                    143.57M, 2, 4.12M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Fragment of a Fallen Star",
-            "A rare meteorite fragment containing polished crystals of golden-green peridot.",
-            147.31M, 2, 4.73M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Fragment of a Fallen Star",
+                    "A rare meteorite fragment containing polished crystals of golden-green peridot.",
+                    147.31M, 2, 4.73M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        { "Diadem of the Firmament",
-            "A platinum diadem bearing diamonds, moonstones and star sapphires in a celestial pattern.",
-            151.06M, 2, 4.92M, 17, ItemType.Valuable.ToString(), true },
+                {
+                    "Diadem of the Firmament",
+                    "A platinum diadem bearing diamonds, moonstones and star sapphires in a celestial pattern.",
+                    151.06M, 2, 4.92M, 17, ItemType.Valuable.ToString(), true
+                },
 
-        // ============================
-        // Level 19 - Divine and Abyssal Valuables
-        // ============================
+                // ============================
+                // Level 19 - Divine and Abyssal Valuables
+                // ============================
 
-        { "Seraphic White Sapphire",
-            "A perfectly clear white sapphire cut into the likeness of six radiant wings.",
-            110.72M, 2, 3.26M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Seraphic White Sapphire",
+                    "A perfectly clear white sapphire cut into the likeness of six radiant wings.",
+                    110.72M, 2, 3.26M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Abyssal Onyx Reliquary",
-            "An intricately carved black onyx reliquary decorated with delicate platinum filigree.",
-            120.66M, 2, 4.65M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Abyssal Onyx Reliquary",
+                    "An intricately carved black onyx reliquary decorated with delicate platinum filigree.",
+                    120.66M, 2, 4.65M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Padparadscha of the First Dawn",
-            "An exceptionally rare pink-orange sapphire whose colors recall the first light of sunrise.",
-            127.76M, 2, 3.54M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Padparadscha of the First Dawn",
+                    "An exceptionally rare pink-orange sapphire whose colors recall the first light of sunrise.",
+                    127.76M, 2, 3.54M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Oblivion Alexandrite Talisman",
-            "A large alexandrite framed by dark metal, changing from deep green to blood-red.",
-            134.85M, 2, 4.16M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Oblivion Alexandrite Talisman",
+                    "A large alexandrite framed by dark metal, changing from deep green to blood-red.",
+                    134.85M, 2, 4.16M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Divine Imperial Topaz",
-            "A magnificent golden-orange imperial topaz with subtle flashes of rose-colored light.",
-            141.95M, 2, 3.82M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Divine Imperial Topaz",
+                    "A magnificent golden-orange imperial topaz with subtle flashes of rose-colored light.",
+                    141.95M, 2, 3.82M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Eternal Paraiba Tourmaline",
-            "A remarkable neon-blue tourmaline mounted within an elaborate setting of white gold.",
-            147.63M, 2, 3.68M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Eternal Paraiba Tourmaline",
+                    "A remarkable neon-blue tourmaline mounted within an elaborate setting of white gold.",
+                    147.63M, 2, 3.68M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Ruby of Divine Judgment",
-            "A flawless crimson ruby surrounded by diamonds arranged in the shape of a radiant sun.",
-            154.73M, 2, 4.32M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Ruby of Divine Judgment",
+                    "A flawless crimson ruby surrounded by diamonds arranged in the shape of a radiant sun.",
+                    154.73M, 2, 4.32M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Abyssal Crown of Black Diamonds",
-            "An imposing platinum crown set with black diamonds and deep crimson spinels.",
-            163.24M, 2, 4.85M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Abyssal Crown of Black Diamonds",
+                    "An imposing platinum crown set with black diamonds and deep crimson spinels.",
+                    163.24M, 2, 4.85M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Emerald of Eternal Genesis",
-            "An extraordinary emerald of vivid green, enclosed within a sculpture of golden roots.",
-            167.50M, 2, 4.48M, 19, ItemType.Valuable.ToString(), true },
+                {
+                    "Emerald of Eternal Genesis",
+                    "An extraordinary emerald of vivid green, enclosed within a sculpture of golden roots.",
+                    167.50M, 2, 4.48M, 19, ItemType.Valuable.ToString(), true
+                },
 
-        { "Heart of Creation",
-            "An enormous heart-shaped pink diamond surrounded by gemstones representing the six elements.",
-            171.76M, 2, 4.98M, 19, ItemType.Valuable.ToString(), true }
-    });
-        
+                {
+                    "Heart of Creation",
+                    "An enormous heart-shaped pink diamond surrounded by gemstones representing the six elements.",
+                    171.76M, 2, 4.98M, 19, ItemType.Valuable.ToString(), true
+                }
+            });
+
         migrationBuilder.InsertData(
-    table: "Items",
-    columns: new[]
-    {
-        "Name", "Description", "Value", "Durability", "Weight",
-        "RequiredLevel", "ItemType", "Power", "ConsumableType",
-        "IsCore"
-    },
-    values: new object[,]
-    {
-        // ============================
-        // Level 9 - Superior Consumables
-        // ============================
+            table: "Items",
+            columns: new[]
+            {
+                "Name", "Description", "Value", "Durability", "Weight",
+                "RequiredLevel", "ItemType", "Power", "ConsumableType",
+                "IsCore"
+            },
+            values: new object[,]
+            {
+                // ============================
+                // Level 9 - Superior Consumables
+                // ============================
 
-        { "Potion of Superior Healing",
-            "A medium vial of deep red liquid sealed with an ornate gold topper.",
-            108.87M, 3, 5.00M, 9, ItemType.Consumable.ToString(),
-            35, (int)ConsumableType.Health, true },
+                {
+                    "Potion of Superior Healing",
+                    "A medium vial of deep red liquid sealed with an ornate gold topper.",
+                    108.87M, 3, 5.00M, 9, ItemType.Consumable.ToString(),
+                    35, (int)ConsumableType.Health, true
+                },
 
-        { "Potion of Superior Durability",
-            "A medium vial of shimmering blue liquid sealed with an ornate gold topper.",
-            58.27M, 3, 5.00M, 9, ItemType.Consumable.ToString(),
-            13, (int)ConsumableType.Durability, true },
+                {
+                    "Potion of Superior Durability",
+                    "A medium vial of shimmering blue liquid sealed with an ornate gold topper.",
+                    58.27M, 3, 5.00M, 9, ItemType.Consumable.ToString(),
+                    13, (int)ConsumableType.Durability, true
+                },
 
-        { "Potion of Superior Restoration",
-            "A medium vial of vibrant green liquid sealed with an ornate gold topper.",
-            88.17M, 3, 5.00M, 9, ItemType.Consumable.ToString(),
-            26, (int)ConsumableType.Resource, true },
+                {
+                    "Potion of Superior Restoration",
+                    "A medium vial of vibrant green liquid sealed with an ornate gold topper.",
+                    88.17M, 3, 5.00M, 9, ItemType.Consumable.ToString(),
+                    26, (int)ConsumableType.Resource, true
+                },
 
-        // ============================
-        // Level 11 - Grand Consumables
-        // ============================
+                // ============================
+                // Level 11 - Grand Consumables
+                // ============================
 
-        { "Potion of Grand Healing",
-            "A crystalline vial of rich red liquid etched with intricate runes and sealed with a sapphire topper.",
-            133.14M, 3, 6.00M, 11, ItemType.Consumable.ToString(),
-            43, (int)ConsumableType.Health, true },
+                {
+                    "Potion of Grand Healing",
+                    "A crystalline vial of rich red liquid etched with intricate runes and sealed with a sapphire topper.",
+                    133.14M, 3, 6.00M, 11, ItemType.Consumable.ToString(),
+                    43, (int)ConsumableType.Health, true
+                },
 
-        { "Potion of Grand Durability",
-            "A crystalline vial of metallic blue liquid etched with runes and sealed with a sapphire topper.",
-            71.04M, 3, 6.00M, 11, ItemType.Consumable.ToString(),
-            16, (int)ConsumableType.Durability, true },
+                {
+                    "Potion of Grand Durability",
+                    "A crystalline vial of metallic blue liquid etched with runes and sealed with a sapphire topper.",
+                    71.04M, 3, 6.00M, 11, ItemType.Consumable.ToString(),
+                    16, (int)ConsumableType.Durability, true
+                },
 
-        { "Potion of Grand Restoration",
-            "A crystalline vial of luminous green liquid etched with runes and sealed with a sapphire topper.",
-            107.84M, 3, 6.00M, 11, ItemType.Consumable.ToString(),
-            32, (int)ConsumableType.Resource, true },
+                {
+                    "Potion of Grand Restoration",
+                    "A crystalline vial of luminous green liquid etched with runes and sealed with a sapphire topper.",
+                    107.84M, 3, 6.00M, 11, ItemType.Consumable.ToString(),
+                    32, (int)ConsumableType.Resource, true
+                },
 
-        // ============================
-        // Level 13 - Exalted Consumables
-        // ============================
+                // ============================
+                // Level 13 - Exalted Consumables
+                // ============================
 
-        { "Potion of Exalted Healing",
-            "An enchanted glass vial containing crimson liquid that swirls like gentle flames, sealed with a ruby topper.",
-            157.55M, 3, 7.00M, 13, ItemType.Consumable.ToString(),
-            51, (int)ConsumableType.Health, true },
+                {
+                    "Potion of Exalted Healing",
+                    "An enchanted glass vial containing crimson liquid that swirls like gentle flames, sealed with a ruby topper.",
+                    157.55M, 3, 7.00M, 13, ItemType.Consumable.ToString(),
+                    51, (int)ConsumableType.Health, true
+                },
 
-        { "Potion of Exalted Durability",
-            "An enchanted glass vial containing brilliant blue liquid that glistens like crystalline ice, sealed with a ruby topper.",
-            83.95M, 3, 7.00M, 13, ItemType.Consumable.ToString(),
-            19, (int)ConsumableType.Durability, true },
+                {
+                    "Potion of Exalted Durability",
+                    "An enchanted glass vial containing brilliant blue liquid that glistens like crystalline ice, sealed with a ruby topper.",
+                    83.95M, 3, 7.00M, 13, ItemType.Consumable.ToString(),
+                    19, (int)ConsumableType.Durability, true
+                },
 
-        { "Potion of Exalted Restoration",
-            "An enchanted glass vial containing emerald-green liquid that ripples with elemental energy, sealed with a ruby topper.",
-            127.65M, 3, 7.00M, 13, ItemType.Consumable.ToString(),
-            38, (int)ConsumableType.Resource, true },
+                {
+                    "Potion of Exalted Restoration",
+                    "An enchanted glass vial containing emerald-green liquid that ripples with elemental energy, sealed with a ruby topper.",
+                    127.65M, 3, 7.00M, 13, ItemType.Consumable.ToString(),
+                    38, (int)ConsumableType.Resource, true
+                },
 
-        // ============================
-        // Level 15 - Mythic Consumables
-        // ============================
+                // ============================
+                // Level 15 - Mythic Consumables
+                // ============================
 
-        { "Potion of Mythic Healing",
-            "An ornate vial of radiant red liquid containing shimmering flecks reminiscent of phoenix feathers.",
-            182.08M, 3, 8.00M, 15, ItemType.Consumable.ToString(),
-            59, (int)ConsumableType.Health, true },
+                {
+                    "Potion of Mythic Healing",
+                    "An ornate vial of radiant red liquid containing shimmering flecks reminiscent of phoenix feathers.",
+                    182.08M, 3, 8.00M, 15, ItemType.Consumable.ToString(),
+                    59, (int)ConsumableType.Health, true
+                },
 
-        { "Potion of Mythic Durability",
-            "An ornate vial of sapphire-blue liquid containing tiny fragments resembling leviathan scales.",
-            96.98M, 3, 8.00M, 15, ItemType.Consumable.ToString(),
-            22, (int)ConsumableType.Durability, true },
+                {
+                    "Potion of Mythic Durability",
+                    "An ornate vial of sapphire-blue liquid containing tiny fragments resembling leviathan scales.",
+                    96.98M, 3, 8.00M, 15, ItemType.Consumable.ToString(),
+                    22, (int)ConsumableType.Durability, true
+                },
 
-        { "Potion of Mythic Restoration",
-            "An ornate vial of verdant liquid containing golden flecks said to originate from the World Tree.",
-            147.58M, 3, 8.00M, 15, ItemType.Consumable.ToString(),
-            44, (int)ConsumableType.Resource, true },
+                {
+                    "Potion of Mythic Restoration",
+                    "An ornate vial of verdant liquid containing golden flecks said to originate from the World Tree.",
+                    147.58M, 3, 8.00M, 15, ItemType.Consumable.ToString(),
+                    44, (int)ConsumableType.Resource, true
+                },
 
-        // ============================
-        // Level 17 - Celestial Consumables
-        // ============================
+                // ============================
+                // Level 17 - Celestial Consumables
+                // ============================
 
-        { "Potion of Celestial Healing",
-            "A starforged crystal vial containing brilliant crimson liquid illuminated by tiny points of starlight.",
-            206.70M, 3, 9.00M, 17, ItemType.Consumable.ToString(),
-            67, (int)ConsumableType.Health, true },
+                {
+                    "Potion of Celestial Healing",
+                    "A starforged crystal vial containing brilliant crimson liquid illuminated by tiny points of starlight.",
+                    206.70M, 3, 9.00M, 17, ItemType.Consumable.ToString(),
+                    67, (int)ConsumableType.Health, true
+                },
 
-        { "Potion of Celestial Durability",
-            "A starforged crystal vial containing silvery-blue liquid with swirling patterns resembling distant nebulae.",
-            110.10M, 3, 9.00M, 17, ItemType.Consumable.ToString(),
-            25, (int)ConsumableType.Durability, true },
+                {
+                    "Potion of Celestial Durability",
+                    "A starforged crystal vial containing silvery-blue liquid with swirling patterns resembling distant nebulae.",
+                    110.10M, 3, 9.00M, 17, ItemType.Consumable.ToString(),
+                    25, (int)ConsumableType.Durability, true
+                },
 
-        { "Potion of Celestial Restoration",
-            "A starforged crystal vial containing luminous green liquid that shimmers like a celestial aurora.",
-            167.60M, 3, 9.00M, 17, ItemType.Consumable.ToString(),
-            50, (int)ConsumableType.Resource, true },
+                {
+                    "Potion of Celestial Restoration",
+                    "A starforged crystal vial containing luminous green liquid that shimmers like a celestial aurora.",
+                    167.60M, 3, 9.00M, 17, ItemType.Consumable.ToString(),
+                    50, (int)ConsumableType.Resource, true
+                },
 
-        // ============================
-        // Level 19 - Divine Consumables
-        // ============================
+                // ============================
+                // Level 19 - Divine Consumables
+                // ============================
 
-        { "Potion of Divine Healing",
-            "A flawless crystal vial containing radiant scarlet liquid streaked with golden light and sealed with a diamond topper.",
-            231.43M, 3, 10.00M, 19, ItemType.Consumable.ToString(),
-            75, (int)ConsumableType.Health, true },
+                {
+                    "Potion of Divine Healing",
+                    "A flawless crystal vial containing radiant scarlet liquid streaked with golden light and sealed with a diamond topper.",
+                    231.43M, 3, 10.00M, 19, ItemType.Consumable.ToString(),
+                    75, (int)ConsumableType.Health, true
+                },
 
-        { "Potion of Divine Durability",
-            "A flawless crystal vial containing luminous azure liquid resembling molten celestial metal, sealed with a diamond topper.",
-            123.33M, 3, 10.00M, 19, ItemType.Consumable.ToString(),
-            28, (int)ConsumableType.Durability, true },
+                {
+                    "Potion of Divine Durability",
+                    "A flawless crystal vial containing luminous azure liquid resembling molten celestial metal, sealed with a diamond topper.",
+                    123.33M, 3, 10.00M, 19, ItemType.Consumable.ToString(),
+                    28, (int)ConsumableType.Durability, true
+                },
 
-        { "Potion of Divine Restoration",
-            "A flawless crystal vial containing radiant emerald liquid infused with shimmering golden light and sealed with a diamond topper.",
-            187.73M, 3, 10.00M, 19, ItemType.Consumable.ToString(),
-            56, (int)ConsumableType.Resource, true }
-    });
+                {
+                    "Potion of Divine Restoration",
+                    "A flawless crystal vial containing radiant emerald liquid infused with shimmering golden light and sealed with a diamond topper.",
+                    187.73M, 3, 10.00M, 19, ItemType.Consumable.ToString(),
+                    56, (int)ConsumableType.Resource, true
+                }
+            });
     }
 
     /// <inheritdoc />
@@ -1206,7 +1342,7 @@ public partial class ExpandItemSeedData : Migration
                     N'Staff of the Eternal',
                     N'Orb of the First Light'
                   );");
-        
+
         migrationBuilder.Sql(@"
         DELETE FROM Items
         WHERE IsCore = 1
@@ -1263,7 +1399,7 @@ public partial class ExpandItemSeedData : Migration
                 N'Greaves of the Last Dawn',
                 N'Abyssal Leggings'
             );");
-        
+
         migrationBuilder.Sql(@"
     DELETE FROM Items
     WHERE IsCore = 1
@@ -1331,7 +1467,7 @@ public partial class ExpandItemSeedData : Migration
             N'Emerald of Eternal Genesis',
             N'Heart of Creation'
         );");
-        
+
         migrationBuilder.Sql(@"
     DELETE FROM Items
     WHERE IsCore = 1

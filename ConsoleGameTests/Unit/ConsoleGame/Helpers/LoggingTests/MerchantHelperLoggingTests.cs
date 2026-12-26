@@ -45,10 +45,10 @@ public class MerchantHelperLoggingTests
         _factory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(() => new List<Item>());
         _player = new Player { Id = 17, Name = Hero, Level = 5, Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial }, Inventory = new Inventory
             {
-                Id = 9, Gold = 100m, Capacity = 100m,
-                Player = _player
+                Id = 9, Gold = 100m, Capacity = 100m
             }
         };
+        _player.Inventory.Player = _player;
         _floor = new Floor(_factory.Object, _random.Object) { Level = 5, HasMetMerchant = true };
         _helper = new MerchantHelper(_input.Object, _output.Object, _random.Object, _recipes.Object, _logger.Object);
         Menu();
@@ -62,8 +62,8 @@ public class MerchantHelperLoggingTests
     private List<Entry> Logs() => _logger.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log))
         .Select(i => new Entry((LogLevel)i.Arguments[0], ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value), (Exception?)i.Arguments[3])).ToList();
 
-    // Identify events by their unique structured template prefix, not rendered text.
-    private List<Entry> Find(string prefix) => Logs().Where(e => e.Template.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+    // Identify events by their exact structured template, not rendered text.
+    private List<Entry> Find(string prefix) => Logs().Where(e => string.Equals(e.Template, prefix, StringComparison.Ordinal)).ToList();
 
     private Entry Check(string prefix, LogLevel level, params (string Key, object? Value)[] properties)
     {
@@ -87,6 +87,15 @@ public class MerchantHelperLoggingTests
         Assert.AreEqual(typeof(T), entry.Exception.GetType());
         if (entry.State.TryGetValue("Reason", out var reason)) Assert.AreEqual(entry.Exception!.Message, reason);
     }
+    
+    private void Rejected(string prefix, string expectedReason, params (string Key, object? Value)[] properties)
+    {
+        var entry = Check(prefix, Debug, properties);
+
+        Assert.IsNull(entry.Exception, "Expected gameplay rejections should not include an exception object.");
+        Assert.IsTrue(entry.State.ContainsKey("Reason"));
+        Assert.AreEqual(expectedReason, entry.State["Reason"]);
+    }
 
     private void Order(params string[] prefixes)
     {
@@ -94,7 +103,7 @@ public class MerchantHelperLoggingTests
         var previous = -1;
         foreach (var prefix in prefixes)
         {
-            var index = logs.FindIndex(e => e.Template.StartsWith(prefix, StringComparison.Ordinal));
+            var index = logs.FindIndex(e => string.Equals(e.Template, prefix, StringComparison.Ordinal));
             Assert.IsTrue(index > previous, $"Missing or out-of-order event: {prefix}");
             previous = index;
         }
@@ -171,7 +180,7 @@ public class MerchantHelperLoggingTests
             _player.AddRune(rune, 1);
             _player.EquipRune(item, _player.Inventory.Runes.Single());
         }
-        if (equipped) item.Equip();
+        if (equipped) _player.Equip(item);
         Select(item);
         Menu(2);
         return item;
@@ -220,66 +229,66 @@ public class MerchantHelperLoggingTests
         return error;
     }
 
-    private const string Start = "Player {PlayerName} entered merchant encounter";
-    private const string End = "Player {PlayerName} completed merchant encounter";
-    private const string FirstEnd = "Player {PlayerName} completed their first meeting";
-    private const string GiftStart = "Distributing merchant gifts";
-    private const string GiftSkipPack = "Skipped rune starter pack";
-    private const string GiftCount = "Generated merchant gifts";
-    private const string GiftItem = "Merchant gifted item";
-    private const string GiftFail = "Merchant gift {ItemName} was skipped";
-    private const string GiftEnd = "Completed merchant item gift distribution";
-    private const string Recipes = "Evaluated recipes for merchant rune starter pack";
-    private const string NoRecipes = "Unable to generate rune starter pack";
-    private const string Rune = "Selected starter pack rune";
-    private const string SelectedRecipes = "Selected starter pack recipes";
-    private const string Ingredients = "Generated starter pack ingredients";
-    private const string Validated = "Validated starter pack inventory quantity increases";
-    private const string Ingredient = "Granted starter pack ingredient";
-    private const string Award = "Awarded rune starter pack";
-    private const string MenuEval = "Generated merchant menu";
-    private const string MenuChoice = "Player {PlayerName} selected merchant option";
-    private const string BuyEval = "Evaluated merchant stock for player";
-    private const string BuyEmpty = "Merchant stock is empty";
-    private const string BuyCancel = "Player {PlayerName} cancelled merchant purchase";
-    private const string BuyAttempt = "Player {PlayerName} is attempting to purchase";
-    private const string BuySuccess = "Player {PlayerName} purchased item";
-    private const string BuyFail = "Purchase of item {ItemName} was rejected";
-    private const string Removed = "Removed purchased item";
-    private const string Restocked = "Completed merchant restocking";
-    private const string RestockFail = "Merchant restocking failed";
-    private const string SellEval = "Evaluated items available for sale";
-    private const string SellEmpty = "Player {PlayerName} has no items available to sell";
-    private const string SellCancel = "Player {PlayerName} cancelled merchant sale";
-    private const string SellAttempt = "Player {PlayerName} is attempting to sell";
-    private const string SellSuccess = "Player {PlayerName} sold item";
-    private const string RuneSold = "Player {PlayerName} sold equipped rune";
-    private const string SellFail = "Sale of item {ItemName} was rejected";
-    private const string SellMissing = "Sale failed because item";
-    private const string PurifyEval = "Evaluated items available for purification";
-    private const string PurifyEmpty = "Player {PlayerName} has no cursed items";
-    private const string PurifyCancel = "Player {PlayerName} cancelled item purification";
-    private const string PurifyAttempt = "Player {PlayerName} is attempting to purify";
-    private const string PurifySuccess = "Player {PlayerName} purified item";
-    private const string PurifyFail = "Purification of item {ItemName} was rejected";
-    private const string ReforgeEval = "Evaluated armor available for reforging";
-    private const string ReforgeEmpty = "Player {PlayerName} has no armor available";
-    private const string ReforgeCancel = "Player {PlayerName} cancelled armor reforging";
-    private const string ReforgeAttempt = "Player {PlayerName} is attempting to reforge";
-    private const string ReforgeSuccess = "Player {PlayerName} reforged armor";
-    private const string ReforgeFail = "Reforging of armor {ItemName} was rejected";
-    private const string EnchantEval = "Evaluated items available for enchantment";
-    private const string EnchantEmpty = "Player {PlayerName} has no items available to enchant";
-    private const string EnchantCancel = "Player {PlayerName} cancelled item enchantment";
-    private const string EnchantAttempt = "Player {PlayerName} is attempting to enchant";
-    private const string WeaponEnchant = "Player {PlayerName} enchanted weapon";
-    private const string ArmorEnchant = "Player {PlayerName} enchanted armor";
-    private const string EnchantFail = "Enchantment of item {ItemName} was rejected";
-    private const string RefreshEval = "Evaluated merchant stock refresh";
-    private const string RefreshReject = "Merchant stock refresh rejected";
-    private const string Payment = "Collected merchant stock refresh payment";
-    private const string Refund = "Refunded merchant stock refresh payment";
-    private const string RefreshSuccess = "Player {PlayerName} successfully refreshed merchant stock";
+    private const string Start = "Player {PlayerName} entered merchant encounter with {MerchantName}. First meeting: {IsFirstMeeting}, Current gold: {CurrentGold}, Player level: {PlayerLevel}";
+    private const string End = "Player {PlayerName} completed merchant encounter with {MerchantName}. Remaining gold: {CurrentGold}";
+    private const string FirstEnd = "Player {PlayerName} completed their first meeting with merchant {MerchantName}. Starter pack marked received: {HasReceivedStarterPack}";
+    private const string GiftStart = "Distributing merchant gifts to player {PlayerName}. Starter pack previously received: {HasReceivedStarterPack}";
+    private const string GiftSkipPack = "Skipped rune starter pack for player {PlayerName} because it was previously received.";
+    private const string GiftCount = "Generated merchant gifts for player {PlayerName}. Archetype: {ArchetypeType}, Player level: {PlayerLevel}, Generated gifts: {GiftCount}";
+    private const string GiftItem = "Merchant gifted item {ItemName} to player {PlayerName}. Item ID: {ItemId}, Required level: {RequiredLevel}";
+    private const string GiftFail = "Merchant gift {ItemName} was skipped for player {PlayerName}. Item ID: {ItemId}, Exception type: {ExceptionType}, Reason: {Reason}";
+    private const string GiftEnd = "Completed merchant item gift distribution for player {PlayerName}. Awarded items: {GiftedItemCount}, Skipped items: {SkippedItemCount}";
+    private const string Recipes = "Evaluated recipes for merchant rune starter pack for player {PlayerName}. Common recipes: {CommonRecipeCount}";
+    private const string NoRecipes = "Unable to generate rune starter pack for player {PlayerName} because no common recipes are available.";
+    private const string Rune = "Selected starter pack rune {RuneName} for player {PlayerName}. Rune ID: {RuneId}, Rarity: {RuneRarity}, Tier: {RuneTier}";
+    private const string SelectedRecipes = "Selected starter pack recipes for player {PlayerName}. Recipe count: {RecipeCount}, Selected rune recipes: {SelectedRecipes}";
+    private const string Ingredients = "Generated starter pack ingredients for player {PlayerName}. Unique ingredients: {IngredientCount}";
+    private const string Validated = "Validated starter pack inventory quantity increases for player {PlayerName}. Rune quantity increase: {RuneQuantity}, Ingredient quantity increases: {IngredientCount}";
+    private const string Ingredient = "Granted starter pack ingredient {IngredientName} to player {PlayerName}. Ingredient ID: {IngredientId}, Quantity awarded: {Quantity}";
+    private const string Award = "Awarded rune starter pack to player {PlayerName}. Rune: {RuneName}, Rune ID: {RuneId}, Rune tier: {RuneTier}, Recipes selected: {RecipeCount}, Ingredients awarded: {IngredientCount}";
+    private const string MenuEval = "Generated merchant menu for player {PlayerName}. Available options: {OptionCount}, Current gold: {CurrentGold}";
+    private const string MenuChoice = "Player {PlayerName} selected merchant option {MerchantOption}. Current gold: {CurrentGold}";
+    private const string BuyEval = "Evaluated merchant stock for player {PlayerName}. Available items: {StockCount}, Current gold: {CurrentGold}";
+    private const string BuyEmpty = "Merchant stock is empty for player {PlayerName}.";
+    private const string BuyCancel = "Player {PlayerName} cancelled merchant purchase selection.";
+    private const string BuyAttempt = "Player {PlayerName} is attempting to purchase item {ItemName}. Item ID: {ItemId}, Gold before: {GoldBefore}";
+    private const string BuySuccess = "Player {PlayerName} purchased item {ItemName}. Item ID: {ItemId}, Gold spent: {GoldSpent}, Gold before: {GoldBefore}, Gold after: {GoldAfter}";
+    private const string BuyFail = "Purchase of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}";
+    private const string Removed = "Removed purchased item {ItemName} from merchant stock. Item ID: {ItemId}";
+    private const string Restocked = "Completed merchant restocking after purchase of item {ItemName}. Item ID: {ItemId}";
+    private const string RestockFail = "Merchant restocking failed after successful purchase of item {ItemName} by player {PlayerName}. Item ID: {ItemId}";
+    private const string SellEval = "Evaluated items available for sale for player {PlayerName}. Available items: {AvailableItemCount}";
+    private const string SellEmpty = "Player {PlayerName} has no items available to sell.";
+    private const string SellCancel = "Player {PlayerName} cancelled merchant sale selection.";
+    private const string SellAttempt = "Player {PlayerName} is attempting to sell item {ItemName}. Item ID: {ItemId}, Has equipped rune: {HasEquippedRune}, Gold before: {GoldBefore}";
+    private const string SellSuccess = "Player {PlayerName} sold item {ItemName}. Item ID: {ItemId}, Gold earned: {GoldEarned}, Gold before: {GoldBefore}, Gold after: {GoldAfter}";
+    private const string RuneSold = "Player {PlayerName} sold equipped rune {RuneName} with item {ItemName}. Rune tier: {RuneTier}, Item ID: {ItemId}";
+    private const string SellFail = "Sale of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}";
+    private const string SellMissing = "Sale failed because item {ItemName} was not found in the inventory of player {PlayerName}. Item ID: {ItemId}";
+    private const string PurifyEval = "Evaluated items available for purification for player {PlayerName}. Cursed items: {CursedItemCount}";
+    private const string PurifyEmpty = "Player {PlayerName} has no cursed items available to purify.";
+    private const string PurifyCancel = "Player {PlayerName} cancelled item purification selection.";
+    private const string PurifyAttempt = "Player {PlayerName} is attempting to purify item {ItemName}. Item ID: {ItemId}";
+    private const string PurifySuccess = "Player {PlayerName} purified item {ItemName}. Item ID: {ItemId}, Previously cursed: {WasCursed}, Currently cursed: {IsCursed}, Gold spent: {GoldSpent}";
+    private const string PurifyFail = "Purification of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}";
+    private const string ReforgeEval = "Evaluated armor available for reforging for player {PlayerName}. Available items: {AvailableItemCount}";
+    private const string ReforgeEmpty = "Player {PlayerName} has no armor available to reforge.";
+    private const string ReforgeCancel = "Player {PlayerName} cancelled armor reforging selection.";
+    private const string ReforgeAttempt = "Player {PlayerName} is attempting to reforge armor {ItemName}. Item ID: {ItemId}, Defense before: {DefenseBefore}, Resistance before: {ResistanceBefore}";
+    private const string ReforgeSuccess = "Player {PlayerName} reforged armor {ItemName}. Item ID: {ItemId}, Defense before: {DefenseBefore}, Defense after: {DefenseAfter}, Resistance before: {ResistanceBefore}, Resistance after: {ResistanceAfter}, Gold spent: {GoldSpent}";
+    private const string ReforgeFail = "Reforging of armor {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}";
+    private const string EnchantEval = "Evaluated items available for enchantment for player {PlayerName}. Available items: {AvailableItemCount}, Player level: {PlayerLevel}";
+    private const string EnchantEmpty = "Player {PlayerName} has no items available to enchant.";
+    private const string EnchantCancel = "Player {PlayerName} cancelled item enchantment selection.";
+    private const string EnchantAttempt = "Player {PlayerName} is attempting to enchant item {ItemName}. Item ID: {ItemId}, Required level: {RequiredLevel}";
+    private const string WeaponEnchant = "Player {PlayerName} enchanted weapon {ItemName}. Item ID: {ItemId}, Level before: {LevelBefore}, Level after: {LevelAfter}, Attack before: {AttackBefore}, Attack after: {AttackAfter}, Gold spent: {GoldSpent}";
+    private const string ArmorEnchant = "Player {PlayerName} enchanted armor {ItemName}. Item ID: {ItemId}, Level before: {LevelBefore}, Level after: {LevelAfter}, Defense before: {DefenseBefore}, Defense after: {DefenseAfter}, Resistance before: {ResistanceBefore}, Resistance after: {ResistanceAfter}, Gold spent: {GoldSpent}";
+    private const string EnchantFail = "Enchantment of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}";
+    private const string RefreshEval = "Evaluated merchant stock refresh for player {PlayerName}. Refresh price: {RefreshPrice}, Available gold: {AvailableGold}";
+    private const string RefreshReject = "Merchant stock refresh rejected for player {PlayerName} due to insufficient gold. Refresh price: {RefreshPrice}, Available gold: {AvailableGold}";
+    private const string Payment = "Collected merchant stock refresh payment from player {PlayerName}. Payment: {GoldPaid}, Remaining gold: {CurrentGold}";
+    private const string Refund = "Refunded merchant stock refresh payment to player {PlayerName}. Refund: {GoldRefunded}, Current gold: {CurrentGold}";
+    private const string RefreshSuccess = "Player {PlayerName} successfully refreshed merchant stock. Gold spent: {GoldSpent}, Gold before: {GoldBefore}, Gold after: {GoldAfter}, Next refresh price: {NextRefreshPrice}";
 
     [TestMethod]
     public void Constructor_NullInputManager_ThrowsArgumentNullException()
@@ -343,7 +352,7 @@ public class MerchantHelperLoggingTests
     public void Meeting_FirstMeetingCompleted_LogsInformation()
     {
         First(true); Meet();
-        Check(FirstEnd, Info, ("PlayerName", Hero), ("HasReceivedStarterPack", true));
+        Check(FirstEnd, Info, ("PlayerName", Hero), ("MerchantName", "Senmothis"), ("HasReceivedStarterPack", true));
         Assert.IsTrue(_floor.HasMetMerchant);
     }
 
@@ -398,19 +407,34 @@ public class MerchantHelperLoggingTests
     }
 
     [TestMethod]
-    public void Meeting_GiftOverweight_LogsCaughtException()
+    public void Meeting_GiftOverweight_LogsRejection()
     {
-        First(true); _player.Inventory.Capacity = 1m; Gifts(Sword(weight: 2m)); Meet();
-        Caught<OverweightException>(GiftFail, Debug, ("ExceptionType", nameof(OverweightException)));
+        First(true);
+        _player.Inventory.Capacity = 1m;
+
+        var item = Sword(weight: 2m);
+        Gifts(item);
+
+        Meet();
+
+        Rejected(GiftFail, $"You cannot add {item.Name} to your inventory. Will exceed carrying capacity.",
+            ("ExceptionType", nameof(OverweightException)));
     }
 
     [TestMethod]
-    public void Meeting_GiftConsumableCapacityExceeded_LogsCaughtException()
+    public void Meeting_GiftConsumableCapacityExceeded_LogsRejection()
     {
-        First(true); _player.Inventory.Capacity = 10m;
-        for (var i = 0; i < 3; i++) Own(Potion());
-        Gifts(Potion()); Meet();
-        Caught<ConsumableCapacityException>(GiftFail, Debug, ("ExceptionType", nameof(ConsumableCapacityException)));
+        First(true);
+        _player.Inventory.Capacity = 10m;
+
+        for (var i = 0; i < 3; i++)
+            Own(Potion());
+
+        Gifts(Potion());
+        Meet();
+
+        Rejected(GiftFail, "You cannot carry more than 3 Health consumables.",
+            ("ExceptionType", nameof(ConsumableCapacityException)));
     }
 
     [TestMethod]
@@ -492,7 +516,9 @@ public class MerchantHelperLoggingTests
     public void Meeting_StarterPackQuantityOverflow_DoesNotLogAwardSuccess()
     {
         OverflowStarter(); Assert.ThrowsException<OverflowException>(Meet);
-        Absent(Award); Absent(Validated); Assert.AreEqual(0, _player.Inventory.Runes.Count);
+        Absent(Award); Absent(Validated); Absent(GiftCount);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+        Assert.IsFalse(_floor.HasReceivedStarterPack);
     }
 
     [TestMethod]
@@ -549,9 +575,14 @@ public class MerchantHelperLoggingTests
     }
 
     [TestMethod]
-    public void Meeting_PurchaseRejected_LogsCaughtException()
+    public void Meeting_PurchaseRejected_LogsRejection()
     {
-        var item = Purchase(reject: true); Meet(); Caught<ItemPurchaseException>(BuyFail, Debug, ("ItemId", item.Id));
+        var item = Purchase(reject: true);
+
+        Meet();
+
+        Rejected(BuyFail, $"You are short by {item.GetBuyPrice():F2} gold.",
+            ("ItemId", item.Id));
     }
 
     [TestMethod]
@@ -618,13 +649,21 @@ public class MerchantHelperLoggingTests
     public void Meeting_RunedItemSold_LogsRuneDetails()
     {
         var item = Sale(runed: true); var rune = item.EquippedRune!.InventoryRune; var name = rune.Rune.Name; var tier = rune.Tier; Meet();
-        Check(RuneSold, Debug, ("RuneName", name), ("RuneTier", tier), ("ItemId", item.Id)); Assert.IsNull(item.EquippedRune);
+        Check(RuneSold, Debug, ("RuneName", name), ("RuneTier", tier), ("ItemId", item.Id));
+        Assert.IsNull(item.EquippedRune);
+        Assert.AreEqual(0, rune.Quantity);
+        Assert.AreEqual(0, rune.EquippedRunes.Count);
+        Order(SellAttempt, SellSuccess, RuneSold, End);
     }
 
     [TestMethod]
-    public void Meeting_SaleInvalidOperation_LogsDebugException()
+    public void Meeting_SaleInvalidOperation_LogsRejection()
     {
-        var item = Sale(equipped: true); Meet(); Caught<InvalidOperationException>(SellFail, Debug, ("ItemId", item.Id));
+        var item = Sale(equipped: true);
+
+        Meet();
+
+        Rejected(SellFail, "Cannot sell an equipped item.", ("ItemId", item.Id));
     }
 
     [TestMethod]
@@ -670,9 +709,16 @@ public class MerchantHelperLoggingTests
     }
 
     [TestMethod]
-    public void Meeting_PurificationRejected_LogsCaughtException()
+    public void Meeting_PurificationRejected_LogsRejection()
     {
-        var item = Purification(reject: true); Meet(); Caught<ItemPurificationException>(PurifyFail, Debug, ("ItemId", item.Id)); Absent(PurifySuccess);
+        var item = Purification(reject: true);
+
+        Meet();
+
+        Rejected(PurifyFail, $"You are short by {item.GetPurificationPrice()} gold.",
+            ("ItemId", item.Id));
+
+        Absent(PurifySuccess);
     }
 
     [TestMethod]
@@ -708,9 +754,16 @@ public class MerchantHelperLoggingTests
     }
 
     [TestMethod]
-    public void Meeting_ReforgeRejected_LogsCaughtException()
+    public void Meeting_ReforgeRejected_LogsRejection()
     {
-        var item = Reforge(reject: true); Meet(); Caught<ItemReforgeException>(ReforgeFail, Debug, ("ItemId", item.Id)); Absent(ReforgeSuccess);
+        var item = Reforge(reject: true);
+
+        Meet();
+
+        Rejected(ReforgeFail, $"You are short by {item.GetReforgePrice()} gold.",
+            ("ItemId", item.Id));
+
+        Absent(ReforgeSuccess);
     }
 
     [TestMethod]
@@ -754,9 +807,16 @@ public class MerchantHelperLoggingTests
     }
 
     [TestMethod]
-    public void Meeting_EnchantRejected_LogsCaughtException()
+    public void Meeting_EnchantRejected_LogsRejection()
     {
-        var item = Enchant(Sword(level: 4), 3, reject: true); Meet(); Caught<ItemEnchantmentException>(EnchantFail, Debug, ("ItemId", item.Id)); Absent(WeaponEnchant);
+        var item = Enchant(Sword(level: 4), 3, reject: true);
+
+        Meet();
+
+        Rejected(EnchantFail, $"You are short by {item.GetEnchantmentPrice()} gold.",
+            ("ItemId", item.Id));
+
+        Absent(WeaponEnchant);
     }
 
     [TestMethod]
@@ -838,5 +898,118 @@ public class MerchantHelperLoggingTests
     public void Meeting_RefreshStockSuccess_DoesNotLogRefund()
     {
         Menu(-1); Meet(); Check(RefreshSuccess, Debug); Absent(Refund);
+        Order(RefreshEval, Payment, RefreshSuccess, End);
     }
+
+    [TestMethod]
+    public void Meeting_StarterPackRuneQuantityOverflow_DoesNotLogValidationOrAward()
+    {
+        var data = Starter();
+        _player.AddRune(data.Rune, 1);
+        _player.Inventory.Runes.Single().Quantity = int.MaxValue;
+
+        Assert.ThrowsException<OverflowException>(Meet);
+
+        Check(Rune, Trace, ("RuneId", data.Rune.Id));
+        Absent(Validated);
+        Absent(Award);
+        Absent(FirstEnd);
+        Absent(End);
+        Assert.IsFalse(_floor.HasMetMerchant);
+        Assert.IsFalse(_floor.HasReceivedStarterPack);
+    }
+
+    [TestMethod]
+    public void Meeting_StarterPackNoCommonRecipes_LogsWarningAndCompletedFirstVisit()
+    {
+        First();
+        var data = CommonRecipe();
+        data.Rune.Rarity = RarityLevel.Rare;
+        _recipes.Setup(r => r.GetAllRecipes()).Returns([data.Recipe]);
+
+        Meet();
+
+        Check(Recipes, Trace, ("CommonRecipeCount", 0));
+        Check(NoRecipes, Warning, ("PlayerName", Hero));
+        Check(FirstEnd, Info, ("HasReceivedStarterPack", true));
+        Absent(Award);
+        Order(Start, GiftStart, Recipes, NoRecipes, GiftCount, GiftEnd, FirstEnd, End);
+    }
+
+    [TestMethod]
+    public void Meeting_PurchaseNoRestockCandidate_LogsCompletedAttemptWithoutWarning()
+    {
+        var item = Purchase();
+        _factory.Setup(f => f.TargetedStockRefresh(item, _floor.Level)).Returns((Item?)null);
+
+        Meet();
+
+        Check(BuySuccess, Debug, ("GoldSpent", 20m), ("GoldAfter", 80m));
+        Check(Restocked, Debug, ("ItemId", item.Id));
+        Absent(RestockFail);
+        Assert.AreEqual(0, _floor.GetMerchantItems().Count);
+        Assert.AreEqual(15, _floor.StockRefreshPrice);
+        Order(BuyAttempt, BuySuccess, Removed, Restocked, End);
+    }
+
+    [TestMethod]
+    public void Meeting_EnchantRandomFailure_LogsRejectionAndReducedGoldWithoutSuccess()
+    {
+        var item = Enchant(Sword(level: 4), 3);
+        _random.Setup(r => r.NextDouble()).Returns(0d);
+
+        Meet();
+
+        Rejected(EnchantFail, "Enchantment attempt failed.", ("ItemId", item.Id));
+        Check(End, Debug, ("CurrentGold", 80m));
+
+        Absent(WeaponEnchant);
+
+        Assert.AreEqual(4, item.RequiredLevel);
+        Assert.AreEqual(10, item.AttackPower);
+
+        Order(EnchantAttempt, EnchantFail, End);
+    }
+
+    [TestMethod]
+    public void Meeting_ReforgeRandomFailure_LogsRejectionAndReducedGoldWithoutSuccess()
+    {
+        var armor = Reforge();
+        _random.Setup(r => r.NextDouble()).Returns(0d);
+
+        Meet();
+
+        Rejected(ReforgeFail, "Reforge attempt failed.", ("ItemId", armor.Id));
+        Check(End, Debug, ("CurrentGold", 93.40m));
+
+        Absent(ReforgeSuccess);
+
+        Assert.AreEqual(5, armor.DefensePower);
+        Assert.AreEqual(3, armor.Resistance);
+
+        Order(ReforgeAttempt, ReforgeFail, End);
+    }
+
+    [TestMethod]
+    public void Meeting_RefreshStockRepeated_LogsActualPaymentAndNextPriceEachTime()
+    {
+        _player.Inventory.Gold = 100.75m;
+        Menu(-1, -1);
+
+        Meet();
+
+        var payments = Find(Payment);
+        Assert.AreEqual(2, payments.Count);
+        CollectionAssert.AreEqual(new[] { 15, 30 }, payments.Select(e => (int)e.State["GoldPaid"]!).ToArray());
+        CollectionAssert.AreEqual(new[] { 85.75m, 55.75m }, payments.Select(e => (decimal)e.State["CurrentGold"]!).ToArray());
+        var successes = Find(RefreshSuccess);
+        Assert.AreEqual(2, successes.Count);
+        CollectionAssert.AreEqual(new[] { 30, 60 }, successes.Select(e => (int)e.State["NextRefreshPrice"]!).ToArray());
+        CollectionAssert.AreEqual(new[] { 15m, 30m }, successes.Select(e => (decimal)e.State["GoldSpent"]!).ToArray());
+        Assert.IsTrue(payments.All(e => e.Level == Trace));
+        Assert.IsTrue(successes.All(e => e.Level == Debug));
+        Check(End, Debug, ("CurrentGold", 55.75m));
+        Absent(Refund);
+    }
+
 }

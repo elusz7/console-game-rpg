@@ -3,6 +3,7 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Moq;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Items.Weapons;
 
@@ -16,7 +17,7 @@ public class WeaponTests
         // Prevent random enchantment failure by default.
         randomMock
             .Setup(r => r.NextDouble())
-            .Returns(1.0);
+            .Returns(0.99);
 
         return randomMock;
     }
@@ -34,7 +35,7 @@ public class WeaponTests
         };
     }
 
-    private Inventory CreateInventory(int gold = 1000)
+    private static Inventory CreateInventory(decimal gold = 1000M)
     {
         return new Inventory { Gold = gold };
     }
@@ -43,14 +44,14 @@ public class WeaponTests
     public void GetPurificationPrice_ReturnsHalfValue()
     {
         var weapon = CreateWeapon(value: 200);
-        Assert.AreEqual(100, weapon.GetPurificationPrice());
+        Assert.AreEqual(100M, weapon.GetPurificationPrice());
     }
 
     [TestMethod]
     public void GetEnchantmentPrice_ReturnsValue()
     {
         var weapon = CreateWeapon(value: 200);
-        Assert.AreEqual(200, weapon.GetEnchantmentPrice());
+        Assert.AreEqual(200M, weapon.GetEnchantmentPrice());
     }
 
     [TestMethod]
@@ -98,8 +99,13 @@ public class WeaponTests
     public void Enchant_ThrowsIfNotEnoughGold()
     {
         var weapon = CreateWeapon(value: 100);
-        weapon.Inventory = CreateInventory(gold: 10); // Price will be 150
+        weapon.Inventory = CreateInventory(gold: 10); // Price is the weapon's current value.
         Assert.ThrowsException<ItemEnchantmentException>(weapon.Enchant);
+        Assert.AreEqual(10M, weapon.Inventory.Gold);
+        Assert.AreEqual(1, weapon.RequiredLevel);
+        Assert.AreEqual(10, weapon.AttackPower);
+        Assert.AreEqual(100M, weapon.Value);
+        Assert.AreEqual(10, weapon.Durability);
     }
 
     [TestMethod]
@@ -107,6 +113,7 @@ public class WeaponTests
     {
         // Arrange
         var randomMock = CreateRandomMock();
+        randomMock.SetupSequence(r => r.NextDouble()).Returns(0.99).Returns(0.5);
 
         // New level = 3.
         // newStatMax is generated from Next(9, 19).
@@ -137,12 +144,13 @@ public class WeaponTests
         // Assert
         Assert.AreEqual(3, weapon.RequiredLevel);
         Assert.AreEqual(16, weapon.AttackPower);
-        Assert.AreNotEqual(100M, weapon.Value);
+        Assert.AreEqual(35.88M, weapon.Value);
         Assert.AreEqual(10, weapon.Durability);
-        Assert.AreEqual(900, inventory.Gold);
+        Assert.AreEqual(900M, inventory.Gold);
 
         randomMock.Verify(r => r.Next(9, 19), Times.Once);
         randomMock.Verify(r => r.Next(4, 15), Times.Once);
+        randomMock.Verify(r => r.NextDouble(), Times.Exactly(2));
     }
 
     [TestMethod]
@@ -167,6 +175,9 @@ public class WeaponTests
         weapon.Curse();
         weapon.Inventory = CreateInventory(gold: 10); // Price will be 50
         Assert.ThrowsException<ItemPurificationException>(weapon.Purify);
+        Assert.IsTrue(weapon.IsCursed());
+        Assert.AreEqual(10M, weapon.Inventory.Gold);
+        Assert.AreEqual(100M, weapon.Value);
     }
 
     [TestMethod]
@@ -181,15 +192,22 @@ public class WeaponTests
         weapon.Purify();
 
         Assert.IsFalse(weapon.IsCursed());
-        Assert.AreEqual(oldGold - 50, inventory.Gold);
+        Assert.AreEqual(oldGold - 50M, inventory.Gold);
     }
 
     [TestMethod]
     public void CalculateValue_SetsValueBasedOnStats()
     {
-        var weapon = CreateWeapon(requiredLevel: 2, attackPower: 10, durability: 5);
+        var randomMock = CreateRandomMock();
+        randomMock.Setup(r => r.NextDouble()).Returns(0.5);
+        var weapon = new Weapon(randomMock.Object)
+        {
+            RequiredLevel = 2,
+            AttackPower = 10,
+            Durability = 5
+        };
         weapon.CalculateValue();
-        Assert.IsTrue(weapon.Value > 0);
+        Assert.AreEqual(22.26M, weapon.Value);
     }
 
     [DataTestMethod]
@@ -300,7 +318,8 @@ public class WeaponTests
         Assert.AreEqual(10, weapon.AttackPower);
         Assert.AreEqual(10, weapon.Durability);
         Assert.AreEqual(100M, weapon.Value);
-        Assert.AreEqual(900, inventory.Gold);
+        Assert.AreEqual(900M, inventory.Gold);
+        randomMock.Verify(r => r.Next(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
     }
     
     [TestMethod]
@@ -329,7 +348,7 @@ public class WeaponTests
         Assert.AreEqual(10, weapon.AttackPower);
         Assert.AreEqual(10, weapon.Durability);
         Assert.AreEqual(100M, weapon.Value);
-        Assert.AreEqual(1000, inventory.Gold);
+        Assert.AreEqual(1000M, inventory.Gold);
     }
     
     [TestMethod]
@@ -368,7 +387,7 @@ public class WeaponTests
         Assert.AreEqual(int.MaxValue, weapon.AttackPower);
         Assert.AreEqual(10, weapon.Durability);
         Assert.AreEqual(100M, weapon.Value);
-        Assert.AreEqual(1000, inventory.Gold);
+        Assert.AreEqual(1000M, inventory.Gold);
     }
     
     [TestMethod]
@@ -432,6 +451,246 @@ public class WeaponTests
             $"Stronger weapon ({strongerWeapon.Value}) should be " +
             $"worth more than weaker weapon ({weakerWeapon.Value}).");
     }
-    
 
+    [TestMethod]
+    public void GetPurificationPrice_FractionalHalfValue_RoundsAwayFromZero()
+    {
+        var weapon = CreateWeapon(value: 100.01M);
+
+        Assert.AreEqual(50.01M, weapon.GetPurificationPrice());
+    }
+
+    [TestMethod]
+    public void GetEnchantmentPrice_FractionalValue_RoundsAwayFromZero()
+    {
+        var weapon = CreateWeapon(value: 100.005M);
+
+        Assert.AreEqual(100.01M, weapon.GetEnchantmentPrice());
+    }
+
+    [TestMethod]
+    public void Purify_ExactFractionalPrice_RemovesCurseAndConsumesAllGold()
+    {
+        var weapon = CreateWeapon(value: 100.01M);
+        weapon.Curse();
+        var inventory = CreateInventory(gold: 50.01M);
+        weapon.Inventory = inventory;
+
+        weapon.Purify();
+
+        Assert.IsFalse(weapon.IsCursed());
+        Assert.AreEqual(0M, inventory.Gold);
+        Assert.AreEqual(100.01M, weapon.Value);
+        Assert.AreEqual(1, weapon.RequiredLevel);
+        Assert.AreEqual(10, weapon.AttackPower);
+        Assert.AreEqual(10, weapon.Durability);
+    }
+
+    [DataTestMethod]
+    [DataRow(DamageType.Martial, 1, false)]
+    [DataRow(DamageType.Martial, 20, true)]
+    [DataRow(DamageType.Magical, 1, false)]
+    [DataRow(DamageType.Magical, 20, true)]
+    [DataRow(DamageType.Hybrid, 1, false)]
+    [DataRow(DamageType.Hybrid, 20, true)]
+    public void CalculateStatsByLevel_UsesExpectedRangeForEveryDamageType(DamageType damageType, int level, bool useUpperBoundary)
+    {
+        var randomMock = CreateRandomMock();
+        var minimum = level * 6;
+        var exclusiveMaximum = level * 9;
+        var expectedAttack = useUpperBoundary ? exclusiveMaximum - 1 : minimum;
+        randomMock.Setup(r => r.Next(minimum, exclusiveMaximum)).Returns(expectedAttack);
+
+        var weapon = new Weapon(randomMock.Object)
+        {
+            RequiredLevel = level,
+            DamageType = damageType,
+            Value = 50M,
+            AttackPower = 1,
+            Durability = 5
+        };
+
+        weapon.CalculateStatsByLevel();
+
+        Assert.AreEqual(expectedAttack, weapon.AttackPower);
+        Assert.AreEqual(Item.MAX_DURABILITY, weapon.Durability);
+        Assert.AreEqual(damageType, weapon.DamageType);
+        Assert.AreEqual(level, weapon.RequiredLevel);
+        Assert.AreEqual(50M, weapon.Value);
+        randomMock.Verify(r => r.Next(minimum, exclusiveMaximum), Times.Once);
+    }
+
+    [DataTestMethod]
+    [DataRow(0, 1)]
+    [DataRow(1, 1)]
+    [DataRow(7, 1)]
+    [DataRow(11, 1)]
+    [DataRow(12, 2)]
+    [DataRow(15, 2)]
+    [DataRow(26, 3)]
+    [DataRow(27, 4)]
+    [DataRow(95, 13)]
+    public void CalculateLevelByStats_RoundsAttackPowerAndEnforcesMinimumLevel(int attackPower, int expectedLevel)
+    {
+        var weapon = CreateWeapon(requiredLevel: 20, attackPower: attackPower);
+
+        weapon.CalculateLevelByStats();
+
+        Assert.AreEqual(expectedLevel, weapon.RequiredLevel);
+        Assert.AreEqual(attackPower, weapon.AttackPower);
+    }
+
+    [DataTestMethod]
+    [DataRow(0.0, 26.18)]
+    [DataRow(0.5, 28.35)]
+    [DataRow(0.75, 29.44)]
+    public void CalculateValue_AppliesExpectedRandomVariance(double roll, double expectedValue)
+    {
+        var randomMock = CreateRandomMock();
+        randomMock.Setup(r => r.NextDouble()).Returns(roll);
+        var weapon = new Weapon(randomMock.Object)
+        {
+            RequiredLevel = 1,
+            AttackPower = 10,
+            Durability = Item.MAX_DURABILITY
+        };
+
+        weapon.CalculateValue();
+
+        Assert.AreEqual((decimal)expectedValue, weapon.Value);
+        randomMock.Verify(r => r.NextDouble(), Times.Once);
+    }
+
+    [DataTestMethod]
+    [DataRow(2, 0.039, true)]
+    [DataRow(2, 0.04, false)]
+    [DataRow(30, 0.599, true)]
+    [DataRow(30, 0.60, false)]
+    [DataRow(50, 0.599, true)]
+    [DataRow(50, 0.60, false)]
+    public void Enchant_FailureChance_UsesLevelAndSixtyPercentCap(int level, double roll, bool shouldFail)
+    {
+        var randomMock = CreateRandomMock();
+        randomMock.SetupSequence(r => r.NextDouble()).Returns(roll).Returns(0.5);
+        var newLevel = level + 1;
+        var statMax = newLevel * 3;
+        var statMin = Math.Max(1, (int)Math.Floor(statMax * 0.33));
+        randomMock.Setup(r => r.Next(newLevel * 3, newLevel * 6 + 1)).Returns(statMax);
+        randomMock.Setup(r => r.Next(statMin, statMax)).Returns(statMin);
+
+        var inventory = CreateInventory(gold: 100M);
+        var weapon = new Weapon(randomMock.Object)
+        {
+            RequiredLevel = level,
+            AttackPower = 10,
+            Value = 100M,
+            Durability = 10,
+            DamageType = DamageType.Hybrid,
+            Inventory = inventory
+        };
+
+        if (shouldFail)
+        {
+            var exception = Assert.ThrowsException<ItemEnchantmentException>(weapon.Enchant);
+            StringAssert.Contains(exception.Message, "Enchantment attempt failed");
+            Assert.AreEqual(level, weapon.RequiredLevel);
+            Assert.AreEqual(10, weapon.AttackPower);
+            Assert.AreEqual(100M, weapon.Value);
+            randomMock.Verify(r => r.Next(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+            randomMock.Verify(r => r.NextDouble(), Times.Once);
+        }
+        else
+        {
+            weapon.Enchant();
+
+            Assert.AreEqual(newLevel, weapon.RequiredLevel);
+            Assert.AreEqual(10 + statMin, weapon.AttackPower);
+            Assert.IsTrue(weapon.Value > 0M);
+            randomMock.Verify(r => r.Next(newLevel * 3, newLevel * 6 + 1), Times.Once);
+            randomMock.Verify(r => r.Next(statMin, statMax), Times.Once);
+            randomMock.Verify(r => r.NextDouble(), Times.Exactly(2));
+        }
+
+        Assert.AreEqual(0M, inventory.Gold);
+        Assert.AreEqual(10, weapon.Durability);
+        Assert.AreEqual(DamageType.Hybrid, weapon.DamageType);
+    }
+
+    [TestMethod]
+    public void Enchant_ValuationRandomFailure_DoesNotModifyWeaponOrGold()
+    {
+        var randomMock = CreateRandomMock();
+        randomMock.SetupSequence(r => r.NextDouble())
+            .Returns(0.99)
+            .Throws(new InvalidOperationException("Valuation failed."));
+        randomMock.Setup(r => r.Next(9, 19)).Returns(15);
+        randomMock.Setup(r => r.Next(4, 15)).Returns(6);
+
+        var inventory = CreateInventory(gold: 1000M);
+        var weapon = new Weapon(randomMock.Object)
+        {
+            RequiredLevel = 2,
+            AttackPower = 10,
+            Value = 100M,
+            Durability = 10,
+            DamageType = DamageType.Hybrid,
+            Inventory = inventory
+        };
+        weapon.Equip();
+
+        Assert.ThrowsException<InvalidOperationException>(weapon.Enchant);
+
+        Assert.AreEqual(2, weapon.RequiredLevel);
+        Assert.AreEqual(10, weapon.AttackPower);
+        Assert.AreEqual(100M, weapon.Value);
+        Assert.AreEqual(10, weapon.Durability);
+        Assert.AreEqual(1000M, inventory.Gold);
+        Assert.AreEqual(DamageType.Hybrid, weapon.DamageType);
+        Assert.IsTrue(weapon.IsEquipped());
+    }
+
+    [DataTestMethod]
+    [DataRow(DamageType.Martial)]
+    [DataRow(DamageType.Magical)]
+    [DataRow(DamageType.Hybrid)]
+    public void Clone_PreservesWeaponDefinitionWithoutSharingEquipmentState(DamageType damageType)
+    {
+        var source = CreateWeapon(value: 125.5M, requiredLevel: 5, attackPower: 36, durability: 25);
+        source.Id = 7;
+        source.Description = "Test weapon description";
+        source.IsCore = true;
+        source.ItemType = "Weapon";
+        source.Weight = 2.25M;
+        source.DamageType = damageType;
+        source.InventoryId = 1;
+        source.Inventory = CreateInventory();
+        source.Curse();
+        source.Equip();
+
+        var clone = source.Clone();
+
+        Assert.AreNotSame(source, clone);
+        Assert.AreEqual(0, clone.Id);
+        Assert.AreEqual(source.Name, clone.Name);
+        Assert.AreEqual(source.Description, clone.Description);
+        Assert.AreEqual(source.IsCore, clone.IsCore);
+        Assert.AreEqual(source.ItemType, clone.ItemType);
+        Assert.AreEqual(source.Value, clone.Value);
+        Assert.AreEqual(source.Weight, clone.Weight);
+        Assert.AreEqual(source.RequiredLevel, clone.RequiredLevel);
+        Assert.AreEqual(source.AttackPower, clone.AttackPower);
+        Assert.AreEqual(source.Durability, clone.Durability);
+        Assert.AreEqual(damageType, clone.DamageType);
+        Assert.IsTrue(clone.IsCursed());
+        Assert.IsFalse(clone.IsEquipped());
+        Assert.IsNull(clone.InventoryId);
+        Assert.IsNull(clone.Inventory);
+
+        clone.TargetCursed();
+        clone.AttackPower = 99;
+
+        Assert.IsTrue(source.IsCursed());
+        Assert.IsTrue(source.IsEquipped());
+        Assert.AreEqual(36, source.AttackPower);
+    }
 }

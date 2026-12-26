@@ -1,3 +1,4 @@
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
@@ -640,4 +641,308 @@ public void GetSellPrice_WithEquippedRune_IncludesRuneValue(int durability, doub
     Assert.AreEqual(expectedPrice, armor.GetSellPrice());
     Assert.AreSame(rune, armor.EquippedRune);
 }
+
+    private static Armor CreateTransactionArmor(Mock<IRandomProvider> random, int level = 2, int defense = 10, int resistance = 10)
+    {
+        var armor = new Armor(random.Object)
+        {
+            Name = "Boundary Armor", Value = 100M, RequiredLevel = level, DefensePower = defense,
+            Resistance = resistance, Durability = 10, Inventory = new Inventory { Gold = 1000M }
+        };
+        return armor;
+    }
+
+    private static (int Level, int Defense, int Resistance, int Durability, decimal Value, decimal Gold) CaptureArmorState(Armor armor) =>
+        (armor.RequiredLevel, armor.DefensePower, armor.Resistance, armor.Durability, armor.Value, armor.Inventory!.Gold);
+
+    private static Mock<IRandomProvider> CreateSuccessfulArmorRandom()
+    {
+        var random = new Mock<IRandomProvider>();
+        random.Setup(r => r.NextDouble()).Returns(0.99);
+        random.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int max) => min);
+        return random;
+    }
+
+    [TestMethod]
+    public void Enchant_LevelOverflow_DoesNotModifyArmorOrGold()
+    {
+        var armor = CreateTransactionArmor(CreateSuccessfulArmorRandom(), level: int.MaxValue);
+        var before = CaptureArmorState(armor);
+
+        Assert.ThrowsException<OverflowException>(armor.Enchant);
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [TestMethod]
+    public void Enchant_DefenseOverflow_DoesNotModifyArmorOrGold()
+    {
+        var armor = CreateTransactionArmor(CreateSuccessfulArmorRandom(), defense: int.MaxValue);
+        var before = CaptureArmorState(armor);
+
+        Assert.ThrowsException<OverflowException>(armor.Enchant);
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [TestMethod]
+    public void Enchant_ResistanceOverflow_DoesNotModifyArmorOrGold()
+    {
+        var armor = CreateTransactionArmor(CreateSuccessfulArmorRandom(), resistance: int.MaxValue);
+        var before = CaptureArmorState(armor);
+
+        Assert.ThrowsException<OverflowException>(armor.Enchant);
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [TestMethod]
+    public void Enchant_ValuationRandomFailure_DoesNotModifyArmorOrGold()
+    {
+        var random = CreateSuccessfulArmorRandom();
+        var failure = new InvalidOperationException("Valuation failed");
+        random.SetupSequence(r => r.NextDouble()).Returns(0.99).Throws(failure);
+        var armor = CreateTransactionArmor(random);
+        var before = CaptureArmorState(armor);
+
+        Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(armor.Enchant));
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [DataTestMethod]
+    [DataRow(10, 0.1999, true)]
+    [DataRow(10, 0.2, false)]
+    [DataRow(30, 0.5999, true)]
+    [DataRow(30, 0.6, false)]
+    [DataRow(100, 0.5999, true)]
+    [DataRow(100, 0.6, false)]
+    public void Enchant_FailureChance_UsesLevelAndSixtyPercentCap(int level, double roll, bool shouldFail)
+    {
+        var random = CreateSuccessfulArmorRandom();
+        random.Setup(r => r.NextDouble()).Returns(roll);
+        var armor = CreateTransactionArmor(random, level);
+        var before = CaptureArmorState(armor);
+
+        if (shouldFail)
+        {
+            Assert.ThrowsException<ItemEnchantmentException>(armor.Enchant);
+            Assert.AreEqual((before.Level, before.Defense, before.Resistance, before.Durability, before.Value, 900M), CaptureArmorState(armor));
+            random.Verify(r => r.Next(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        }
+        else
+        {
+            armor.Enchant();
+            Assert.AreEqual(level + 1, armor.RequiredLevel);
+            Assert.IsTrue(armor.DefensePower > before.Defense);
+            Assert.IsTrue(armor.Resistance > before.Resistance);
+            Assert.AreEqual(900M, armor.Inventory!.Gold);
+        }
+    }
+
+    [TestMethod]
+    public void Reforge_RandomFailure_DeductsGoldWithoutChangingStats()
+    {
+        var random = CreateSuccessfulArmorRandom();
+        random.Setup(r => r.NextDouble()).Returns(0.0);
+        var armor = CreateTransactionArmor(random);
+        var before = CaptureArmorState(armor);
+
+        Assert.ThrowsException<ItemReforgeException>(armor.Reforge);
+        Assert.AreEqual((before.Level, before.Defense, before.Resistance, before.Durability, before.Value, 967M), CaptureArmorState(armor));
+        random.Verify(r => r.Next(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void Reforge_IdenticalStatDistribution_DoesNotDeductGold()
+    {
+        var random = CreateSuccessfulArmorRandom();
+        random.Setup(r => r.Next(0, 21)).Returns(10);
+        var armor = CreateTransactionArmor(random);
+        var before = CaptureArmorState(armor);
+
+        Assert.ThrowsException<ItemReforgeException>(armor.Reforge);
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [TestMethod]
+    public void Reforge_ZeroTotalPower_ThrowsWithoutModification()
+    {
+        var random = CreateSuccessfulArmorRandom();
+        var armor = CreateTransactionArmor(random, defense: 0, resistance: 0);
+        var before = CaptureArmorState(armor);
+
+        Assert.ThrowsException<ItemReforgeException>(armor.Reforge);
+        Assert.AreEqual(before, CaptureArmorState(armor));
+        random.Verify(r => r.NextDouble(), Times.Never);
+    }
+
+    [TestMethod]
+    public void Reforge_TotalPowerOverflow_DoesNotModifyArmorOrGold()
+    {
+        var armor = CreateTransactionArmor(CreateSuccessfulArmorRandom(), defense: int.MaxValue, resistance: 1);
+        var before = CaptureArmorState(armor);
+
+        Assert.ThrowsException<OverflowException>(armor.Reforge);
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [TestMethod]
+    public void Reforge_RandomProviderThrows_DoesNotModifyArmorOrGold()
+    {
+        var random = CreateSuccessfulArmorRandom();
+        var failure = new InvalidOperationException("Stat redistribution failed");
+        random.Setup(r => r.Next(0, 21)).Throws(failure);
+        var armor = CreateTransactionArmor(random);
+        var before = CaptureArmorState(armor);
+
+        Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(armor.Reforge));
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [DataTestMethod]
+    [DataRow(10, 0.0999, true)]
+    [DataRow(10, 0.1, false)]
+    [DataRow(60, 0.5999, true)]
+    [DataRow(60, 0.6, false)]
+    [DataRow(100, 0.5999, true)]
+    [DataRow(100, 0.6, false)]
+    public void Reforge_FailureChance_UsesLevelAndSixtyPercentCap(int level, double roll, bool shouldFail)
+    {
+        var random = CreateSuccessfulArmorRandom();
+        random.Setup(r => r.NextDouble()).Returns(roll);
+        var armor = CreateTransactionArmor(random, level);
+        var before = CaptureArmorState(armor);
+
+        if (shouldFail)
+        {
+            Assert.ThrowsException<ItemReforgeException>(armor.Reforge);
+            Assert.AreEqual((before.Level, before.Defense, before.Resistance, before.Durability, before.Value, 967M), CaptureArmorState(armor));
+        }
+        else
+        {
+            armor.Reforge();
+            Assert.AreEqual(0, armor.DefensePower);
+            Assert.AreEqual(20, armor.Resistance);
+            Assert.AreEqual(967M, armor.Inventory!.Gold);
+            Assert.AreEqual(before.Value, armor.Value);
+            Assert.AreEqual(before.Level, armor.RequiredLevel);
+        }
+    }
+
+    [TestMethod]
+    public void CalculateStatsByLevel_LevelOverflow_DoesNotModifyStats()
+    {
+        var armor = CreateTransactionArmor(CreateSuccessfulArmorRandom(), level: int.MaxValue);
+        var before = CaptureArmorState(armor);
+        Assert.ThrowsException<OverflowException>(armor.CalculateStatsByLevel);
+        Assert.AreEqual(before, CaptureArmorState(armor));
+    }
+
+    [DataTestMethod]
+    [DataRow(1, 5, 0)]
+    [DataRow(1, 7, 7)]
+    [DataRow(10, 50, 25)]
+    [DataRow(20, 159, 159)]
+    [DataRow(30, 150, 0)]
+    public void CalculateStatsByLevel_UsesExpectedTotalStatRange(int level, int total, int defense)
+    {
+        var random = new Mock<IRandomProvider>(MockBehavior.Strict);
+        random.Setup(r => r.Next(level * 5, level * 8)).Returns(total);
+        random.Setup(r => r.Next(0, total + 1)).Returns(defense);
+        var armor = CreateTransactionArmor(random, level);
+
+        armor.CalculateStatsByLevel();
+
+        Assert.AreEqual(defense, armor.DefensePower);
+        Assert.AreEqual(total - defense, armor.Resistance);
+        Assert.AreEqual(total, armor.DefensePower + armor.Resistance);
+        Assert.AreEqual(50, armor.Durability);
+        random.Verify(r => r.Next(level * 5, level * 8), Times.Once);
+        random.Verify(r => r.Next(0, total + 1), Times.Once);
+    }
+
+    [TestMethod]
+    public void CalculateValue_HigherTotalMitigation_IncreasesValue()
+    {
+        var random = CreateSuccessfulArmorRandom();
+        var original = CreateTransactionArmor(random, defense: 10, resistance: 10);
+        var improved = CreateTransactionArmor(random, defense: 15, resistance: 15);
+        original.CalculateValue();
+        improved.CalculateValue();
+        Assert.IsTrue(improved.Value > original.Value);
+    }
+
+    [TestMethod]
+    public void GetReforgePrice_FractionalValue_RoundsAwayFromZero()
+    {
+        var armor = CreateArmor(value: 1.50M);
+        Assert.AreEqual(0.50M, armor.GetReforgePrice());
+    }
+
+    [TestMethod]
+    public void GetPurificationPrice_FractionalHalfValue_RoundsAwayFromZero()
+    {
+        var armor = CreateArmor(value: 2.01M);
+        Assert.AreEqual(1.01M, armor.GetPurificationPrice());
+    }
+
+    [TestMethod]
+    public void Clone_PreservesArmorDefinitionWithoutSharingEquipmentState()
+    {
+        var armor = CreateArmor(value: 155M, requiredLevel: 6, defensePower: 12, resistancePower: 18, durability: 17);
+        armor.Id = 42;
+        armor.ArmorType = ArmorType.Chest;
+        armor.Description = "Clone test";
+        armor.Weight = 4M;
+        armor.IsCore = true;
+        armor.Inventory = new Inventory();
+        armor.Curse();
+        armor.Equip();
+        armor.EquipRune(CreateArmorRune());
+
+        var clone = armor.Clone();
+
+        Assert.AreNotSame(armor, clone);
+        Assert.AreEqual(0, clone.Id);
+        Assert.AreEqual(armor.Name, clone.Name);
+        Assert.AreEqual(armor.Description, clone.Description);
+        Assert.AreEqual(armor.Value, clone.Value);
+        Assert.AreEqual(armor.RequiredLevel, clone.RequiredLevel);
+        Assert.AreEqual(armor.Durability, clone.Durability);
+        Assert.AreEqual(armor.DefensePower, clone.DefensePower);
+        Assert.AreEqual(armor.Resistance, clone.Resistance);
+        Assert.AreEqual(armor.ArmorType, clone.ArmorType);
+        Assert.AreEqual(armor.Weight, clone.Weight);
+        Assert.AreEqual(armor.IsCore, clone.IsCore);
+        Assert.IsTrue(clone.IsCursed());
+        Assert.IsFalse(clone.IsEquipped());
+        Assert.IsNull(clone.Inventory);
+        Assert.IsNull(clone.EquippedRune);
+        Assert.IsNotNull(armor.EquippedRune);
+        Assert.IsTrue(armor.IsEquipped());
+    }
+
+    [DataTestMethod]
+    [DataRow(0, 7100)]
+    [DataRow(25, 9100)]
+    [DataRow(50, 11100)]
+    public void GetSellPrice_EquippedRuneContribution_UsesIndependentExpectedValue(int durability, int expectedCents)
+    {
+        var armor = CreateArmor(value: 100M, durability: durability);
+        var rune = CreateArmorRune();
+        rune.InventoryRune.Rune.Rarity = RarityLevel.Rare;
+        rune.InventoryRune.Rune.Power = 4;
+        armor.EquipRune(rune);
+
+        Assert.AreEqual(expectedCents / 100M, armor.GetSellPrice());
+        Assert.AreSame(rune, armor.EquippedRune);
+    }
+
+    [TestMethod]
+    public void GetSellPrice_CombinedRuneAndFractionalArmorValue_RoundsOnce()
+    {
+        var armor = CreateArmor(value: 1.50M, durability: 0);
+        var rune = CreateArmorRune();
+        rune.InventoryRune.Rune.Rarity = RarityLevel.Rare;
+        rune.InventoryRune.Rune.Power = 4;
+        armor.EquipRune(rune);
+        Assert.AreEqual(36.53M, armor.GetSellPrice());
+    }
 }

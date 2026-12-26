@@ -110,10 +110,10 @@ public class PlayerApplyElementalDamageTests
     
         // Assert
         Assert.AreEqual(
-            (long)1 - int.MaxValue,
+            1 - int.MaxValue,
             player.CurrentHealth);
     
-        Assert.AreEqual(int.MaxValue, result.InitialDamage);
+        Assert.AreEqual((decimal)int.MaxValue, result.InitialDamage);
         Assert.AreEqual(int.MaxValue, result.FinalDamage);
         Assert.AreEqual(ElementType.Fire, result.Element);
         Assert.IsTrue(result.TargetDied);
@@ -153,7 +153,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(90, player.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
         Assert.AreEqual(ElementType.Fire, result.Element);
         Assert.IsFalse(result.TargetDied);
@@ -177,7 +177,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(0, ElementType.Fire);
 
         Assert.AreEqual(100, player.CurrentHealth);
-        Assert.AreEqual(0, result.InitialDamage);
+        Assert.AreEqual(0M, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -196,11 +196,11 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        // Resilience = tier * power = 2 * 5 = 10
+        // Resilience = tier + power = 2 + 5 = 7
         var result = player.ApplyElementalDamage(15, ElementType.Fire);
 
         Assert.AreEqual(92, player.CurrentHealth);
-        Assert.AreEqual(15, result.InitialDamage);
+        Assert.AreEqual(15M, result.InitialDamage);
         Assert.AreEqual(8, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -219,7 +219,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(7, ElementType.Fire);
 
         Assert.AreEqual(100, player.CurrentHealth);
-        Assert.AreEqual(7, result.InitialDamage);
+        Assert.AreEqual(7M, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -238,7 +238,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(100, player.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(0, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -257,7 +257,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(90, player.CurrentHealth);
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -283,7 +283,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(20, ElementType.Fire);
 
         Assert.AreEqual(91, player.CurrentHealth);
-        Assert.AreEqual(20, result.InitialDamage);
+        Assert.AreEqual(20M, result.InitialDamage);
         Assert.AreEqual(9, result.FinalDamage);
         Assert.IsFalse(result.TargetDied);
     }
@@ -309,7 +309,7 @@ public class PlayerApplyElementalDamageTests
         var result = player.ApplyElementalDamage(15, ElementType.Fire);
 
         Assert.AreEqual(92, player.CurrentHealth);
-        Assert.AreEqual(15, result.InitialDamage);
+        Assert.AreEqual(15M, result.InitialDamage);
         Assert.AreEqual(8, result.FinalDamage);
     }
 
@@ -352,7 +352,7 @@ public class PlayerApplyElementalDamageTests
         player.Inventory.AddItem(armor);
         player.Equip(armor);
 
-        // Resilience = 20, damage = 10, actual damage = 0
+        // Resilience = 12, damage = 10, actual damage = 0
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
         Assert.AreEqual(5, player.CurrentHealth);
@@ -473,7 +473,7 @@ public class PlayerApplyElementalDamageTests
 
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(6, result.FinalDamage);
         Assert.AreEqual(ElementType.Fire, result.Element);
     }
@@ -485,7 +485,7 @@ public class PlayerApplyElementalDamageTests
 
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
     }
 
@@ -501,7 +501,7 @@ public class PlayerApplyElementalDamageTests
 
         var result = player.ApplyElementalDamage(10, ElementType.Fire);
 
-        Assert.AreEqual(10, result.InitialDamage);
+        Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
     }
     
@@ -547,8 +547,110 @@ public class PlayerApplyElementalDamageTests
 
         player.ApplyElementalDamage(7, ElementType.Fire);
 
-        var actionItem = player.ActionItems.Values.Last();
+        Assert.IsFalse(player.ActionItems.Values.Any(action => action.Contains("drains your vitality")));
+    }
 
-        Assert.IsFalse(actionItem.Contains("drains your vitality"));
+    [TestMethod]
+    public void ApplyElementalDamage_NegativeDamage_ThrowsWithoutMutation()
+    {
+        var player = CreatePlayer();
+
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => player.ApplyElementalDamage(-0.5M, ElementType.Fire));
+
+        Assert.AreEqual("damage", exception.ParamName);
+        Assert.AreEqual(100, player.CurrentHealth);
+        Assert.AreEqual(0, player.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_UndefinedElement_ThrowsWithoutMutation()
+    {
+        var player = CreatePlayer();
+
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() => player.ApplyElementalDamage(10, (ElementType)int.MaxValue));
+
+        Assert.AreEqual("element", exception.ParamName);
+        Assert.AreEqual(100, player.CurrentHealth);
+        Assert.AreEqual(0, player.ActionItems.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow(49, 0)]
+    [DataRow(50, 1)]
+    [DataRow(150, 2)]
+    public void ApplyElementalDamage_FractionalDamage_RoundsAndReportsHealthAccounting(int hundredths, int expected)
+    {
+        var player = CreatePlayer();
+        var requested = hundredths / 100M;
+
+        var result = player.ApplyElementalDamage(requested, ElementType.Fire);
+
+        Assert.AreEqual(requested, result.InitialDamage);
+        Assert.AreEqual(requested, result.MitigatedDamage);
+        Assert.AreEqual(expected, result.FinalDamage);
+        Assert.AreEqual(expected - requested, result.RoundingAdjustment);
+        Assert.AreEqual(100, result.TargetHealthBefore!.Value);
+        Assert.AreEqual(100 - expected, result.TargetHealthAfter!.Value);
+        Assert.AreEqual(100 - expected, player.CurrentHealth);
+        Assert.AreEqual(expected, result.ActualHealthRemoved);
+        Assert.AreEqual(0, result.Overkill);
+        Assert.IsTrue(result.HasHealthAccounting);
+        Assert.AreEqual(expected == 0 ? 0 : 1, player.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_MitigatedLethalDamage_ReportsOverkillAndActualHealthRemoved()
+    {
+        var player = CreatePlayer();
+        var armor = CreateArmorWithRune(ElementType.Fire, tier: 1, power: 3);
+        armor.RequiredLevel = player.Level;
+        player.Inventory.AddItem(armor);
+        player.Equip(armor);
+        player.CurrentHealth = 5;
+
+        var result = player.ApplyElementalDamage(10.5M, ElementType.Fire);
+
+        Assert.AreEqual(10.5M, result.InitialDamage);
+        Assert.AreEqual(6.5M, result.MitigatedDamage);
+        Assert.AreEqual(4M, result.DamagePrevented);
+        Assert.AreEqual(0M, result.DamageAmplified);
+        Assert.AreEqual(0.5M, result.RoundingAdjustment);
+        Assert.AreEqual(7, result.FinalDamage);
+        Assert.AreEqual(5, result.ActualHealthRemoved);
+        Assert.AreEqual(2, result.Overkill);
+        Assert.AreEqual(5, result.TargetHealthBefore!.Value);
+        Assert.AreEqual(-2, result.TargetHealthAfter!.Value);
+        Assert.AreEqual(-2, player.CurrentHealth);
+        Assert.IsTrue(result.TargetDied);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_UnequippedRunedArmor_DoesNotProvideResilience()
+    {
+        var player = CreatePlayer();
+        var armor = CreateArmorWithRune(ElementType.Fire, tier: 2, power: 5);
+        armor.RequiredLevel = player.Level;
+        player.Inventory.AddItem(armor);
+
+        var result = player.ApplyElementalDamage(10, ElementType.Fire);
+
+        Assert.AreEqual(10, result.FinalDamage);
+        Assert.AreEqual(0M, result.DamagePrevented);
+        Assert.AreEqual(90, player.CurrentHealth);
+    }
+
+    [TestMethod]
+    public void ApplyElementalDamage_AboveIntegerMaximum_ClampsAppliedDamage()
+    {
+        var player = CreatePlayer();
+
+        var result = player.ApplyElementalDamage(decimal.MaxValue, ElementType.Fire);
+
+        Assert.AreEqual(decimal.MaxValue, result.InitialDamage);
+        Assert.AreEqual(decimal.MaxValue, result.MitigatedDamage);
+        Assert.AreEqual(int.MaxValue, result.FinalDamage);
+        Assert.AreEqual(100 - int.MaxValue, player.CurrentHealth);
+        Assert.AreEqual(100 - int.MaxValue, result.TargetHealthAfter!.Value);
+        Assert.IsTrue(result.TargetDied);
     }
 }

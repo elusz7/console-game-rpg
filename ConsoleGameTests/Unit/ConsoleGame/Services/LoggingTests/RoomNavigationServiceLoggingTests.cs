@@ -18,32 +18,38 @@ public class RoomNavigationServiceLoggingTests
     private readonly Mock<ILogger<RoomNavigationService>> _loggerMock = new();
     private RoomNavigationService _service = null!;
 
-    private const string NavigationAttempt = "Player {PlayerName} requested room navigation";
-    private const string Rejection = "Room navigation rejected";
-    private const string Resolved = "Resolved room navigation destination";
-    private const string Movement = "Player {PlayerName} moved from room";
-    private const string CleanupStart = "Starting dead monster cleanup";
-    private const string CleanupSkipped = "Skipping dead monster cleanup";
-    private const string NoEligible = "No defeated monsters eligible for cleanup";
-    private const string Removal = "Cleaned up fully looted monster";
-    private const string CleanupComplete = "Completed dead monster cleanup";
+    private const string NavigationAttempt = "Player {PlayerName} requested room navigation on floor {FloorLevel}. Current room: {CurrentRoomName}, Direction: {Direction}";
+    private const string Rejection = "Room navigation rejected for player {PlayerName}. No room found in direction {Direction} from room {RoomName}.";
+    private const string Resolved = "Resolved room navigation destination for player {PlayerName}. Current room: {CurrentRoomName}, Destination room: {DestinationRoomName}, Direction: {Direction}";
+    private const string Movement = "Player {PlayerName} moved from room {PreviousRoomName} to room {CurrentRoomName} on floor {FloorLevel}. Direction: {Direction}";
+    private const string CleanupStart = "Starting dead monster cleanup on floor {FloorLevel} in room {RoomName}. Monsters present: {MonsterCount}";
+    private const string CleanupSkipped = "Skipping dead monster cleanup for player {PlayerName}: Player has no current room.";
+    private const string NoEligible = "No defeated monsters eligible for cleanup in room {RoomName} on floor {FloorLevel}.";
+    private const string Removal = "Cleaned up fully looted monster {MonsterName} from room {RoomName} on floor {FloorLevel}.";
+    private const string CleanupComplete = "Completed dead monster cleanup in room {RoomName} on floor {FloorLevel}. Unique monsters removed: {MonsterCount}, Room removals: {RoomRemovalCount}, Floor removals: {FloorRemovalCount}";
 
     [TestInitialize]
     public void Setup()
     {
+        _loggerMock.Reset();
+        _itemFactoryMock.Reset();
+        _randomProviderMock.Reset();
         _loggerMock.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(true);
         _service = new RoomNavigationService(_loggerMock.Object);
     }
 
-    private GameSession CreateSession(bool connected = true)
+    private GameSession CreateSession(bool connected = true, int floorLevel = 1)
     {
         var player = new Player { Name = "Test Player", Archetype = new Archetype { Name = "Warrior", HealthBase = 10, ArchetypeType = ModelEnums.ArchetypeType.Martial } };
         player.Initialize();
         var entrance = new Room("Entrance", "The entrance.");
         var destination = new Room("North Room", "A room to the north.");
         if (connected)
+        {
             entrance.North = destination;
-        var floor = new Floor(_itemFactoryMock.Object, _randomProviderMock.Object) { Rooms = [entrance, destination], Level = 1 };
+            destination.South = entrance;
+        }
+        var floor = new Floor(_itemFactoryMock.Object, _randomProviderMock.Object) { Rooms = [entrance, destination], Level = floorLevel };
         player.CurrentRoom = entrance;
         return new GameSession(player, floor, false);
     }
@@ -64,6 +70,7 @@ public class RoomNavigationServiceLoggingTests
 
     private static void AddToCollections(GameSession session, Monster monster, Room room)
     {
+        monster.Room = room;
         room.Monsters.Add(monster);
         session.CurrentFloor.Monsters.Add(monster);
     }
@@ -80,40 +87,71 @@ public class RoomNavigationServiceLoggingTests
         Assert.IsFalse(session.CurrentFloor.Monsters.Any(m => ReferenceEquals(m, monster)));
     }
 
-    private static bool MatchesLog(object state, string prefix, (string Key, object? Value)[] properties)
+    private sealed record LogEntry(LogLevel Level, Dictionary<string, object?> State, Exception? Exception)
+    {
+        public string Template => (string)State["{OriginalFormat}"]!;
+    }
+
+    private List<LogEntry> Logs() => _loggerMock.Invocations
+        .Where(i => i.Method.Name == nameof(ILogger.Log))
+        .Select(i => new LogEntry((LogLevel)i.Arguments[0],
+            ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value),
+            (Exception?)i.Arguments[3])).ToList();
+
+    private static bool MatchesLog(object state, string template, (string Key, object? Value)[] properties)
     {
         if (state is not IEnumerable<KeyValuePair<string, object?>> values)
             return false;
-        var entries = values.ToList();
-        return entries.Any(e => e is { Key: "{OriginalFormat}", Value: string template } && template.StartsWith(prefix, StringComparison.Ordinal)) && properties.All(p => entries.Any(e => e.Key == p.Key && Equals(e.Value, p.Value)));
+        var entries = values.ToDictionary(p => p.Key, p => p.Value);
+        return entries.TryGetValue("{OriginalFormat}", out var format) && Equals(format, template)
+            && properties.All(p => entries.TryGetValue(p.Key, out var value) && Equals(value, p.Value));
     }
 
-    private void AssertLog(LogLevel level, string prefix, Times times, params (string Key, object? Value)[] properties)
+    private void AssertLog(LogLevel level, string template, int expectedCount, params (string Key, object? Value)[] properties)
     {
-        _loggerMock.Verify(l => l.Log(level, It.IsAny<EventId>(), It.Is<It.IsAnyType>((state, type) => MatchesLog(state, prefix, properties)), It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()), times);
+        var entries = Logs().Where(e => string.Equals(e.Template, template, StringComparison.Ordinal))
+            .Where(e => properties.All(p => e.State.TryGetValue(p.Key, out var value) && Equals(p.Value, value))).ToList();
+        Assert.AreEqual(expectedCount, entries.Count, $"Unexpected log count: {template}");
+        foreach (var entry in entries)
+        {
+            Assert.AreEqual(level, entry.Level, template);
+            Assert.IsNull(entry.Exception, $"Unexpected exception payload: {template}");
+        }
     }
 
-    private void AssertNoLogging() => _loggerMock.Verify(l => l.Log(It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Never());
+    private void AssertOrder(params string[] templates)
+    {
+        var logs = Logs();
+        var previous = -1;
+        foreach (var template in templates)
+        {
+            var index = logs.FindIndex(previous + 1, e => string.Equals(e.Template, template, StringComparison.Ordinal));
+            Assert.IsTrue(index > previous, $"Missing or out-of-order event: {template}");
+            previous = index;
+        }
+    }
+
+    private void AssertNoLogging() => Assert.AreEqual(0, Logs().Count);
 
     private void AssertNoCleanup()
     {
-        AssertLog(LogLevel.Trace, CleanupStart, Times.Never());
-        AssertLog(LogLevel.Trace, CleanupSkipped, Times.Never());
-        AssertLog(LogLevel.Trace, NoEligible, Times.Never());
-        AssertLog(LogLevel.Trace, Removal, Times.Never());
-        AssertLog(LogLevel.Debug, CleanupComplete, Times.Never());
+        AssertLog(LogLevel.Trace, CleanupStart, 0);
+        AssertLog(LogLevel.Trace, CleanupSkipped, 0);
+        AssertLog(LogLevel.Trace, NoEligible, 0);
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
     }
 
     private void AssertNoEligible(GameSession session)
     {
-        AssertLog(LogLevel.Trace, NoEligible, Times.Once(), ("RoomName", session.Player.CurrentRoom!.Name), ("FloorLevel", 1));
-        AssertLog(LogLevel.Trace, Removal, Times.Never());
-        AssertLog(LogLevel.Debug, CleanupComplete, Times.Never());
+        AssertLog(LogLevel.Trace, NoEligible, 1, ("RoomName", session.Player.CurrentRoom!.Name), ("FloorLevel", 1));
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
     }
 
     private void AssertSummary(int unique, int roomCount, int floorCount)
     {
-        AssertLog(LogLevel.Debug, CleanupComplete, Times.Once(), ("RoomName", "Entrance"), ("FloorLevel", 1), ("MonsterCount", unique), ("RoomRemovalCount", roomCount), ("FloorRemovalCount", floorCount));
+        AssertLog(LogLevel.Debug, CleanupComplete, 1, ("RoomName", "Entrance"), ("FloorLevel", 1), ("MonsterCount", unique), ("RoomRemovalCount", roomCount), ("FloorRemovalCount", floorCount));
     }
 
     [TestMethod]
@@ -121,6 +159,7 @@ public class RoomNavigationServiceLoggingTests
     {
         var exception = Assert.ThrowsException<ArgumentNullException>(() => new RoomNavigationService(null!));
         Assert.AreEqual("logger", exception.ParamName);
+        AssertNoLogging();
     }
 
     [TestMethod]
@@ -151,7 +190,7 @@ public class RoomNavigationServiceLoggingTests
     {
         var session = CreateSession();
         _service.ChangeCurrentRoom(session, "North");
-        AssertLog(LogLevel.Debug, NavigationAttempt, Times.Once(), ("PlayerName", session.Player.Name), ("FloorLevel", 1), ("CurrentRoomName", "Entrance"), ("Direction", "North"));
+        AssertLog(LogLevel.Debug, NavigationAttempt, 1, ("PlayerName", session.Player.Name), ("FloorLevel", 1), ("CurrentRoomName", "Entrance"), ("Direction", "North"));
     }
 
     [TestMethod]
@@ -160,9 +199,9 @@ public class RoomNavigationServiceLoggingTests
         var session = CreateSession();
         session.Player.CurrentRoom = null;
         Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
-        AssertLog(LogLevel.Debug, Rejection, Times.Once(), ("PlayerName", session.Player.Name), ("Direction", "North"), ("RoomName", null));
+        AssertLog(LogLevel.Debug, Rejection, 1, ("PlayerName", session.Player.Name), ("Direction", "North"), ("RoomName", null));
         AssertNoCleanup();
-        AssertLog(LogLevel.Debug, Movement, Times.Never());
+        AssertLog(LogLevel.Debug, Movement, 0);
         Assert.IsNull(session.Player.CurrentRoom);
     }
 
@@ -172,8 +211,13 @@ public class RoomNavigationServiceLoggingTests
         var session = CreateSession(false);
         var original = session.Player.CurrentRoom;
         Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
-        AssertLog(LogLevel.Debug, Rejection, Times.Once(), ("PlayerName", session.Player.Name), ("Direction", "North"), ("RoomName", "Entrance"));
+        AssertLog(LogLevel.Debug, Rejection, 1, ("PlayerName", session.Player.Name), ("Direction", "North"), ("RoomName", "Entrance"));
         Assert.AreSame(original, session.Player.CurrentRoom);
+        AssertLog(LogLevel.Debug, NavigationAttempt, 1);
+        AssertOrder(NavigationAttempt, Rejection);
+        AssertNoCleanup();
+        AssertLog(LogLevel.Trace, Resolved, 0);
+        AssertLog(LogLevel.Debug, Movement, 0);
     }
 
     [TestMethod]
@@ -181,7 +225,7 @@ public class RoomNavigationServiceLoggingTests
     {
         var session = CreateSession();
         _service.ChangeCurrentRoom(session, "North");
-        AssertLog(LogLevel.Trace, Resolved, Times.Once(), ("PlayerName", session.Player.Name), ("CurrentRoomName", "Entrance"), ("DestinationRoomName", "North Room"), ("Direction", "North"));
+        AssertLog(LogLevel.Trace, Resolved, 1, ("PlayerName", session.Player.Name), ("CurrentRoomName", "Entrance"), ("DestinationRoomName", "North Room"), ("Direction", "North"));
     }
 
     [TestMethod]
@@ -191,7 +235,7 @@ public class RoomNavigationServiceLoggingTests
         var destination = session.Player.CurrentRoom!.North;
         Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
         Assert.AreSame(destination, session.Player.CurrentRoom);
-        AssertLog(LogLevel.Debug, Movement, Times.Once(), ("PlayerName", session.Player.Name), ("PreviousRoomName", "Entrance"), ("CurrentRoomName", "North Room"), ("FloorLevel", 1), ("Direction", "North"));
+        AssertLog(LogLevel.Debug, Movement, 1, ("PlayerName", session.Player.Name), ("PreviousRoomName", "Entrance"), ("CurrentRoomName", "North Room"), ("FloorLevel", 1), ("Direction", "North"));
     }
 
     [TestMethod]
@@ -201,8 +245,8 @@ public class RoomNavigationServiceLoggingTests
         var original = session.Player.CurrentRoom;
         Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
         AssertNoCleanup();
-        AssertLog(LogLevel.Trace, Resolved, Times.Never());
-        AssertLog(LogLevel.Debug, Movement, Times.Never());
+        AssertLog(LogLevel.Trace, Resolved, 0);
+        AssertLog(LogLevel.Debug, Movement, 0);
         Assert.AreSame(original, session.Player.CurrentRoom);
     }
 
@@ -219,9 +263,9 @@ public class RoomNavigationServiceLoggingTests
         var session = CreateSession();
         session.Player.CurrentRoom = null;
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, CleanupSkipped, Times.Once(), ("PlayerName", session.Player.Name));
-        AssertLog(LogLevel.Trace, CleanupStart, Times.Never());
-        AssertLog(LogLevel.Debug, CleanupComplete, Times.Never());
+        AssertLog(LogLevel.Trace, CleanupSkipped, 1, ("PlayerName", session.Player.Name));
+        AssertLog(LogLevel.Trace, CleanupStart, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
     }
 
     [TestMethod]
@@ -231,7 +275,7 @@ public class RoomNavigationServiceLoggingTests
         AddMonster(session, "First");
         AddMonster(session, "Second", health: 30);
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, CleanupStart, Times.Once(), ("FloorLevel", 1), ("RoomName", "Entrance"), ("MonsterCount", 2));
+        AssertLog(LogLevel.Trace, CleanupStart, 1, ("FloorLevel", 1), ("RoomName", "Entrance"), ("MonsterCount", 2));
     }
 
     [TestMethod]
@@ -240,7 +284,7 @@ public class RoomNavigationServiceLoggingTests
         var session = CreateSession();
         _service.CleanUpDeadMonsters(session);
         AssertNoEligible(session);
-        AssertLog(LogLevel.Trace, CleanupStart, Times.Once(), ("MonsterCount", 0));
+        AssertLog(LogLevel.Trace, CleanupStart, 1, ("MonsterCount", 0));
     }
 
     [TestMethod]
@@ -282,7 +326,7 @@ public class RoomNavigationServiceLoggingTests
         var session = CreateSession();
         var monster = AddMonster(session);
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, Removal, Times.Once(), ("MonsterName", monster.Name), ("RoomName", "Entrance"), ("FloorLevel", 1));
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", monster.Name), ("RoomName", "Entrance"), ("FloorLevel", 1));
         AssertRemoved(session, session.Player.CurrentRoom!, monster);
         AssertSummary(1, 1, 1);
     }
@@ -293,7 +337,7 @@ public class RoomNavigationServiceLoggingTests
         var session = CreateSession();
         var boss = AddBoss(session, true);
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, Removal, Times.Once(), ("MonsterName", boss.Name), ("RoomName", "Entrance"), ("FloorLevel", 1));
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", boss.Name), ("RoomName", "Entrance"), ("FloorLevel", 1));
         AssertRemoved(session, session.Player.CurrentRoom!, boss);
         AssertSummary(1, 1, 1);
     }
@@ -316,9 +360,9 @@ public class RoomNavigationServiceLoggingTests
         }
         _service.CleanUpDeadMonsters(session);
         AssertSummary(2, roomCount, floorCount);
-        AssertLog(LogLevel.Trace, Removal, Times.Exactly(2));
-        AssertLog(LogLevel.Trace, Removal, Times.Once(), ("MonsterName", first.Name));
-        AssertLog(LogLevel.Trace, Removal, Times.Once(), ("MonsterName", second.Name));
+        AssertLog(LogLevel.Trace, Removal, 2);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", first.Name));
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", second.Name));
         AssertRemoved(session, room, first);
         AssertRemoved(session, room, second);
         AssertPresent(session, room, pending);
@@ -334,7 +378,7 @@ public class RoomNavigationServiceLoggingTests
         var monster = AddMonster(session);
         _service.CleanUpDeadMonsters(session);
         _loggerMock.Verify(l => l.IsEnabled(LogLevel.Trace), Times.Once());
-        AssertLog(LogLevel.Trace, Removal, Times.Never());
+        AssertLog(LogLevel.Trace, Removal, 0);
         AssertSummary(1, 1, 1);
         AssertRemoved(session, session.Player.CurrentRoom!, monster);
     }
@@ -346,10 +390,10 @@ public class RoomNavigationServiceLoggingTests
         var monster = AddMonster(session);
         _service.CleanUpDeadMonsters(session);
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, Removal, Times.Once(), ("MonsterName", monster.Name));
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", monster.Name));
         AssertSummary(1, 1, 1);
-        AssertLog(LogLevel.Trace, CleanupStart, Times.Exactly(2));
-        AssertLog(LogLevel.Trace, NoEligible, Times.Once());
+        AssertLog(LogLevel.Trace, CleanupStart, 2);
+        AssertLog(LogLevel.Trace, NoEligible, 1);
         AssertRemoved(session, session.Player.CurrentRoom!, monster);
     }
 
@@ -381,7 +425,7 @@ public class RoomNavigationServiceLoggingTests
         var movementIndex = logs.FindIndex(i => MatchesLog(i.Arguments[2], Movement, []));
         Assert.IsTrue(cleanupIndex >= 0 && movementIndex > cleanupIndex);
         AssertSummary(1, 1, 1);
-        AssertLog(LogLevel.Debug, Movement, Times.Once());
+        AssertLog(LogLevel.Debug, Movement, 1);
     }
 
     [TestMethod]
@@ -394,7 +438,7 @@ public class RoomNavigationServiceLoggingTests
         AssertPresent(session, original, monster);
         Assert.AreSame(original, session.Player.CurrentRoom);
         AssertNoCleanup();
-        AssertLog(LogLevel.Debug, Movement, Times.Never());
+        AssertLog(LogLevel.Debug, Movement, 0);
     }
 
     [TestMethod]
@@ -409,10 +453,165 @@ public class RoomNavigationServiceLoggingTests
         Assert.AreSame(destination, session.Player.CurrentRoom);
         AssertRemoved(session, original, previousMonster);
         AssertPresent(session, destination, destinationMonster);
-        AssertLog(LogLevel.Trace, CleanupStart, Times.Once(), ("RoomName", "Entrance"), ("MonsterCount", 1));
-        AssertLog(LogLevel.Trace, CleanupStart, Times.Never(), ("RoomName", "North Room"));
-        AssertLog(LogLevel.Trace, Removal, Times.Once(), ("MonsterName", previousMonster.Name), ("RoomName", "Entrance"));
-        AssertLog(LogLevel.Trace, Removal, Times.Never(), ("MonsterName", destinationMonster.Name));
+        AssertLog(LogLevel.Trace, CleanupStart, 1, ("RoomName", "Entrance"), ("MonsterCount", 1));
+        AssertLog(LogLevel.Trace, CleanupStart, 0, ("RoomName", "North Room"));
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", previousMonster.Name), ("RoomName", "Entrance"));
+        AssertLog(LogLevel.Trace, Removal, 0, ("MonsterName", destinationMonster.Name));
         AssertSummary(1, 1, 1);
+    }
+
+    // ---------- Event sequencing and isolation regressions ----------
+
+    [TestMethod]
+    public void ChangeCurrentRoom_SuccessWithoutEligibleMonsters_LogsFullOrderedSequence()
+    {
+        var session = CreateSession(floorLevel: 7);
+        AddMonster(session, "Living", health: 10);
+
+        _service.ChangeCurrentRoom(session, "North");
+
+        AssertLog(LogLevel.Debug, NavigationAttempt, 1, ("FloorLevel", 7), ("CurrentRoomName", "Entrance"));
+        AssertLog(LogLevel.Trace, CleanupStart, 1, ("FloorLevel", 7), ("RoomName", "Entrance"), ("MonsterCount", 1));
+        AssertLog(LogLevel.Trace, NoEligible, 1, ("FloorLevel", 7), ("RoomName", "Entrance"));
+        AssertLog(LogLevel.Debug, Movement, 1, ("FloorLevel", 7), ("CurrentRoomName", "North Room"));
+        AssertOrder(NavigationAttempt, Resolved, CleanupStart, NoEligible, Movement);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
+        AssertLog(LogLevel.Trace, Removal, 0);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_SuccessWithCleanup_LogsFullOrderedSequence()
+    {
+        var session = CreateSession();
+        AddMonster(session, "Completed");
+
+        _service.ChangeCurrentRoom(session, "North");
+
+        AssertOrder(NavigationAttempt, Resolved, CleanupStart, Removal, CleanupComplete, Movement);
+        AssertLog(LogLevel.Trace, NoEligible, 0);
+        AssertLog(LogLevel.Debug, Rejection, 0);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_RoundTrip_LogsAccurateRoomNamesForEachMove()
+    {
+        var session = CreateSession(floorLevel: 9);
+        var origin = session.Player.CurrentRoom!;
+        AddMonster(session, "First", room: origin);
+        AddMonster(session, "Second", room: origin.North!);
+
+        _service.ChangeCurrentRoom(session, "North");
+        _service.ChangeCurrentRoom(session, "South");
+
+        AssertLog(LogLevel.Debug, Movement, 2);
+        AssertLog(LogLevel.Debug, Movement, 1, ("PreviousRoomName", "Entrance"), ("CurrentRoomName", "North Room"), ("Direction", "North"), ("FloorLevel", 9));
+        AssertLog(LogLevel.Debug, Movement, 1, ("PreviousRoomName", "North Room"), ("CurrentRoomName", "Entrance"), ("Direction", "South"), ("FloorLevel", 9));
+        AssertLog(LogLevel.Debug, CleanupComplete, 1, ("RoomName", "Entrance"), ("MonsterCount", 1));
+        AssertLog(LogLevel.Debug, CleanupComplete, 1, ("RoomName", "North Room"), ("MonsterCount", 1));
+        AssertOrder(NavigationAttempt, Resolved, CleanupStart, Removal, CleanupComplete, Movement,
+            NavigationAttempt, Resolved, CleanupStart, Removal, CleanupComplete, Movement);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_CleanupThrows_DoesNotLogMovementOrCleanupCompletion()
+    {
+        var session = CreateSession();
+        var original = new Mock<Room>("Original", "Original room") { CallBase = true };
+        var destination = session.Player.CurrentRoom!.North!;
+        original.SetupGet(r => r.North).Returns(destination);
+        var error = new InvalidOperationException("Monster collection unavailable.");
+        original.SetupGet(r => r.Monsters).Throws(error);
+        session.Player.CurrentRoom = original.Object;
+        session.CurrentFloor.Rooms.Add(original.Object);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North")));
+
+        AssertLog(LogLevel.Debug, NavigationAttempt, 1, ("CurrentRoomName", "Original"));
+        AssertLog(LogLevel.Trace, Resolved, 1, ("DestinationRoomName", destination.Name));
+        AssertLog(LogLevel.Debug, Movement, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertLog(LogLevel.Debug, Rejection, 0);
+        AssertOrder(NavigationAttempt, Resolved);
+        Assert.AreSame(original.Object, session.Player.CurrentRoom);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_RoomOnlyMonster_LogsZeroFloorRemovals()
+    {
+        var session = CreateSession();
+        var monster = AddMonster(session);
+        session.CurrentFloor.Monsters.Remove(monster);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertSummary(1, 1, 0);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", monster.Name));
+        AssertOrder(CleanupStart, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_FloorOnlyMonster_DoesNotLogRemoval()
+    {
+        var session = CreateSession();
+        var monster = AddMonster(session);
+        session.Player.CurrentRoom!.Monsters.Remove(monster);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertNoEligible(session);
+        AssertLog(LogLevel.Trace, CleanupStart, 1, ("MonsterCount", 0));
+        Assert.IsTrue(session.CurrentFloor.Monsters.Contains(monster));
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DistinctMonstersWithSameNameAndId_LogsEachUniqueReference()
+    {
+        var session = CreateSession();
+        var first = AddMonster(session, "Same");
+        var second = AddMonster(session, "Same");
+        first.Id = second.Id = 17;
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, Removal, 2, ("MonsterName", "Same"));
+        AssertSummary(2, 2, 2);
+        AssertOrder(CleanupStart, Removal, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_BossPendingThenGoldCollected_LogsRemovalOnlyOnSecondAttempt()
+    {
+        var session = CreateSession();
+        var boss = AddBoss(session, false);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, NoEligible, 1);
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
+
+        boss.GoldLooted = true;
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 2);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", boss.Name));
+        AssertSummary(1, 1, 1);
+        AssertOrder(CleanupStart, NoEligible, CleanupStart, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_TraceDisabled_StillLogsMovementAndCleanupSummary()
+    {
+        _loggerMock.Setup(x => x.IsEnabled(LogLevel.Trace)).Returns(false);
+        var session = CreateSession();
+        AddMonster(session);
+
+        _service.ChangeCurrentRoom(session, "North");
+
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertSummary(1, 1, 1);
+        AssertLog(LogLevel.Debug, Movement, 1);
+        AssertOrder(NavigationAttempt, CleanupComplete, Movement);
     }
 }
