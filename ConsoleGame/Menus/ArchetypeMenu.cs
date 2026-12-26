@@ -1,11 +1,12 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Managers.Interfaces;
-using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Helpers.CrudHelpers;
+using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Managers.Interfaces;
 
 namespace ConsoleGame.Menus;
 
-public class ArchetypeMenu(IInputManager inputManager, IOutputManager outputManager, ArchetypeManagement archetypeManagement, IArchetypeDao archetypeDao)
+public class ArchetypeMenu(IInputManager inputManager, IOutputManager outputManager,
+    ArchetypeManagement archetypeManagement, IArchetypeDao archetypeDao)
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
@@ -20,16 +21,24 @@ public class ArchetypeMenu(IInputManager inputManager, IOutputManager outputMana
         {
             _outputManager.WriteLine("\n=== Archetype Management ===", ConsoleColor.Cyan);
             _outputManager.WriteLine("1. Browse Archetypes"
-                                     + "\n2. Manage Archetypes"
+                                     + "\n2. Create Archetype"
+                                     + "\n3. Edit Archetype"
+                                     + "\n4. Delete Archetype"
                                      + "\n0. Back");
 
-            switch (_inputManager.ReadMenuChoice(2, allowBack: true))
+            switch (_inputManager.ReadMenuChoice(4, allowBack: true))
             {
                 case 1:
                     BrowseArchetypes();
                     break;
                 case 2:
-                    _archetypeManagement.Menu();
+                    _archetypeManagement.CreateArchetype();
+                    break;
+                case 3:
+                    _archetypeManagement.EditArchetype();
+                    break;
+                case 4:
+                    _archetypeManagement.DeleteArchetype();
                     break;
                 case 0:
                     _outputManager.Clear();
@@ -37,7 +46,7 @@ public class ArchetypeMenu(IInputManager inputManager, IOutputManager outputMana
             }
         }
     }
-    
+
     private void BrowseArchetypes()
     {
         _outputManager.WriteLine("\n=== Archetypes ===", ConsoleColor.Cyan);

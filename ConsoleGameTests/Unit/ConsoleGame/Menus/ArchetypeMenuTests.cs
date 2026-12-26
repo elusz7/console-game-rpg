@@ -4,6 +4,7 @@ using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
 using ConsoleGameEntities.Models.Entities;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Menus;
@@ -99,32 +100,12 @@ public class ArchetypeMenuTests
 
         // Assert
         VerifyMessage("1. Browse Archetypes");
-        VerifyMessage("2. Manage Archetypes");
+        VerifyMessage("2. Create Archetype");
+        VerifyMessage("3. Edit Archetype");
+        VerifyMessage("4. Delete Archetype");
         VerifyMessage("0. Back");
 
         VerifyChoices(1);
-
-        _dao.VerifyNoOtherCalls();
-        _input.VerifyNoOtherCalls();
-    }
-
-    [TestMethod]
-    public void ArchetypeMainMenu_ManageArchetypes_ReturnsToParentMenu()
-    {
-        // Arrange
-        SetupChoices(2, 0);
-
-        _input.Setup(i => i.ReadMenuKey(4)).Returns(4);
-
-        // Act
-        _menu.ArchetypeMainMenu();
-
-        // Assert
-        _input.Verify(i => i.ReadMenuKey(4), Times.Once);
-
-        VerifyMessage("=== Archetype Management Menu ===");
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
 
         _dao.VerifyNoOtherCalls();
         _input.VerifyNoOtherCalls();
@@ -299,7 +280,7 @@ public class ArchetypeMenuTests
 
         var choices = new Queue<int>([1, 0]);
 
-        _input.Setup(i => i.ReadMenuChoice(2, true))
+        _input.Setup(i => i.ReadMenuChoice(4, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -374,9 +355,9 @@ public class ArchetypeMenuTests
 
     private void SetupChoices(params int[] choices)
     {
-        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(2, true));
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(4, true));
 
-        foreach (int choice in choices)
+        foreach (var choice in choices)
             sequence.Returns(choice);
 
         sequence.Throws(new InvalidOperationException("Unexpected additional menu input."));
@@ -384,7 +365,7 @@ public class ArchetypeMenuTests
 
     private void VerifyChoices(int count)
     {
-        _input.Verify(i => i.ReadMenuChoice(2, true), Times.Exactly(count));
+        _input.Verify(i => i.ReadMenuChoice(4, true), Times.Exactly(count));
     }
 
     private void SetupViewer(List<Archetype> archetypes)
@@ -431,4 +412,158 @@ public class ArchetypeMenuTests
     }
 
     #endregion
+    
+    [TestMethod]
+    public void ArchetypeMainMenu_CreateArchetype_Cancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(2, 0);
+
+        _input.Setup(i => i.GetOptionalEnumChoice<ArchetypeType>("Select archetype type to create"))
+            .Returns((ArchetypeType?)null);
+
+        // Act
+        _menu.ArchetypeMainMenu();
+
+        // Assert
+        VerifyMessage("Archetype creation cancelled. No archetype was created.");
+
+        _input.Verify(i => i.GetOptionalEnumChoice<ArchetypeType>("Select archetype type to create"),
+            Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        _dao.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void ArchetypeMainMenu_EditArchetype_SelectionCancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        var archetypes = new List<Archetype>
+        {
+            new() { Id = 10, Name = "Custom Warrior" }
+        };
+
+        SetupChoices(3, 0);
+
+        _dao.Setup(d => d.GetAllNonCoreArchetypes()).Returns(archetypes);
+
+        _input.Setup(i => i.Selector(
+                archetypes,
+                It.IsAny<Func<Archetype, string>>(),
+                "Select an archetype to edit",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((Archetype?)null);
+
+        // Act
+        _menu.ArchetypeMainMenu();
+
+        // Assert
+        VerifyMessage("Archetype selection cancelled.");
+
+        _dao.Verify(d => d.GetAllNonCoreArchetypes(), Times.Once);
+
+        _input.Verify(i => i.Selector(
+            archetypes,
+            It.IsAny<Func<Archetype, string>>(),
+            "Select an archetype to edit",
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        _dao.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void ArchetypeMainMenu_DeleteArchetype_NoAvailableArchetypes_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(4, 0);
+
+        _dao.Setup(d => d.GetAllNonCoreArchetypes()).Returns([]);
+
+        // Act
+        _menu.ArchetypeMainMenu();
+
+        // Assert
+        _output.Verify(o => o.WriteLine(
+            "No archetypes available to delete.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _dao.Verify(d => d.GetAllNonCoreArchetypes(), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        _dao.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void ArchetypeMainMenu_DeleteArchetype_SelectionCancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        var archetypes = new List<Archetype>
+        {
+            new() { Id = 10, Name = "Custom Warrior" }
+        };
+
+        SetupChoices(4, 0);
+
+        _dao.Setup(d => d.GetAllNonCoreArchetypes()).Returns(archetypes);
+
+        _input.Setup(i => i.Selector(
+                archetypes,
+                It.IsAny<Func<Archetype, string>>(),
+                "Select an archetype to delete",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((Archetype?)null);
+
+        // Act
+        _menu.ArchetypeMainMenu();
+
+        // Assert
+        VerifyMessage("Archetype selection cancelled.");
+
+        _dao.Verify(d => d.GetAllNonCoreArchetypes(), Times.Once);
+
+        _input.Verify(i => i.Selector(
+            archetypes,
+            It.IsAny<Func<Archetype, string>>(),
+            "Select an archetype to delete",
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        _dao.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void ArchetypeMainMenu_DoesNotDisplayRemovedManagementSubmenu()
+    {
+        // Arrange
+        SetupChoices(0);
+
+        // Act
+        _menu.ArchetypeMainMenu();
+
+        // Assert
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.Contains(
+                "Manage Archetypes", StringComparison.OrdinalIgnoreCase)),
+            It.IsAny<ConsoleColor>()), Times.Never);
+
+        VerifyChoices(1);
+        VerifyMenuHeading(1);
+
+        _dao.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
 }
