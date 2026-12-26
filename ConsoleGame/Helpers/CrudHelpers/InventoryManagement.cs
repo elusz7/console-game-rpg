@@ -1,206 +1,191 @@
-using ConsoleGame.GameDao.Interfaces;
+﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Runes;
-using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Models.Entities;
 
 namespace ConsoleGame.Helpers.CrudHelpers;
 
 public class InventoryManagement(
-    IInputManager inputManager, 
-    IOutputManager outputManager, 
+    IInputManager inputManager,
+    IOutputManager outputManager,
     IPlayerDao playerDao,
     IInventoryDao inventoryDao)
 {
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly IPlayerDao _playerDao = playerDao;
-    private readonly IInventoryDao _inventoryDao = inventoryDao;
-    private Player? _player;
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly IPlayerDao _playerDao = playerDao ?? throw new ArgumentNullException(nameof(playerDao));
+    private readonly IInventoryDao _inventoryDao = inventoryDao ?? throw new ArgumentNullException(nameof(inventoryDao));
 
     public void Menu(Player? player = null)
     {
         _outputManager.Clear();
 
+        player ??= SelectPlayer();
+
         if (player == null)
-        {
-            if (!SelectPlayer())
-            {
-                _outputManager.WriteLine("No player available or selected. Returning to previous menu.",
-                    ConsoleColor.Red);
-                return;
-            }
-        }
-        else
-        {
-            _player = player;
-        }
-
-        if (_player == null)
-        {
-            _outputManager.WriteLine("No player available or selected. Returning to previous menu.", ConsoleColor.Red);
-            return;
-        }
-
-        if (!RefreshPlayer(_player.Id))
             return;
 
-        _outputManager.Clear();
-        while (_player != null)
+        int playerId = player.Id;
+
+        player = RefreshPlayer(playerId);
+
+        while (player != null)
         {
-            _outputManager.WriteLine($"=== {_player.Name}'s Inventory Management ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine($"\n=== {player.Name}'s Inventory Management ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine($"Gold: {player.Inventory.Gold:0.00}");
+            _outputManager.WriteLine($"Capacity: {player.Inventory.GetCarryingWeight()} / {player.Inventory.Capacity}");
+            _outputManager.WriteLine($"Items: {player.Inventory.Items.Count}");
+
             _outputManager.WriteLine("1. Add Item to Inventory"
                                      + "\n2. Remove Item from Inventory"
-                                     + "\n3. Return to Previous Menu");
-            var input = _inputManager.ReadMenuKey(3);
+                                     + "\n0. Back");
 
-            switch (input)
+            switch (_inputManager.ReadMenuChoice(2, allowBack: true))
             {
                 case 1:
-                    AddItemToInventory();
+                    if (AddItemToInventory(player))
+                        player = RefreshPlayer(playerId);
+
                     break;
+
                 case 2:
-                    RemoveItemFromInventory();
+                    if (RemoveItemFromInventory(player))
+                        player = RefreshPlayer(playerId);
+
                     break;
-                case 3:
-                    _player = null;
+
+                case 0:
                     _outputManager.Clear();
                     return;
             }
         }
     }
 
-    private bool RefreshPlayer(int playerId)
-    {
-        _player = _playerDao.GetPlayerById(playerId);
-        if (_player != null)
-            return true;
-
-        _outputManager.WriteLine("Player is no longer available.", ConsoleColor.Red);
-        return false;
-    }
-
-    private bool SelectPlayer()
+    private Player? SelectPlayer()
     {
         var players = _playerDao.GetAllPlayers();
 
         if (players.Count == 0)
         {
-            return false;
+            _outputManager.WriteLine("No players available for inventory management.", ConsoleColor.Yellow);
+            return null;
         }
 
-        var player =
-            _inputManager.Selector(
-                players,
-                p => ColorfulToStringHelper.PlayerToString(p),
-                "Select a player to manage their inventory",
-                q => ColorfulToStringHelper.GetArchetypeColor(q.Archetype));
+        var player = _inputManager.Selector(players,
+            ColorfulToStringHelper.PlayerToString,
+            "Select a player to manage their inventory",
+            p => ColorfulToStringHelper.GetArchetypeColor(p.Archetype));
 
         if (player == null)
+            _outputManager.WriteLine("Player selection cancelled. Returning to previous menu.", ConsoleColor.Yellow);
+
+        return player;
+    }
+
+    private Player? RefreshPlayer(int playerId)
+    {
+        var player = _playerDao.GetPlayerById(playerId);
+
+        if (player == null)
+            _outputManager.WriteLine("Player is no longer available.", ConsoleColor.Yellow);
+
+        return player;
+    }
+
+    private bool AddItemToInventory(Player player)
+    {
+        _outputManager.WriteLine("\n=== Add Item to Inventory ===", ConsoleColor.Cyan);
+
+        var availableItems = _inventoryDao.GetAvailableItems(player);
+
+        if (availableItems.Count == 0)
         {
+            _outputManager.WriteLine("No items available to add to inventory.", ConsoleColor.Yellow);
             return false;
         }
 
-        _player = player;
+        var item = _inputManager.Selector(availableItems,
+            ColorfulToStringHelper.ItemToString,
+            "Select an item to add to inventory",
+            ColorfulToStringHelper.GetItemColor);
+
+        if (item == null)
+        {
+            _outputManager.WriteLine("Item selection cancelled. No item was added.", ConsoleColor.Yellow);
+            return false;
+        }
+
+        _outputManager.WriteLine($"Selected item: {item.Name} (ID: {item.Id})");
+        _outputManager.WriteLine($"Player: {player.Name} (ID: {player.Id})");
+        _outputManager.WriteLine($"Item weight: {item.Weight}");
+
+        if (!_inputManager.ConfirmAction($"adding [{item.Name}] (ID: {item.Id}) to [{player.Name}]"))
+        {
+            _outputManager.WriteLine($"Addition cancelled. [{item.Name}] was not added.", ConsoleColor.Yellow);
+            return false;
+        }
+
+        try
+        {
+            _inventoryDao.AddItemToInventory(player.Id, item.Id);
+
+            _outputManager.WriteLine($"Item [{item.Name}] added to {player.Name}'s inventory.", ConsoleColor.Green);
+        }
+        catch (Exception ex) when (ex is InventoryException or InvalidOperationException or RuneException)
+        {
+            _outputManager.WriteLine($"Item addition failed: {ex.Message}", ConsoleColor.Red);
+        }
+
+        // Refresh after any attempted persistence operation.
         return true;
     }
 
-    private void AddItemToInventory()
+    private bool RemoveItemFromInventory(Player player)
     {
-        do
+        _outputManager.WriteLine("\n=== Remove Item from Inventory ===", ConsoleColor.Cyan);
+
+        var items = player.Inventory.Items.ToList();
+
+        if (items.Count == 0)
         {
-            var availableItems = _inventoryDao.GetAvailableItems(_player!);
+            _outputManager.WriteLine("No items in inventory to remove.", ConsoleColor.Yellow);
+            return false;
+        }
 
-            _outputManager.WriteLine(
-                $"\nCapacity: {_player!.Inventory.GetCarryingWeight()} / {_player.Inventory.Capacity}");
+        var item = _inputManager.Selector(items,
+            ColorfulToStringHelper.ItemToString,
+            "Select an item to remove from inventory",
+            ColorfulToStringHelper.GetItemColor);
 
-            if (availableItems.Count == 0)
-            {
-                _outputManager.WriteLine("\nNo items available to add to inventory.\n");
-                break;
-            }
-
-            var itemToAdd =
-                _inputManager.Selector(
-                    availableItems,
-                    i => ColorfulToStringHelper.ItemToString(i),
-                    "Select an item to add to inventory",
-                    j => ColorfulToStringHelper.GetItemColor(j)
-                );
-
-            if (itemToAdd == null)
-            {
-                _outputManager.WriteLine($"\nNo item selected to add to inventory.\n", ConsoleColor.Red);
-                continue;
-            }
-
-            _outputManager.WriteLine($"You have selected [{itemToAdd.Name}]", ConsoleColor.Green);
-
-            if (!_inputManager.ConfirmAction("addition"))
-            {
-                _outputManager.WriteLine($"\nAction cancelled. {itemToAdd.Name} not added to inventory.\n", ConsoleColor.Red);
-                continue;
-            }
-
-            var playerId = _player!.Id;
-            try
-            {
-                _inventoryDao.AddItemToInventory(playerId, itemToAdd.Id);
-                _outputManager.WriteLine($"\nItem {itemToAdd.Name} added to inventory.\n", ConsoleColor.Green);
-            }
-            catch (Exception ex) when (ex is InventoryException or InvalidOperationException or RuneException)
-            {
-                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-            }
-
-            if (!RefreshPlayer(playerId))
-                return;
-        } while (_inputManager.LoopAgain("add"));
-
-        _outputManager.WriteLine();
-    }
-
-    private void RemoveItemFromInventory()
-    {
-        do
+        if (item == null)
         {
-            var inventory = _player!.Inventory.Items.ToList();
-            if (inventory.Count == 0)
-            {
-                _outputManager.WriteLine("\nNo items in inventory to remove.\n");
-                break;
-            }
+            _outputManager.WriteLine("Item selection cancelled. No item was removed.", ConsoleColor.Yellow);
+            return false;
+        }
 
-            var itemToRemove =
-                _inputManager.Selector(
-                    inventory,
-                    i => ColorfulToStringHelper.ItemToString(i),
-                    "Select an item to remove from inventory",
-                    j => ColorfulToStringHelper.GetItemColor(j)
-                );
+        _outputManager.WriteLine($"Selected item: {item.Name} (ID: {item.Id})");
+        _outputManager.WriteLine($"Player: {player.Name} (ID: {player.Id})");
 
-            if (itemToRemove == null || !_inputManager.ConfirmAction("removal"))
-            {
-                _outputManager.WriteLine("\nItem Removal Cancelled.\n");
-                break;
-            }
+        if (!_inputManager.ConfirmAction($"removing [{item.Name}] (ID: {item.Id}) from [{player.Name}]"))
+        {
+            _outputManager.WriteLine($"Removal cancelled. [{item.Name}] was not removed.", ConsoleColor.Yellow);
+            return false;
+        }
 
-            var playerId = _player!.Id;
-            try
-            {
-                _inventoryDao.RemoveItemFromInventory(playerId, itemToRemove.Id);
-                _outputManager.WriteLine($"\nItem Successfully Removed From {_player.Name}'s Inventory\n", ConsoleColor.Green);
-            }
-            catch (Exception ex) when (ex is InventoryException or InvalidOperationException or RuneException)
-            {
-                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-            }
+        try
+        {
+            _inventoryDao.RemoveItemFromInventory(player.Id, item.Id);
 
-            if (!RefreshPlayer(playerId))
-                return;
-        } while (_inputManager.LoopAgain("remove"));
+            _outputManager.WriteLine($"Item [{item.Name}] removed from {player.Name}'s inventory.", ConsoleColor.Green);
+        }
+        catch (Exception ex) when (ex is InventoryException or InvalidOperationException or RuneException)
+        {
+            _outputManager.WriteLine($"Item removal failed: {ex.Message}", ConsoleColor.Red);
+        }
 
-        _outputManager.WriteLine();
+        // Refresh after any attempted persistence operation.
+        return true;
     }
 }

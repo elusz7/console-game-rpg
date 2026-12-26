@@ -23,20 +23,33 @@ public class PlayerMenu(IInputManager inputManager, IOutputManager outputManager
             _outputManager.WriteLine("\n=== Player Management ===", ConsoleColor.Cyan);
             _outputManager.WriteLine("1. Browse Players"
                                      + "\n2. Search by Name"
-                                     + "\n3. Manage Players"
+                                     + "\n3. Create Player"
+                                     + "\n4. Edit Player"
+                                     + "\n5. Delete Player"
                                      + "\n0. Back");
 
-            switch (_inputManager.ReadMenuChoice(3, allowBack: true))
+            switch (_inputManager.ReadMenuChoice(5, allowBack: true))
             {
                 case 1:
                     BrowsePlayers();
                     break;
+
                 case 2:
                     SearchByName();
                     break;
+
                 case 3:
-                    _playerManagementMenu.Menu();
+                    _playerManagementMenu.CreatePlayer();
                     break;
+
+                case 4:
+                    _playerManagementMenu.EditPlayer();
+                    break;
+
+                case 5:
+                    _playerManagementMenu.DeletePlayer();
+                    break;
+
                 case 0:
                     _outputManager.Clear();
                     return;

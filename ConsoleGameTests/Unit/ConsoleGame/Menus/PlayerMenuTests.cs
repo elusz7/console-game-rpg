@@ -110,7 +110,9 @@ public class PlayerMenuTests
         // Assert
         VerifyMessage("1. Browse Players");
         VerifyMessage("2. Search by Name");
-        VerifyMessage("3. Manage Players");
+        VerifyMessage("3. Create Player");
+        VerifyMessage("4. Edit Player");
+        VerifyMessage("5. Delete Player");
         VerifyMessage("0. Back");
 
         VerifyChoices(1);
@@ -140,25 +142,117 @@ public class PlayerMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-
+    
     [TestMethod]
-    public void PlayerMainMenu_ManagePlayers_ReturnsToParentMenu()
+    public void PlayerMainMenu_CreatePlayer_NoArchetypes_ReturnsToParentMenu()
     {
         // Arrange
         SetupChoices(3, 0);
 
-        _input.Setup(i => i.ReadMenuKey(4)).Returns(4);
+        _archetypeDao.Setup(d => d.GetAllArchetypes()).Returns([]);
 
         // Act
         _menu.PlayerMainMenu();
 
         // Assert
-        VerifyMessage("Player Management Menu");
+        VerifyMessage("Cannot create player: No archetypes available.");
 
-        _input.Verify(i => i.ReadMenuKey(4), Times.Once);
+        _archetypeDao.Verify(d => d.GetAllArchetypes(), Times.Once);
 
         VerifyChoices(2);
         VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void PlayerMainMenu_EditPlayer_NoPlayers_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(4, 0);
+
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
+
+        // Act
+        _menu.PlayerMainMenu();
+
+        // Assert
+        VerifyMessage("No players available to edit.");
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void PlayerMainMenu_DeletePlayer_NoPlayers_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(5, 0);
+
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
+
+        // Act
+        _menu.PlayerMainMenu();
+
+        // Assert
+        VerifyMessage("No players available to delete.");
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void PlayerMainMenu_MultipleManagementActions_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(3, 4, 5, 0);
+
+        _archetypeDao.Setup(d => d.GetAllArchetypes()).Returns([]);
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
+
+        // Act
+        _menu.PlayerMainMenu();
+
+        // Assert
+        VerifyMessage("Cannot create player: No archetypes available.");
+        VerifyMessage("No players available to edit.");
+        VerifyMessage("No players available to delete.");
+
+        _archetypeDao.Verify(d => d.GetAllArchetypes(), Times.Once);
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Exactly(2));
+
+        VerifyChoices(4);
+        VerifyMenuHeading(4);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void PlayerMainMenu_DoesNotDisplayRemovedManagementSubmenu()
+    {
+        // Arrange
+        SetupChoices(0);
+
+        // Act
+        _menu.PlayerMainMenu();
+
+        // Assert
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.Contains("Manage Players")),
+            It.IsAny<ConsoleColor>()), Times.Never);
+
+        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        VerifyChoices(1);
+        VerifyMenuHeading(1);
 
         VerifyNoUnexpectedCalls();
     }
@@ -327,7 +421,7 @@ public class PlayerMenuTests
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
 
-        _input.Setup(i => i.ReadMenuChoice(3, true))
+        _input.Setup(i => i.ReadMenuChoice(5, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -590,7 +684,7 @@ public class PlayerMenuTests
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
 
-        _input.Setup(i => i.ReadMenuChoice(3, true))
+        _input.Setup(i => i.ReadMenuChoice(5, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -704,7 +798,7 @@ public class PlayerMenuTests
 
     private void SetupChoices(params int[] choices)
     {
-        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(3, true));
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(5, true));
 
         foreach (int choice in choices)
             sequence.Returns(choice);
@@ -714,7 +808,7 @@ public class PlayerMenuTests
 
     private void VerifyChoices(int count)
     {
-        _input.Verify(i => i.ReadMenuChoice(3, true), Times.Exactly(count));
+        _input.Verify(i => i.ReadMenuChoice(5, true), Times.Exactly(count));
     }
 
     private void SetupSearch(string? name)

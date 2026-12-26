@@ -16,7 +16,8 @@ public class ProductionPersistenceMenuTests
     [TestMethod]
     [DataRow(ThreatLevel.Elite, "EliteMonster")]
     [DataRow(ThreatLevel.Boss, "BossMonster")]
-    public void MonsterMenu_AddSpecializedDefinition_UsesCorrectTypeAndPersistedFields(ThreatLevel threat, string expectedType)
+    public void MonsterMenu_AddSpecializedDefinition_UsesCorrectTypeAndPersistedFields(ThreatLevel threat,
+        string expectedType)
     {
         var input = new Mock<IInputManager>();
         var output = new Mock<IOutputManager>();
@@ -24,7 +25,8 @@ public class ProductionPersistenceMenuTests
         Monster? created = null;
 
         input.SetupSequence(m => m.ReadMenuKey(4)).Returns(1).Returns(4);
-        input.SetupSequence(m => m.ReadString(It.IsAny<string>(), null)).Returns("Test Monster").Returns("Test description");
+        input.SetupSequence(m => m.ReadString(It.IsAny<string>(), null)).Returns("Test Monster")
+            .Returns("Test description");
         input.Setup(m => m.ReadInt(It.IsAny<string>(), null, false)).Returns(5);
         input.Setup(m => m.GetEnumChoice<ThreatLevel>(It.IsAny<string>())).Returns(threat);
         input.Setup(m => m.GetEnumChoice<DamageType>(It.IsAny<string>())).Returns(DamageType.Hybrid);
@@ -70,28 +72,61 @@ public class ProductionPersistenceMenuTests
     [TestMethod]
     public void InventoryMenu_CancelAddition_DoesNotMutateOwnership()
     {
-        var input = new Mock<IInputManager>();
+        // Arrange
+        var input = new Mock<IInputManager>(MockBehavior.Strict);
         var output = new Mock<IOutputManager>();
-        var playerDao = new Mock<IPlayerDao>();
-        var inventoryDao = new Mock<IInventoryDao>();
+        var playerDao = new Mock<IPlayerDao>(MockBehavior.Strict);
+        var inventoryDao = new Mock<IInventoryDao>(MockBehavior.Strict);
+
         var player = CreatePlayer("Hero", CreateArchetype("Warrior", ArchetypeType.Martial), CreateInventory(100));
         player.Id = 10;
+
         var item = CreateItem("Sword", 1, 10, TestItemType.Weapon);
         item.Id = 20;
 
-        playerDao.Setup(d => d.GetPlayerById(player.Id)).Returns(player);
-        inventoryDao.Setup(d => d.GetAvailableItems(player)).Returns(new List<Item> { item });
-        input.SetupSequence(m => m.ReadMenuKey(3)).Returns(1).Returns(3);
-        input.Setup(m => m.Selector(It.IsAny<List<Item>>(), It.IsAny<Func<Item, string>>(), It.IsAny<string>(),
-            It.IsAny<Func<Item, ConsoleColor>>())).Returns(item);
-        input.Setup(m => m.ConfirmAction("addition")).Returns(false);
-        input.Setup(m => m.LoopAgain("add")).Returns(false);
+        var confirmation = $"adding [{item.Name}] (ID: {item.Id}) to [{player.Name}]";
 
+        playerDao.Setup(d => d.GetPlayerById(player.Id)).Returns(player);
+        inventoryDao.Setup(d => d.GetAvailableItems(player)).Returns([item]);
+
+        input.SetupSequence(m => m.ReadMenuChoice(2, true))
+            .Returns(1)
+            .Returns(0)
+            .Throws(new InvalidOperationException("Unexpected additional menu input."));
+
+        input.Setup(m => m.Selector(
+                It.IsAny<List<Item>>(),
+                It.IsAny<Func<Item, string>>(),
+                "Select an item to add to inventory",
+                It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Returns(item);
+
+        input.Setup(m => m.ConfirmAction(confirmation)).Returns(false);
+
+        // Act
         new InventoryManagement(input.Object, output.Object, playerDao.Object, inventoryDao.Object).Menu(player);
 
+        // Assert
         inventoryDao.Verify(d => d.AddItemToInventory(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
         inventoryDao.Verify(d => d.UpdateInventory(It.IsAny<Inventory>()), Times.Never);
+
+        inventoryDao.Verify(d => d.GetAvailableItems(player), Times.Once);
+        playerDao.Verify(d => d.GetPlayerById(player.Id), Times.Once);
+
+        input.Verify(m => m.ConfirmAction(confirmation), Times.Once);
+        input.Verify(m => m.ReadMenuChoice(2, true), Times.Exactly(2));
+
+        input.Verify(m => m.Selector(
+            It.IsAny<List<Item>>(),
+            It.IsAny<Func<Item, string>>(),
+            "Select an item to add to inventory",
+            It.IsAny<Func<Item, ConsoleColor>?>()), Times.Once);
+
         Assert.AreEqual(0, player.Inventory.Items.Count);
         Assert.IsNull(item.InventoryId);
+
+        input.VerifyNoOtherCalls();
+        playerDao.VerifyNoOtherCalls();
+        inventoryDao.VerifyNoOtherCalls();
     }
 }
