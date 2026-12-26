@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Helpers.Interfaces;
@@ -111,6 +111,12 @@ public class RoomManagement(
         {
             _outputManager.WriteLine("\nnote: Room Name Cannot Be Changed After Creation", ConsoleColor.Yellow);
             name = _inputManager.ReadString("Enter name for the new room: ");
+            if (string.IsNullOrWhiteSpace(name) || name.Length > Room.MaxNameLength)
+            {
+                _outputManager.WriteLine($"Room name must contain 1 to {Room.MaxNameLength} characters.", ConsoleColor.Red);
+                continue;
+            }
+
             if (_roomDao.RoomExists(name))
             {
                 _outputManager.WriteLine("\nRoom name already exists. Please choose a different name.\n",
@@ -193,19 +199,25 @@ public class RoomManagement(
             return;
         }
 
-        _roomDao.DeleteRoom(roomToRemove);
+        List<Room> disconnectedRooms;
+        try
+        {
+            disconnectedRooms = _roomDao.DeleteRoom(roomToRemove);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            return;
+        }
 
         _outputManager.Clear();
         _outputManager.WriteLine("\nRoom has been successfully deleted!\n", ConsoleColor.Green);
-
-        var disconnectedRooms = _mapHelper.CheckForDisconnectedRooms(_roomDao.GetAllRooms());
         if (disconnectedRooms.Count > 0)
         {
             _outputManager.WriteLine(
                 $"Warning: The following rooms are now disconnected: {string.Join(", ", disconnectedRooms.Select(r => r.Name))}",
                 ConsoleColor.Yellow);
             _outputManager.WriteLine("Please check the map for any issues.\n", ConsoleColor.DarkYellow);
-            _roomDao.UpdateAllRooms(disconnectedRooms);
         }
     }
 }

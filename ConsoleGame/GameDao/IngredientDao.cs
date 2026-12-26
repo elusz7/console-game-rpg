@@ -82,7 +82,7 @@ public class IngredientDao(GameContext context) : IIngredientDao
             });
         }
 
-        _context.SaveChanges();
+        CommitMutation();
     }
 
     public void UpdatePlayerIngredientQuantity(int ingredientId, int playerId, int quantity)
@@ -101,7 +101,7 @@ public class IngredientDao(GameContext context) : IIngredientDao
         else
             inventoryIngredient.Quantity = quantity;
 
-        _context.SaveChanges();
+        CommitMutation();
     }
 
     public void RemoveIngredientFromPlayer(int ingredientId, int playerId)
@@ -115,11 +115,23 @@ public class IngredientDao(GameContext context) : IIngredientDao
 
         _context.InventoryIngredients.Remove(inventoryIngredient);
 
-        _context.SaveChanges();
+        CommitMutation();
     }
 
     public List<Ingredient> GetAllIngredients()
     {
         return [.. _context.Ingredients];
+    }
+    private void CommitMutation()
+    {
+        try
+        {
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 }

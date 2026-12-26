@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Items;
@@ -304,9 +304,15 @@ public class ItemManagement(IInputManager inputManager, IOutputManager outputMan
                 break;
             }
 
-            _itemDao.DeleteItem(itemToDelete);
-
-            _outputManager.WriteLine("\nItem has been deleted successfully!\n", ConsoleColor.Green);
+            try
+            {
+                _itemDao.DeleteItem(itemToDelete);
+                _outputManager.WriteLine("\nItem has been deleted successfully!\n", ConsoleColor.Green);
+            }
+            catch (InvalidOperationException ex)
+            {
+                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            }
         } while (_inputManager.LoopAgain("delete"));
 
         _outputManager.WriteLine();

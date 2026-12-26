@@ -1,5 +1,6 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.EntityFrameworkCore;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -13,23 +14,90 @@ public class ItemDao(GameContext context) : IItemDao
 
     public void AddItem(Item item)
     {
-        _context.Items.Add(item);
-        _context.SaveChanges();
+        SaveItem(item, isNew: true);
     }
 
     public void UpdateItem(Item item)
     {
-        _context.Items.Update(item);
-        _context.SaveChanges();
+        SaveItem(item, isNew: false);
+    }
+
+    private void SaveItem(Item item, bool isNew)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        try
+        {
+            if ((item.InventoryId.HasValue || item.Inventory != null) &&
+                (item.MonsterId.HasValue || item.Monster != null))
+                throw new InvalidOperationException("An item cannot belong to both an inventory and a monster.");
+
+            if (isNew)
+                _context.Items.Add(item);
+            else
+                _context.Items.Update(item);
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public void DeleteItem(Item item)
     {
-        if (item.IsCore)
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(item.Id);
+
+        var dbItem = _context.Items.Find(item.Id)
+                     ?? throw new InvalidOperationException($"Item {item.Id} could not be found.");
+
+        if (dbItem.IsCore)
             throw new InvalidOperationException("Core game items cannot be deleted.");
 
-        _context.Items.Remove(item);
-        _context.SaveChanges();
+        try
+        {
+            // Load the attachment and all copies equipped from its owning stack explicitly.
+            var attachments = _context.EquippedRunes
+                .Include(e => e.InventoryRune)
+                .ThenInclude(ir => ir.EquippedRunes)
+                .Where(e => e.WeaponId == dbItem.Id || e.ArmorId == dbItem.Id)
+                .ToList();
+
+            if (attachments.Count > 1)
+                throw new InvalidOperationException("Item has inconsistent equipped rune ownership.");
+
+            if (attachments.SingleOrDefault() is { } equippedRune)
+            {
+                var stack = equippedRune.InventoryRune;
+
+                if (dbItem is not IEquippable equipment ||
+                    dbItem.InventoryId != equippedRune.InventoryId ||
+                    (dbItem is Weapon && equippedRune.WeaponId != dbItem.Id) ||
+                    (dbItem is Armor && equippedRune.ArmorId != dbItem.Id) ||
+                    stack.Quantity < 1 || stack.Quantity < stack.EquippedRunes.Count)
+                {
+                    throw new InvalidOperationException("Item has inconsistent equipped rune ownership.");
+                }
+
+                // Deleting equipment destroys its attached copy; other copies remain.
+                stack.RemoveEquippedRune(equippedRune);
+                _context.EquippedRunes.Remove(equippedRune);
+                equipment.RemoveRune();
+
+                if (stack.Quantity == 0)
+                    _context.InventoryRunes.Remove(stack);
+            }
+
+            _context.Items.Remove(dbItem);
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public List<Item> GetItemsByName(string name)

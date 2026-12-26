@@ -5,6 +5,7 @@ namespace ConsoleGameEntities.Models.Entities;
 
 public class Room : IRoom
 {
+    public const int MaxNameLength = 100;
     public int Id { get; set; }
     public string Name { get; set; }
     public string Description { get; set; }

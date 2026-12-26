@@ -18,7 +18,7 @@ public class Inventory : IInventory
     public decimal Gold { get; set; }
     public decimal Capacity { get; set; }
     public int PlayerId { get; set; }
-    public virtual Player Player { get; set; }
+    public virtual Player Player { get; set; } = null!;
     public virtual List<Item> Items { get; set; } = [];
     public virtual List<InventoryRune> Runes { get; set; } = [];
     public virtual List<InventoryIngredient> Ingredients { get; set; } = [];
@@ -267,7 +267,8 @@ public class Inventory : IInventory
     public void AddRune(Rune rune, int tier)
     {
         ArgumentNullException.ThrowIfNull(rune);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
+        if (tier is < 1 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(tier));
         
         var existingRune = Runes.SingleOrDefault(ir => ir.RuneId == rune.Id && ir.Tier == tier);
 
@@ -294,7 +295,8 @@ public class Inventory : IInventory
     public void RemoveRune(int runeId, int tier, int quantity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(runeId);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);
+        if (tier is < 1 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(tier));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
 
         var rune = Runes.SingleOrDefault(

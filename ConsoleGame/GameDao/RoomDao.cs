@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -31,14 +31,107 @@ public class RoomDao(GameContext context) : IRoomDao
         _context.SaveChanges();
     }
 
-    public void DeleteRoom(Room room)
+    public List<Room> DeleteRoom(Room room)
     {
-        if (room.IsCore)
-            throw new InvalidOperationException(
-                "Core game rooms cannot be deleted.");
+        ArgumentNullException.ThrowIfNull(room);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(room.Id);
 
-        _context.Rooms.Remove(room);
-        _context.SaveChanges();
+        // Load the complete persisted graph; do not depend on lazy loading or a detached room.
+        var rooms = _context.Rooms.ToList();
+        var dbRoom = rooms.SingleOrDefault(r => r.Id == room.Id)
+                     ?? throw new InvalidOperationException($"Room {room.Id} could not be found.");
+
+        if (dbRoom.IsCore || IsEntrance(dbRoom))
+            throw new InvalidOperationException("Core game rooms cannot be deleted.");
+
+        try
+        {
+            // Remove every incoming link, including malformed one-way connections.
+            ClearConnectionsTo(rooms, new HashSet<int> { dbRoom.Id });
+            rooms.Remove(dbRoom);
+
+            // Preserve the map-management rule: unreachable rooms are disconnected.
+            var disconnectedRooms = new List<Room>();
+            var entrance = rooms.FirstOrDefault(IsEntrance);
+            if (entrance != null)
+            {
+                var byId = rooms.ToDictionary(r => r.Id);
+                var reachable = new HashSet<int>();
+                var pending = new Queue<Room>();
+                pending.Enqueue(entrance);
+
+                while (pending.TryDequeue(out var current))
+                {
+                    if (!reachable.Add(current.Id))
+                        continue;
+
+                    foreach (var neighborId in new[] { current.NorthId, current.SouthId, current.EastId, current.WestId })
+                    {
+                        if (neighborId is int id && byId.TryGetValue(id, out var neighbor) && !reachable.Contains(id))
+                            pending.Enqueue(neighbor);
+                    }
+                }
+
+                disconnectedRooms = rooms.Where(r => !reachable.Contains(r.Id)).ToList();
+                ClearConnectionsTo(rooms, disconnectedRooms.Select(r => r.Id).ToHashSet());
+                foreach (var disconnected in disconnectedRooms)
+                    ClearAllConnections(disconnected);
+            }
+
+            ClearAllConnections(dbRoom);
+            _context.ChangeTracker.DetectChanges();
+            _context.Rooms.Remove(dbRoom);
+
+            // EF commits the connection updates, dependent set-null actions, and deletion together.
+            _context.SaveChanges();
+            return disconnectedRooms;
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private static bool IsEntrance(Room room) => room.Name.Equals("Entrance", StringComparison.OrdinalIgnoreCase);
+
+    private static void ClearConnectionsTo(IEnumerable<Room> rooms, HashSet<int> targetIds)
+    {
+        foreach (var room in rooms)
+        {
+            if (room.NorthId is int north && targetIds.Contains(north))
+            {
+                room.North = null;
+                room.NorthId = null;
+            }
+            if (room.SouthId is int south && targetIds.Contains(south))
+            {
+                room.South = null;
+                room.SouthId = null;
+            }
+            if (room.EastId is int east && targetIds.Contains(east))
+            {
+                room.East = null;
+                room.EastId = null;
+            }
+            if (room.WestId is int west && targetIds.Contains(west))
+            {
+                room.West = null;
+                room.WestId = null;
+            }
+        }
+    }
+
+    private static void ClearAllConnections(Room room)
+    {
+        room.North = null;
+        room.NorthId = null;
+        room.South = null;
+        room.SouthId = null;
+        room.East = null;
+        room.EastId = null;
+        room.West = null;
+        room.WestId = null;
     }
 
     public List<Room> GetAllRooms()
@@ -55,8 +148,9 @@ public class RoomDao(GameContext context) : IRoomDao
 
     public bool RoomExists(string name)
     {
-        return _context.Rooms.Any(r =>
-            EF.Functions.Collate(r.Name, "NOCASE") == name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var normalizedName = name.ToUpperInvariant();
+        return _context.Rooms.Any(r => r.Name.ToUpper() == normalizedName);
     }
 
     public Room GetEntrance()
@@ -73,7 +167,7 @@ public class RoomDao(GameContext context) : IRoomDao
 
     public List<Room> GetAllDeletableRooms()
     {
-        return [.._context.Rooms.Where(r => !r.IsCore)];
+        return [.._context.Rooms.Where(r => !r.IsCore && r.Name.ToUpper() != "ENTRANCE")];
     }
     
     public List<Room> GetAllRoomsMaxConnections(int maxConnections)

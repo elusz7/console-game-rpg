@@ -37,9 +37,9 @@ public class Player(IRandomProvider randomProvider) : IPlayer, IDamageResolverCo
     public int MaxHealth { get; set; }
 
     public int ArchetypeId { get; set; }
-    public virtual Archetype Archetype { get; set; }
+    public virtual Archetype Archetype { get; set; } = null!;
 
-    public virtual Inventory Inventory { get; set; }
+    public virtual Inventory Inventory { get; set; } = null!;
 
     public int? RoomId { get; set; }
     public virtual Room? CurrentRoom { get; set; }

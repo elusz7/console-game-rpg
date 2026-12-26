@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
@@ -253,8 +253,15 @@ public class ArchetypeManagement(IInputManager inputManager, IOutputManager outp
             return;
         }
 
-        _archetypeDao.DeleteArchetype(archetypeToDelete);
-        _outputManager.WriteLine($"Archetype '{archetypeToDelete.Name}' deleted successfully!", ConsoleColor.Green);
+        try
+        {
+            _archetypeDao.DeleteArchetype(archetypeToDelete);
+            _outputManager.WriteLine($"Archetype '{archetypeToDelete.Name}' deleted successfully!", ConsoleColor.Green);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+        }
     }
 
     private int[] GetStatPriorities()

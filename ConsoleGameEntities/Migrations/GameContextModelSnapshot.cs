@@ -121,7 +121,10 @@ namespace ConsoleGameEntities.Migrations
 
                     b.HasIndex("IngredientId");
 
-                    b.ToTable("InventoryIngredients");
+                    b.ToTable("InventoryIngredients", t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryIngredient_Quantity_Positive", "[Quantity] > 0");
+                        });
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventories.InventoryRune", b =>
@@ -142,7 +145,12 @@ namespace ConsoleGameEntities.Migrations
 
                     b.HasIndex("RuneId");
 
-                    b.ToTable("InventoryRunes");
+                    b.ToTable("InventoryRunes", t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryRune_Quantity_Positive", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_InventoryRune_Tier_Range", "[Tier] BETWEEN 1 AND 3");
+                        });
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventory", b =>
@@ -167,7 +175,12 @@ namespace ConsoleGameEntities.Migrations
                     b.HasIndex("PlayerId")
                         .IsUnique();
 
-                    b.ToTable("Inventories");
+                    b.ToTable("Inventories", t =>
+                        {
+                            t.HasCheckConstraint("CK_Inventory_Capacity_Nonnegative", "CAST([Capacity] AS decimal(18,2)) >= 0");
+
+                            t.HasCheckConstraint("CK_Inventory_Gold_Nonnegative", "CAST([Gold] AS decimal(18,2)) >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Player", b =>
@@ -224,8 +237,10 @@ namespace ConsoleGameEntities.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Name");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Name")
+                        .UseCollation("Latin1_General_100_CI_AS");
 
                     b.Property<int?>("NorthId")
                         .HasColumnType("int");
@@ -239,6 +254,9 @@ namespace ConsoleGameEntities.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("EastId");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
 
                     b.HasIndex("NorthId");
 
@@ -299,7 +317,10 @@ namespace ConsoleGameEntities.Migrations
                         .IsUnique()
                         .HasFilter("[MonsterId] IS NOT NULL");
 
-                    b.ToTable("Items");
+                    b.ToTable("Items", t =>
+                        {
+                            t.HasCheckConstraint("CK_Item_AtMostOneOwner", "[InventoryId] IS NULL OR [MonsterId] IS NULL");
+                        });
 
                     b.HasDiscriminator<string>("ItemType").HasValue("Item");
 
@@ -422,6 +443,10 @@ namespace ConsoleGameEntities.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EssenceRarity")
+                        .IsUnique()
+                        .HasFilter("[ComponentType] = 1 AND [EssenceRarity] IS NOT NULL");
+
                     b.ToTable("Ingredients");
                 });
 
@@ -532,6 +557,9 @@ namespace ConsoleGameEntities.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RuneType", "Element", "Rarity")
+                        .IsUnique();
+
                     b.ToTable("Runes");
 
                     b.HasDiscriminator<string>("RuneType").HasValue("Rune");
@@ -596,7 +624,10 @@ namespace ConsoleGameEntities.Migrations
 
                     b.HasIndex("MonsterId");
 
-                    b.ToTable("Skills");
+                    b.ToTable("Skills", t =>
+                        {
+                            t.HasCheckConstraint("CK_Skill_AtMostOneOwner", "[ArchetypeId] IS NULL OR [MonsterId] IS NULL");
+                        });
 
                     b.HasDiscriminator<string>("SkillType").HasValue("Skill");
 
@@ -626,6 +657,11 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<int>("Resistance")
                         .HasColumnType("int");
 
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Item_AtMostOneOwner", "[InventoryId] IS NULL OR [MonsterId] IS NULL");
+                        });
+
                     b.HasDiscriminator().HasValue("Armor");
                 });
 
@@ -639,12 +675,22 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<int>("Power")
                         .HasColumnType("int");
 
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Item_AtMostOneOwner", "[InventoryId] IS NULL OR [MonsterId] IS NULL");
+                        });
+
                     b.HasDiscriminator().HasValue("Consumable");
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Items.Valuable", b =>
                 {
                     b.HasBaseType("ConsoleGameEntities.Models.Items.Item");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Item_AtMostOneOwner", "[InventoryId] IS NULL OR [MonsterId] IS NULL");
+                        });
 
                     b.HasDiscriminator().HasValue("Valuable");
                 });
@@ -668,6 +714,11 @@ namespace ConsoleGameEntities.Migrations
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("bit")
                         .HasColumnName("Equipped");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Item_AtMostOneOwner", "[InventoryId] IS NULL OR [MonsterId] IS NULL");
+                        });
 
                     b.HasDiscriminator().HasValue("Weapon");
                 });
@@ -711,6 +762,11 @@ namespace ConsoleGameEntities.Migrations
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("int");
 
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Skill_AtMostOneOwner", "[ArchetypeId] IS NULL OR [MonsterId] IS NULL");
+                        });
+
                     b.HasDiscriminator().HasValue("BossSkill");
                 });
 
@@ -722,6 +778,11 @@ namespace ConsoleGameEntities.Migrations
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("int");
 
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Skill_AtMostOneOwner", "[ArchetypeId] IS NULL OR [MonsterId] IS NULL");
+                        });
+
                     b.HasDiscriminator().HasValue("MagicSkill");
                 });
 
@@ -732,6 +793,11 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<int>("DamageType")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("int");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Skill_AtMostOneOwner", "[ArchetypeId] IS NULL OR [MonsterId] IS NULL");
+                        });
 
                     b.HasDiscriminator().HasValue("MartialSkill");
                 });
@@ -749,6 +815,11 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<int>("SupportEffect")
                         .HasColumnType("int");
 
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Skill_AtMostOneOwner", "[ArchetypeId] IS NULL OR [MonsterId] IS NULL");
+                        });
+
                     b.HasDiscriminator().HasValue("SupportSkill");
                 });
 
@@ -759,6 +830,11 @@ namespace ConsoleGameEntities.Migrations
                     b.Property<int>("DamageType")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("int");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Skill_AtMostOneOwner", "[ArchetypeId] IS NULL OR [MonsterId] IS NULL");
+                        });
 
                     b.HasDiscriminator().HasValue("UltimateSkill");
                 });
@@ -817,7 +893,7 @@ namespace ConsoleGameEntities.Migrations
                     b.HasOne("ConsoleGameEntities.Models.Entities.Archetype", "Archetype")
                         .WithMany()
                         .HasForeignKey("ArchetypeId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("ConsoleGameEntities.Models.Entities.Room", "CurrentRoom")

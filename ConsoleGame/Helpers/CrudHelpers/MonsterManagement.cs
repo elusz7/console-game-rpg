@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Monsters;
@@ -53,41 +53,24 @@ public class MonsterManagement(IOutputManager outputManager, IInputManager input
 
             int level = _inputManager.ReadInt("Enter monster level: ");
 
-            int health = _inputManager.ReadInt("Enter monster health: ");
-
-            int attackPower = _inputManager.ReadInt("Enter monster attack power: ");
-
-            int defensePower = _inputManager.ReadInt("Enter monster defense power: ");
-
-            int resistancePower = _inputManager.ReadInt("Enter monster resistance power: ");
-
-            int speed = _inputManager.ReadInt("Enter monster speed: ");
-
-            ThreatLevel threatLevel = _inputManager.GetEnumChoice<ThreatLevel>("Select a Threat Level");
-
-            string monsterType = threatLevel switch
+            if (level < 1)
             {
-                ThreatLevel.Elite => "EliteMonster",
-                ThreatLevel.Boss => "BossMonster",
-                _ => "Monster"
-            };
+                _outputManager.WriteLine("Monster level must be positive.", ConsoleColor.Red);
+                continue;
+            }
 
-            DamageType damageType = _inputManager.GetEnumChoice<DamageType>("Select a Damage Type");
+            var threatLevel = _inputManager.GetEnumChoice<ThreatLevel>("Select a Threat Level");
+            var damageType = _inputManager.GetEnumChoice<DamageType>("Select a Damage Type");
+            var mythos = _inputManager.GetEnumChoice<MythosType>("Select a Mythos");
+            var creatureFamily = _inputManager.GetEnumChoice<CreatureFamily>("Select a Creature Family");
 
-            var monster = new Monster
-            {
-                Name = name,
-                Description = description,
-                Level = level,
-                MaxHealth = health,
-                AttackPower = attackPower,
-                DefensePower = defensePower,
-                Resistance = resistancePower,
-                AggressionLevel = speed,
-                ThreatLevel = threatLevel,
-                MonsterType = monsterType,
-                DamageType = damageType
-            };
+            var monster = MonsterDefinitionRules.Create(threatLevel);
+            monster.Name = name;
+            monster.Description = description;
+            monster.Level = level;
+            monster.DamageType = damageType;
+            monster.Mythos = mythos;
+            monster.CreatureFamily = creatureFamily;
 
             _monsterDao.AddMonster(monster);
         } while (_inputManager.LoopAgain("create"));
@@ -123,49 +106,56 @@ public class MonsterManagement(IOutputManager outputManager, IInputManager input
                 "Description",
                 () => monsterToEdit.Description = _inputManager.ReadString("\nEnter new value for Description: ")
             },
-            { "Level", () => monsterToEdit.Level = _inputManager.ReadInt("\nEnter new value for Level: ") },
             {
-                "Attack Power",
-                () => monsterToEdit.AttackPower = _inputManager.ReadInt("\nEnter new value for Attack Power: ")
-            },
-            {
-                "Defense Power",
-                () => monsterToEdit.DefensePower = _inputManager.ReadInt("\nEnter new value for Defense Power: ")
-            },
-            {
-                "Resistance Power",
-                () => monsterToEdit.Resistance = _inputManager.ReadInt("\nEnter new value for Resistance Power: ")
-            },
-            { "Speed", () => monsterToEdit.AggressionLevel = _inputManager.ReadInt("\nEnter new value for Speed: ") },
-            {
-                "Threat Level", () =>
+                "Level", () =>
                 {
-                    monsterToEdit.ThreatLevel = _inputManager.GetEnumChoice<ThreatLevel>("Select the new Threat Level");
-                    monsterToEdit.MonsterType = monsterToEdit.ThreatLevel switch
+                    var level = _inputManager.ReadInt("\nEnter new value for Level: ");
+                    if (level < 1)
                     {
-                        ThreatLevel.Elite => "EliteMonster",
-                        ThreatLevel.Boss => "BossMonster",
-                        _ => "Monster"
-                    };
+                        _outputManager.WriteLine("Monster level must be positive.", ConsoleColor.Red);
+                        return;
+                    }
+
+                    monsterToEdit.Level = level;
                 }
             },
             {
-                "Damage Type",
-                () => monsterToEdit.DamageType = _inputManager.GetEnumChoice<DamageType>("Select the new DamageType")
+                "Threat Level", () =>
+                {
+                    var threatLevel = _inputManager.GetEnumChoice<ThreatLevel>("Select the new Threat Level");
+                    if (!MonsterDefinitionRules.SupportsThreatLevel(monsterToEdit, threatLevel))
+                    {
+                        _outputManager.WriteLine("Changing the monster's concrete type is not supported. Create a new definition instead.", ConsoleColor.Red);
+                        return;
+                    }
+
+                    monsterToEdit.ThreatLevel = threatLevel;
+                }
             },
-            { "Health", () => monsterToEdit.MaxHealth = _inputManager.ReadInt("\nEnter new value for Health: ") }
+            { "Damage Type", () => monsterToEdit.DamageType = _inputManager.GetEnumChoice<DamageType>("Select the new Damage Type") },
+            { "Mythos", () => monsterToEdit.Mythos = _inputManager.GetEnumChoice<MythosType>("Select the new Mythos") },
+            { "Creature Family", () => monsterToEdit.CreatureFamily = _inputManager.GetEnumChoice<CreatureFamily>("Select the new Creature Family") }
         };
 
         while (true)
         {
             _outputManager.Clear();
             _outputManager.WriteLine($"Editing Monster: {monsterToEdit.Name}", ConsoleColor.Cyan);
-            _outputManager.WriteLine($"{monsterToEdit}\n", ConsoleColor.Green);
+            _outputManager.WriteLine($"{ColorfulToStringHelper.MonsterToString(monsterToEdit)}\n", ConsoleColor.Green);
             int option = _inputManager.DisplayEditMenu([.. propertyActions.Keys]);
 
             if (option == propertyActions.Count + 1)
             {
-                _monsterDao.UpdateMonster(monsterToEdit);
+                try
+                {
+                    _monsterDao.UpdateMonster(monsterToEdit);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+                    return;
+                }
+
                 _outputManager.WriteLine(
                     $"\nExiting. Any changes made have been successfully saved to {monsterToEdit.Name}\n",
                     ConsoleColor.Green);

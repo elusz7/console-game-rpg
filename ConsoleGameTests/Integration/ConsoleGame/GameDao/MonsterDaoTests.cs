@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao;
+using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Data.Sqlite;
@@ -73,7 +73,7 @@ public class MonsterDaoTests
     public void AddMonster_PersistsAllMonsterProperties()
     {
         // Arrange
-        var monster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var monster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
 
         // Act
         _monsterDao.AddMonster(monster);
@@ -91,7 +91,7 @@ public class MonsterDaoTests
     public void AddMonster_PersistsMonsterWithSkills()
     {
         // Arrange
-        var monster = CreateMonster("Goblin Warrior", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Boss);
+        var monster = CreateMonster("Goblin Warrior", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
 
         var skill1 = CreateSkill("Power Strike", TestSkillType.Martial);
         var skill2 = CreateSkill("Whirlwind", TestSkillType.Ultimate);
@@ -172,7 +172,7 @@ public class MonsterDaoTests
     public void AddMonster_PersistsIsCore()
     {
         // Arrange
-        var monster = CreateMonster("Core Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Elite);
+        var monster = CreateMonster("Core Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
         monster.IsCore = true;
 
         // Act
@@ -573,7 +573,7 @@ public class MonsterDaoTests
         // Arrange
         var monster1 = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
         var monster2 = CreateMonster("Dragon", ThreatLevel.Boss, DamageType.Magical, TestMonsterType.Boss);
-        var monster3 = CreateMonster("Orc", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Elite);
+        var monster3 = CreateMonster("Orc", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
 
         _monsterDao.AddMonster(monster1);
         _monsterDao.AddMonster(monster2);
@@ -649,7 +649,7 @@ public class MonsterDaoTests
         // Arrange
         var monster1 = CreateMonster("Goblin Warrior", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
         var monster2 = CreateMonster("Fire Dragon", ThreatLevel.Boss, DamageType.Magical, TestMonsterType.Boss);
-        var monster3 = CreateMonster("Forest Troll", ThreatLevel.High, DamageType.Martial, TestMonsterType.Elite);
+        var monster3 = CreateMonster("Forest Troll", ThreatLevel.High, DamageType.Martial, TestMonsterType.Common);
 
         _monsterDao.AddMonster(monster1);
         _monsterDao.AddMonster(monster2);
@@ -699,7 +699,7 @@ public class MonsterDaoTests
         // Arrange
         var monster1 = CreateMonster("Goblin Warrior", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
         var monster2 = CreateMonster("Goblin Archer", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
-        var monster3 = CreateMonster("Forest Troll", ThreatLevel.High, DamageType.Martial, TestMonsterType.Elite);
+        var monster3 = CreateMonster("Forest Troll", ThreatLevel.High, DamageType.Martial, TestMonsterType.Common);
 
         _monsterDao.AddMonster(monster1);
         _monsterDao.AddMonster(monster2);
@@ -737,7 +737,7 @@ public class MonsterDaoTests
     {
         // Arrange
         var monster1 = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
-        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
         var monster3 = CreateMonster("Core Dragon", ThreatLevel.Boss, DamageType.Magical, TestMonsterType.Boss);
 
         monster3.IsCore = true;
@@ -810,7 +810,7 @@ public class MonsterDaoTests
         // Arrange
         var lowMonster = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
         var mediumMonster = CreateMonster("Troll", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
-        var highMonster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var highMonster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
 
         _monsterDao.AddMonster(lowMonster);
         _monsterDao.AddMonster(mediumMonster);
@@ -830,7 +830,7 @@ public class MonsterDaoTests
     {
         // Arrange
         var monster1 = CreateMonster("Goblin", ThreatLevel.High, DamageType.Martial, TestMonsterType.Common);
-        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
         var monster3 = CreateMonster("Troll", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
 
         _monsterDao.AddMonster(monster1);
@@ -853,7 +853,7 @@ public class MonsterDaoTests
     {
         // Arrange
         var monster1 = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
-        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
 
         _monsterDao.AddMonster(monster1);
         _monsterDao.AddMonster(monster2);
@@ -870,8 +870,8 @@ public class MonsterDaoTests
     {
         // Arrange
         var martialMonster = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
-        var magicalMonster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
-        var hybridMonster = CreateMonster("Chimera", ThreatLevel.Elite, DamageType.Hybrid, TestMonsterType.Common);
+        var magicalMonster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        var hybridMonster = CreateMonster("Chimera", ThreatLevel.Elite, DamageType.Hybrid, TestMonsterType.Elite);
 
         _monsterDao.AddMonster(martialMonster);
         _monsterDao.AddMonster(magicalMonster);
@@ -891,8 +891,8 @@ public class MonsterDaoTests
     {
         // Arrange
         var monster1 = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
-        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
-        var monster3 = CreateMonster("Lich", ThreatLevel.Elite, DamageType.Magical, TestMonsterType.Common);
+        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        var monster3 = CreateMonster("Lich", ThreatLevel.Elite, DamageType.Magical, TestMonsterType.Elite);
 
         _monsterDao.AddMonster(monster1);
         _monsterDao.AddMonster(monster2);
@@ -914,7 +914,7 @@ public class MonsterDaoTests
     {
         // Arrange
         var monster1 = CreateMonster("Goblin", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
-        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
 
         _monsterDao.AddMonster(monster1);
         _monsterDao.AddMonster(monster2);
@@ -1027,7 +1027,7 @@ public class MonsterDaoTests
     {
         // Arrange
         var monster1 = CreateMonster("Goblin", ThreatLevel.High, DamageType.Martial, TestMonsterType.Common);
-        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var monster2 = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
         var monster3 = CreateMonster("Troll", ThreatLevel.Medium, DamageType.Martial, TestMonsterType.Common);
 
         monster1.Level = 3;
@@ -1054,7 +1054,7 @@ public class MonsterDaoTests
     {
         // Arrange
         var eligibleMonster = CreateMonster("Goblin", ThreatLevel.High, DamageType.Martial, TestMonsterType.Common);
-        var highLevelMonster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Elite);
+        var highLevelMonster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
 
         eligibleMonster.Level = 3;
         highLevelMonster.Level = 8;

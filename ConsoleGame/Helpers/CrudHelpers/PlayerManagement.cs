@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Helpers;
@@ -86,6 +86,12 @@ public class PlayerManagement(
 
         decimal capacity = _inputManager.ReadDecimal("Enter player's weight carrying capacity: ");
 
+        if (gold < 0 || capacity < 0)
+        {
+            _outputManager.WriteLine("Gold and capacity cannot be negative. Player creation cancelled.", ConsoleColor.Red);
+            return;
+        }
+
         List<Item> items = [];
 
         Player newPlayer = new()
@@ -165,12 +171,25 @@ public class PlayerManagement(
             },
             {
                 "Gold",
-                () => player.Inventory.Gold = GoldCalculator.Round(
-                        _inputManager.ReadDecimal("\nEnter new value for Gold: "))
+                () =>
+                {
+                    var gold = GoldCalculator.Round(_inputManager.ReadDecimal("\nEnter new value for Gold: "));
+                    if (gold < 0)
+                        _outputManager.WriteLine("Gold cannot be negative.", ConsoleColor.Red);
+                    else
+                        player.Inventory.Gold = gold;
+                }
             },
             {
                 "Capacity",
-                () => player.Inventory.Capacity = _inputManager.ReadDecimal("\nEnter new value for Capacity: ")
+                () =>
+                {
+                    var capacity = _inputManager.ReadDecimal("\nEnter new value for Capacity: ");
+                    if (capacity < 0)
+                        _outputManager.WriteLine("Capacity cannot be negative.", ConsoleColor.Red);
+                    else
+                        player.Inventory.Capacity = capacity;
+                }
             }
         };
 
@@ -228,9 +247,15 @@ public class PlayerManagement(
                 break;
             }
 
-            _playerDao.DeletePlayer(playerToDelete);
-
-            _outputManager.WriteLine("\nCharacter has been deleted successfully!\n", ConsoleColor.Green);
+            try
+            {
+                _playerDao.DeletePlayer(playerToDelete);
+                _outputManager.WriteLine("\nCharacter has been deleted successfully!\n", ConsoleColor.Green);
+            }
+            catch (InvalidOperationException ex)
+            {
+                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            }
         } while (_inputManager.LoopAgain("delete"));
 
         _outputManager.WriteLine();

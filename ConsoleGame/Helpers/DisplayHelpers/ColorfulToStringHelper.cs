@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -81,7 +81,7 @@ public static class ColorfulToStringHelper
     public static string MonsterToString(Monster monster)
     {
         return
-            $"{monster.Name} - {monster.Description}\n\t[threat level: {monster.ThreatLevel}, damage type: {monster.DamageType}, level: {monster.Level}, health: {monster.MaxHealth}]";
+            $"{monster.Name} - {monster.Description}\n\t[threat level: {monster.ThreatLevel}, damage type: {monster.DamageType}, level: {monster.Level}, mythos: {monster.Mythos}, family: {monster.CreatureFamily}]";
     }
 
     public static string RoomToString(Room room)

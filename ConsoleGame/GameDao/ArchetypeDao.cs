@@ -1,4 +1,4 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -24,11 +24,28 @@ public class ArchetypeDao(GameContext context) : IArchetypeDao
 
     public void DeleteArchetype(Archetype archetype)
     {
-        if (archetype.IsCore)
+        ArgumentNullException.ThrowIfNull(archetype);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(archetype.Id);
+
+        var dbArchetype = _context.Archetypes.Find(archetype.Id)
+                          ?? throw new InvalidOperationException($"Archetype {archetype.Id} could not be found.");
+
+        if (dbArchetype.IsCore)
             throw new InvalidOperationException("Core archetype can't be deleted");
-        
-        _context.Archetypes.Remove(archetype);
-        _context.SaveChanges();
+
+        if (_context.Players.Any(p => p.ArchetypeId == dbArchetype.Id))
+            throw new InvalidOperationException("An archetype assigned to a player cannot be deleted.");
+
+        try
+        {
+            _context.Archetypes.Remove(dbArchetype);
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public List<Archetype> GetArchetypesByType(ArchetypeType archetypeType)

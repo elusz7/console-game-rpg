@@ -1,6 +1,7 @@
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
@@ -17,69 +18,112 @@ public class PlayerDao(GameContext context) : IPlayerDao
     public void AddPlayer(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(
-            player.Level);
-
-        var runtimeArchetype = player.Archetype;
-        var originalArchetypeId = player.ArchetypeId;
-
-        // Resolve the original archetype definition.
-        var archetypeId = player.ArchetypeId > 0
-            ? player.ArchetypeId
-            : runtimeArchetype?.Id ?? 0;
-
-        var existingDefinition = archetypeId > 0;
-
-        Archetype definition;
-
-        if (existingDefinition)
-        {
-            definition = _context.Archetypes
-                             .Include(a => a.Skills)
-                             .SingleOrDefault(a => a.Id == archetypeId)
-                         ?? throw new InvalidOperationException($"Archetype {archetypeId} could not be found.");
-        }
-        else
-        {
-            definition = runtimeArchetype
-                         ?? throw new InvalidOperationException("A player must have an archetype.");
-        }
-
-        // Prepare the independent runtime archetype before
-        // committing anything to the database.
-        var gameplayArchetype =
-            existingDefinition &&
-            runtimeArchetype != null &&
-            !ReferenceEquals(runtimeArchetype, definition)
-                ? runtimeArchetype
-                : definition.CreateRuntimeArchetype(player.Level);
+        if (player.Id != 0)
+            throw new InvalidOperationException("AddPlayer requires a new player.");
 
         try
         {
-            // Only persist the original archetype definition.
-            player.Archetype = definition;
-            player.ArchetypeId = definition.Id;
+            EnsureCleanCheckpoint();
+            PlayerPersistenceValidator.Validate(player);
+            var runtimeArchetype = player.Archetype;
+            var archetypeId = player.ArchetypeId > 0 ? player.ArchetypeId : runtimeArchetype?.Id ?? 0;
+            var existingDefinition = archetypeId > 0;
+            var definition = existingDefinition
+                ? _context.Archetypes.Include(a => a.Skills).SingleOrDefault(a => a.Id == archetypeId)
+                  ?? throw new InvalidOperationException($"Archetype {archetypeId} could not be found.")
+                : runtimeArchetype ?? throw new InvalidOperationException("A player must have an archetype.");
 
-            _context.Players.Add(player);
+            var gameplayArchetype = existingDefinition && runtimeArchetype != null && !ReferenceEquals(runtimeArchetype, definition)
+                ? runtimeArchetype
+                : definition.CreateRuntimeArchetype(player.Level);
+
+            // Never attach the runtime inventory graph or an existing definition clone.
+            // Construct the complete new persistence graph and publish IDs only after commit.
+            var saved = new Player
+            {
+                Name = player.Name,
+                Level = player.Level,
+                MaxHealth = player.MaxHealth,
+                Archetype = definition,
+                ArchetypeId = definition.Id,
+                RoomId = player.RoomId,
+                Inventory = new Inventory { Gold = player.Inventory.Gold, Capacity = player.Inventory.Capacity }
+            };
+
+            var itemPairs = new List<(Item Current, Item Saved)>();
+            foreach (var item in player.Inventory.Items)
+            {
+                var copy = CreatePersistenceItem(item);
+                saved.Inventory.Items.Add(copy);
+                itemPairs.Add((item, copy));
+            }
+
+            foreach (var stack in player.Inventory.Runes.Where(r => r.Quantity > 0))
+            {
+                var runeDefinition = ResolveRuneDefinition(stack);
+                saved.Inventory.Runes.Add(new InventoryRune
+                {
+                    Inventory = saved.Inventory, RuneId = stack.RuneId, Rune = runeDefinition, Tier = stack.Tier, Quantity = stack.Quantity
+                });
+            }
+
+            foreach (var stack in player.Inventory.Ingredients.Where(i => i.Quantity > 0))
+                saved.Inventory.Ingredients.Add(new InventoryIngredient { Inventory = saved.Inventory, IngredientId = stack.IngredientId, Quantity = stack.Quantity });
+
+            foreach (var (currentItem, savedItem) in itemPairs)
+            {
+                if (currentItem is IEquippable currentEquipment && savedItem is IEquippable savedEquipment)
+                    SyncEquippedRune(currentEquipment, savedEquipment, saved.Inventory);
+            }
+
+            _context.Players.Add(saved);
             _context.SaveChanges();
+
+            player.Id = saved.Id;
+            player.Inventory.Id = saved.Inventory.Id;
+            player.Inventory.PlayerId = saved.Id;
+            player.Inventory.Player = player;
+            foreach (var stack in player.Inventory.Runes)
+            {
+                stack.InventoryId = saved.Inventory.Id;
+                stack.Inventory = player.Inventory;
+            }
+            foreach (var stack in player.Inventory.Ingredients)
+            {
+                stack.InventoryId = saved.Inventory.Id;
+                stack.Inventory = player.Inventory;
+            }
+
+            SynchronizeRuntimeItems(itemPairs, player.Inventory);
+            gameplayArchetype.Id = definition.Id;
+            player.Archetype = gameplayArchetype;
+            player.ArchetypeId = definition.Id;
+            DetachPlayerGraph(saved);
         }
-        finally
+        catch
         {
-            DetachPlayerGraph(player);
-
-            // Restore the original runtime reference.
-            player.Archetype = runtimeArchetype ?? definition;
-            player.ArchetypeId = originalArchetypeId;
+            _context.ChangeTracker.Clear();
+            throw;
         }
-
-        // Synchronize the generated definition ID if necessary.
-        gameplayArchetype.Id = definition.Id;
-
-        player.Archetype = gameplayArchetype;
-        player.ArchetypeId = definition.Id;
     }
-    
+
+    private void EnsureCleanCheckpoint()
+    {
+        if (_context.ChangeTracker.HasChanges())
+            throw new InvalidOperationException("A player checkpoint cannot include unrelated pending tracked changes.");
+    }
+
+    private Rune ResolveRuneDefinition(InventoryRune stack)
+    {
+        var definition = _context.Runes.Find(stack.RuneId)
+                         ?? throw new RuneNotFoundException("The rune definition could not be found.");
+
+        if (stack.Rune != null && (stack.Rune is WeaponRune) != (definition is WeaponRune))
+            throw new InventoryException("The rune stack does not match its persisted definition type.");
+
+        return definition;
+    }
+
     private void DetachPlayerGraph(Player player)
     {
         var inventory = player.Inventory;
@@ -126,6 +170,11 @@ public class PlayerDao(GameContext context) : IPlayerDao
             .Include(p => p.Inventory)
                 .ThenInclude(i => i.Runes)
                     .ThenInclude(ir => ir.EquippedRunes)
+                        .ThenInclude(e => e.Weapon)
+            .Include(p => p.Inventory)
+                .ThenInclude(i => i.Runes)
+                    .ThenInclude(ir => ir.EquippedRunes)
+                        .ThenInclude(e => e.Armor)
             .Include(p => p.Inventory)
                 .ThenInclude(i => i.Ingredients)
                     .ThenInclude(ii => ii.Ingredient)
@@ -135,8 +184,25 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
     public void UpdatePlayer(Player player)
     {
-        // Save changes to the player and related entities already tracked by EF Core.
-        _context.SaveChanges();
+        ArgumentNullException.ThrowIfNull(player);
+        // Administrative edits operate on a tracked, possibly partially loaded player.
+        // A detached gameplay graph must use SavePlayerState instead.
+        try
+        {
+            if (_context.Entry(player).State == EntityState.Detached)
+                return;
+
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(player.Level);
+            if (player.Inventory != null)
+                PlayerPersistenceValidator.ValidateBalances(player.Inventory);
+
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public void DeletePlayer(Player player)
@@ -145,13 +211,56 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(player.Id);
 
-        // Resolve the tracked database entity rather than
-        // attaching the detached gameplay graph.
-        var dbPlayer = _context.Players.Find(player.Id)
+        // Resolve the tracked database graph, not the detached gameplay graph.
+        var dbPlayer = _context.Players
+                           .Include(p => p.Inventory)
+                           .ThenInclude(i => i.Items)
+                           .Include(p => p.Inventory)
+                           .ThenInclude(i => i.Runes)
+                           .AsSplitQuery()
+                           .SingleOrDefault(p => p.Id == player.Id)
                        ?? throw new InvalidOperationException($"Player with ID {player.Id} could not be found.");
 
-        _context.Players.Remove(dbPlayer);
-        _context.SaveChanges();
+        try
+        {
+            if (dbPlayer.Inventory is { } inventory)
+            {
+                var inventoryId = inventory.Id;
+                var itemIds = inventory.Items.Select(i => i.Id).ToHashSet();
+
+                // Resolve attachments explicitly, including inconsistent cross-inventory links.
+                var equippedRunes = _context.EquippedRunes
+                    .Where(e => e.InventoryId == inventoryId ||
+                                (e.WeaponId.HasValue && itemIds.Contains(e.WeaponId.Value)) ||
+                                (e.ArmorId.HasValue && itemIds.Contains(e.ArmorId.Value)))
+                    .ToList();
+
+                if (equippedRunes.Any(e => e.InventoryId != inventoryId ||
+                    !(e.WeaponId is int weaponId && itemIds.Contains(weaponId) ||
+                      e.ArmorId is int armorId && itemIds.Contains(armorId))))
+                {
+                    throw new InvalidOperationException("Cannot delete a player with inconsistent equipped rune ownership.");
+                }
+
+                // Rune stacks will cascade with the inventory. Remove their restricted dependents first.
+                _context.EquippedRunes.RemoveRange(equippedRunes);
+
+                // Physical items survive inventory deletion, but must not remain equipped or runed.
+                foreach (var equipment in inventory.Items.OfType<IEquippable>())
+                {
+                    equipment.RemoveRune();
+                    equipment.Unequip();
+                }
+            }
+
+            _context.Players.Remove(dbPlayer);
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public Player? GetPlayerByName(string name)
@@ -162,7 +271,12 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
         var player = PlayerGraph().FirstOrDefault(p => p.Name.ToUpper() == normalizedName);
 
-        player?.RebuildEquipment();
+        if (player != null)
+        {
+            if (player.Inventory == null)
+                throw new InventoryException("The persisted player is missing an inventory.");
+            player.RebuildEquipment();
+        }
 
         return player;
     }
@@ -172,7 +286,12 @@ public class PlayerDao(GameContext context) : IPlayerDao
         var player = PlayerGraph()
             .FirstOrDefault(p => p.Id == id);
 
-        player?.RebuildEquipment();
+        if (player != null)
+        {
+            if (player.Inventory == null)
+                throw new InventoryException("The persisted player is missing an inventory.");
+            player.RebuildEquipment();
+        }
 
         return player;
     }
@@ -185,6 +304,9 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
         if (player == null)
             return null;
+
+        if (player.Inventory == null)
+            throw new InventoryException("The persisted player is missing an inventory.");
 
         // Reconstruct progression from the original
         // archetype definition and persisted player level.
@@ -273,9 +395,18 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
     private void SaveExistingPlayerState(Player player)
     {
-        // Load the tracked persistence representation.
-        var dbPlayer = GetPlayerById(player.Id)
+        // Gameplay saves must use a complete detached snapshot. Do not let already
+        // tracked mutations bypass ownership/identity checks.
+        if (_context.Entry(player).State != EntityState.Detached)
+            throw new InvalidOperationException("SavePlayerState requires a detached gameplay player.");
+
+        EnsureCleanCheckpoint();
+        PlayerPersistenceValidator.Validate(player);
+
+        var dbPlayer = PlayerGraph().SingleOrDefault(p => p.Id == player.Id)
                        ?? throw new InvalidOperationException($"Player with ID {player.Id} could not be found.");
+
+        ValidatePersistedOwnership(player, dbPlayer);
 
         // Copy the player's current progression and stats.
         dbPlayer.Level = player.Level;
@@ -284,8 +415,6 @@ public class PlayerDao(GameContext context) : IPlayerDao
         // Synchronize inventory properties.
         dbPlayer.Inventory.Capacity = player.Inventory.Capacity;
         dbPlayer.Inventory.Gold = player.Inventory.Gold;
-
-        // Continue with your existing inventory synchronization.
 
         // Remove saved items that are no longer in the current inventory.
         var itemsToRemove = dbPlayer.Inventory.Items
@@ -297,7 +426,7 @@ public class PlayerDao(GameContext context) : IPlayerDao
             if (item is IEquippable equipment &&
                 equipment.EquippedRune is { } equippedRune)
             {
-                _context.EquippedRunes.Remove(equippedRune);
+                RemoveSavedAttachment(equipment, equippedRune);
             }
 
             // Sold items should be deleted, not merely orphaned.
@@ -316,6 +445,7 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
             if (savedItem == null)
             {
+                // ValidatePersistedOwnership already rejected every unknown positive ID.
                 savedItem = CreatePersistenceItem(currentItem);
                 savedItem.Inventory = dbPlayer.Inventory;
                 savedItem.InventoryId = dbPlayer.Inventory.Id;
@@ -398,6 +528,14 @@ public class PlayerDao(GameContext context) : IPlayerDao
         }
 
 
+        // Release replaced or removed attachments before deleting a depleted stack.
+        foreach (var (currentItem, savedItem) in itemPairs)
+        {
+            if (currentItem is IEquippable currentEquipment && savedItem is IEquippable savedEquipment &&
+                savedEquipment.EquippedRune is { } savedRune && !SameAttachment(currentEquipment.EquippedRune, savedRune))
+                RemoveSavedAttachment(savedEquipment, savedRune);
+        }
+
         var runesToRemove = dbPlayer.Inventory.Runes
             .Where(savedRune => !player.Inventory.Runes.Any(currentRune =>
                 currentRune.RuneId == savedRune.RuneId &&
@@ -420,9 +558,7 @@ public class PlayerDao(GameContext context) : IPlayerDao
             if (savedRune == null)
             {
                 // Resolve the rune definition using this DbContext.
-                var runeDefinition = _context.Runes.Find(currentRune.RuneId)
-                                     ?? throw new RuneNotFoundException(
-                                         "The rune definition could not be found.");
+                var runeDefinition = ResolveRuneDefinition(currentRune);
 
                 dbPlayer.Inventory.Runes.Add(new InventoryRune
                 {
@@ -453,12 +589,15 @@ public class PlayerDao(GameContext context) : IPlayerDao
         }
 
 
-        // Persist the updated tracked player graph.
-        UpdatePlayer(dbPlayer);
+        // Persist the updated tracked player graph in one SaveChanges call.
+        _context.SaveChanges();
+        SynchronizeRuntimeItems(itemPairs, player.Inventory);
+        DetachPlayerGraph(dbPlayer);
+    }
 
-        // Synchronize generated identities only after a successful commit.
-        // Otherwise a failed checkpoint would leave runtime objects referring
-        // to database rows that were never saved.
+    private static void SynchronizeRuntimeItems(List<(Item Current, Item Saved)> itemPairs, Inventory inventory)
+    {
+        // Publish generated identities and item ownership only after a successful commit.
         foreach (var (currentItem, savedItem) in itemPairs)
         {
             if (currentItem.Id == 0)
@@ -466,6 +605,8 @@ public class PlayerDao(GameContext context) : IPlayerDao
 
             // Read the canonical discriminator back from the tracked entity.
             currentItem.ItemType = savedItem.ItemType;
+            currentItem.Inventory = inventory;
+            currentItem.InventoryId = inventory.Id;
 
             if (currentItem is IEquippable currentEquipment &&
                 savedItem is IEquippable savedEquipment &&
@@ -477,6 +618,72 @@ public class PlayerDao(GameContext context) : IPlayerDao
         }
     }
 
+
+    private void ValidatePersistedOwnership(Player player, Player saved)
+    {
+        if (saved.Inventory == null || player.Inventory.Id != saved.Inventory.Id)
+            throw new InventoryException("The checkpoint inventory does not belong to the persisted player.");
+
+        var savedItems = saved.Inventory.Items.ToDictionary(i => i.Id);
+        if (savedItems.Values.Any(i => i.MonsterId.HasValue))
+            throw new InventoryException("A persisted inventory item is also owned by a monster.");
+
+        var inventoryId = saved.Inventory.Id;
+        var itemIds = savedItems.Keys.ToList();
+
+        // A corrupt cross-inventory attachment might not be present in the included
+        // inventory graph. Read both sides before staging any mutation.
+        var persistedAttachments = _context.EquippedRunes.AsNoTracking()
+            .Where(e => e.InventoryId == inventoryId ||
+                        (e.WeaponId.HasValue && itemIds.Contains(e.WeaponId.Value)) ||
+                        (e.ArmorId.HasValue && itemIds.Contains(e.ArmorId.Value)))
+            .ToList();
+
+        foreach (var attachment in persistedAttachments)
+        {
+            if (attachment.InventoryId != inventoryId ||
+                !((attachment.WeaponId is int weaponId && !attachment.ArmorId.HasValue &&
+                   savedItems.TryGetValue(weaponId, out var weapon) && weapon is Weapon) ||
+                  (attachment.ArmorId is int armorId && !attachment.WeaponId.HasValue &&
+                   savedItems.TryGetValue(armorId, out var armor) && armor is Armor)))
+                throw new InventoryException("Persisted equipment has inconsistent rune ownership.");
+        }
+
+        var persistedById = persistedAttachments.ToDictionary(e => e.Id);
+        foreach (var current in player.Inventory.Items)
+        {
+            if (current.Id > 0 &&
+                (!savedItems.TryGetValue(current.Id, out var existing) || ItemKind(existing) != ItemKind(current) ||
+                 existing.MonsterId.HasValue))
+                throw new InventoryException("A persisted item identity does not match an owned item of the same type.");
+
+            if (current is IEquippable equipment && equipment.EquippedRune is { Id: > 0 } rune)
+            {
+                if (!persistedById.TryGetValue(rune.Id, out var persisted) ||
+                    persisted.RuneId != rune.RuneId || persisted.Tier != rune.Tier ||
+                    (current is Weapon && persisted.WeaponId != current.Id) ||
+                    (current is Armor && persisted.ArmorId != current.Id))
+                    throw new InventoryException("A persisted equipped rune identity does not match its equipment owner.");
+            }
+        }
+
+        foreach (var stack in player.Inventory.Runes.Where(r => r.Quantity > 0))
+            ResolveRuneDefinition(stack);
+    }
+
+    private static Type ItemKind(Item item) => item switch
+    {
+        Weapon => typeof(Weapon),
+        Armor => typeof(Armor),
+        Consumable => typeof(Consumable),
+        Valuable => typeof(Valuable),
+        _ when IsBaseItem(item) => typeof(Item),
+        _ => throw new NotSupportedException($"Unsupported item type: {item.GetType().Name}")
+    };
+
+    private static bool IsBaseItem(Item item) =>
+        item.GetType() == typeof(Item) ||
+        (item.GetType().Assembly.IsDynamic && item.GetType().BaseType == typeof(Item));
 
     private static Item CreatePersistenceItem(Item source)
     {
@@ -502,6 +709,7 @@ public class PlayerDao(GameContext context) : IPlayerDao
             },
 
             Valuable => new Valuable(),
+            _ when IsBaseItem(source) => new Item(),
 
             _ => throw new NotSupportedException(
                 $"Unsupported item type: {source.GetType().Name}")
@@ -562,20 +770,13 @@ public class PlayerDao(GameContext context) : IPlayerDao
         if (currentRune == null && savedRune == null)
             return;
 
-        if (currentRune != null &&
-            savedRune != null &&
-            currentRune.Id > 0 &&
-            currentRune.Id == savedRune.Id &&
-            currentRune.RuneId == savedRune.RuneId &&
-            currentRune.Tier == savedRune.Tier)
+        if (savedRune != null && SameAttachment(currentRune, savedRune))
             return;
 
         // Remove the old equipped rune.
         if (savedRune != null)
         {
-            savedEquipment.RemoveRune();
-            savedRune.InventoryRune.EquippedRunes.Remove(savedRune);
-            _context.EquippedRunes.Remove(savedRune);
+            RemoveSavedAttachment(savedEquipment, savedRune);
         }
 
         if (currentRune == null)
@@ -605,5 +806,17 @@ public class PlayerDao(GameContext context) : IPlayerDao
         }
 
         savedEquipment.EquipRune(replacement);
+        savedInventoryRune.EquippedRunes.Add(replacement);
+    }
+
+    private static bool SameAttachment(EquippedRune? current, EquippedRune saved) =>
+        current != null && current.Id > 0 && current.Id == saved.Id &&
+        current.RuneId == saved.RuneId && current.Tier == saved.Tier;
+
+    private void RemoveSavedAttachment(IEquippable equipment, EquippedRune attachment)
+    {
+        equipment.RemoveRune();
+        attachment.InventoryRune.EquippedRunes.Remove(attachment);
+        _context.EquippedRunes.Remove(attachment);
     }
 }

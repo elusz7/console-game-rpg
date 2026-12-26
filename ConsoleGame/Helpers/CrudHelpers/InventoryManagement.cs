@@ -1,7 +1,8 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Exceptions.Inventory;
+using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGame.Managers.Interfaces;
 
 namespace ConsoleGame.Helpers.CrudHelpers;
@@ -42,8 +43,11 @@ public class InventoryManagement(
             return;
         }
 
+        if (!RefreshPlayer(_player.Id))
+            return;
+
         _outputManager.Clear();
-        while (true)
+        while (_player != null)
         {
             _outputManager.WriteLine($"=== {_player.Name}'s Inventory Management ===", ConsoleColor.Cyan);
             _outputManager.WriteLine("1. Add Item to Inventory"
@@ -65,6 +69,16 @@ public class InventoryManagement(
                     return;
             }
         }
+    }
+
+    private bool RefreshPlayer(int playerId)
+    {
+        _player = _playerDao.GetPlayerById(playerId);
+        if (_player != null)
+            return true;
+
+        _outputManager.WriteLine("Player is no longer available.", ConsoleColor.Red);
+        return false;
     }
 
     private bool SelectPlayer()
@@ -125,13 +139,23 @@ public class InventoryManagement(
 
             if (!_inputManager.ConfirmAction("addition"))
             {
-                _outputManager.WriteLine($"\nAction cancelled. {itemToAdd.Name} not added to inventory.\n",
-                    ConsoleColor.Red);
+                _outputManager.WriteLine($"\nAction cancelled. {itemToAdd.Name} not added to inventory.\n", ConsoleColor.Red);
+                continue;
             }
 
-            _player.Inventory.AddItem(itemToAdd);
-            _inventoryDao.UpdateInventory(_player.Inventory);
-            _outputManager.WriteLine($"\nItem {itemToAdd.Name} added to inventory.\n", ConsoleColor.Green);
+            var playerId = _player!.Id;
+            try
+            {
+                _inventoryDao.AddItemToInventory(playerId, itemToAdd.Id);
+                _outputManager.WriteLine($"\nItem {itemToAdd.Name} added to inventory.\n", ConsoleColor.Green);
+            }
+            catch (Exception ex) when (ex is InventoryException or InvalidOperationException or RuneException)
+            {
+                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            }
+
+            if (!RefreshPlayer(playerId))
+                return;
         } while (_inputManager.LoopAgain("add"));
 
         _outputManager.WriteLine();
@@ -162,11 +186,19 @@ public class InventoryManagement(
                 break;
             }
 
-            _player.Inventory.RemoveItem(itemToRemove);
-            _inventoryDao.UpdateInventory(_player.Inventory);
+            var playerId = _player!.Id;
+            try
+            {
+                _inventoryDao.RemoveItemFromInventory(playerId, itemToRemove.Id);
+                _outputManager.WriteLine($"\nItem Successfully Removed From {_player.Name}'s Inventory\n", ConsoleColor.Green);
+            }
+            catch (Exception ex) when (ex is InventoryException or InvalidOperationException or RuneException)
+            {
+                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            }
 
-            _outputManager.WriteLine($"\nItem Successfully Removed From {_player.Name}'s Inventory\n",
-                ConsoleColor.Green);
+            if (!RefreshPlayer(playerId))
+                return;
         } while (_inputManager.LoopAgain("remove"));
 
         _outputManager.WriteLine();

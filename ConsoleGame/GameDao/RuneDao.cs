@@ -99,11 +99,13 @@ public class RuneDao(GameContext context) : IRuneDao
             });
         }
 
-        _context.SaveChanges();
+        CommitMutation();
     }
 
     public void UpdatePlayerRuneQuantity(int runeId, int playerId, int tier, int quantity = 1)
     {
+        if (tier is < 1 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(tier));
         ArgumentOutOfRangeException.ThrowIfNegative(quantity);
 
         var inventoryRune = _context.InventoryRunes
@@ -126,11 +128,14 @@ public class RuneDao(GameContext context) : IRuneDao
         else
             inventoryRune.Quantity = quantity;
 
-        _context.SaveChanges();
+        CommitMutation();
     }
 
     public void RemoveRuneFromPlayer(int runeId, int playerId, int tier)
     {
+        if (tier is < 1 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(tier));
+
         var inventoryRune = _context.InventoryRunes
                                 .Include(ir => ir.EquippedRunes)
                                 .FirstOrDefault(ir =>
@@ -145,6 +150,18 @@ public class RuneDao(GameContext context) : IRuneDao
                 "Cannot remove a rune while copies are equipped.");
 
         _context.InventoryRunes.Remove(inventoryRune);
-        _context.SaveChanges();
+        CommitMutation();
+    }
+    private void CommitMutation()
+    {
+        try
+        {
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 }

@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Diagnostics.Profiling;
+using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Monsters;
@@ -13,8 +13,17 @@ public class MonsterDao(GameContext context) : IMonsterDao
 
     public void AddMonster(Monster monster)
     {
-        _context.Monsters.Add(monster);
-        _context.SaveChanges();
+        try
+        {
+            MonsterDefinitionRules.ValidateForPersistence(monster);
+            _context.Monsters.Add(monster);
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public List<Monster> GetAllMonsters()
@@ -30,8 +39,33 @@ public class MonsterDao(GameContext context) : IMonsterDao
 
     public void UpdateMonster(Monster monster)
     {
-        _context.Monsters.Update(monster);
-        _context.SaveChanges();
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monster.Id);
+
+        try
+        {
+            MonsterDefinitionRules.ValidateForPersistence(monster);
+
+            // Reject attempts to replace an existing TPH row with another CLR subtype.
+            var persistedType = _context.Monsters.AsNoTracking()
+                .Where(m => m.Id == monster.Id)
+                .Select(m => m.MonsterType)
+                .SingleOrDefault();
+
+            if (persistedType == null)
+                throw new InvalidOperationException($"Monster {monster.Id} could not be found.");
+
+            if (persistedType != MonsterDefinitionRules.GetDiscriminator(monster))
+                throw new InvalidOperationException("An existing monster cannot change its concrete entity type.");
+
+            _context.Monsters.Update(monster);
+            _context.SaveChanges();
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public void DeleteMonster(Monster monster)

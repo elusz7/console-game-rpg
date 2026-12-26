@@ -1032,21 +1032,21 @@ configurable, and separate from player-facing messages.
 
 ## Step 15 --- Review EF Core Data Model and Relationships
 
-**Status: Not started**
+**Status: Completed**
 
 **Goal:** Improve persistence consistency and reduce unexpected database
 behavior.
 
--   [ ] Review GameContext DbSet declarations.
--   [ ] Review navigation-property nullability.
--   [ ] Review lazy-loading proxy requirements.
--   [ ] Review entity inheritance and discriminator mappings.
--   [ ] Review cascade, restrict, and set-null behavior.
--   [ ] Add appropriate indexes and uniqueness constraints.
--   [ ] Review inventory and equipment relationships.
--   [ ] Review room and campaign relationships.
--   [ ] Add persistence integration tests.
--   [ ] Review all generated migrations before applying them.
+-   [x] Review GameContext DbSet declarations.
+-   [x] Review navigation-property nullability.
+-   [x] Review lazy-loading proxy requirements.
+-   [x] Review entity inheritance and discriminator mappings.
+-   [x] Review cascade, restrict, and set-null behavior.
+-   [x] Add appropriate indexes and uniqueness constraints.
+-   [x] Review inventory and equipment relationships.
+-   [x] Review room and campaign relationships.
+-   [x] Add persistence integration tests.
+-   [x] Review all generated migrations before applying them.
 
 **Completion criteria:** Database relationships and persistence behavior
 are explicit, predictable, and covered by tests.
@@ -1115,7 +1115,7 @@ master.
 -   [ ] Review outstanding warnings and technical debt.
 -   [ ] Review README and setup instructions.
 -   [ ] Review the final branch diff against master.
--   [ ] Merge `elemental-refactor` into `master` when ready.
+-   [ ] Merge `final-stablization` into `master` when ready.
 
 **Completion criteria:** The consolidated architecture is stable,
 tested, documented, and safe to integrate into master.
@@ -1135,8 +1135,6 @@ tested, documented, and safe to integrate into master.
 8.  Update this roadmap as tasks are completed or priorities change.
 9.  Preserve existing gameplay behavior unless a change is explicitly
     agreed upon.
-10. Use `elemental-refactor` as the consolidated development branch once
-    Step 9 Phase 1 is complete.
 
 ------------------------------------------------------------------------
 
@@ -1155,15 +1153,13 @@ tested, documented, and safe to integrate into master.
   9\. Integration and Rune/Ingredient Persistence   Complete
   10--14                                            Complete
 
-**Current position:** Step 9 --- Integrate Elemental Systems and
-Implement Persistent Rune and Ingredient Inventory.
+**Current position:** Step 15
 
-**Working branch:** `architecture-refactor` until the new
-`elemental-refactor` branch is created.
+**Working branch:** `final-stablization`
 
 **Overall objective:** Establish a clean, maintainable RPG architecture
 that supports the original gameplay and provides a reliable foundation
-for elemental combat, runes, crafting, and future gameplay systems.
+for future gameplay systems.
 
 
 Future Player stat simplification
