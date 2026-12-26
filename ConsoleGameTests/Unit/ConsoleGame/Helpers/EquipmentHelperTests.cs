@@ -25,7 +25,8 @@ public class EquipmentHelperTests
     {
         _input = new Mock<IInputManager>(MockBehavior.Loose);
         _output = new Mock<IOutputManager>(MockBehavior.Loose);
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Throws(new InvalidOperationException("Unexpected menu prompt."));
+        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Throws(new InvalidOperationException("Unexpected menu prompt."));
         _helper = new EquipmentHelper(_input.Object, _output.Object, _loggerMock.Object);
     }
 
@@ -102,7 +103,8 @@ public class EquipmentHelperTests
     private void Menu(params int[] options)
     {
         var queue = new Queue<int>(options);
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Returns(() => queue.Dequeue());
+        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Returns(() => queue.Dequeue());
     }
 
     private List<string> DisplayEquipment(Player player)
@@ -112,7 +114,8 @@ public class EquipmentHelperTests
         _helper.ManageEquipment(player);
 
         return _output.Invocations.Skip(start)
-            .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0 && i.Arguments[0] is string)
+            .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0 &&
+                        i.Arguments[0] is string)
             .Select(i => (string)i.Arguments[0]).ToList();
     }
 
@@ -316,8 +319,10 @@ public class EquipmentHelperTests
     [TestMethod]
     public void ManageEquipment_DisplaysEquippedRunesAndNoneWhilePreservingEquipmentStats()
     {
+        // Arrange
         var player = NewPlayer();
         var sword = NewWeapon("Runed Sword");
+
         var helmet = new Armor
         {
             Name = "Runed Helmet",
@@ -327,6 +332,7 @@ public class EquipmentHelperTests
             Resistance = 3,
             ArmorType = ArmorType.Head
         };
+
         var chest = new Armor
         {
             Name = "Unruned Chest",
@@ -336,29 +342,79 @@ public class EquipmentHelperTests
             Resistance = 4,
             ArmorType = ArmorType.Chest
         };
+
         player.Inventory.AddItem(sword);
         player.Inventory.AddItem(helmet);
         player.Inventory.AddItem(chest);
+
         player.Equip(sword);
         player.Equip(helmet);
         player.Equip(chest);
 
         var weaponRune = GiveRune(player, 1101, "Ember Rune", tier: 3, rarity: RarityLevel.Rare);
         var armorRune = GiveArmorRune(player, 1102, "Frost Rune", tier: 2, element: ElementType.Ice);
+
         player.EquipRune(sword, weaponRune);
         player.EquipRune(helmet, armorRune);
 
+        // Act
         var messages = DisplayEquipment(player);
 
-        Assert.IsTrue(messages.Any(message => message.Contains($"Current Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Runed Sword [DUR: 10 | ATK: 10]")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Runed Helmet (Head) [DUR: 10 | DEF: 5 | RES: 3]")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Unruned Chest (Chest) [DUR: 10 | DEF: 7 | RES: 4]")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Rune: [Ember Rune] - Weapon")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Rarity: Rare | Element: Fire | Tier: 3 | Effective Power: 6")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Rune: [Frost Rune] - Armor")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Rarity: Common | Element: Ice | Tier: 2 | Effective Power: 4")));
-        Assert.IsTrue(messages.Any(message => message.Contains("Rune: None")));
+        // Assert
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains(
+                    $"Current Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]")),
+            "The equipment display should include inventory weight and capacity.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains("Runed Sword") &&
+                message.Contains("[Weapon]") &&
+                message.Contains("EQUIPPED") &&
+                message.Contains("DUR: 10") &&
+                message.Contains("ATK: 10") &&
+                message.Contains($"DMG: {sword.DamageType}") &&
+                message.Contains("Rune: Ember Rune (Rare, Fire, Tier 3)")),
+            "The equipped weapon should display its category, status, statistics and rune.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains("Runed Helmet (Head)") &&
+                message.Contains("[Armor]") &&
+                message.Contains("EQUIPPED") &&
+                message.Contains("DUR: 10") &&
+                message.Contains("DEF: 5") &&
+                message.Contains("RES: 3") &&
+                message.Contains("Rune: Frost Rune (Common, Ice, Tier 2)")),
+            "The equipped helmet should display its category, status, statistics and rune.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains("Unruned Chest (Chest)") &&
+                message.Contains("[Armor]") &&
+                message.Contains("EQUIPPED") &&
+                message.Contains("DUR: 10") &&
+                message.Contains("DEF: 7") &&
+                message.Contains("RES: 4") &&
+                message.Contains("Rune: None")),
+            "The equipped chest armor should display its statistics and indicate that no rune is equipped.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains("Rune: [Ember Rune] - Weapon")),
+            "The detailed weapon rune display should be preserved.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains("Rarity: Rare | Element: Fire | Tier: 3 | Effective Power: 6")),
+            "The weapon rune should display its effective power and attributes.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains("Rune: [Frost Rune] - Armor")),
+            "The detailed armor rune display should be preserved.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Contains("Rarity: Common | Element: Ice | Tier: 2 | Effective Power: 4")),
+            "The armor rune should display its effective power and attributes.");
+
+        Assert.IsTrue(messages.Any(message =>
+                message.Trim() == "Rune: None"),
+            "The detailed display should indicate when no rune is equipped.");
     }
 
     [TestMethod]
@@ -441,7 +497,8 @@ public class EquipmentHelperTests
         var broken = NewWeapon("Broken Sword");
         broken.Durability = 0;
         var armor = NewArmor("Helmet", ArmorType.Head);
-        var potion = new Consumable { Name = "Potion", RequiredLevel = 1, Durability = 1, Power = 5, ConsumableType = ConsumableType.Health };
+        var potion = new Consumable
+            { Name = "Potion", RequiredLevel = 1, Durability = 1, Power = 5, ConsumableType = ConsumableType.Health };
         foreach (var item in new Item[] { equipped, spare, broken, armor, potion })
             player.Inventory.AddItem(item);
 
@@ -452,7 +509,8 @@ public class EquipmentHelperTests
         Assert.IsFalse(_helper.EquipItem(player, weaponsOnly));
 
         var selection = _input.Invocations.Single(i => i.Method.Name == nameof(IInputManager.SelectItem));
-        CollectionAssert.AreEquivalent(weaponsOnly ? new Item[] { spare } : new Item[] { spare, armor }, (List<Item>)selection.Arguments[1]);
+        CollectionAssert.AreEquivalent(weaponsOnly ? new Item[] { spare } : new Item[] { spare, armor },
+            (List<Item>)selection.Arguments[1]);
         Assert.AreSame(equipped, player.Equipment.Single());
         Assert.AreEqual(0, player.ActionItems.Count);
         _output.Verify(x => x.Display(), Times.Never);
@@ -470,7 +528,9 @@ public class EquipmentHelperTests
         Assert.IsFalse(_helper.EquipItem(player));
 
         _input.Verify(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>()), Times.Never);
-        _output.Verify(x => x.WriteLine(It.Is<string>(m => m.Contains("No items available for equipping")), ConsoleColor.Red), Times.Once);
+        _output.Verify(
+            x => x.WriteLine(It.Is<string>(m => m.Contains("No items available for equipping")), ConsoleColor.Red),
+            Times.Once);
         Assert.AreEqual(0, player.Equipment.Count);
     }
 
@@ -493,7 +553,9 @@ public class EquipmentHelperTests
         Assert.IsTrue(original.IsEquipped());
         Assert.IsFalse(replacement.IsEquipped());
         Assert.AreEqual(0, player.ActionItems.Count);
-        _output.Verify(x => x.WriteLine(It.Is<string>(m => m.Contains("error occurred while equipping")), ConsoleColor.Red), Times.Once);
+        _output.Verify(
+            x => x.WriteLine(It.Is<string>(m => m.Contains("error occurred while equipping")), ConsoleColor.Red),
+            Times.Once);
         _output.Verify(x => x.Display(), Times.Never);
     }
 
@@ -549,7 +611,9 @@ public class EquipmentHelperTests
         Assert.AreEqual(1, rune.Quantity);
         Assert.IsNull(replacement.EquippedRune);
         Assert.AreEqual(0, player.ActionItems.Count);
-        var actions = _output.Invocations.Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 1 && Equals(i.Arguments[1], ConsoleColor.Cyan)).Select(i => (string)i.Arguments[0]).ToArray();
+        var actions = _output.Invocations
+            .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 1 &&
+                        Equals(i.Arguments[1], ConsoleColor.Cyan)).Select(i => (string)i.Arguments[0]).ToArray();
         CollectionAssert.AreEqual(new[] { "You unequipped Old Helmet.", "You equipped New Helmet." }, actions);
     }
 
@@ -710,7 +774,8 @@ public class EquipmentHelperTests
         Assert.AreEqual(1, original.Quantity);
         Assert.AreEqual(1, replacement.Quantity);
         Assert.AreEqual(0, replacement.EquippedRunes.Count);
-        _output.Verify(x => x.WriteLine(It.Is<string>(m => m.Contains("issue equipping the rune")), ConsoleColor.Red), Times.Once);
+        _output.Verify(x => x.WriteLine(It.Is<string>(m => m.Contains("issue equipping the rune")), ConsoleColor.Red),
+            Times.Once);
         _output.Verify(x => x.WriteLine(It.IsAny<string>(), ConsoleColor.Green), Times.Never);
     }
 }

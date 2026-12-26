@@ -5,6 +5,7 @@ using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
@@ -52,16 +53,24 @@ public static class ColorfulToStringHelper
 
     public static string ItemStatsString(Item item, decimal? value = null)
     {
-        if (value != null)
-            return $"{item.Name}{GetArmorType(item)} - {value:0.00} [DUR: {item.Durability}{GetItemStats(item)}]";
+        var category = GetItemCategory(item);
+        var status = GetItemStatus(item);
+        var price = value.HasValue ? $" - {value.Value:0.00}" : "";
 
-        return $"{item.Name}{GetArmorType(item)} [DUR: {item.Durability}{GetItemStats(item)}]";
+        return $"{item.Name}{GetArmorType(item)} [{category}]{status}{price} " +
+               $"[DUR: {item.Durability}{GetItemStats(item)}{GetEquippedRuneSummary(item)}]";
     }
 
     public static string SkillStatsString(Player player, Skill skill)
     {
-        return
-            $"{skill.Name} [power: {skill.Power}, cost: {skill.Cost}, cooldown: {skill.Cooldown}, {GetTargets(skill)}{GetSupportStat(skill)}]{WaitingStats(player, skill)}";
+        var waitingStats = WaitingStats(player, skill);
+        var availability = string.IsNullOrEmpty(waitingStats)
+            ? " [READY]"
+            : $" [UNAVAILABLE: {waitingStats}]";
+
+        return $"{skill.Name} [{skill.SkillCategory}] " +
+               $"[power: {skill.Power}, cost: {skill.Cost}, cooldown: {skill.Cooldown}, " +
+               $"{GetTargets(skill)}{GetSupportStat(skill)}]{availability}";
     }
 
     public static string ArchetypeToString(Archetype archetype)
@@ -74,8 +83,9 @@ public static class ColorfulToStringHelper
 
     public static string SkillToString(Skill skill)
     {
-        return
-            $"{skill.Name} - {skill.Description}\n\t[level: {skill.RequiredLevel}, power: {skill.Power}, cost: {skill.Cost}, cooldown: {skill.Cooldown}, {GetTargets(skill)}{GetSupportStat(skill)}]";
+        return $"{skill.Name} [{skill.SkillCategory}] - {skill.Description}\n\t" +
+               $"[level: {skill.RequiredLevel}, power: {skill.Power}, cost: {skill.Cost}, " +
+               $"cooldown: {skill.Cooldown}, {GetTargets(skill)}{GetSupportStat(skill)}]";
     }
 
     public static string MonsterToString(Monster monster)
@@ -118,40 +128,52 @@ public static class ColorfulToStringHelper
     public static string ItemToString(Item item)
     {
         var sb = new StringBuilder();
-        sb.Append($"[{item.Name}] : {item.Description}");
+
+        sb.Append($"[{item.Name}] [{GetItemCategory(item)}]{GetItemStatus(item)} : {item.Description}");
         sb.Append($"\n\tLVL: {item.RequiredLevel}, VAL: {item.Value}, DUR: {item.Durability}, WGHT: {item.Weight}");
 
         switch (item)
         {
             case Weapon weapon:
                 sb.Append($"\n\tATK: {weapon.AttackPower}, DMG: {weapon.DamageType}");
-                if (weapon.RuneEquipped())
-                    sb.AppendLine($" [{weapon.EquippedRune!.InventoryRune.Rune.Name}]");
                 break;
+
             case Armor armor:
-                sb.Append($"\n\tDEF: {armor.DefensePower}, RES: {armor.Resistance}");
-                if (armor.RuneEquipped())
-                    sb.AppendLine($" [{armor.EquippedRune!.InventoryRune.Rune.Name}]");
+                sb.Append($"\n\tTYPE: {armor.ArmorType}, DEF: {armor.DefensePower}, RES: {armor.Resistance}");
                 break;
+
             case Consumable consumable:
                 sb.Append($"\n\tPWR: {consumable.Power}, TYPE: {consumable.ConsumableType}");
                 break;
         }
 
-        if (item.Inventory?.Player != null)
+        if (item is IEquippable equippable)
         {
-            sb.Append($"\n\tHeld By: {item.Inventory.Player.Name}");
+            if (equippable.EquippedRune is { } equippedRune)
+            {
+                var rune = equippedRune.InventoryRune.Rune;
+
+                sb.Append($"\n\tEquipped Rune: {rune.Name}");
+                sb.Append($"\n\tRarity: {rune.Rarity}, Element: {rune.Element}, Tier: {equippedRune.Tier}");
+                sb.Append($"\n\tEffective Power: {equippedRune.GetElementalPower()}");
+            }
+            else
+            {
+                sb.Append("\n\tEquipped Rune: None");
+            }
         }
+
+        if (item.Inventory?.Player != null)
+            sb.Append($"\n\tHeld By: {item.Inventory.Player.Name}");
 
         return sb.ToString();
     }
-
 
     public static string GetItemStats(Item item)
     {
         return item switch
         {
-            Weapon weapon => $" | ATK: {weapon.AttackPower}",
+            Weapon weapon => $" | ATK: {weapon.AttackPower} | DMG: {weapon.DamageType}",
             Armor armor => $" | DEF: {armor.DefensePower} | RES: {armor.Resistance}",
             Consumable consumable => $" | POW: {consumable.Power} | AFF: {consumable.ConsumableType}",
             _ => ""
@@ -174,6 +196,8 @@ public static class ColorfulToStringHelper
             TargetType.Self => "targets yourself",
             TargetType.SingleEnemy => "targets a single enemy",
             TargetType.AllEnemies => "targets all enemies in room",
+            TargetType.SingleAlly => "targets a single ally",
+            TargetType.AllAllies => "targets all allies",
             _ => throw new InvalidTargetException("Invalid target option on skill")
         };
     }
@@ -190,20 +214,23 @@ public static class ColorfulToStringHelper
 
     private static string SkillResourceNeeded(Player player, Skill skill)
     {
-        int deficit = skill.Cost - player.Archetype.CurrentResource;
+        var deficit = skill.Cost - player.Archetype.CurrentResource;
 
-        if (deficit > 0)
-        {
-            return $" {player.Archetype.ResourceName} NEEDED ({deficit})";
-        }
-
-        return "";
+        return deficit > 0
+            ? $"Insufficient {player.Archetype.ResourceName} ({deficit} needed)"
+            : "";
     }
 
     private static string SkillTurnsNeeded(Skill skill)
     {
-        int turns = Math.Max(0, skill.Cooldown - skill.ElapsedTime);
-        return turns > 0 ? $"({turns} TURNS UNTIL READY)" : "";
+        var turns = Math.Max(0, skill.Cooldown - skill.ElapsedTime);
+
+        if (turns == 0)
+            return "";
+
+        return turns == 1
+            ? "Cooldown: 1 turn remaining"
+            : $"Cooldown: {turns} turns remaining";
     }
 
     public static string WaitingStats(Player player, Skill skill)
@@ -211,14 +238,16 @@ public static class ColorfulToStringHelper
         var parts = new List<string>();
 
         var resourceNeeded = SkillResourceNeeded(player, skill);
+
         if (!string.IsNullOrWhiteSpace(resourceNeeded))
             parts.Add(resourceNeeded);
 
         var turnsNeeded = SkillTurnsNeeded(skill);
+
         if (!string.IsNullOrWhiteSpace(turnsNeeded))
             parts.Add(turnsNeeded);
 
-        return parts.Count == 0 ? "" : string.Join(" ", parts);
+        return string.Join(" | ", parts);
     }
     
     public static ConsoleColor GetRarityColor(RarityLevel rarity)
@@ -237,7 +266,8 @@ public static class ColorfulToStringHelper
     
     public static string RuneToString(InventoryRune ir, int availableQty = 0)
     {
-        return RuneToString(ir.Rune, ir.Tier, ir.Rune.Power, availableQty, "Power");
+        return RuneToString(ir.Rune, ir.Tier, RuneEffectivePower(ir.Rune, ir.Tier),
+            availableQty, "Effective Power");
     }
 
     public static string RuneToString(EquippedRune equippedRune)
@@ -273,32 +303,90 @@ public static class ColorfulToStringHelper
         return sb.ToString();
     }
     
-    public static string RecipeToString(
-        Recipe recipe,
-        List<InventoryIngredient> availableIngredients)
+    public static string RecipeToString(Recipe recipe, List<InventoryIngredient> availableIngredients)
     {
         var sb = new StringBuilder();
 
         var ingredientQuantities = availableIngredients
-            .ToDictionary(i => i.Ingredient.Id, i => i.Quantity);
+            .ToDictionary(i => i.IngredientId, i => i.Quantity);
 
-        sb.AppendLine($"[{recipe.Rune.Name} ({recipe.Rune.RuneType.Split("Rune")[0]})]");
+        bool isCraftable = recipe.Ingredients.Count > 0 &&
+                           recipe.Ingredients.All(ri =>
+                               ingredientQuantities.TryGetValue(ri.IngredientId, out int quantity) &&
+                               quantity >= ri.Quantity);
+
+        sb.AppendLine($"[{recipe.Rune.Name} ({RuneTypeString(recipe.Rune)})]");
         sb.AppendLine($"Rarity: {recipe.Rune.Rarity} | Element: {recipe.Rune.Element}");
+        sb.AppendLine($"Status: {(isCraftable ? "CRAFTABLE" : "UNAVAILABLE")}");
         sb.AppendLine("Ingredients:");
+
+        if (recipe.Ingredients.Count == 0)
+        {
+            sb.AppendLine("\tNo ingredients configured.");
+            return sb.ToString();
+        }
 
         foreach (var recipeIngredient in recipe.Ingredients)
         {
-            var ingredientId = recipeIngredient.Ingredient.Id;
             var required = recipeIngredient.Quantity;
 
-            ingredientQuantities.TryGetValue(ingredientId, out var available);
+            var hasIngredient = ingredientQuantities.TryGetValue(
+                recipeIngredient.IngredientId, out var available);
 
-            var status = available >= required ? "Ready" : "Missing";
+            var missing = Math.Max(0, required - available);
 
-            sb.AppendLine(
-                $"\t{recipeIngredient.Ingredient.Name} x{required} | Available: {available} | {status}");
+            var status = hasIngredient && missing == 0
+                ? "Ready"
+                : $"Missing ({missing})";
+
+            sb.AppendLine($"\t{recipeIngredient.Ingredient.Name} x{required} | Available: {available} | {status}");
         }
 
         return sb.ToString();
     }
+    
+    private static string GetItemCategory(Item item)
+    {
+        return item switch
+        {
+            Weapon => "Weapon",
+            Armor => "Armor",
+            Consumable => "Consumable",
+            Valuable => "Valuable",
+            _ => "Item"
+        };
+    }
+    
+    private static string GetItemStatus(Item item)
+    {
+        var statuses = new List<string>();
+
+        if (item is IEquippable equippable && equippable.IsEquipped())
+            statuses.Add("EQUIPPED");
+
+        if (item is ICursable cursable && cursable.IsCursed())
+            statuses.Add("CURSED");
+
+        if (item is not Valuable && item.Durability <= 0)
+            statuses.Add("BROKEN");
+
+        return statuses.Count == 0
+            ? ""
+            : $" [{string.Join(" | ", statuses)}]";
+    }
+    
+    private static string GetEquippedRuneSummary(Item item)
+    {
+        if (item is not IEquippable equippable)
+            return "";
+
+        if (equippable.EquippedRune is not { } equippedRune)
+            return " | Rune: None";
+
+        var rune = equippedRune.InventoryRune.Rune;
+
+        return $" | Rune: {rune.Name} ({rune.Rarity}, {rune.Element}, Tier {equippedRune.Tier})";
+    }
+    
+    
 }
