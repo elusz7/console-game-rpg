@@ -5,32 +5,37 @@ using ConsoleGame.Managers.Interfaces;
 
 namespace ConsoleGame.Managers;
 
-public class InputManager(IOutputManager outputManager) : IInputManager
+public class InputManager(IOutputManager outputManager, IConsoleTerminal terminal) : IInputManager
 {
-    private readonly IOutputManager _outputManager = outputManager;
+    private readonly IOutputManager _outputManager =
+        outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+
+    private readonly IConsoleTerminal _terminal =
+        terminal ?? throw new ArgumentNullException(nameof(terminal));
 
     public ConsoleKeyInfo ReadKey()
     {
-        return Console.ReadKey(intercept: true);
+        return _terminal.ReadKey(intercept: true);
     }
 
     public int ReadMenuKey(int maxValue)
     {
         _outputManager.Display();
+
         while (true)
         {
-            var keyInfo = Console.ReadKey(intercept: true); // Don't show the pressed key
+            var keyInfo = ReadKey();
 
             if (char.IsDigit(keyInfo.KeyChar) && int.TryParse(keyInfo.KeyChar.ToString(), out int option))
             {
                 if (option > 0 && option <= maxValue)
-                {
                     return option;
-                }
             }
 
-            _outputManager.WriteLine($"\nInvalid selection. Please enter a number between 1 and {maxValue}.",
+            _outputManager.WriteLine(
+                $"\nInvalid selection. Please enter a number between 1 and {maxValue}.",
                 ConsoleColor.Red);
+
             _outputManager.Display();
         }
     }
@@ -40,7 +45,7 @@ public class InputManager(IOutputManager outputManager) : IInputManager
         _outputManager.Write(prompt);
         _outputManager.Display();
 
-        string input = Console.ReadLine()?.Trim() ?? "";
+        string input = _terminal.ReadLine()?.Trim() ?? "";
         bool isInt = int.TryParse(input, out int result);
 
         while (
@@ -55,7 +60,8 @@ public class InputManager(IOutputManager outputManager) : IInputManager
 
             _outputManager.Write(error);
             _outputManager.Display();
-            input = Console.ReadLine()?.Trim() ?? "";
+
+            input = _terminal.ReadLine()?.Trim() ?? "";
             isInt = int.TryParse(input, out result);
         }
 
@@ -69,7 +75,7 @@ public class InputManager(IOutputManager outputManager) : IInputManager
             _outputManager.Write(prompt);
             _outputManager.Display();
 
-            var input = Console.ReadLine()?.Trim() ?? "";
+            var input = _terminal.ReadLine()?.Trim() ?? "";
 
             if (decimal.TryParse(input, out var result) && result >= 0.0M)
                 return result;
@@ -85,12 +91,14 @@ public class InputManager(IOutputManager outputManager) : IInputManager
             _outputManager.Write(prompt);
             _outputManager.Display();
 
-            var input = Console.ReadLine()?.Trim() ?? "";
+            var input = _terminal.ReadLine()?.Trim() ?? "";
 
-            if (!string.IsNullOrEmpty(input) && (validation == null ||
-                                                 validation.Any(v =>
-                                                     string.Equals(v, input, StringComparison.OrdinalIgnoreCase))))
+            if (!string.IsNullOrEmpty(input) &&
+                (validation == null || validation.Any(v =>
+                    string.Equals(v, input, StringComparison.OrdinalIgnoreCase))))
+            {
                 return input;
+            }
 
             prompt = "Invalid input. Please try again: ";
         } while (true);

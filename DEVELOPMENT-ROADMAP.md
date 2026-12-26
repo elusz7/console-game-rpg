@@ -1057,7 +1057,7 @@ are explicit, predictable, and covered by tests.
 
 ## Step 16 --- Improve Console UI and Input Handling
 
-**Status: Not started**
+**Status: In Progress**
 
 **Goal:** Make the game easier and safer to navigate.
 
@@ -1357,3 +1357,44 @@ BossProgressionDiagnostic	High
 Considering we're currently trying to stabilize and balance the base game, this introduces unnecessary regression risk.
 
 Add this to the post-roadmap technical debt backlog. It is a worthwhile refactor, but there is no confirmed statistical defect caused by the current structure.
+
+
+## Future Feature — Enhanced Console UI and Presentation
+
+**Status:** Deferred — Post-roadmap enhancement
+
+**Preferred library:** Spectre.Console (subject to evaluation)
+
+**Goal:** Improve the visual presentation, accessibility, and usability of the RPG while preserving the existing gameplay architecture.
+
+### Foundation
+- [ ] Evaluate third-party console UI libraries.
+- [ ] Introduce renderer-independent semantic text styles.
+- [ ] Support RGB and hexadecimal colors.
+- [ ] Establish a consistent game-wide color palette.
+- [ ] Preserve plain-text terminal fallback.
+- [ ] Keep third-party UI dependencies isolated from gameplay and domain models.
+
+### Gameplay Presentation
+- [ ] Introduce styled menus and interactive selection prompts.
+- [ ] Improve player health and resource displays.
+- [ ] Introduce combatant information panels.
+- [ ] Improve combat log presentation.
+- [ ] Display active effects and remaining durations.
+- [ ] Improve equipment and inventory tables.
+- [ ] Establish distinct rune and item rarity colors.
+- [ ] Establish consistent elemental colors.
+- [ ] Improve merchant presentation.
+- [ ] Improve crafting and recipe displays.
+- [ ] Introduce equipment comparison displays.
+- [ ] Improve dungeon map visualization.
+- [ ] Explore live-updating combat displays.
+
+### Verification
+- [ ] Verify compatibility with supported terminals.
+- [ ] Verify accessibility without color.
+- [ ] Preserve automated input and output testing.
+- [ ] Verify gameplay and persistence behavior remains unchanged.
+- [ ] Document terminal requirements and configuration.
+
+**Completion criteria:** The RPG provides a visually cohesive, accessible, and modern console experience without coupling gameplay logic to a specific UI library.

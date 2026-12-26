@@ -139,8 +139,6 @@ public static class Startup
         
         // Handles gameplay crafting mechanisms
         services.AddScoped<ICraftingService, CraftingService>();
-        // Handles commits to the database
-        services.AddScoped<ITransactionManager, TransactionManager>();
         
         services.AddSingleton(new MonsterScalingOptions(ArchetypeWeight: 0.50M));
 
@@ -162,6 +160,7 @@ public static class Startup
 
         services.AddSingleton<IInputManager, InputManager>();
         services.AddSingleton<IOutputManager, OutputManager>();
+        services.AddSingleton<IConsoleTerminal, ConsoleTerminal>();
         services.AddSingleton<IMonsterSkillSelector, MonsterSkillSelector>();
     }
 
