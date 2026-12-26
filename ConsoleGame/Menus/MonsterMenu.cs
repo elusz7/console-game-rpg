@@ -85,8 +85,10 @@ public class MonsterMenu(
 
         _outputManager.WriteLine($"Monsters found: {monsters.Count}");
 
-        _inputManager.Viewer(monsters,
-            ColorfulToStringHelper.MonsterToString, "",
+        _inputManager.Viewer(
+            monsters,
+            ColorfulToStringHelper.MonsterDefinitionToString,
+            "",
             ColorfulToStringHelper.GetMonsterColor);
     }
 }

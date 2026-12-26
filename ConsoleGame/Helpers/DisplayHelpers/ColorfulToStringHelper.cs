@@ -1,10 +1,10 @@
+using System.Globalization;
 using System.Text;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
-using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
@@ -20,7 +20,8 @@ public static class ColorfulToStringHelper
         Weapon => ConsoleColor.Red,
         Armor => ConsoleColor.Green,
         Consumable => ConsoleColor.Blue,
-        _ => ConsoleColor.Yellow
+        Valuable => ConsoleColor.Yellow,
+        _ => ConsoleColor.White
     };
 
     public static ConsoleColor GetSkillColor(Skill skill) => skill.SkillCategory switch
@@ -28,7 +29,7 @@ public static class ColorfulToStringHelper
         SkillCategory.Basic => ConsoleColor.Red,
         SkillCategory.Support => ConsoleColor.Blue,
         SkillCategory.Ultimate => ConsoleColor.Green,
-        _ => ConsoleColor.Yellow
+        _ => ConsoleColor.White
     };
 
     public static ConsoleColor GetArchetypeColor(Archetype archetype) => archetype.ArchetypeType switch
@@ -39,17 +40,15 @@ public static class ColorfulToStringHelper
         _ => ConsoleColor.White
     };
 
-    public static ConsoleColor GetMonsterColor(Monster monster)
+    public static ConsoleColor GetMonsterColor(Monster monster) => monster.ThreatLevel switch
     {
-        return monster.ThreatLevel switch
-        {
-            ThreatLevel.Low => ConsoleColor.Gray,
-            ThreatLevel.Medium => ConsoleColor.Green,
-            ThreatLevel.High => ConsoleColor.Blue,
-            ThreatLevel.Elite => ConsoleColor.Yellow,
-            _ => ConsoleColor.Red
-        };
-    }
+        ThreatLevel.Low => ConsoleColor.Gray,
+        ThreatLevel.Medium => ConsoleColor.Green,
+        ThreatLevel.High => ConsoleColor.Blue,
+        ThreatLevel.Elite => ConsoleColor.Yellow,
+        ThreatLevel.Boss => ConsoleColor.Red,
+        _ => ConsoleColor.White
+    };
 
     public static string ItemStatsString(Item item, decimal? value = null)
     {
@@ -61,18 +60,6 @@ public static class ColorfulToStringHelper
                $"[DUR: {item.Durability}{GetItemStats(item)}{GetEquippedRuneSummary(item)}]";
     }
 
-    public static string SkillStatsString(Player player, Skill skill)
-    {
-        var waitingStats = WaitingStats(player, skill);
-        var availability = string.IsNullOrEmpty(waitingStats)
-            ? " [READY]"
-            : $" [UNAVAILABLE: {waitingStats}]";
-
-        return $"{skill.Name} [{skill.SkillCategory}] " +
-               $"[power: {skill.Power}, cost: {skill.Cost}, cooldown: {skill.Cooldown}, " +
-               $"{GetTargets(skill)}{GetSupportStat(skill)}]{availability}";
-    }
-
     public static string ArchetypeToString(Archetype archetype)
     {
         return $"{archetype.Name} ({archetype.ArchetypeType}) " +
@@ -80,18 +67,133 @@ public static class ColorfulToStringHelper
                $"Defense: {archetype.DefenseBonus}, Resistance: {archetype.ResistanceBonus}, Speed: {archetype.Speed}, " +
                $"{archetype.ResourceName}: {archetype.MaxResource}, Recovery: {archetype.RecoveryRate}]";
     }
+    
+    public static string ArchetypeDefinitionToString(Archetype archetype)
+    {
+        var sb = new StringBuilder();
+
+        sb.Append($"{archetype.Name} [{archetype.ArchetypeType}] [{(archetype.IsCore ? "Core" : "Custom")}]");
+        sb.Append($"\n\t{archetype.Description}");
+        sb.Append($"\n\tID: {archetype.Id}");
+
+        sb.Append(CultureInfo.InvariantCulture, $"\n\tHealth: {archetype.HealthBase}, Attack: {archetype.AttackBonus}, Magic: {archetype.MagicBonus}");
+        sb.Append(CultureInfo.InvariantCulture, $"\n\tDefense: {archetype.DefenseBonus}, Resistance: {archetype.ResistanceBonus}, Speed: {archetype.Speed}");
+
+        sb.Append($"\n\tResource: {archetype.ResourceName}, Capacity: {archetype.MaxResource}, Recovery: {archetype.RecoveryRate}");
+        sb.Append(CultureInfo.InvariantCulture, $"\n\tRecovery Growth: {archetype.RecoveryGrowth}");
+
+        sb.Append("\n\tGrowth Multipliers:");
+        sb.Append(CultureInfo.InvariantCulture, $"\n\t  Attack: {archetype.AttackMultiplier}, Magic: {archetype.MagicMultiplier}, Defense: {archetype.DefenseMultiplier}");
+        sb.Append(CultureInfo.InvariantCulture, $"\n\t  Resistance: {archetype.ResistanceMultiplier}, Speed: {archetype.SpeedMultiplier}, Resource: {archetype.ResourceMultiplier}");
+
+        sb.Append(GetAssignedSkillsSummary(archetype.Skills));
+
+        return sb.ToString();
+    }
 
     public static string SkillToString(Skill skill)
     {
-        return $"{skill.Name} [{skill.SkillCategory}] - {skill.Description}\n\t" +
-               $"[level: {skill.RequiredLevel}, power: {skill.Power}, cost: {skill.Cost}, " +
-               $"cooldown: {skill.Cooldown}, {GetTargets(skill)}{GetSupportStat(skill)}]";
+        var sb = new StringBuilder();
+
+        sb.Append($"{skill.Name} [{skill.SkillCategory}] [{(skill.IsCore ? "Core" : "Custom")}]");
+        sb.Append($"\n\t{skill.Description}");
+        sb.Append($"\n\tType: {skill.SkillType}");
+        sb.Append($"\n\tLevel: {skill.RequiredLevel}, Power: {skill.Power}%, Cost: {skill.Cost}, Cooldown: {skill.Cooldown}");
+        sb.Append($"\n\tTarget: {skill.TargetType}");
+
+        switch (skill)
+        {
+            case DamageSkill damage:
+                sb.Append($"\n\tDamage Type: {damage.DamageType}");
+                break;
+
+            case SupportSkill support:
+                sb.Append($"\n\tEffect: {support.SupportEffect}, Stat: {support.StatAffected}");
+                sb.Append($"\n\tDuration: {(support.Duration == 0 ? "Instant" : $"{support.Duration} turns")}");
+                break;
+        }
+
+        sb.Append($"\n\tMinimum Threat: {skill.MinimumThreatLevel?.ToString() ?? "None"}");
+        sb.Append($"\n\tAssignment: {GetSkillAssignment(skill)}");
+
+        return sb.ToString();
+    }
+    
+    private static string GetSkillAssignment(Skill skill)
+    {
+        var hasArchetype = skill.ArchetypeId.HasValue || skill.Archetype != null;
+        var hasMonster = skill.MonsterId.HasValue || skill.Monster != null;
+
+        switch (hasArchetype)
+        {
+            case true when hasMonster:
+                return "Invalid ownership: multiple owners";
+            case true when skill.Archetype != null:
+            {
+                if (skill.ArchetypeId.HasValue && skill.ArchetypeId.Value != skill.Archetype.Id)
+                    return "Invalid ownership: inconsistent archetype ID";
+
+                return $"Archetype - {skill.Archetype.Name} (ID: {skill.Archetype.Id})";
+            }
+            case true:
+                return $"Archetype (ID: {skill.ArchetypeId})";
+        }
+
+        if (!hasMonster)
+        {
+            return "Unassigned";
+        }
+
+        if (skill.Monster != null)
+        {
+            if (skill.MonsterId.HasValue && skill.MonsterId.Value != skill.Monster.Id)
+                return "Invalid ownership: inconsistent monster ID";
+
+            return $"Monster - {skill.Monster.Name} (ID: {skill.Monster.Id})";
+        }
+
+        return $"Monster (ID: {skill.MonsterId})";
+    }
+    
+    public static string SkillStatsString(Player player, Skill skill)
+    {
+        var waitingStats = WaitingStats(player, skill);
+        var availability = string.IsNullOrEmpty(waitingStats)
+            ? " [READY]"
+            : $" [UNAVAILABLE: {waitingStats}]";
+
+        var effect = skill switch
+        {
+            DamageSkill damage => $", Damage: {damage.DamageType}",
+            SupportSkill support => GetSupportStat(support),
+            _ => ""
+        };
+
+        return $"{skill.Name} [{skill.SkillCategory}] " +
+               $"[Power: {skill.Power}%, Cost: {skill.Cost}, Cooldown: {skill.Cooldown}, " +
+               $"{GetTargets(skill)}{effect}]{availability}";
     }
 
     public static string MonsterToString(Monster monster)
     {
         return
             $"{monster.Name} - {monster.Description}\n\t[threat level: {monster.ThreatLevel}, damage type: {monster.DamageType}, level: {monster.Level}, mythos: {monster.Mythos}, family: {monster.CreatureFamily}]";
+    }
+    
+    public static string MonsterDefinitionToString(Monster monster)
+    {
+        var sb = new StringBuilder();
+
+        sb.Append($"{monster.Name} [{monster.ThreatLevel}] [{(monster.IsCore ? "Core" : "Custom")}]");
+        sb.Append($"\n\t{monster.Description}");
+        sb.Append($"\n\tID: {monster.Id}, Type: {monster.MonsterType}");
+
+        sb.Append($"\n\tRequired Level: {monster.Level}, Damage Type: {monster.DamageType}");
+        sb.Append($"\n\tMythos: {monster.Mythos}, Creature Family: {monster.CreatureFamily}");
+
+        sb.Append(GetAssignedSkillsSummary(monster.Skills));
+
+        return sb.ToString();
     }
 
     public static string RoomToString(Room room)
@@ -119,7 +221,7 @@ public static class ColorfulToStringHelper
     {
         var sb = new StringBuilder();
         sb.Append($"{player.Name} [Level {player.Level} {player.Archetype.Name}]");
-        sb.Append(
+        sb.Append(CultureInfo.InvariantCulture, 
             $"\n\t[Health: {player.MaxHealth}, Gold: {player.Inventory.Gold}, Carrying Weight: {player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]");
 
         return sb.ToString();
@@ -130,7 +232,7 @@ public static class ColorfulToStringHelper
         var sb = new StringBuilder();
 
         sb.Append($"[{item.Name}] [{GetItemCategory(item)}]{GetItemStatus(item)} : {item.Description}");
-        sb.Append($"\n\tLVL: {item.RequiredLevel}, VAL: {item.Value}, DUR: {item.Durability}, WGHT: {item.Weight}");
+        sb.Append(CultureInfo.InvariantCulture, $"\n\tLVL: {item.RequiredLevel}, VAL: {item.Value}, DUR: {item.Durability}, WGHT: {item.Weight}");
 
         switch (item)
         {
@@ -169,7 +271,7 @@ public static class ColorfulToStringHelper
         return sb.ToString();
     }
 
-    public static string GetItemStats(Item item)
+    private static string GetItemStats(Item item)
     {
         return item switch
         {
@@ -189,27 +291,24 @@ public static class ColorfulToStringHelper
         };
     }
 
-    private static string GetTargets(Skill skill)
+    private static string GetTargets(Skill skill) => skill.TargetType switch
     {
-        return skill.TargetType switch
-        {
-            TargetType.Self => "targets yourself",
-            TargetType.SingleEnemy => "targets a single enemy",
-            TargetType.AllEnemies => "targets all enemies in room",
-            TargetType.SingleAlly => "targets a single ally",
-            TargetType.AllAllies => "targets all allies",
-            _ => throw new InvalidTargetException("Invalid target option on skill")
-        };
-    }
+        TargetType.Self => "Target: Self",
+        TargetType.SingleEnemy => "Target: Single Enemy",
+        TargetType.AllEnemies => "Target: All Enemies",
+        TargetType.SingleAlly => "Target: Single Ally",
+        TargetType.AllAllies => "Target: All Allies",
+        _ => $"Invalid Target: {skill.TargetType}"
+    };
 
-    private static string GetSupportStat(Skill skill)
+    private static string GetSupportStat(SupportSkill skill)
     {
-        if (skill is SupportSkill supportSkill)
-        {
-            return $", Affects {supportSkill.StatAffected}";
-        }
+        if (skill is { StatAffected: StatType.Health, SupportEffect: SupportEffectType.Boost })
+            return ", Restores Health";
 
-        return "";
+        var duration = skill.Duration == 1 ? "1 turn" : $"{skill.Duration} turns";
+
+        return $", {skill.SupportEffect} {skill.StatAffected}, Duration: {duration}";
     }
 
     private static string SkillResourceNeeded(Player player, Skill skill)
@@ -236,6 +335,14 @@ public static class ColorfulToStringHelper
     public static string WaitingStats(Player player, Skill skill)
     {
         var parts = new List<string>();
+
+        if (player.Level < skill.RequiredLevel)
+            parts.Add($"Requires Level {skill.RequiredLevel}");
+
+        if (!Enum.IsDefined(skill.TargetType))
+            parts.Add("Invalid Target");
+        else if (!SkillDefinitionRules.CanBePlayerSkill(skill))
+            parts.Add("Monster-only Skill");
 
         var resourceNeeded = SkillResourceNeeded(player, skill);
 
@@ -266,8 +373,7 @@ public static class ColorfulToStringHelper
     
     public static string RuneToString(InventoryRune ir, int availableQty = 0)
     {
-        return RuneToString(ir.Rune, ir.Tier, RuneEffectivePower(ir.Rune, ir.Tier),
-            availableQty, "Effective Power");
+        return RuneToString(ir.Rune, ir.Tier, RuneEffectivePower(ir.Rune, ir.Tier), availableQty);
     }
 
     public static string RuneToString(EquippedRune equippedRune)
@@ -283,7 +389,7 @@ public static class ColorfulToStringHelper
         return $"{ir.Rune.Name,-24} | {ir.Rune.Rarity,-10} | {ir.Tier,4} | {RuneTypeString(ir.Rune),-6} | {ir.Rune.Element,-9} | {RuneEffectivePower(ir.Rune, ir.Tier),15} | {availableQty,18}";
     }
 
-    public static int RuneEffectivePower(Rune rune, int tier) => rune.Use(tier);
+    private static int RuneEffectivePower(Rune rune, int tier) => rune.Use(tier);
 
     public static string RuneTypeString(Rune rune) => rune switch
     {
@@ -388,5 +494,27 @@ public static class ColorfulToStringHelper
         return $" | Rune: {rune.Name} ({rune.Rarity}, {rune.Element}, Tier {equippedRune.Tier})";
     }
     
-    
+    private static string GetAssignedSkillsSummary(IEnumerable<Skill> skills)
+    {
+        var orderedSkills = skills
+            .OrderBy(s => s.RequiredLevel)
+            .ThenBy(s => s.SkillCategory)
+            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.Id)
+            .ToList();
+
+        if (orderedSkills.Count == 0)
+            return "\n\tAssigned Skills: None";
+
+        var sb = new StringBuilder();
+
+        sb.Append($"\n\tAssigned Skills ({orderedSkills.Count}):");
+
+        foreach (var skill in orderedSkills)
+        {
+            sb.Append($"\n\t  - {skill.Name} [Level {skill.RequiredLevel} | {skill.SkillCategory} | {skill.SkillType}]");
+        }
+
+        return sb.ToString();
+    }
 }

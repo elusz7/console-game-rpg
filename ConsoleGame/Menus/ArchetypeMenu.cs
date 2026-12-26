@@ -61,7 +61,10 @@ public class ArchetypeMenu(IInputManager inputManager, IOutputManager outputMana
 
         _outputManager.WriteLine($"Archetypes found: {archetypes.Count}");
 
-        _inputManager.Viewer(archetypes, ColorfulToStringHelper.ArchetypeToString, "",
+        _inputManager.Viewer(
+            archetypes,
+            ColorfulToStringHelper.ArchetypeDefinitionToString,
+            "",
             ColorfulToStringHelper.GetArchetypeColor);
     }
 }

@@ -209,12 +209,12 @@ public class MonsterMenuTests
                 It.IsAny<Func<Monster, string>>(),
                 "",
                 It.IsAny<Func<Monster, ConsoleColor>?>()))
-            .Callback<List<Monster>, Func<Monster, string>, string, Func<Monster, ConsoleColor>?>((_, formatter, _,
-                color) =>
-            {
-                displayFormatter = formatter;
-                colorFormatter = color;
-            })
+            .Callback<List<Monster>, Func<Monster, string>, string, Func<Monster, ConsoleColor>?>(
+                (_, formatter, _, color) =>
+                {
+                    displayFormatter = formatter;
+                    colorFormatter = color;
+                })
             .Returns((Monster?)null);
 
         // Act
@@ -225,7 +225,7 @@ public class MonsterMenuTests
         Assert.IsNotNull(colorFormatter);
 
         Assert.AreEqual(
-            (Func<Monster, string>)ColorfulToStringHelper.MonsterToString,
+            (Func<Monster, string>)ColorfulToStringHelper.MonsterDefinitionToString,
             displayFormatter);
 
         Assert.AreEqual(

@@ -38,13 +38,17 @@ public class MonsterDao(GameContext context) : IMonsterDao
 
     public List<Monster> GetAllMonsters()
     {
-        return [.. _context.Monsters];
+        return [.. _context.Monsters.Include(m => m.Skills)];
     }
 
     public List<Monster> GetMonstersByName(string name)
     {
-        return [.. _context.Monsters
-            .Where(m => EF.Functions.Like(m.Name, $"%{name}%"))];
+        return
+        [
+            .. _context.Monsters
+                .Include(m => m.Skills)
+                .Where(m => EF.Functions.Like(m.Name, $"%{name}%"))
+        ];
     }
 
     public void UpdateMonster(Monster monster)

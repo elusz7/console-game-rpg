@@ -1,5 +1,7 @@
 ﻿using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -12,1344 +14,1631 @@ namespace ConsoleGameTests.Integration.ConsoleGame.GameDao;
 public class SkillDaoTests
 {
     private SqliteConnection _connection = null!;
+    private DbContextOptions<GameContext> _options = null!;
     private GameContext _context = null!;
-
     private SkillDao _skillDao = null!;
 
     [TestInitialize]
     public void Initialize()
     {
-        // Create and open an isolated in-memory SQLite database.
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
-
-        // Configure the real GameContext to use SQLite.
-        var options = new DbContextOptionsBuilder<GameContext>()
-            .UseSqlite(_connection)
-            .Options;
-
-        _context = new GameContext(options);
-
-        // Create the database schema.
+        _options = new DbContextOptionsBuilder<GameContext>().UseSqlite(_connection).Options;
+        _context = new GameContext(_options);
         _context.Database.EnsureCreated();
-
-        // Use the real DAO
         _skillDao = new SkillDao(_context);
     }
 
     [TestCleanup]
     public void Cleanup()
     {
-        // Dispose the context before closing its database connection.
         _context.Dispose();
         _connection.Dispose();
     }
 
-    [TestMethod]
-    public void AddSkill_PersistsSkill()
-    {
-        // Arrange
-        var skill = new MartialSkill()
-        {
-            Name = "Test Skill",
-            Description = "A basic test skill.",
-            RequiredLevel = 1,
-            Cost = 2,
-            Power = 10,
-            Cooldown = 3,
-            TargetType = TargetType.SingleEnemy,
-            IsCore = true,
-            DamageType = DamageType.Magical
-        };
-
-        // Act
-        _skillDao.AddSkill(skill);
-
-        _context.ChangeTracker.Clear();
-        var persistedSkill = _context.Skills.Single(s => s.Name == skill.Name);
-
-        // Assert
-        Assert.IsTrue(persistedSkill.Id > 0);
-        AssertSkillMatches(skill, persistedSkill);
-    }
+    #region Creation and Persistence
 
     [TestMethod]
-    public void AddSkill_PersistsAllSkillProperties()
+    [DataRow(SkillType.MartialSkill, typeof(MartialSkill))]
+    [DataRow(SkillType.MagicSkill, typeof(MagicSkill))]
+    [DataRow(SkillType.SupportSkill, typeof(SupportSkill))]
+    [DataRow(SkillType.UltimateSkill, typeof(UltimateSkill))]
+    [DataRow(SkillType.BossSkill, typeof(BossSkill))]
+    public void AddSkill_PersistsEveryDerivedSkillTypeAndDefinitionField(SkillType type, Type expectedType)
     {
-        // Arrange
-        var skill = (MartialSkill)CreateSkill("Test Martial Skill", TestSkillType.Martial);
-
-        skill.Description = "A fully configured martial skill.";
-        skill.IsCore = false;
+        var skill = NewSkill("Created Skill", type);
         skill.RequiredLevel = 5;
+        skill.Power = 175;
         skill.Cost = 7;
-        skill.Power = 25;
         skill.Cooldown = 6;
-        skill.TargetType = TargetType.SingleEnemy;
-        skill.SkillCategory = SkillCategory.Basic;
-        skill.DamageType = DamageType.Hybrid;
-
-        // Act
-        _skillDao.AddSkill(skill);
-
-        _context.ChangeTracker.Clear();
-        var persistedSkill = _context.Skills.Single(s => s.Name == skill.Name);
-
-        // Assert
-        Assert.IsTrue(persistedSkill.Id > 0);
-        AssertSkillMatches(skill, persistedSkill);
-    }
-
-    [TestMethod]
-    public void AddSkill_PersistsSkillWithArchetype()
-    {
-        // Arrange
-        var archetype = CreateArchetype("Test Archetype", ArchetypeType.Magical);
-        var skill = CreateSkill("Archetype Skill", TestSkillType.Martial);
-        skill.Archetype = archetype;
-
-        // Act
-        _skillDao.AddSkill(skill);
-        _context.ChangeTracker.Clear();
-
-        var persistedSkill = _context.Skills
-            .Include(s => s.Archetype)
-            .Single(s => s.Name == skill.Name);
-
-        // Assert
-        Assert.IsTrue(persistedSkill.Id > 0);
-        Assert.IsNotNull(persistedSkill.Archetype);
-        Assert.AreEqual(archetype.Name, persistedSkill.Archetype.Name);
-        Assert.AreEqual(persistedSkill.Archetype.Id, persistedSkill.ArchetypeId);
-    }
-
-    [TestMethod]
-    public void AddSkill_PersistsSkillWithMonster()
-    {
-        // Arrange
-        var monster = CreateMonster("Test Monster", ThreatLevel.Boss, DamageType.Martial, TestMonsterType.Common);
-        var skill = CreateSkill("Monster Skill", TestSkillType.Martial);
-        skill.Monster = monster;
-
-        // Act
-        _skillDao.AddSkill(skill);
-        _context.ChangeTracker.Clear();
-
-        var persistedSkill = _context.Skills
-            .Include(s => s.Monster)
-            .Single(s => s.Name == skill.Name);
-
-        // Assert
-        Assert.IsTrue(persistedSkill.Id > 0);
-        Assert.IsNotNull(persistedSkill.Monster);
-        Assert.AreEqual(monster.Name, persistedSkill.Monster.Name);
-        Assert.AreEqual(persistedSkill.Monster.Id, persistedSkill.MonsterId);
-    }
-
-    [TestMethod]
-    public void AddSkill_PersistsNonCoreSkill()
-    {
-        // Arrange
-        var skill = CreateSkill("Non-Core Skill", TestSkillType.Martial);
-        skill.IsCore = false;
-
-        // Act
-        _skillDao.AddSkill(skill);
-        _context.ChangeTracker.Clear();
-        
-        var persistedSkill = _context.Skills.Single(s => s.Name == skill.Name);
-
-        // Assert
-        Assert.IsFalse(persistedSkill.IsCore);
-        AssertSkillMatches(skill, persistedSkill);
-    }
-
-    [TestMethod]
-    public void AddSkill_PersistsMartialSkill()
-    {
-        // Arrange
-        var skill = CreateSkill("Martial Skill", TestSkillType.Martial);
-
-        // Act
-        _skillDao.AddSkill(skill);
-        _context.ChangeTracker.Clear();
-        
-        var persistedSkill = _context.Skills.Single(s => s.Name == skill.Name);
-
-        // Assert
-        Assert.AreEqual(typeof(MartialSkill), persistedSkill.GetType());
-        AssertSkillMatches(skill, persistedSkill);
-    }
-
-    [TestMethod]
-    public void AddSkill_PersistsMagicSkill()
-    {
-        // Arrange
-        var skill = CreateSkill("Magic Skill", TestSkillType.Magical);
-
-        // Act
-        _skillDao.AddSkill(skill);
-        _context.ChangeTracker.Clear();
-        
-        var persistedSkill = _context.Skills.Single(s => s.Name == skill.Name);
-
-        // Assert
-        Assert.AreEqual(typeof(MagicSkill), persistedSkill.GetType());
-        AssertSkillMatches(skill, persistedSkill);
-    }
-
-    [TestMethod]
-    public void AddSkill_PersistsOtherDerivedSkillTypes()
-    {
-        // Arrange
-        var supportSkill = CreateSkill("Support Skill", TestSkillType.Support);
-        var ultimateSkill = CreateSkill("Ultimate Skill", TestSkillType.Ultimate);
-        var bossSkill = CreateSkill("Boss Skill", TestSkillType.Boss);
-
-        var skills = new Skill[]
+        if (skill is SupportSkill support)
         {
-            supportSkill,
-            ultimateSkill,
-            bossSkill
-        };
-
-        // Act
-        foreach (var skill in skills)
-        {
-            _skillDao.AddSkill(skill);
+            support.StatAffected = StatType.Defense;
+            support.Duration = 3;
         }
-        _context.ChangeTracker.Clear();
+        else if (skill is MartialSkill martial)
+            martial.DamageType = DamageType.Hybrid;
 
-        var persistedSkills = _context.Skills
-            .Where(s => skills.Select(x => x.Name).Contains(s.Name))
-            .ToList();
+        _skillDao.AddSkill(skill);
 
-        // Assert
-        Assert.AreEqual(3, persistedSkills.Count);
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single();
+        Assert.IsTrue(skill.Id > 0);
+        Assert.AreEqual(expectedType, persisted.GetType());
+        AssertSkillMatches(skill, persisted);
+        Assert.IsFalse(persisted.IsCore);
+        Assert.IsNull(persisted.ArchetypeId);
+        Assert.IsNull(persisted.MonsterId);
+    }
 
-        foreach (var originalSkill in skills)
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    public void AddSkill_UnsetDiscriminator_PersistsCorrectMappedType(string? discriminator)
+    {
+        var skill = NewSkill("Unset Type");
+        skill.SkillType = discriminator!;
+
+        _skillDao.AddSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single();
+        Assert.IsInstanceOfType<MartialSkill>(persisted);
+        Assert.AreEqual(nameof(MartialSkill), skill.SkillType);
+        Assert.AreEqual(nameof(MartialSkill), persisted.SkillType);
+    }
+
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(false, false)]
+    public void AddSkill_ExistingOwnerByNavigationOrForeignKey_PersistsOnlySkill(bool archetypeOwner, bool navigation)
+    {
+        var skill = NewSkill("Owned Skill");
+        int ownerId;
+        if (archetypeOwner)
         {
-            var persistedSkill = persistedSkills.Single(s => s.Name == originalSkill.Name);
-
-            AssertSkillMatches(originalSkill, persistedSkill);
+            var owner = SeedArchetype("Warrior");
+            ownerId = owner.Id;
+            if (navigation)
+                skill.Archetype = owner;
+            else
+                skill.ArchetypeId = ownerId;
+        }
+        else
+        {
+            var owner = SeedMonster("Goblin");
+            ownerId = owner.Id;
+            if (navigation)
+                skill.Monster = owner;
+            else
+                skill.MonsterId = ownerId;
         }
 
-        Assert.IsInstanceOfType(
-            persistedSkills.Single(s => s.Name == supportSkill.Name),
-            typeof(SupportSkill));
+        _context.ChangeTracker.Clear();
+        _skillDao.AddSkill(skill);
 
-        Assert.IsInstanceOfType(
-            persistedSkills.Single(s => s.Name == ultimateSkill.Name),
-            typeof(UltimateSkill));
-
-        Assert.IsInstanceOfType(
-            persistedSkills.Single(s => s.Name == bossSkill.Name),
-            typeof(BossSkill));
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Include(s => s.Archetype).Include(s => s.Monster).Single();
+        AssertSkillMatches(skill, persisted);
+        if (archetypeOwner)
+        {
+            Assert.AreEqual(ownerId, persisted.ArchetypeId);
+            Assert.IsNotNull(persisted.Archetype);
+            Assert.IsNull(persisted.MonsterId);
+            Assert.AreEqual("Warrior", persisted.Archetype.Name);
+            Assert.AreEqual(1, verification.Archetypes.Count());
+            Assert.AreEqual(0, verification.Monsters.Count());
+        }
+        else
+        {
+            Assert.AreEqual(ownerId, persisted.MonsterId);
+            Assert.IsNotNull(persisted.Monster);
+            Assert.IsNull(persisted.ArchetypeId);
+            Assert.AreEqual("Goblin", persisted.Monster.Name);
+            Assert.AreEqual(1, verification.Monsters.Count());
+            Assert.AreEqual(0, verification.Archetypes.Count());
+        }
     }
 
     [TestMethod]
-    public void UpdateSkill_UpdatesSkillProperties()
+    public void AddSkill_DetachedOwnerWithAlteredScalars_DoesNotOverwriteOwner()
     {
-        // Arrange
-        var skill = CreateSkill("Original Skill", TestSkillType.Martial);
+        var owner = SeedArchetype("Original");
+        _context.ChangeTracker.Clear();
+        owner.Name = "Do Not Persist";
+        var skill = NewSkill("New Skill");
+        skill.Archetype = owner;
+        skill.ArchetypeId = owner.Id;
+
         _skillDao.AddSkill(skill);
 
-        skill.Name = "Updated Skill";
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual("Original", verification.Archetypes.Single().Name);
+        Assert.AreEqual(owner.Id, verification.Skills.Single().ArchetypeId);
+        Assert.AreEqual(1, verification.Archetypes.Count());
+    }
+
+    [TestMethod]
+    public void AddSkill_CoreSkill_IsRejected()
+    {
+        var skill = NewSkill("Core Skill");
+        skill.IsCore = true;
+
+        Reject(() => _skillDao.AddSkill(skill), "Core");
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void AddSkill_ExistingId_IsRejected()
+    {
+        var existing = SeedSkill("Existing");
+        var replacement = NewSkill("Replacement");
+        replacement.Id = existing.Id;
+
+        Reject(() => _skillDao.AddSkill(replacement), "new skill");
+        AssertPersistedName(existing.Id, "Existing");
+        AssertSkillCount(1);
+    }
+
+    [TestMethod]
+    [DataRow("Name")]
+    [DataRow("Description")]
+    [DataRow("Level")]
+    [DataRow("Power")]
+    [DataRow("Cost")]
+    [DataRow("Cooldown")]
+    [DataRow("Target")]
+    [DataRow("DamageType")]
+    [DataRow("Discriminator")]
+    [DataRow("Category")]
+    [DataRow("Threat")]
+    public void AddSkill_InvalidDefinition_IsRejectedWithoutInsert(string field)
+    {
+        var skill = NewSkill("Invalid Skill");
+        Invalidate(skill, field);
+
+        Reject(() => _skillDao.AddSkill(skill));
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void AddSkill_InvalidTimedSupport_IsRejected()
+    {
+        var support = (SupportSkill)NewSkill("Invalid Support", SkillType.SupportSkill);
+        support.StatAffected = StatType.Defense;
+        support.Duration = support.Cooldown;
+
+        Reject(() => _skillDao.AddSkill(support), "duration");
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void AddSkill_DuplicateNameIncludingCoreDefinitions_IsRejected()
+    {
+        SeedSkill("Original Strike", isCore: true);
+        var duplicate = NewSkill("  original STRIKE  ", SkillType.MagicSkill);
+
+        Reject(() => _skillDao.AddSkill(duplicate), "already exists");
+        AssertSkillCount(1);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AddSkill_UnsavedOwner_DoesNotInsertOwnerOrSkill(bool archetypeOwner)
+    {
+        var skill = NewSkill("Invalid Owner Skill");
+        if (archetypeOwner)
+            skill.Archetype = CreateArchetype("Unsaved", ArchetypeType.Hybrid);
+        else
+            skill.Monster = NewMonster("Unsaved");
+
+        Reject(() => _skillDao.AddSkill(skill));
+
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(0, verification.Archetypes.Count());
+        Assert.AreEqual(0, verification.Monsters.Count());
+        Assert.AreEqual(0, verification.Skills.Count());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AddSkill_MissingOwnerForeignKey_IsRejected(bool archetypeOwner)
+    {
+        var skill = NewSkill("Missing Owner");
+        if (archetypeOwner)
+            skill.ArchetypeId = 999;
+        else
+            skill.MonsterId = 999;
+
+        Reject(() => _skillDao.AddSkill(skill), "could not be found");
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void AddSkill_BothOwners_AreRejected()
+    {
+        var archetype = SeedArchetype("Warrior");
+        var monster = SeedMonster("Goblin");
+        var skill = NewSkill("Two Owners");
+        skill.ArchetypeId = archetype.Id;
+        skill.MonsterId = monster.Id;
+
+        Reject(() => _skillDao.AddSkill(skill), "both");
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AddSkill_CoreOwner_IsRejectedUsingPersistedFlag(bool archetypeOwner)
+    {
+        var skill = NewSkill("Assigned to Core");
+        if (archetypeOwner)
+        {
+            var owner = SeedArchetype("Core Archetype", isCore: true);
+            skill.ArchetypeId = owner.Id;
+            _context.ChangeTracker.Clear();
+            owner.IsCore = false;
+            skill.Archetype = owner;
+        }
+        else
+        {
+            var owner = SeedMonster("Core Monster", isCore: true);
+            skill.MonsterId = owner.Id;
+            _context.ChangeTracker.Clear();
+            owner.IsCore = false;
+            skill.Monster = owner;
+        }
+
+        Reject(() => _skillDao.AddSkill(skill), "Core");
+        AssertSkillCount(0);
+        using var verification = OpenVerificationContext();
+        Assert.IsTrue(archetypeOwner ? verification.Archetypes.Single().IsCore : verification.Monsters.Single().IsCore);
+    }
+
+    #endregion
+
+    #region Definition Updates
+
+    [TestMethod]
+    [DataRow(SkillType.MartialSkill)]
+    [DataRow(SkillType.MagicSkill)]
+    [DataRow(SkillType.SupportSkill)]
+    [DataRow(SkillType.UltimateSkill)]
+    [DataRow(SkillType.BossSkill)]
+    public void UpdateSkill_ValidTrackedDefinition_PersistsChangesAndPreservesConcreteType(SkillType type)
+    {
+        var skill = NewSkill("Original", type);
+        _skillDao.AddSkill(skill);
+
+        skill.Name = "Updated";
         skill.Description = "Updated description.";
-        skill.RequiredLevel = 5;
-        skill.Cost = 8;
-        skill.Power = 30;
-        skill.Cooldown = 7;
+        skill.RequiredLevel = 8;
+        skill.Power = 250;
+        skill.Cost = 9;
+        skill.Cooldown = 8;
+        if (skill is SupportSkill support)
+        {
+            support.TargetType = TargetType.SingleAlly;
+            support.MinimumThreatLevel = ThreatLevel.Low;
+            support.StatAffected = StatType.Speed;
+            support.SupportEffect = SupportEffectType.Boost;
+            support.Duration = 4;
+        }
+        else if (skill is not BossSkill)
+            skill.TargetType = TargetType.AllEnemies;
+
+        if (skill is UltimateSkill or BossSkill)
+            ((DamageSkill)skill).DamageType = DamageType.Magical;
+
+        _skillDao.UpdateSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        AssertSkillMatches(skill, verification.Skills.Single());
+        Assert.AreEqual(1, verification.Skills.Count());
+    }
+
+    [TestMethod]
+    public void UpdateSkill_DetachedDefinition_WhenSameIdAlreadyTracked_UpdatesCanonicalRow()
+    {
+        var skill = SeedSkill("Original");
+        var detached = NewSkill("Detached Edit");
+        detached.Id = skill.Id;
+        detached.Power = 87;
+
+        _skillDao.UpdateSkill(detached);
+
+        using var verification = OpenVerificationContext();
+        AssertSkillMatches(detached, verification.Skills.Single());
+        Assert.AreEqual("Detached Edit", skill.Name);
+        Assert.AreEqual(1, verification.Skills.Count());
+    }
+
+    [TestMethod]
+    public void UpdateSkill_DetachedDefinition_NoTrackedRow_PersistsChanges()
+    {
+        var skill = SeedSkill("Original");
+        _context.ChangeTracker.Clear();
+        skill.Description = "Detached description.";
+
+        _skillDao.UpdateSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        AssertSkillMatches(skill, verification.Skills.Single());
+    }
+
+    [TestMethod]
+    [DataRow("Name")]
+    [DataRow("Description")]
+    [DataRow("Level")]
+    [DataRow("Power")]
+    [DataRow("Cost")]
+    [DataRow("Cooldown")]
+    [DataRow("Target")]
+    [DataRow("DamageType")]
+    [DataRow("Discriminator")]
+    [DataRow("Category")]
+    [DataRow("Threat")]
+    public void UpdateSkill_InvalidDefinition_RetainsOriginalDatabaseValues(string field)
+    {
+        var skill = SeedSkill("Original");
+        var original = NewSkill("Original");
+        original.Id = skill.Id;
+        Invalidate(skill, field);
+
+        Reject(() => _skillDao.UpdateSkill(skill));
+
+        using var verification = OpenVerificationContext();
+        AssertSkillMatches(original, verification.Skills.Single());
+    }
+
+    [TestMethod]
+    public void UpdateSkill_DifferentConcreteType_IsRejected()
+    {
+        var skill = SeedSkill("Original");
+        _context.ChangeTracker.Clear();
+        var replacement = NewSkill("Replacement", SkillType.MagicSkill);
+        replacement.Id = skill.Id;
+
+        Reject(() => _skillDao.UpdateSkill(replacement), "concrete entity type");
+
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single();
+        Assert.IsInstanceOfType<MartialSkill>(persisted);
+        Assert.AreEqual("Original", persisted.Name);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_MissingRow_IsRejected()
+    {
+        var skill = NewSkill("Missing");
+        skill.Id = 999;
+
+        Reject(() => _skillDao.UpdateSkill(skill), "could not be found");
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_RenamedToExistingName_IsRejected()
+    {
+        var first = SeedSkill("First");
+        SeedSkill("Existing Name", isCore: true);
+        first.Name = " existing NAME ";
+
+        Reject(() => _skillDao.UpdateSkill(first), "already exists");
+        AssertPersistedName(first.Id, "First");
+        AssertSkillCount(2);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_CaseOnlyRename_IsAllowed()
+    {
+        var skill = SeedSkill("Original Name");
+        skill.Name = "ORIGINAL NAME";
+
+        _skillDao.UpdateSkill(skill);
+
+        AssertPersistedName(skill.Id, "ORIGINAL NAME");
+    }
+
+    [TestMethod]
+    public void UpdateSkill_LegacyDuplicateNames_UnrelatedEditIsAllowed()
+    {
+        var custom = SeedSkill("Shared Name");
+        SeedSkill("Shared Name", isCore: true);
+        custom.Power = 150;
+
+        _skillDao.UpdateSkill(custom);
+
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(150, verification.Skills.Single(s => s.Id == custom.Id).Power);
+        Assert.AreEqual(2, verification.Skills.Count(s => s.Name == "Shared Name"));
+    }
+
+    #endregion
+
+    #region Persisted Core Protection
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public void UpdateSkill_PersistedCoreSkill_IsRejectedEvenIfFlagIsCleared(bool clearFlag, bool detached)
+    {
+        var core = SeedSkill("Core Original", isCore: true);
+        if (detached)
+            _context.ChangeTracker.Clear();
+        if (clearFlag)
+            core.IsCore = false;
+        core.Name = "Forged Update";
+
+        Reject(() => _skillDao.UpdateSkill(core), "Core");
+
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single();
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual("Core Original", persisted.Name);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void UpdateSkill_CustomSkillCannotBePromotedToCore(bool detached)
+    {
+        var skill = SeedSkill("Custom Original");
+        if (detached)
+            _context.ChangeTracker.Clear();
+        skill.IsCore = true;
+        skill.Name = "Promoted";
+
+        Reject(() => _skillDao.UpdateSkill(skill), "core");
+
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single();
+        Assert.IsFalse(persisted.IsCore);
+        Assert.AreEqual("Custom Original", persisted.Name);
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public void DeleteSkill_PersistedCoreSkill_IsRejectedEvenIfFlagIsCleared(bool clearFlag, bool detached)
+    {
+        var core = SeedSkill("Core Original", isCore: true);
+        if (detached)
+            _context.ChangeTracker.Clear();
+        if (clearFlag)
+            core.IsCore = false;
+
+        Reject(() => _skillDao.DeleteSkill(core), "Core");
+
+        using var verification = OpenVerificationContext();
+        Assert.IsTrue(verification.Skills.Single().IsCore);
+    }
+
+    #endregion
+
+    #region Assignment and Unassignment
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateSkill_AssignToExistingOwner_PreservesOtherAssignedSkillsAndOwnerDefinition(bool archetypeOwner)
+    {
+        var skill = SeedSkill("Unassigned");
+        var sibling = NewSkill("Existing Assignment");
+        int ownerId;
+        if (archetypeOwner)
+        {
+            var owner = SeedArchetype("Owner");
+            ownerId = owner.Id;
+            sibling.ArchetypeId = ownerId;
+        }
+        else
+        {
+            var owner = SeedMonster("Owner");
+            ownerId = owner.Id;
+            sibling.MonsterId = ownerId;
+        }
+        Seed(sibling);
+        _context.ChangeTracker.Clear();
+
+        if (archetypeOwner)
+            skill.ArchetypeId = ownerId;
+        else
+            skill.MonsterId = ownerId;
+
+        _skillDao.UpdateSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        var expected = new[] { skill.Id, sibling.Id };
+        if (archetypeOwner)
+        {
+            var owner = verification.Archetypes.Include(a => a.Skills).Single();
+            Assert.AreEqual("Owner", owner.Name);
+            CollectionAssert.AreEquivalent(expected, owner.Skills.Select(s => s.Id).ToArray());
+            Assert.IsTrue(owner.Skills.All(s => s.MonsterId == null));
+        }
+        else
+        {
+            var owner = verification.Monsters.Include(m => m.Skills).Single();
+            Assert.AreEqual("Owner", owner.Name);
+            CollectionAssert.AreEquivalent(expected, owner.Skills.Select(s => s.Id).ToArray());
+            Assert.IsTrue(owner.Skills.All(s => s.ArchetypeId == null));
+        }
+        Assert.AreEqual(2, verification.Skills.Count());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateSkill_UnassignExistingOwner_PreservesSkillOtherAssignmentsAndOwner(bool archetypeOwner)
+    {
+        var skill = NewSkill("To Unassign");
+        var sibling = NewSkill("Stays Assigned");
+        int ownerId;
+        if (archetypeOwner)
+        {
+            var owner = SeedArchetype("Owner");
+            ownerId = owner.Id;
+            skill.Archetype = owner;
+            sibling.Archetype = owner;
+        }
+        else
+        {
+            var owner = SeedMonster("Owner");
+            ownerId = owner.Id;
+            skill.Monster = owner;
+            sibling.Monster = owner;
+        }
+
+        _skillDao.AddSkill(skill);
+        _skillDao.AddSkill(sibling);
+
+        ClearOwner(skill);
+        _skillDao.UpdateSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single(s => s.Id == skill.Id);
+        AssertSkillMatches(skill, persisted);
+        Assert.IsNull(persisted.ArchetypeId);
+        Assert.IsNull(persisted.MonsterId);
+        if (archetypeOwner)
+        {
+            var owner = verification.Archetypes.Include(a => a.Skills).Single(a => a.Id == ownerId);
+            Assert.AreEqual(sibling.Id, owner.Skills.Single().Id);
+        }
+        else
+        {
+            var owner = verification.Monsters.Include(m => m.Skills).Single(m => m.Id == ownerId);
+            Assert.AreEqual(sibling.Id, owner.Skills.Single().Id);
+        }
+        Assert.AreEqual(2, verification.Skills.Count());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateSkill_DirectReassignmentToDifferentOwnerOfSameKind_IsRejected(bool archetypeOwner)
+    {
+        var skill = NewSkill("Assigned");
+        int firstId;
+        int secondId;
+        if (archetypeOwner)
+        {
+            firstId = SeedArchetype("First").Id;
+            secondId = SeedArchetype("Second").Id;
+            skill.ArchetypeId = firstId;
+        }
+        else
+        {
+            firstId = SeedMonster("First").Id;
+            secondId = SeedMonster("Second").Id;
+            skill.MonsterId = firstId;
+        }
+        _skillDao.AddSkill(skill);
+        _context.ChangeTracker.Clear();
+        ClearOwner(skill);
+        if (archetypeOwner)
+            skill.ArchetypeId = secondId;
+        else
+            skill.MonsterId = secondId;
+
+        Reject(() => _skillDao.UpdateSkill(skill), "Unassign");
+        AssertOwnership(skill.Id, archetypeOwner ? firstId : null, archetypeOwner ? null : firstId);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_DirectReassignmentAcrossOwnerKinds_IsRejected()
+    {
+        var first = SeedArchetype("Archetype");
+        var second = SeedMonster("Monster");
+        var skill = NewSkill("Assigned");
+        skill.ArchetypeId = first.Id;
+        _skillDao.AddSkill(skill);
+        _context.ChangeTracker.Clear();
+
+        ClearOwner(skill);
+        skill.MonsterId = second.Id;
+
+        Reject(() => _skillDao.UpdateSkill(skill), "Unassign");
+        AssertOwnership(skill.Id, first.Id, null);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_UnassignThenReassign_IsAllowed()
+    {
+        var first = SeedArchetype("Archetype");
+        var second = SeedMonster("Monster");
+        var skill = NewSkill("Transferable");
+        skill.ArchetypeId = first.Id;
+        _skillDao.AddSkill(skill);
+
+        ClearOwner(skill);
+        _skillDao.UpdateSkill(skill);
+        AssertOwnership(skill.Id, null, null);
+
+        skill.MonsterId = second.Id;
+        _skillDao.UpdateSkill(skill);
+        AssertOwnership(skill.Id, null, second.Id);
+
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(0, verification.Archetypes.Include(a => a.Skills).Single().Skills.Count);
+        Assert.AreEqual(skill.Id, verification.Monsters.Include(m => m.Skills).Single().Skills.Single().Id);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateSkill_AssignmentToCoreOwner_IsRejectedEvenIfProvidedOwnerFlagIsFalse(bool archetypeOwner)
+    {
+        var skill = SeedSkill("Unassigned");
+        if (archetypeOwner)
+        {
+            var owner = SeedArchetype("Core Owner", isCore: true);
+            _context.ChangeTracker.Clear();
+            owner.IsCore = false;
+            skill.Archetype = owner;
+            skill.ArchetypeId = owner.Id;
+        }
+        else
+        {
+            var owner = SeedMonster("Core Owner", isCore: true);
+            _context.ChangeTracker.Clear();
+            owner.IsCore = false;
+            skill.Monster = owner;
+            skill.MonsterId = owner.Id;
+        }
+
+        Reject(() => _skillDao.UpdateSkill(skill), "Core");
+        AssertOwnership(skill.Id, null, null);
+        using var verification = OpenVerificationContext();
+        Assert.IsTrue(archetypeOwner ? verification.Archetypes.Single().IsCore : verification.Monsters.Single().IsCore);
+    }
+
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(false, false)]
+    public void UpdateSkill_CustomSkillAssignedToCoreOwner_CannotBeEditedOrUnassigned(bool archetypeOwner, bool unassign)
+    {
+        var skill = NewSkill("Legacy Assignment");
+        int ownerId;
+        if (archetypeOwner)
+        {
+            ownerId = SeedArchetype("Core Owner", isCore: true).Id;
+            skill.ArchetypeId = ownerId;
+        }
+        else
+        {
+            ownerId = SeedMonster("Core Owner", isCore: true).Id;
+            skill.MonsterId = ownerId;
+        }
+
+        Seed(skill); // Simulate a legacy/developer-created relationship.
+        _context.ChangeTracker.Clear();
+        if (unassign)
+            ClearOwner(skill);
+        else
+            skill.Name = "Disallowed Edit";
+
+        Reject(() => _skillDao.UpdateSkill(skill), "core");
+        AssertOwnership(skill.Id, archetypeOwner ? ownerId : null, archetypeOwner ? null : ownerId);
+        AssertPersistedName(skill.Id, "Legacy Assignment");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateSkill_IncompatiblePersistedOwner_IsRejectedEvenWithForeignKeyOnly(bool archetypeOwner)
+    {
+        var skill = SeedSkill("Martial Skill");
+        if (archetypeOwner)
+        {
+            var owner = SeedArchetype("Mage", ArchetypeType.Magical);
+            _context.ChangeTracker.Clear();
+            ClearOwner(skill);
+            skill.ArchetypeId = owner.Id;
+        }
+        else
+        {
+            var owner = SeedMonster("Magical Creature", damage: DamageType.Magical);
+            _context.ChangeTracker.Clear();
+            ClearOwner(skill);
+            skill.MonsterId = owner.Id;
+        }
+
+        Reject(() => _skillDao.UpdateSkill(skill), "incompatible");
+        AssertOwnership(skill.Id, null, null);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_ForgedCompatibleDetachedOwner_CannotBypassPersistedClassification()
+    {
+        var skill = SeedSkill("Martial Skill");
+        var owner = SeedArchetype("Actual Mage", ArchetypeType.Magical);
+        _context.ChangeTracker.Clear();
+
+        owner.ArchetypeType = ArchetypeType.Hybrid;
+        skill.Archetype = owner;
+        skill.ArchetypeId = owner.Id;
+
+        Reject(() => _skillDao.UpdateSkill(skill), "incompatible");
+        AssertOwnership(skill.Id, null, null);
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(ArchetypeType.Magical, verification.Archetypes.Single().ArchetypeType);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_DetachedOwnerGraph_DoesNotOverwriteOrInsertUnrelatedEntities()
+    {
+        var owner = SeedArchetype("Original Owner");
+        var skill = SeedSkill("To Assign");
+        _context.ChangeTracker.Clear();
+
+        owner.Name = "Forged Name";
+        owner.Skills.Add(NewSkill("Do Not Insert"));
+        skill.Archetype = owner;
+        skill.ArchetypeId = owner.Id;
+
+        _skillDao.UpdateSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        var persistedOwner = verification.Archetypes.Include(a => a.Skills).Single();
+        Assert.AreEqual("Original Owner", persistedOwner.Name);
+        Assert.AreEqual(skill.Id, persistedOwner.Skills.Single().Id);
+        Assert.AreEqual(1, verification.Skills.Count());
+    }
+
+    [TestMethod]
+    public void UpdateSkill_AssignedDefinitionCannotBeEditedIntoIncompatibleConfiguration()
+    {
+        var owner = SeedMonster("Goblin");
+        var skill = NewSkill("Assigned");
+        skill.MonsterId = owner.Id;
+        _skillDao.AddSkill(skill);
         skill.TargetType = TargetType.AllEnemies;
 
-        // Act
-        _skillDao.UpdateSkill(skill);
+        Reject(() => _skillDao.UpdateSkill(skill), "all enemies");
 
-        _context.ChangeTracker.Clear();
-        var persistedSkill = _context.Skills.Single(s => s.Id == skill.Id);
-
-        // Assert
-        AssertSkillMatches(skill, persistedSkill);
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single();
+        Assert.AreEqual(TargetType.SingleEnemy, persisted.TargetType);
+        Assert.AreEqual(owner.Id, persisted.MonsterId);
     }
 
     [TestMethod]
-    public void UpdateSkill_UpdatesArchetypeAssociation()
+    public void UpdateSkill_BothOwners_IsRejected()
     {
-        // Arrange
-        var originalArchetype = CreateArchetype("Original Archetype", ArchetypeType.Magical);
-        var updatedArchetype = CreateArchetype("Updated Archetype", ArchetypeType.Martial);
+        var skill = SeedSkill("Unassigned");
+        var archetype = SeedArchetype("Archetype");
+        var monster = SeedMonster("Monster");
+        skill.ArchetypeId = archetype.Id;
+        skill.MonsterId = monster.Id;
 
-        _context.Archetypes.AddRange(originalArchetype, updatedArchetype);
-        _context.SaveChanges();
-
-        var skill = CreateSkill("Test Skill", TestSkillType.Martial);
-        skill.Archetype = originalArchetype;
-
-        _skillDao.AddSkill(skill);
-
-        // Act
-        skill.Archetype = updatedArchetype;
-        skill.ArchetypeId = updatedArchetype.Id;
-
-        _skillDao.UpdateSkill(skill);
-
-        _context.ChangeTracker.Clear();
-
-        var persistedSkill = _context.Skills
-            .Include(s => s.Archetype)
-            .Single(s => s.Id == skill.Id);
-
-        // Assert
-        Assert.AreEqual(updatedArchetype.Id, persistedSkill.ArchetypeId);
-        Assert.IsNotNull(persistedSkill.Archetype);
-        Assert.AreEqual("Updated Archetype", persistedSkill.Archetype.Name);
+        Reject(() => _skillDao.UpdateSkill(skill), "both");
+        AssertOwnership(skill.Id, null, null);
     }
 
     [TestMethod]
-    public void UpdateSkill_UpdatesMonsterAssociation()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateSkill_MissingOwner_IsRejected(bool archetypeOwner)
     {
-        // Arrange
-        var originalMonster = CreateMonster("Original Monster", ThreatLevel.Elite, DamageType.Martial, TestMonsterType.Common);
-        var updatedMonster = CreateMonster("Updated Monster", ThreatLevel.Medium, DamageType.Magical, TestMonsterType.Elite);
+        var skill = SeedSkill("Unassigned");
+        if (archetypeOwner)
+            skill.ArchetypeId = 999;
+        else
+            skill.MonsterId = 999;
 
-        _context.Monsters.AddRange(originalMonster, updatedMonster);
-        _context.SaveChanges();
-
-        var skill = CreateSkill("Test Skill", TestSkillType.Martial);
-        skill.Monster = originalMonster;
-
-        _skillDao.AddSkill(skill);
-
-        // Act
-        skill.Monster = updatedMonster;
-        skill.MonsterId = updatedMonster.Id;
-
-        _skillDao.UpdateSkill(skill);
-
-        _context.ChangeTracker.Clear();
-
-        var persistedSkill = _context.Skills
-            .Include(s => s.Monster)
-            .Single(s => s.Id == skill.Id);
-
-        // Assert
-        Assert.AreEqual(updatedMonster.Id, persistedSkill.MonsterId);
-        Assert.IsNotNull(persistedSkill.Monster);
-        Assert.AreEqual("Updated Monster", persistedSkill.Monster.Name);
+        Reject(() => _skillDao.UpdateSkill(skill), "could not be found");
+        AssertOwnership(skill.Id, null, null);
     }
 
     [TestMethod]
-    public void UpdateSkill_UpdatesIsCore()
+    public void UpdateSkill_MismatchedForeignKeyAndNavigation_IsRejected()
     {
-        // Arrange
-        var skill = CreateSkill("Test Skill", TestSkillType.Martial);
-        skill.IsCore = true;
-
-        _skillDao.AddSkill(skill);
-
-        // Act
-        skill.IsCore = false;
-        _skillDao.UpdateSkill(skill);
-
+        var skill = SeedSkill("Unassigned");
+        var original = SeedArchetype("One");
+        var other = SeedArchetype("Two");
         _context.ChangeTracker.Clear();
-        var persistedSkill = _context.Skills.Single(s => s.Id == skill.Id);
+        skill.ArchetypeId = original.Id;
+        skill.Archetype = other;
 
-        // Assert
-        Assert.IsFalse(persistedSkill.IsCore);
+        Reject(() => _skillDao.UpdateSkill(skill), "does not match");
+        AssertOwnership(skill.Id, null, null);
     }
 
-    [TestMethod]
-    public void UpdateSkill_PreservesDerivedSkillTypes()
-    {
-        // Arrange
-        var martialSkill = CreateSkill("Martial Skill", TestSkillType.Martial);
-        var magicSkill = CreateSkill("Magic Skill", TestSkillType.Magical);
-        var supportSkill = CreateSkill("Support Skill", TestSkillType.Support);
-        var ultimateSkill = CreateSkill("Ultimate Skill", TestSkillType.Ultimate);
-        var bossSkill = CreateSkill("Boss Skill", TestSkillType.Boss);
+    #endregion
 
-        Skill[] skills =
-        [
-            martialSkill,
-            magicSkill,
-            supportSkill,
-            ultimateSkill,
-            bossSkill
-        ];
-
-        foreach (var skill in skills)
-        {
-            _skillDao.AddSkill(skill);
-        }
-
-        // Act
-        foreach (var skill in skills)
-        {
-            skill.Name += " Updated";
-            skill.Description += " Updated description.";
-            skill.Power += 10;
-            skill.Cooldown += 2;
-
-            _skillDao.UpdateSkill(skill);
-        }
-
-        _context.ChangeTracker.Clear();
-
-        var persistedSkills = _context.Skills.ToList();
-
-        // Assert
-        Assert.AreEqual(5, persistedSkills.Count);
-
-        foreach (var originalSkill in skills)
-        {
-            var persistedSkill = persistedSkills.Single(s => s.Id == originalSkill.Id);
-
-            Assert.AreEqual(originalSkill.GetType(), persistedSkill.GetType());
-            AssertSkillMatches(originalSkill, persistedSkill);
-        }
-    }
+    #region Deletion
 
     [TestMethod]
-    public void DeleteSkill_RemovesSkill()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DeleteSkill_UnassignedNonCoreSkill_RemovesOnlySelectedRow(bool detached)
     {
-        // Arrange
-        var skill = CreateSkill("Test Skill", TestSkillType.Martial);
-        skill.IsCore = false;
-        _skillDao.AddSkill(skill);
+        var skill = SeedSkill("Delete");
+        var other = SeedSkill("Retain");
+        if (detached)
+            _context.ChangeTracker.Clear();
 
-        var skillId = skill.Id;
-
-        // Act
         _skillDao.DeleteSkill(skill);
 
-        _context.ChangeTracker.Clear();
-
-        var persistedSkill = _context.Skills
-            .SingleOrDefault(s => s.Id == skillId);
-
-        // Assert
-        Assert.IsNull(persistedSkill);
-    }
-    
-    [TestMethod]
-    public void DeleteSkill_DoesNotRemoveCoreSkill()
-    {
-        // Arrange
-        var skill = CreateSkill("Core Skill", TestSkillType.Martial);
-        skill.IsCore = true;
-        _skillDao.AddSkill(skill);
-
-        var skillId = skill.Id;
-        _context.ChangeTracker.Clear();
-
-        // Act
-        Assert.ThrowsException<InvalidOperationException>(() => _skillDao.DeleteSkill(skill));        
-
-        var persistedSkill = _context.Skills.SingleOrDefault(s => s.Id == skillId);        
-        Assert.IsNotNull(persistedSkill);
-        Assert.IsTrue(persistedSkill.IsCore);
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(other.Id, verification.Skills.Single().Id);
     }
 
     [TestMethod]
-    public void DeleteSkill_ClearsArchetypeSkillAssociation()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DeleteSkill_AssignedSkill_IsRejectedEvenWhenCallerClearsOwner(bool archetypeOwner)
     {
-        // Arrange
-        var archetype = CreateArchetype("Test Archetype", ArchetypeType.Magical);
-
-        _context.Archetypes.Add(archetype);
-        _context.SaveChanges();
-
-        var skill = CreateSkill("Test Skill", TestSkillType.Martial);
-        skill.Archetype = archetype;
-
-        _skillDao.AddSkill(skill);
-
-        var archetypeId = archetype.Id;
-        var skillId = skill.Id;
-
-        // Act
-        _skillDao.DeleteSkill(skill);
-
-        _context.ChangeTracker.Clear();
-
-        var persistedArchetype = _context.Archetypes
-            .Include(a => a.Skills)
-            .Single(a => a.Id == archetypeId);
-
-        var persistedSkill = _context.Skills
-            .SingleOrDefault(s => s.Id == skillId);
-
-        // Assert
-        Assert.IsNull(persistedSkill);
-        Assert.AreEqual(0, persistedArchetype.Skills.Count);
-        Assert.IsTrue(_context.Archetypes.Any(a => a.Id == archetypeId));
-    }
-
-    [TestMethod]
-    public void DeleteSkill_ClearsMonsterSkillAssociation()
-    {
-        // Arrange
-        var monster = CreateMonster("Test Monster", ThreatLevel.High, DamageType.Martial, TestMonsterType.Common);
-
-        _context.Monsters.Add(monster);
-        _context.SaveChanges();
-
-        var skill = CreateSkill("Test Skill", TestSkillType.Martial);
-        skill.Monster = monster;
-
-        _skillDao.AddSkill(skill);
-
-        var monsterId = monster.Id;
-        var skillId = skill.Id;
-
-        // Act
-        _skillDao.DeleteSkill(skill);
-
-        _context.ChangeTracker.Clear();
-
-        var persistedMonster = _context.Monsters
-            .Include(m => m.Skills)
-            .Single(m => m.Id == monsterId);
-
-        var persistedSkill = _context.Skills
-            .SingleOrDefault(s => s.Id == skillId);
-
-        // Assert
-        Assert.IsNull(persistedSkill);
-        Assert.AreEqual(0, persistedMonster.Skills.Count);
-        Assert.IsTrue(_context.Monsters.Any(m => m.Id == monsterId));
-    }
-
-    [TestMethod]
-    public void GetAllSkills_ReturnsAllSkills()
-    {
-        // Arrange
-        var martial = CreateSkill("Martial Skill", TestSkillType.Martial);
-        var magic = CreateSkill("Magic Skill", TestSkillType.Magical);
-        var support = CreateSkill("Support Skill", TestSkillType.Support);
-
-        _skillDao.AddSkill(martial);
-        _skillDao.AddSkill(magic);
-        _skillDao.AddSkill(support);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetAllSkills();
-
-        // Assert
-        Assert.AreEqual(3, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { martial.Id, magic.Id, support.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetAllSkills_ReturnsEmptyListWhenNoSkillsExist()
-    {
-        var skills = _skillDao.GetAllSkills();
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetSkillsByName_ReturnsExactAndPartialMatches()
-    {
-        // Arrange
-        var exactMatch = CreateSkill("Fireball", TestSkillType.Magical);
-        var partialMatch = CreateSkill("Greater Fireball", TestSkillType.Magical);
-        var noMatch = CreateSkill("Healing Light", TestSkillType.Support);
-
-        _skillDao.AddSkill(exactMatch);
-        _skillDao.AddSkill(partialMatch);
-        _skillDao.AddSkill(noMatch);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByName("Fireball");
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { exactMatch.Id, partialMatch.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetSkillsByName_IsCaseInsensitive()
-    {
-        // Arrange
-        var skill = CreateSkill("Fireball", TestSkillType.Magical);
-        _skillDao.AddSkill(skill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByName("fireBALL");
-
-        // Assert
-        Assert.AreEqual(1, skills.Count);
-        Assert.AreEqual(skill.Id, skills[0].Id);
-    }
-
-    [TestMethod]
-    public void GetSkillsByName_ReturnsAllMatchingSkills()
-    {
-        // Arrange
-        var fireball = CreateSkill("Fireball", TestSkillType.Magical);
-        var greaterFireball = CreateSkill("Greater Fireball", TestSkillType.Magical);
-        var fireBlast = CreateSkill("Fire Blast", TestSkillType.Magical);
-        var healing = CreateSkill("Healing Light", TestSkillType.Support);
-
-        _skillDao.AddSkill(fireball);
-        _skillDao.AddSkill(greaterFireball);
-        _skillDao.AddSkill(fireBlast);
-        _skillDao.AddSkill(healing);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByName("Fire");
-
-        // Assert
-        Assert.AreEqual(3, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { fireball.Id, greaterFireball.Id, fireBlast.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetSkillsByName_ReturnsEmptyListWhenNoMatch()
-    {
-        // Arrange
-        var fireball = CreateSkill("Fireball", TestSkillType.Magical);
-        var healing = CreateSkill("Healing Light", TestSkillType.Support);
-
-        _skillDao.AddSkill(fireball);
-        _skillDao.AddSkill(healing);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByName("Lightning");
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetAllNonCoreSkills_ReturnsOnlyNonCoreSkills()
-    {
-        // Arrange
-        var nonCoreMartial = CreateSkill("Non-Core Martial", TestSkillType.Martial);
-        var nonCoreMagic = CreateSkill("Non-Core Magic", TestSkillType.Magical);
-        var coreSkill = CreateSkill("Core Skill", TestSkillType.Support);
-
-        nonCoreMartial.IsCore = false;
-        nonCoreMagic.IsCore = false;
-        coreSkill.IsCore = true;
-
-        _skillDao.AddSkill(nonCoreMartial);
-        _skillDao.AddSkill(nonCoreMagic);
-        _skillDao.AddSkill(coreSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetAllNonCoreSkills();
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { nonCoreMartial.Id, nonCoreMagic.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetAllNonCoreSkills_ReturnsEmptyListWhenNoNonCoreSkillsExist()
-    {
-        // Arrange
-        var coreMartial = CreateSkill("Core Martial", TestSkillType.Martial);
-        var coreMagic = CreateSkill("Core Magic", TestSkillType.Magical);
-
-        coreMartial.IsCore = true;
-        coreMagic.IsCore = true;
-
-        _skillDao.AddSkill(coreMartial);
-        _skillDao.AddSkill(coreMagic);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetAllNonCoreSkills();
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetArchetypes_ReturnsDistinctAssociatedArchetypes()
-    {
-        // Arrange
-        var warrior = CreateArchetype("Warrior", ArchetypeType.Magical);
-        var mage = CreateArchetype("Mage", ArchetypeType.Martial);
-
-        var skill1 = CreateSkill("Slash", TestSkillType.Martial);
-        var skill2 = CreateSkill("Heavy Slash", TestSkillType.Martial);
-        var skill3 = CreateSkill("Fireball", TestSkillType.Magical);
-
-        skill1.Archetype = warrior;
-        skill2.Archetype = warrior;
-        skill3.Archetype = mage;
-
-        _skillDao.AddSkill(skill1);
-        _skillDao.AddSkill(skill2);
-        _skillDao.AddSkill(skill3);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var archetypes = _skillDao.GetArchetypes();
-
-        // Assert
-        Assert.AreEqual(2, archetypes.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { warrior.Id, mage.Id },
-            archetypes.Select(a => a.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetArchetypes_ExcludesUnassociatedSkills()
-    {
-        // Arrange
-        var warrior = CreateArchetype("Warrior", ArchetypeType.Magical);
-
-        var associatedSkill = CreateSkill("Slash", TestSkillType.Martial);
-        var unassociatedSkill = CreateSkill("Fireball", TestSkillType.Magical);
-
-        associatedSkill.Archetype = warrior;
-
-        _skillDao.AddSkill(associatedSkill);
-        _skillDao.AddSkill(unassociatedSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var archetypes = _skillDao.GetArchetypes();
-
-        // Assert
-        Assert.AreEqual(1, archetypes.Count);
-        Assert.AreEqual(warrior.Id, archetypes[0].Id);
-    }
-
-    [TestMethod]
-    public void GetArchetypes_ReturnsEmptyListWhenNoAssociationsExist()
-    {
-        // Arrange
-        var skill1 = CreateSkill("Slash", TestSkillType.Martial);
-        var skill2 = CreateSkill("Fireball", TestSkillType.Magical);
-
-        _skillDao.AddSkill(skill1);
-        _skillDao.AddSkill(skill2);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var archetypes = _skillDao.GetArchetypes();
-
-        // Assert
-        Assert.AreEqual(0, archetypes.Count);
-    }
-
-    [TestMethod]
-    public void GetMonsters_ReturnsDistinctAssociatedMonsters()
-    {
-        // Arrange
-        var monster1 = CreateMonster(
-            "Goblin",
-            ThreatLevel.Low,
-            DamageType.Martial,
-            TestMonsterType.Boss);
-
-        var monster2 = CreateMonster(
-            "Orc",
-            ThreatLevel.High,
-            DamageType.Magical,
-            TestMonsterType.Elite);
-
-        var skill1 = CreateSkill("Slash", TestSkillType.Martial);
-        var skill2 = CreateSkill("Heavy Slash", TestSkillType.Martial);
-        var skill3 = CreateSkill("Fireball", TestSkillType.Magical);
-
-        skill1.Monster = monster1;
-        skill2.Monster = monster1;
-        skill3.Monster = monster2;
-
-        _skillDao.AddSkill(skill1);
-        _skillDao.AddSkill(skill2);
-        _skillDao.AddSkill(skill3);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var monsters = _skillDao.GetMonsters();
-
-        // Assert
-        Assert.AreEqual(2, monsters.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { monster1.Id, monster2.Id },
-            monsters.Select(m => m.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetMonsters_ExcludesUnassociatedSkills()
-    {
-        // Arrange
-        var monster = CreateMonster(
-            "Goblin",
-            ThreatLevel.Medium,
-            DamageType.Martial,
-            TestMonsterType.Common);
-
-        var associatedSkill = CreateSkill("Slash", TestSkillType.Martial);
-        var unassociatedSkill = CreateSkill("Fireball", TestSkillType.Magical);
-
-        associatedSkill.Monster = monster;
-
-        _skillDao.AddSkill(associatedSkill);
-        _skillDao.AddSkill(unassociatedSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var monsters = _skillDao.GetMonsters();
-
-        // Assert
-        Assert.AreEqual(1, monsters.Count);
-        Assert.AreEqual(monster.Id, monsters[0].Id);
-    }
-
-    [TestMethod]
-    public void GetMonsters_ReturnsEmptyListWhenNoAssociationsExist()
-    {
-        // Arrange
-        var skill1 = CreateSkill("Slash", TestSkillType.Martial);
-        var skill2 = CreateSkill("Fireball", TestSkillType.Magical);
-
-        _skillDao.AddSkill(skill1);
-        _skillDao.AddSkill(skill2);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var monsters = _skillDao.GetMonsters();
-
-        // Assert
-        Assert.AreEqual(0, monsters.Count);
-    }
-
-    [TestMethod]
-    public void GetSkillsByLevel_ReturnsSkillsAtExactLevel()
-    {
-        // Arrange
-        var level1 = CreateSkill("Level One", TestSkillType.Martial);
-        var level2A = CreateSkill("Level Two A", TestSkillType.Magical);
-        var level2B = CreateSkill("Level Two B", TestSkillType.Support);
-        var level3 = CreateSkill("Level Three", TestSkillType.Ultimate);
-
-        level1.RequiredLevel = 1;
-        level2A.RequiredLevel = 2;
-        level2B.RequiredLevel = 2;
-        level3.RequiredLevel = 3;
-
-        _skillDao.AddSkill(level1);
-        _skillDao.AddSkill(level2A);
-        _skillDao.AddSkill(level2B);
-        _skillDao.AddSkill(level3);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByLevel(2);
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { level2A.Id, level2B.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetSkillsByLevel_ReturnsEmptyListWhenNoSkillsMatch()
-    {
-        // Arrange
-        var skill1 = CreateSkill("Level One", TestSkillType.Martial);
-        var skill2 = CreateSkill("Level Three", TestSkillType.Magical);
-
-        skill1.RequiredLevel = 1;
-        skill2.RequiredLevel = 3;
-
-        _skillDao.AddSkill(skill1);
-        _skillDao.AddSkill(skill2);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByLevel(2);
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetSkillsByArchetype_ReturnsOnlyAssociatedSkills()
-    {
-        // Arrange
-        var warrior = CreateArchetype("Warrior", ArchetypeType.Magical);
-        var mage = CreateArchetype("Mage", ArchetypeType.Martial);
-
-        var warriorSkill1 = CreateSkill("Slash", TestSkillType.Martial);
-        var warriorSkill2 = CreateSkill("Heavy Slash", TestSkillType.Martial);
-        var mageSkill = CreateSkill("Fireball", TestSkillType.Magical);
-        var unassignedSkill = CreateSkill("Healing Light", TestSkillType.Support);
-
-        warriorSkill1.Archetype = warrior;
-        warriorSkill2.Archetype = warrior;
-        mageSkill.Archetype = mage;
-
-        _skillDao.AddSkill(warriorSkill1);
-        _skillDao.AddSkill(warriorSkill2);
-        _skillDao.AddSkill(mageSkill);
-        _skillDao.AddSkill(unassignedSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByArchetype(warrior);
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { warriorSkill1.Id, warriorSkill2.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetSkillsByArchetype_ReturnsEmptyListWhenNoSkillsAreAssociated()
-    {
-        // Arrange
-        var warrior = CreateArchetype("Warrior", ArchetypeType.Martial);
-        var mageSkill = CreateSkill("Fireball", TestSkillType.Magical);
-        var unassignedSkill = CreateSkill("Healing Light", TestSkillType.Support);
-
-        mageSkill.Archetype = CreateArchetype("Mage", ArchetypeType.Magical);
-
-        _skillDao.AddSkill(mageSkill);
-        _skillDao.AddSkill(unassignedSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByArchetype(warrior);
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetSkillsByMonster_ReturnsOnlyAssociatedSkills()
-    {
-        // Arrange
-        var goblin = CreateMonster(
-            "Goblin",
-            ThreatLevel.Elite,
-            DamageType.Martial,
-            TestMonsterType.Common);
-
-        var orc = CreateMonster(
-            "Orc",
-            ThreatLevel.High,
-            DamageType.Magical,
-            TestMonsterType.Boss);
-
-        var goblinSkill1 = CreateSkill("Goblin Slash", TestSkillType.Martial);
-        var goblinSkill2 = CreateSkill("Goblin Strike", TestSkillType.Martial);
-        var orcSkill = CreateSkill("Orc Fireball", TestSkillType.Magical);
-        var unassignedSkill = CreateSkill("Healing Light", TestSkillType.Support);
-
-        goblinSkill1.Monster = goblin;
-        goblinSkill2.Monster = goblin;
-        orcSkill.Monster = orc;
-
-        _skillDao.AddSkill(goblinSkill1);
-        _skillDao.AddSkill(goblinSkill2);
-        _skillDao.AddSkill(orcSkill);
-        _skillDao.AddSkill(unassignedSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByMonster(goblin);
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { goblinSkill1.Id, goblinSkill2.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetSkillsByMonster_ReturnsEmptyListWhenNoSkillsAreAssociated()
-    {
-        // Arrange
-        var goblin = CreateMonster(
-            "Goblin",
-            ThreatLevel.Medium,
-            DamageType.Martial,
-            TestMonsterType.Elite);
-
-        var orcSkill = CreateSkill("Orc Fireball", TestSkillType.Magical);
-        var unassignedSkill = CreateSkill("Healing Light", TestSkillType.Support);
-
-        orcSkill.Monster = CreateMonster(
-            "Orc",
-            ThreatLevel.Low,
-            DamageType.Magical,
-            TestMonsterType.Common);
-
-        _skillDao.AddSkill(orcSkill);
-        _skillDao.AddSkill(unassignedSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetSkillsByMonster(goblin);
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetUnassignedSkills_ReturnsOnlySkillsWithoutAssociations()
-    {
-        // Arrange
-        var unassigned1 = CreateSkill("Unassigned Martial", TestSkillType.Martial);
-        var unassigned2 = CreateSkill("Unassigned Magic", TestSkillType.Magical);
-
-        var archetype = CreateArchetype(
-            "Warrior",
-            ArchetypeType.Martial);
-
-        var monster = CreateMonster(
-            "Goblin",
-            ThreatLevel.Low,
-            DamageType.Martial,
-            TestMonsterType.Common);
-
-        var archetypeSkill = CreateSkill("Archetype Skill", TestSkillType.Martial);
-        var monsterSkill = CreateSkill("Monster Skill", TestSkillType.Magical);
-
-        archetypeSkill.Archetype = archetype;
-        monsterSkill.Monster = monster;
-
-        _skillDao.AddSkill(unassigned1);
-        _skillDao.AddSkill(unassigned2);
-        _skillDao.AddSkill(archetypeSkill);
-        _skillDao.AddSkill(monsterSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedSkills();
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { unassigned1.Id, unassigned2.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetUnassignedSkills_ReturnsEmptyListWhenAllSkillsAreAssigned()
-    {
-        // Arrange
-        var archetype = CreateArchetype(
-            "Warrior",
-            ArchetypeType.Magical);
-
-        var monster = CreateMonster(
-            "Goblin",
-            ThreatLevel.Low,
-            DamageType.Martial,
-            TestMonsterType.Common);
-
-        var archetypeSkill = CreateSkill("Archetype Skill", TestSkillType.Martial);
-        var monsterSkill = CreateSkill("Monster Skill", TestSkillType.Magical);
-
-        archetypeSkill.Archetype = archetype;
-        monsterSkill.Monster = monster;
-
-        _skillDao.AddSkill(archetypeSkill);
-        _skillDao.AddSkill(monsterSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedSkills();
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetUnassignedNonCoreSkills_ReturnsOnlyUnassignedNonCoreSkills()
-    {
-        // Arrange
-        var unassignedNonCore1 = CreateSkill("Unassigned Non-Core Martial", TestSkillType.Martial);
-        var unassignedNonCore2 = CreateSkill("Unassigned Non-Core Magic", TestSkillType.Magical);
-        var unassignedCore = CreateSkill("Unassigned Core", TestSkillType.Support);
-
-        var archetype = CreateArchetype(
-            "Warrior",
-            ArchetypeType.Magical);
-
-        var assignedNonCore = CreateSkill("Assigned Non-Core", TestSkillType.Martial);
-        var assignedCore = CreateSkill("Assigned Core", TestSkillType.Magical);
-
-        unassignedNonCore1.IsCore = false;
-        unassignedNonCore2.IsCore = false;
-        unassignedCore.IsCore = true;
-        assignedNonCore.IsCore = false;
-        assignedCore.IsCore = true;
-
-        assignedNonCore.Archetype = archetype;
-        assignedCore.Archetype = archetype;
-
-        _skillDao.AddSkill(unassignedNonCore1);
-        _skillDao.AddSkill(unassignedNonCore2);
-        _skillDao.AddSkill(unassignedCore);
-        _skillDao.AddSkill(assignedNonCore);
-        _skillDao.AddSkill(assignedCore);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedNonCoreSkills();
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { unassignedNonCore1.Id, unassignedNonCore2.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetUnassignedNonCoreSkills_ReturnsEmptyListWhenNoSkillsMatch()
-    {
-        // Arrange
-        var coreSkill = CreateSkill("Core Skill", TestSkillType.Martial);
-        coreSkill.IsCore = true;
-
-        var assignedNonCore = CreateSkill("Assigned Non-Core", TestSkillType.Magical);
-        assignedNonCore.IsCore = false;
-        assignedNonCore.Archetype = CreateArchetype(
-            "Mage",
-            ArchetypeType.Martial);
-
-        _skillDao.AddSkill(coreSkill);
-        _skillDao.AddSkill(assignedNonCore);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedNonCoreSkills();
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetAllAssignedNonCoreSkills_ReturnsOnlyAssignedNonCoreSkills()
-    {
-        // Arrange
-        var archetype = CreateArchetype(
-            "Warrior",
-            ArchetypeType.Martial);
-
-        var monster = CreateMonster(
-            "Goblin",
-            ThreatLevel.Low,
-            DamageType.Martial,
-            TestMonsterType.Common);
-
-        var assignedNonCoreArchetype = CreateSkill("Assigned Non-Core Archetype", TestSkillType.Martial);
-        var assignedNonCoreMonster = CreateSkill("Assigned Non-Core Monster", TestSkillType.Magical);
-        var assignedCore = CreateSkill("Assigned Core", TestSkillType.Support);
-        var unassignedNonCore = CreateSkill("Unassigned Non-Core", TestSkillType.Ultimate);
-
-        assignedNonCoreArchetype.IsCore = false;
-        assignedNonCoreMonster.IsCore = false;
-        assignedCore.IsCore = true;
-        unassignedNonCore.IsCore = false;
-
-        assignedNonCoreArchetype.Archetype = archetype;
-        assignedNonCoreMonster.Monster = monster;
-        assignedCore.Archetype = archetype;
-
-        _skillDao.AddSkill(assignedNonCoreArchetype);
-        _skillDao.AddSkill(assignedNonCoreMonster);
-        _skillDao.AddSkill(assignedCore);
-        _skillDao.AddSkill(unassignedNonCore);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetAllAssignedNonCoreSkills();
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { assignedNonCoreArchetype.Id, assignedNonCoreMonster.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetAllAssignedNonCoreSkills_ReturnsEmptyListWhenNoSkillsMatch()
-    {
-        // Arrange
-        var unassignedNonCore = CreateSkill("Unassigned Non-Core", TestSkillType.Martial);
-        var assignedCore = CreateSkill("Assigned Core", TestSkillType.Magical);
-
-        unassignedNonCore.IsCore = false;
-        assignedCore.IsCore = true;
-        assignedCore.Archetype = CreateArchetype(
-            "Mage",
-            ArchetypeType.Magical);
-
-        _skillDao.AddSkill(unassignedNonCore);
-        _skillDao.AddSkill(assignedCore);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetAllAssignedNonCoreSkills();
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-    [TestMethod]
-    public void GetUnassignedSkillsByMaxLevel_ReturnsSkillsAtOrBelowMaxLevel()
-    {
-        // Arrange
-        var level1 = CreateSkill("Level One", TestSkillType.Martial);
-        var level2 = CreateSkill("Level Two", TestSkillType.Magical);
-        var level3 = CreateSkill("Level Three", TestSkillType.Support);
-
-        level1.RequiredLevel = 1;
-        level2.RequiredLevel = 2;
-        level3.RequiredLevel = 3;
-
-        _skillDao.AddSkill(level1);
-        _skillDao.AddSkill(level2);
-        _skillDao.AddSkill(level3);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedSkillsByMaxLevel(2);
-
-        // Assert
-        Assert.AreEqual(2, skills.Count);
-        CollectionAssert.AreEquivalent(
-            new[] { level1.Id, level2.Id },
-            skills.Select(s => s.Id).ToArray());
-    }
-
-    [TestMethod]
-    public void GetUnassignedSkillsByMaxLevel_ExcludesSkillsAboveMaxLevel()
-    {
-        // Arrange
-        var eligibleSkill = CreateSkill("Eligible Skill", TestSkillType.Martial);
-        var aboveMaxSkill = CreateSkill("Above Max Skill", TestSkillType.Magical);
-
-        eligibleSkill.RequiredLevel = 2;
-        aboveMaxSkill.RequiredLevel = 5;
-
-        _skillDao.AddSkill(eligibleSkill);
-        _skillDao.AddSkill(aboveMaxSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedSkillsByMaxLevel(3);
-
-        // Assert
-        Assert.AreEqual(1, skills.Count);
-        Assert.AreEqual(eligibleSkill.Id, skills[0].Id);
-    }
-
-    [TestMethod]
-    public void GetUnassignedSkillsByMaxLevel_ExcludesAssignedSkills()
-    {
-        // Arrange
-        var archetype = CreateArchetype(
-            "Warrior",
-            ArchetypeType.Magical);
-
-        var monster = CreateMonster(
-            "Goblin",
-            ThreatLevel.Low,
-            DamageType.Martial,
-            TestMonsterType.Common);
-
-        var unassignedSkill = CreateSkill("Unassigned Skill", TestSkillType.Martial);
-        var archetypeSkill = CreateSkill("Archetype Skill", TestSkillType.Magical);
-        var monsterSkill = CreateSkill("Monster Skill", TestSkillType.Support);
-
-        unassignedSkill.RequiredLevel = 2;
-        archetypeSkill.RequiredLevel = 2;
-        monsterSkill.RequiredLevel = 2;
-
-        archetypeSkill.Archetype = archetype;
-        monsterSkill.Monster = monster;
-
-        _skillDao.AddSkill(unassignedSkill);
-        _skillDao.AddSkill(archetypeSkill);
-        _skillDao.AddSkill(monsterSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedSkillsByMaxLevel(3);
-
-        // Assert
-        Assert.AreEqual(1, skills.Count);
-        Assert.AreEqual(unassignedSkill.Id, skills[0].Id);
-    }
-
-    [TestMethod]
-    public void GetUnassignedSkillsByMaxLevel_ReturnsEmptyListWhenNoSkillsMatch()
-    {
-        // Arrange
-        var aboveMaxSkill = CreateSkill("Above Max Skill", TestSkillType.Martial);
-        var assignedSkill = CreateSkill("Assigned Skill", TestSkillType.Magical);
-
-        aboveMaxSkill.RequiredLevel = 5;
-        assignedSkill.RequiredLevel = 2;
-        assignedSkill.Archetype = CreateArchetype(
-            "Mage",
-            ArchetypeType.Martial);
-
-        _skillDao.AddSkill(aboveMaxSkill);
-        _skillDao.AddSkill(assignedSkill);
-
-        // Act
-        _context.ChangeTracker.Clear();
-        var skills = _skillDao.GetUnassignedSkillsByMaxLevel(3);
-
-        // Assert
-        Assert.AreEqual(0, skills.Count);
-    }
-
-
-    private static void AssertSkillMatches(Skill originalSkill, Skill persistedSkill)
-    {
-        Assert.AreEqual(originalSkill.GetType(), persistedSkill.GetType());
-        Assert.AreEqual(originalSkill.Name, persistedSkill.Name);
-        Assert.AreEqual(originalSkill.Description, persistedSkill.Description);
-        Assert.AreEqual(originalSkill.IsCore, persistedSkill.IsCore);
-        Assert.AreEqual(originalSkill.RequiredLevel, persistedSkill.RequiredLevel);
-        Assert.AreEqual(originalSkill.Cost, persistedSkill.Cost);
-        Assert.AreEqual(originalSkill.Power, persistedSkill.Power);
-        Assert.AreEqual(originalSkill.Cooldown, persistedSkill.Cooldown);
-        Assert.AreEqual(originalSkill.TargetType, persistedSkill.TargetType);
-        Assert.AreEqual(originalSkill.SkillCategory, persistedSkill.SkillCategory);
-
-        switch (originalSkill)
+        var skill = NewSkill("Assigned");
+        int ownerId;
+        if (archetypeOwner)
         {
-            case DamageSkill originalDamage when
-                persistedSkill is DamageSkill persistedDamage:
-                Assert.AreEqual(originalDamage.DamageType, persistedDamage.DamageType);
+            ownerId = SeedArchetype("Owner").Id;
+            skill.ArchetypeId = ownerId;
+        }
+        else
+        {
+            ownerId = SeedMonster("Owner").Id;
+            skill.MonsterId = ownerId;
+        }
+
+        _skillDao.AddSkill(skill);
+        _context.ChangeTracker.Clear();
+        ClearOwner(skill);
+
+        Reject(() => _skillDao.DeleteSkill(skill), "Unassign");
+        AssertOwnership(skill.Id, archetypeOwner ? ownerId : null, archetypeOwner ? null : ownerId);
+        AssertSkillCount(1);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DeleteSkill_AfterUnassignment_PreservesOwnerAndSiblingSkills(bool archetypeOwner)
+    {
+        var skill = NewSkill("Delete");
+        var sibling = NewSkill("Retain");
+        if (archetypeOwner)
+        {
+            var owner = SeedArchetype("Owner");
+            skill.ArchetypeId = sibling.ArchetypeId = owner.Id;
+        }
+        else
+        {
+            var owner = SeedMonster("Owner");
+            skill.MonsterId = sibling.MonsterId = owner.Id;
+        }
+        _skillDao.AddSkill(skill);
+        _skillDao.AddSkill(sibling);
+
+        ClearOwner(skill);
+        _skillDao.UpdateSkill(skill);
+        _skillDao.DeleteSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(sibling.Id, verification.Skills.Single().Id);
+        Assert.AreEqual(sibling.Id,
+            archetypeOwner
+                ? verification.Archetypes.Include(a => a.Skills).Single().Skills.Single().Id
+                : verification.Monsters.Include(m => m.Skills).Single().Skills.Single().Id);
+    }
+
+    [TestMethod]
+    public void DeleteSkill_InvalidUnassignedLegacyDefinition_CanBeRemoved()
+    {
+        var skill = NewSkill("Invalid Legacy");
+        skill.Power = 0;
+        Seed(skill);
+
+        _skillDao.DeleteSkill(skill);
+
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void DeleteSkill_PendingUnpersistedAssignment_IsRejected()
+    {
+        var skill = SeedSkill("Unassigned");
+        var owner = SeedArchetype("Owner");
+        skill.Archetype = owner;
+        skill.ArchetypeId = owner.Id;
+
+        Reject(() => _skillDao.DeleteSkill(skill), "pending assignment");
+        AssertOwnership(skill.Id, null, null);
+    }
+
+    [TestMethod]
+    public void DeleteSkill_MissingRow_IsRejected()
+    {
+        var skill = NewSkill("Missing");
+        skill.Id = 999;
+
+        Reject(() => _skillDao.DeleteSkill(skill), "could not be found");
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void DeleteSkill_WrongConcreteTypeForExistingId_IsRejected()
+    {
+        var skill = SeedSkill("Original");
+        _context.ChangeTracker.Clear();
+        var wrongType = NewSkill("Original", SkillType.MagicSkill);
+        wrongType.Id = skill.Id;
+
+        Reject(() => _skillDao.DeleteSkill(wrongType), "type");
+        AssertSkillCount(1);
+    }
+
+    #endregion
+
+    #region Argument and Relational Failure Safety
+
+    [TestMethod]
+    public void Constructor_NullContext_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new SkillDao(null!));
+        Assert.AreEqual("context", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void NullArguments_AreRejected()
+    {
+        Assert.ThrowsException<ArgumentNullException>(() => _skillDao.AddSkill(null!));
+        Assert.ThrowsException<ArgumentNullException>(() => _skillDao.UpdateSkill(null!));
+        Assert.ThrowsException<ArgumentNullException>(() => _skillDao.DeleteSkill(null!));
+        Assert.ThrowsException<ArgumentNullException>(() => _skillDao.GetSkillsByArchetype(null!));
+        Assert.ThrowsException<ArgumentNullException>(() => _skillDao.GetSkillsByMonster(null!));
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void UpdateAndDelete_NonPositiveId_AreRejected(int id)
+    {
+        var skill = NewSkill("Invalid Id");
+        skill.Id = id;
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _skillDao.UpdateSkill(skill));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => _skillDao.DeleteSkill(skill));
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    [DataRow("add")]
+    [DataRow("update")]
+    [DataRow("delete")]
+    public void AdministrativeWrite_UnrelatedPendingChanges_AreRejectedWithoutFlushing(string action)
+    {
+        var original = SeedSkill("Original");
+        var unrelated = SeedArchetype("Owner Original");
+        unrelated.Name = "Unrelated Pending Change";
+
+        switch (action)
+        {
+            case "add":
+                Reject(() => _skillDao.AddSkill(NewSkill("Should Not Insert")), "unrelated");
                 break;
-            case SupportSkill originalSupport when
-                persistedSkill is SupportSkill persistedSupport:
-                Assert.AreEqual(originalSupport.Duration, persistedSupport.Duration);
-                Assert.AreEqual(originalSupport.StatAffected, persistedSupport.StatAffected);
-                Assert.AreEqual(originalSupport.SupportEffect, persistedSupport.SupportEffect);
+            case "update":
+                original.Name = "Should Not Update";
+                Reject(() => _skillDao.UpdateSkill(original), "unrelated");
                 break;
+            case "delete":
+                Reject(() => _skillDao.DeleteSkill(original), "unrelated");
+                break;
+            default: throw new AssertFailedException("Unexpected action.");
+        }
+
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual("Owner Original", verification.Archetypes.Single().Name);
+        Assert.AreEqual("Original", verification.Skills.Single().Name);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_UnrelatedCoreSkillMutation_IsNotPersisted()
+    {
+        var custom = SeedSkill("Custom");
+        var core = SeedSkill("Core", isCore: true);
+        core.Name = "Disallowed";
+        core.IsCore = false;
+        custom.Name = "Custom Edit";
+
+        Reject(() => _skillDao.UpdateSkill(custom));
+
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual("Custom", verification.Skills.Single(s => s.Id == custom.Id).Name);
+        var persistedCore = verification.Skills.Single(s => s.Id == core.Id);
+        Assert.AreEqual("Core", persistedCore.Name);
+        Assert.IsTrue(persistedCore.IsCore);
+    }
+
+    [TestMethod]
+    public void AddSkill_DatabaseRejectsInsert_ClearsTrackerAndDoesNotRetry()
+    {
+        _context.Database.ExecuteSqlRaw("""
+            CREATE TRIGGER RejectSkillInsert
+            BEFORE INSERT ON Skills
+            WHEN NEW.Name = 'Rejected Insert'
+            BEGIN SELECT RAISE(ABORT, 'Rejected test insert'); END;
+            """);
+
+        Assert.ThrowsException<DbUpdateException>(() => _skillDao.AddSkill(NewSkill("Rejected Insert")));
+        AssertFailedWriteCleared();
+        AssertSkillCount(0);
+
+        _skillDao.AddSkill(NewSkill("Accepted Insert"));
+        AssertSkillCount(1);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_DatabaseRejectsUpdate_ClearsTrackerAndDoesNotRetry()
+    {
+        var skill = SeedSkill("Original");
+        _context.Database.ExecuteSqlRaw("""
+            CREATE TRIGGER RejectSkillUpdate
+            BEFORE UPDATE ON Skills
+            WHEN NEW.Name = 'Rejected Update'
+            BEGIN SELECT RAISE(ABORT, 'Rejected test update'); END;
+            """);
+
+        skill.Name = "Rejected Update";
+        skill.Power = 200;
+        Assert.ThrowsException<DbUpdateException>(() => _skillDao.UpdateSkill(skill));
+        AssertFailedWriteCleared();
+
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single();
+        Assert.AreEqual("Original", persisted.Name);
+        Assert.AreEqual(100, persisted.Power);
+    }
+
+    [TestMethod]
+    public void UpdateSkill_DatabaseRejectsAssignment_PreservesOriginalOwnership()
+    {
+        var skill = SeedSkill("Original");
+        var owner = SeedArchetype("Owner");
+        _context.Database.ExecuteSqlRaw("""
+            CREATE TRIGGER RejectSkillAssignment
+            BEFORE UPDATE ON Skills
+            WHEN NEW.ArchetypeId IS NOT NULL
+            BEGIN SELECT RAISE(ABORT, 'Rejected test assignment'); END;
+            """);
+        skill.Archetype = owner;
+        skill.ArchetypeId = owner.Id;
+
+        Assert.ThrowsException<DbUpdateException>(() => _skillDao.UpdateSkill(skill));
+        AssertFailedWriteCleared();
+
+        AssertOwnership(skill.Id, null, null);
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(0, verification.Archetypes.Include(a => a.Skills).Single().Skills.Count);
+    }
+
+    [TestMethod]
+    public void DeleteSkill_DatabaseRejectsDeletion_ClearsTrackerAndDoesNotRetry()
+    {
+        var skill = SeedSkill("Retain");
+        _context.Database.ExecuteSqlRaw("""
+            CREATE TRIGGER RejectSkillDelete
+            BEFORE DELETE ON Skills
+            BEGIN SELECT RAISE(ABORT, 'Rejected test deletion'); END;
+            """);
+
+        Assert.ThrowsException<DbUpdateException>(() => _skillDao.DeleteSkill(skill));
+        AssertFailedWriteCleared();
+        AssertPersistedName(skill.Id, "Retain");
+    }
+
+    [TestMethod]
+    public void Database_CheckConstraint_RejectsBothOwnersEvenWhenDaoIsBypassed()
+    {
+        var archetype = SeedArchetype("Archetype");
+        var monster = SeedMonster("Monster");
+        var skill = NewSkill("Two Owners");
+        skill.ArchetypeId = archetype.Id;
+        skill.MonsterId = monster.Id;
+
+        _context.Skills.Add(skill);
+        Assert.ThrowsException<DbUpdateException>(() => _context.SaveChanges());
+        _context.ChangeTracker.Clear();
+
+        AssertSkillCount(0);
+    }
+
+    [TestMethod]
+    public void SkillRuntimeValues_AreNotPersisted()
+    {
+        var skill = (BossSkill)NewSkill("Boss", SkillType.BossSkill);
+        skill.ElapsedTime = 12;
+        skill.Phase = 3;
+
+        _skillDao.AddSkill(skill);
+
+        using var verification = OpenVerificationContext();
+        var persisted = (BossSkill)verification.Skills.Single();
+        AssertSkillMatches(skill, persisted);
+        Assert.AreEqual(0, persisted.ElapsedTime);
+        Assert.AreEqual(0, persisted.Phase);
+    }
+
+    #endregion
+
+    #region Read Queries
+
+    [TestMethod]
+    public void ReadQueries_EmptyDatabase_ReturnsEmptyLists()
+    {
+        Assert.AreEqual(0, _skillDao.GetAllSkills().Count);
+        Assert.AreEqual(0, _skillDao.GetAllNonCoreSkills().Count);
+        Assert.AreEqual(0, _skillDao.GetSkillsByName("Absent").Count);
+        Assert.AreEqual(0, _skillDao.GetSkillsByLevel(1).Count);
+        Assert.AreEqual(0, _skillDao.GetArchetypes().Count);
+        Assert.AreEqual(0, _skillDao.GetMonsters().Count);
+        Assert.AreEqual(0, _skillDao.GetUnassignedSkills().Count);
+        Assert.AreEqual(0, _skillDao.GetUnassignedNonCoreSkills().Count);
+        Assert.AreEqual(0, _skillDao.GetAllAssignedNonCoreSkills().Count);
+        Assert.AreEqual(0, _skillDao.GetUnassignedSkillsByMaxLevel(5).Count);
+    }
+
+    [TestMethod]
+    public void GetAllSkills_ReturnsAllConcreteTypesIncludingCore()
+    {
+        var expected = Enum.GetValues<SkillType>().Select(type => SeedSkill(type.ToString(), type, type == SkillType.BossSkill)).ToArray();
+        _context.ChangeTracker.Clear();
+
+        var result = _skillDao.GetAllSkills();
+
+        AssertIds(expected, result);
+        foreach (var skill in expected)
+            AssertSkillMatches(skill, result.Single(s => s.Id == skill.Id));
+    }
+
+    [TestMethod]
+    [DataRow("Fireball", 2)]
+    [DataRow("FIREBALL", 2)]
+    [DataRow("Fire", 3)]
+    [DataRow("Lightning", 0)]
+    public void GetSkillsByName_ReturnsCaseInsensitivePartialMatches(string name, int count)
+    {
+        var first = SeedSkill("Fireball", SkillType.MagicSkill, isCore: true);
+        var second = SeedSkill("Greater Fireball", SkillType.MagicSkill);
+        var third = SeedSkill("Fire Blast", SkillType.MagicSkill);
+        SeedSkill("Healing Light", SkillType.SupportSkill);
+        _context.ChangeTracker.Clear();
+
+        var result = _skillDao.GetSkillsByName(name);
+
+        var expected = count switch
+        {
+            2 => new[] { first, second },
+            3 => new[] { first, second, third },
+            _ => Array.Empty<Skill>()
+        };
+        AssertIds(expected, result);
+    }
+
+    [TestMethod]
+    public void GetAllNonCoreSkills_ReturnsCustomSkillsAndLoadsBothKindsOfOwnerNavigation()
+    {
+        var archetype = SeedArchetype("Archetype");
+        var monster = SeedMonster("Monster");
+        var assignedArchetype = SeedSkill("Archetype Skill", archetypeId: archetype.Id);
+        var assignedMonster = SeedSkill("Monster Skill", monsterId: monster.Id);
+        var unassigned = SeedSkill("Unassigned");
+        SeedSkill("Core", isCore: true);
+        _context.ChangeTracker.Clear();
+
+        var result = _skillDao.GetAllNonCoreSkills();
+
+        AssertIds([assignedArchetype, assignedMonster, unassigned], result);
+        Assert.IsTrue(result.All(s => !s.IsCore));
+        Assert.AreEqual(archetype.Id, result.Single(s => s.Id == assignedArchetype.Id).Archetype!.Id);
+        Assert.AreEqual(monster.Id, result.Single(s => s.Id == assignedMonster.Id).Monster!.Id);
+    }
+
+    [TestMethod]
+    public void GetAllNonCoreSkills_OnlyCoreRows_ReturnsEmpty()
+    {
+        SeedSkill("Core", isCore: true);
+        _context.ChangeTracker.Clear();
+        Assert.AreEqual(0, _skillDao.GetAllNonCoreSkills().Count);
+    }
+
+    [TestMethod]
+    public void GetArchetypes_ReturnsDistinctAssociatedOwnersIncludingCore()
+    {
+        var first = SeedArchetype("First", isCore: true);
+        var second = SeedArchetype("Second");
+        SeedArchetype("No Skills");
+        SeedSkill("First One", archetypeId: first.Id, isCore: true);
+        SeedSkill("First Two", archetypeId: first.Id, isCore: true);
+        SeedSkill("Second One", archetypeId: second.Id);
+        SeedSkill("Unassigned");
+        _context.ChangeTracker.Clear();
+
+        CollectionAssert.AreEquivalent(new[] { first.Id, second.Id }, _skillDao.GetArchetypes().Select(a => a.Id).ToArray());
+    }
+
+    [TestMethod]
+    public void GetMonsters_ReturnsDistinctAssociatedOwnersIncludingCore()
+    {
+        var first = SeedMonster("First", isCore: true);
+        var second = SeedMonster("Second", ThreatLevel.Elite);
+        SeedMonster("No Skills");
+        SeedSkill("First One", monsterId: first.Id, isCore: true);
+        SeedSkill("First Two", monsterId: first.Id, isCore: true);
+        SeedSkill("Second One", monsterId: second.Id);
+        SeedSkill("Unassigned");
+        _context.ChangeTracker.Clear();
+
+        CollectionAssert.AreEquivalent(new[] { first.Id, second.Id }, _skillDao.GetMonsters().Select(m => m.Id).ToArray());
+    }
+
+    [TestMethod]
+    public void GetOwnerQueries_OnlyUnassignedSkills_ReturnsNoOwners()
+    {
+        SeedArchetype("Unassociated Archetype");
+        SeedMonster("Unassociated Monster");
+        SeedSkill("Unassigned");
+        _context.ChangeTracker.Clear();
+
+        Assert.AreEqual(0, _skillDao.GetArchetypes().Count);
+        Assert.AreEqual(0, _skillDao.GetMonsters().Count);
+    }
+
+    [TestMethod]
+    public void GetSkillsByLevel_ReturnsExactLevelAcrossCoreAndCustom()
+    {
+        SeedSkill("Level One", level: 1);
+        var first = SeedSkill("Level Two Core", level: 2, isCore: true);
+        var second = SeedSkill("Level Two Custom", level: 2);
+        SeedSkill("Level Three", level: 3);
+        _context.ChangeTracker.Clear();
+
+        AssertIds([first, second], _skillDao.GetSkillsByLevel(2));
+        Assert.AreEqual(0, _skillDao.GetSkillsByLevel(4).Count);
+    }
+
+    [TestMethod]
+    public void GetSkillsByArchetype_ReturnsOnlySelectedOwnersSkills()
+    {
+        var first = SeedArchetype("First");
+        var second = SeedArchetype("Second");
+        var empty = SeedArchetype("Empty");
+        var monster = SeedMonster("Monster");
+        var one = SeedSkill("One", archetypeId: first.Id);
+        var two = SeedSkill("Two", archetypeId: first.Id, isCore: true);
+        SeedSkill("Other", archetypeId: second.Id);
+        SeedSkill("Monster Skill", monsterId: monster.Id);
+        SeedSkill("Unassigned");
+        _context.ChangeTracker.Clear();
+
+        AssertIds([one, two], _skillDao.GetSkillsByArchetype(first));
+        Assert.AreEqual(0, _skillDao.GetSkillsByArchetype(empty).Count);
+    }
+
+    [TestMethod]
+    public void GetSkillsByMonster_ReturnsOnlySelectedOwnersSkills()
+    {
+        var first = SeedMonster("First");
+        var second = SeedMonster("Second");
+        var empty = SeedMonster("Empty");
+        var archetype = SeedArchetype("Archetype");
+        var one = SeedSkill("One", monsterId: first.Id);
+        var two = SeedSkill("Two", monsterId: first.Id, isCore: true);
+        SeedSkill("Other", monsterId: second.Id);
+        SeedSkill("Archetype Skill", archetypeId: archetype.Id);
+        SeedSkill("Unassigned");
+        _context.ChangeTracker.Clear();
+
+        AssertIds([one, two], _skillDao.GetSkillsByMonster(first));
+        Assert.AreEqual(0, _skillDao.GetSkillsByMonster(empty).Count);
+    }
+
+    [TestMethod]
+    public void OwnershipQueries_FilterAssignedUnassignedAndCoreIndependently()
+    {
+        var archetype = SeedArchetype("Archetype");
+        var monster = SeedMonster("Monster");
+        var unassignedCore = SeedSkill("Unassigned Core", isCore: true);
+        var unassignedCustom = SeedSkill("Unassigned Custom");
+        var archetypeCustom = SeedSkill("Archetype Custom", archetypeId: archetype.Id);
+        var monsterCustom = SeedSkill("Monster Custom", monsterId: monster.Id);
+        SeedSkill("Archetype Core", archetypeId: archetype.Id, isCore: true);
+        SeedSkill("Monster Core", monsterId: monster.Id, isCore: true);
+        _context.ChangeTracker.Clear();
+
+        AssertIds([unassignedCore, unassignedCustom], _skillDao.GetUnassignedSkills());
+        AssertIds([unassignedCustom], _skillDao.GetUnassignedNonCoreSkills());
+
+        var assigned = _skillDao.GetAllAssignedNonCoreSkills();
+        AssertIds([archetypeCustom, monsterCustom], assigned);
+        Assert.AreEqual(archetype.Id, assigned.Single(s => s.Id == archetypeCustom.Id).Archetype!.Id);
+        Assert.AreEqual(monster.Id, assigned.Single(s => s.Id == monsterCustom.Id).Monster!.Id);
+    }
+
+    [TestMethod]
+    public void GetUnassignedSkills_AllSkillsAssigned_ReturnsEmpty()
+    {
+        var archetype = SeedArchetype("Archetype");
+        var monster = SeedMonster("Monster");
+        SeedSkill("Archetype", archetypeId: archetype.Id);
+        SeedSkill("Monster", monsterId: monster.Id);
+        _context.ChangeTracker.Clear();
+
+        Assert.AreEqual(0, _skillDao.GetUnassignedSkills().Count);
+        Assert.AreEqual(0, _skillDao.GetUnassignedNonCoreSkills().Count);
+    }
+
+    [TestMethod]
+    public void GetUnassignedNonCoreSkills_OnlyCoreUnassignedAndCustomAssigned_ReturnsEmpty()
+    {
+        var owner = SeedArchetype("Owner");
+        SeedSkill("Core Unassigned", isCore: true);
+        SeedSkill("Custom Assigned", archetypeId: owner.Id);
+        _context.ChangeTracker.Clear();
+
+        Assert.AreEqual(0, _skillDao.GetUnassignedNonCoreSkills().Count);
+    }
+
+    [TestMethod]
+    public void GetAllAssignedNonCoreSkills_OnlyCoreAssignedAndCustomUnassigned_ReturnsEmpty()
+    {
+        var owner = SeedMonster("Owner");
+        SeedSkill("Core Assigned", isCore: true, monsterId: owner.Id);
+        SeedSkill("Custom Unassigned");
+        _context.ChangeTracker.Clear();
+
+        Assert.AreEqual(0, _skillDao.GetAllAssignedNonCoreSkills().Count);
+    }
+
+    [TestMethod]
+    public void GetUnassignedSkillsByMaxLevel_IncludesCoreAndCustomAtOrBelowMaximum_ExcludesAssigned()
+    {
+        var archetype = SeedArchetype("Archetype");
+        var monster = SeedMonster("Monster");
+        var low = SeedSkill("Low", level: 1, isCore: true);
+        var exact = SeedSkill("Exact", level: 3);
+        var aoe = NewSkill("All Enemy Template");
+        aoe.TargetType = TargetType.AllEnemies;
+        aoe.RequiredLevel = 3;
+        Seed(aoe);
+        SeedSkill("Above", level: 4);
+        SeedSkill("Assigned Archetype", level: 2, archetypeId: archetype.Id);
+        SeedSkill("Assigned Monster", level: 2, monsterId: monster.Id);
+        _context.ChangeTracker.Clear();
+
+        // Preserve the generation query contract; runtime selection applies caster restrictions separately.
+        AssertIds([low, exact, aoe], _skillDao.GetUnassignedSkillsByMaxLevel(3));
+        Assert.AreEqual(0, _skillDao.GetUnassignedSkillsByMaxLevel(0).Count);
+    }
+
+    [TestMethod]
+    public void GetUnassignedSkillsByMaxLevel_NoEligibleSkills_ReturnsEmpty()
+    {
+        var owner = SeedMonster("Owner");
+        SeedSkill("Above", level: 5);
+        SeedSkill("Assigned", level: 1, monsterId: owner.Id);
+        _context.ChangeTracker.Clear();
+
+        Assert.AreEqual(0, _skillDao.GetUnassignedSkillsByMaxLevel(3).Count);
+    }
+
+    #endregion
+
+    #region Test Helpers
+
+    private GameContext OpenVerificationContext() => new(_options);
+
+    // Trusted test seeding bypasses the administrative DAO, but not relational constraints.
+    // This mirrors developer-created core rows and avoids using the method under test to
+    // arrange rejected updates or reads.
+    private void Seed(Skill skill)
+    {
+        _context.Skills.Add(skill);
+        _context.SaveChanges();
+    }
+
+    private Skill SeedSkill(string name, SkillType type = SkillType.MartialSkill, bool isCore = false,
+        int level = 1, int? archetypeId = null, int? monsterId = null)
+    {
+        var skill = NewSkill(name, type);
+        skill.IsCore = isCore;
+        skill.RequiredLevel = level;
+        skill.ArchetypeId = archetypeId;
+        skill.MonsterId = monsterId;
+        Seed(skill);
+        return skill;
+    }
+
+    private Archetype SeedArchetype(string name, ArchetypeType type = ArchetypeType.Hybrid, bool isCore = false)
+    {
+        var owner = CreateArchetype(name, type);
+        owner.IsCore = isCore;
+        _context.Archetypes.Add(owner);
+        _context.SaveChanges();
+        return owner;
+    }
+
+    private Monster SeedMonster(string name, ThreatLevel threat = ThreatLevel.Low, DamageType damage = DamageType.Hybrid, bool isCore = false)
+    {
+        var owner = NewMonster(name, threat, damage);
+        owner.IsCore = isCore;
+        _context.Monsters.Add(owner);
+        _context.SaveChanges();
+        return owner;
+    }
+
+    private static Monster NewMonster(string name, ThreatLevel threat = ThreatLevel.Low, DamageType damage = DamageType.Hybrid)
+    {
+        var type = threat switch
+        {
+            ThreatLevel.Elite => TestMonsterType.Elite,
+            ThreatLevel.Boss => TestMonsterType.Boss,
+            _ => TestMonsterType.Common
+        };
+        var monster = CreateMonster(name, threat, damage, type);
+        monster.Mythos = MythosType.Primordial;
+        monster.CreatureFamily = CreatureFamily.Beast;
+        return monster;
+    }
+
+    // Explicitly valid fixtures, independent of the factory/validator implementations.
+    private static Skill NewSkill(string name, SkillType type = SkillType.MartialSkill)
+    {
+        Skill skill = type switch
+        {
+            SkillType.MartialSkill => new MartialSkill { DamageType = DamageType.Martial },
+            SkillType.MagicSkill => new MagicSkill { DamageType = DamageType.Magical },
+            SkillType.SupportSkill => new SupportSkill { StatAffected = StatType.Health, SupportEffect = SupportEffectType.Boost, Duration = 0 },
+            SkillType.UltimateSkill => new UltimateSkill { DamageType = DamageType.Hybrid },
+            SkillType.BossSkill => new BossSkill { DamageType = DamageType.Hybrid },
+            _ => throw new ArgumentOutOfRangeException(nameof(type))
+        };
+
+        skill.Name = name;
+        skill.Description = "Test skill definition.";
+        skill.SkillType = type.ToString();
+        skill.SkillCategory = type switch
+        {
+            SkillType.SupportSkill => SkillCategory.Support,
+            SkillType.UltimateSkill or SkillType.BossSkill => SkillCategory.Ultimate,
+            _ => SkillCategory.Basic
+        };
+        skill.RequiredLevel = 1;
+        skill.Power = 100;
+        skill.Cost = 2;
+        skill.Cooldown = 3;
+        skill.TargetType = type == SkillType.SupportSkill ? TargetType.Self : TargetType.SingleEnemy;
+        skill.MinimumThreatLevel = type == SkillType.BossSkill ? ThreatLevel.Boss : null;
+        return skill;
+    }
+
+    private static void Invalidate(Skill skill, string field)
+    {
+        switch (field)
+        {
+            case "Name": skill.Name = " "; break;
+            case "Description": skill.Description = ""; break;
+            case "Level": skill.RequiredLevel = 0; break;
+            case "Power": skill.Power = 0; break;
+            case "Cost": skill.Cost = -1; break;
+            case "Cooldown": skill.Cooldown = -1; break;
+            case "Target": skill.TargetType = TargetType.SingleAlly; break;
+            case "DamageType": ((DamageSkill)skill).DamageType = DamageType.Magical; break;
+            case "Discriminator": skill.SkillType = nameof(MagicSkill); break;
+            case "Category": skill.SkillCategory = SkillCategory.Ultimate; break;
+            case "Threat": skill.MinimumThreatLevel = (ThreatLevel)99; break;
+            default: throw new AssertFailedException($"Unknown field {field}.");
         }
     }
+
+    private static void ClearOwner(Skill skill)
+    {
+        skill.Archetype = null;
+        skill.ArchetypeId = null;
+        skill.Monster = null;
+        skill.MonsterId = null;
+    }
+
+    private void Reject(Action operation, string? expectedMessage = null)
+    {
+        var exception = Assert.ThrowsException<InvalidOperationException>(operation);
+        if (expectedMessage != null)
+            Assert.IsTrue(exception.Message.Contains(expectedMessage, StringComparison.OrdinalIgnoreCase), exception.Message);
+        AssertFailedWriteCleared();
+    }
+
+    private void AssertFailedWriteCleared()
+    {
+        Assert.AreEqual(0, _context.ChangeTracker.Entries().Count(), "Rejected writes must clear the failed tracked graph.");
+        Assert.AreEqual(0, _context.SaveChanges(), "A later save must not retry the rejected operation.");
+    }
+
+    private void AssertSkillCount(int count)
+    {
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(count, verification.Skills.Count());
+    }
+
+    private void AssertPersistedName(int skillId, string expectedName)
+    {
+        using var verification = OpenVerificationContext();
+        Assert.AreEqual(expectedName, verification.Skills.Single(s => s.Id == skillId).Name);
+    }
+
+    private void AssertOwnership(int skillId, int? archetypeId, int? monsterId)
+    {
+        using var verification = OpenVerificationContext();
+        var persisted = verification.Skills.Single(s => s.Id == skillId);
+        Assert.AreEqual(archetypeId, persisted.ArchetypeId);
+        Assert.AreEqual(monsterId, persisted.MonsterId);
+    }
+
+    private static void AssertIds(IEnumerable<Skill> expected, IEnumerable<Skill> actual)
+    {
+        CollectionAssert.AreEquivalent(expected.Select(s => s.Id).ToArray(), actual.Select(s => s.Id).ToArray());
+    }
+
+    private static void AssertSkillMatches(Skill expected, Skill actual)
+    {
+        Assert.AreEqual(expected.Id, actual.Id);
+        Assert.AreEqual(expected.GetType(), actual.GetType());
+        Assert.AreEqual(expected.SkillType, actual.SkillType);
+        Assert.AreEqual(expected.SkillCategory, actual.SkillCategory);
+        Assert.AreEqual(expected.Name, actual.Name);
+        Assert.AreEqual(expected.Description, actual.Description);
+        Assert.AreEqual(expected.IsCore, actual.IsCore);
+        Assert.AreEqual(expected.RequiredLevel, actual.RequiredLevel);
+        Assert.AreEqual(expected.MinimumThreatLevel, actual.MinimumThreatLevel);
+        Assert.AreEqual(expected.Cost, actual.Cost);
+        Assert.AreEqual(expected.Power, actual.Power);
+        Assert.AreEqual(expected.Cooldown, actual.Cooldown);
+        Assert.AreEqual(expected.TargetType, actual.TargetType);
+        Assert.AreEqual(expected.ArchetypeId, actual.ArchetypeId);
+        Assert.AreEqual(expected.MonsterId, actual.MonsterId);
+
+        if (expected is DamageSkill expectedDamage)
+            Assert.AreEqual(expectedDamage.DamageType, ((DamageSkill)actual).DamageType);
+        if (expected is SupportSkill expectedSupport)
+        {
+            var actualSupport = (SupportSkill)actual;
+            Assert.AreEqual(expectedSupport.Duration, actualSupport.Duration);
+            Assert.AreEqual(expectedSupport.StatAffected, actualSupport.StatAffected);
+            Assert.AreEqual(expectedSupport.SupportEffect, actualSupport.SupportEffect);
+        }
+    }
+
+    #endregion
 }

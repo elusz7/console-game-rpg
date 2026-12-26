@@ -208,7 +208,7 @@ public class ArchetypeMenuTests
         Assert.IsNotNull(colorFormatter);
 
         Assert.AreEqual(
-            (Func<Archetype, string>)ColorfulToStringHelper.ArchetypeToString,
+            (Func<Archetype, string>)ColorfulToStringHelper.ArchetypeDefinitionToString,
             displayFormatter);
 
         Assert.AreEqual(

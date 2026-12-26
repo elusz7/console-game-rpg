@@ -3,6 +3,7 @@ using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Skills;
 using Moq;
 
@@ -107,7 +108,11 @@ public class SkillMenuTests
         VerifyMessage("1. Browse Skills");
         VerifyMessage("2. Search by Name");
         VerifyMessage("3. Browse Unassigned Skills");
-        VerifyMessage("4. Manage Skills");
+        VerifyMessage("4. Create Skill");
+        VerifyMessage("5. Edit Skill");
+        VerifyMessage("6. Assign Skill");
+        VerifyMessage("7. Unassign Skill");
+        VerifyMessage("8. Delete Skill");
         VerifyMessage("0. Back");
 
         VerifyChoices(1);
@@ -138,30 +143,6 @@ public class SkillMenuTests
             It.IsAny<ConsoleColor>()), Times.Never);
 
         VerifyChoices(1);
-
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void SkillMainMenu_ManageSkills_ReturnsToParentMenu()
-    {
-        // Arrange
-        SetupChoices(4, 0);
-
-        _input.SetupSequence(i => i.ReadMenuKey(6))
-            .Returns(6)
-            .Throws(new InvalidOperationException("Unexpected additional management menu input."));
-
-        // Act
-        _menu.SkillMainMenu();
-
-        // Assert
-        VerifyMessage("=== Skill Management Menu ===");
-
-        _input.Verify(i => i.ReadMenuKey(6), Times.Once);
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
 
         VerifyNoUnexpectedCalls();
     }
@@ -847,7 +828,7 @@ public class SkillMenuTests
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
 
-        _input.Setup(i => i.ReadMenuChoice(4, true))
+        _input.Setup(i => i.ReadMenuChoice(8, true))
             .Returns(() =>
             {
                 operations.Add("ReadMenuChoice");
@@ -1000,7 +981,7 @@ public class SkillMenuTests
 
     private void SetupChoices(params int[] choices)
     {
-        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(4, true));
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(8, true));
 
         foreach (int choice in choices)
             sequence.Returns(choice);
@@ -1010,7 +991,7 @@ public class SkillMenuTests
 
     private void VerifyChoices(int count)
     {
-        _input.Verify(i => i.ReadMenuChoice(4, true), Times.Exactly(count));
+        _input.Verify(i => i.ReadMenuChoice(8, true), Times.Exactly(count));
     }
 
     private void SetupSearch(string? name)
@@ -1087,4 +1068,128 @@ public class SkillMenuTests
     }
 
     #endregion
+    
+    [TestMethod]
+    public void SkillMainMenu_CreateSkill_Cancelled_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(4, 0);
+
+        int skillTypeCount = Enum.GetValues<ModelEnums.SkillType>().Length;
+
+        _input.Setup(i => i.ReadMenuChoice(skillTypeCount, true))
+            .Returns(0);
+
+        // Act
+        _menu.SkillMainMenu();
+
+        // Assert
+        VerifyMessage("Select the type of skill to create");
+        VerifyMessage("Skill creation cancelled. No skill was created.");
+
+        _input.Verify(i => i.ReadMenuChoice(skillTypeCount, true), Times.Once);
+
+        _skillDao.Verify(d => d.AddSkill(It.IsAny<Skill>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void SkillMainMenu_EditSkill_NoSkillsAvailable_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(5, 0);
+
+        _skillDao.Setup(d => d.GetAllNonCoreSkills()).Returns([]);
+
+        // Act
+        _menu.SkillMainMenu();
+
+        // Assert
+        VerifyMessage("No skills available to edit.");
+
+        _skillDao.Verify(d => d.GetAllNonCoreSkills(), Times.Once);
+
+        _skillDao.Verify(d => d.UpdateSkill(It.IsAny<Skill>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void SkillMainMenu_AssignSkill_NoSkillsAvailable_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(6, 0);
+
+        _skillDao.Setup(d => d.GetUnassignedNonCoreSkills()).Returns([]);
+
+        // Act
+        _menu.SkillMainMenu();
+
+        // Assert
+        VerifyMessage("No skills available to assign.");
+
+        _skillDao.Verify(d => d.GetUnassignedNonCoreSkills(), Times.Once);
+
+        _skillDao.Verify(d => d.UpdateSkill(It.IsAny<Skill>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void SkillMainMenu_UnassignSkill_NoSkillsAvailable_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(7, 0);
+
+        _skillDao.Setup(d => d.GetAllAssignedNonCoreSkills()).Returns([]);
+
+        // Act
+        _menu.SkillMainMenu();
+
+        // Assert
+        VerifyMessage("No skills available to unassign.");
+
+        _skillDao.Verify(d => d.GetAllAssignedNonCoreSkills(), Times.Once);
+
+        _skillDao.Verify(d => d.UpdateSkill(It.IsAny<Skill>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+    
+    [TestMethod]
+    public void SkillMainMenu_DeleteSkill_NoSkillsAvailable_ReturnsToParentMenu()
+    {
+        // Arrange
+        SetupChoices(8, 0);
+
+        _skillDao.Setup(d => d.GetAllNonCoreSkills()).Returns([]);
+
+        // Act
+        _menu.SkillMainMenu();
+
+        // Assert
+        VerifyMessage("No skills available to delete.");
+
+        _skillDao.Verify(d => d.GetAllNonCoreSkills(), Times.Once);
+
+        _skillDao.Verify(d => d.DeleteSkill(It.IsAny<Skill>()), Times.Never);
+
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
 }

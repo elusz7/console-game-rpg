@@ -1,15 +1,12 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.CrudHelpers;
-using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Skills;
 
 namespace ConsoleGame.Menus;
 
-public class SkillMenu(
-    IInputManager inputManager,
-    IOutputManager outputManager,
-    SkillManagement skillManagement, ISkillDao skillDao)
+public class SkillMenu(IInputManager inputManager, IOutputManager outputManager, SkillManagement skillManagement, ISkillDao skillDao)
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
@@ -26,10 +23,14 @@ public class SkillMenu(
             _outputManager.WriteLine("1. Browse Skills"
                                      + "\n2. Search by Name"
                                      + "\n3. Browse Unassigned Skills"
-                                     + "\n4. Manage Skills"
+                                     + "\n4. Create Skill"
+                                     + "\n5. Edit Skill"
+                                     + "\n6. Assign Skill"
+                                     + "\n7. Unassign Skill"
+                                     + "\n8. Delete Skill"
                                      + "\n0. Back");
 
-            switch (_inputManager.ReadMenuChoice(4, allowBack: true))
+            switch (_inputManager.ReadMenuChoice(8, allowBack: true))
             {
                 case 1:
                     BrowseSkills();
@@ -41,7 +42,19 @@ public class SkillMenu(
                     BrowseUnassignedSkills();
                     break;
                 case 4:
-                    _skillManagement.Menu();
+                    _skillManagement.CreateSkill();
+                    break;
+                case 5:
+                    _skillManagement.EditSkill();
+                    break;
+                case 6:
+                    _skillManagement.AssignSkill();
+                    break;
+                case 7:
+                    _skillManagement.UnassignSkill();
+                    break;
+                case 8:
+                    _skillManagement.DeleteSkill();
                     break;
                 case 0:
                     _outputManager.Clear();
@@ -49,7 +62,7 @@ public class SkillMenu(
             }
         }
     }
-    
+
     private void BrowseSkills()
     {
         DisplaySkills(_skillDao.GetAllSkills(), "All Skills");
@@ -62,7 +75,7 @@ public class SkillMenu(
 
     private void SearchByName()
     {
-        var name = _inputManager.ReadOptionalString("Enter skill name to find", null);
+        var name = _inputManager.ReadOptionalString("Enter skill name to find");
 
         if (name == null)
         {
