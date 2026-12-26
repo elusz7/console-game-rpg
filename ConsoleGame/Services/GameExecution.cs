@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+using ConsoleGame.Exceptions;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
 
@@ -14,6 +15,11 @@ public static class GameExecution
         try
         {
             runGame();
+            return 0;
+        }
+        catch (InputClosedException)
+        {
+            logger.LogInformation("Game ended because console input was closed.");
             return 0;
         }
         catch (Exception ex)

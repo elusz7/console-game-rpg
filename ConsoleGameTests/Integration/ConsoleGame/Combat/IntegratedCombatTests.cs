@@ -59,6 +59,27 @@ public class IntegratedCombatTests
         public decimal ReadDecimal(string prompt) => 0m;
         public string ReadString(string prompt, string[]? validation = null) => _stringQueue.Dequeue();
 
+        public int ReadMenuChoice(int maxValue, bool allowBack = false) => DequeueInt();
+        public int ReadBoundedInt(string prompt, int min, int max = int.MaxValue) => DequeueInt();
+        public decimal ReadBoundedDecimal(string prompt, decimal min, decimal max = decimal.MaxValue) => 0m;
+        public int? ReadSelection(string prompt, int count)
+        {
+            if (count == 0) return null;
+            int choice = DequeueInt();
+            return choice is 0 or -1 ? null : choice;
+        }
+        public string? ReadOptionalString(string prompt, string[]? validation = null)
+        {
+            var value = _stringQueue.Dequeue();
+            return string.Equals(value, "/cancel", StringComparison.OrdinalIgnoreCase) ? null : value;
+        }
+        public T? GetOptionalEnumChoice<T>(string prompt) where T : struct, Enum
+        {
+            var values = Enum.GetValues<T>();
+            int? choice = ReadSelection(prompt, values.Length);
+            return choice.HasValue ? values[choice.Value - 1] : null;
+        }
+
         public Action<int>? OnIntDequeued { get; init; }
 
         public T? Selector<T>(List<T> items, Func<T, string> displayTextSelector, string prompt,

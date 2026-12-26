@@ -1,4 +1,5 @@
-﻿using ConsoleGame.Services;
+using ConsoleGame.Exceptions;
+using ConsoleGame.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -246,5 +247,24 @@ public class GameExecutionTests
         Assert.IsTrue(logs.All(l => l is { Level: LogLevel.Critical, Template: FailureTemplate }));
         Assert.AreSame(first, logs[0].Exception);
         Assert.AreSame(second, logs[1].Exception);
+    }
+    [TestMethod]
+    public void Run_InputClosed_ReturnsZeroWithoutUnexpectedError()
+    {
+        int result = -1;
+        int executions = 0;
+        var console = CaptureConsole(() => result = GameExecution.Run(() =>
+        {
+            executions++;
+            throw new InputClosedException();
+        }, _logger.Object));
+        Assert.AreEqual(0, result);
+        Assert.AreEqual(1, executions);
+        Assert.AreEqual(string.Empty, console.StandardError);
+        Assert.AreEqual(string.Empty, console.StandardOutput);
+        var entry = Logs().Single();
+        Assert.AreEqual(LogLevel.Information, entry.Level);
+        Assert.AreEqual("Game ended because console input was closed.", entry.Template);
+        Assert.IsNull(entry.Exception);
     }
 }
