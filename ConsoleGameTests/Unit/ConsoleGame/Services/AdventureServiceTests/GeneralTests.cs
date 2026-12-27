@@ -63,7 +63,8 @@ public partial class AdventureServiceTests
         _lootService = new Mock<ILootService>();
         _scalingService = new Mock<IMonsterScalingProfileService>();
         _scalingService.Setup(s => s.CreateProfile(It.IsAny<Player>())).Returns(_initialProfile);
-        _scalingService.Setup(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>())).Returns(_nextFloorProfile);
+        _scalingService.Setup(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()))
+            .Returns(_nextFloorProfile);
 
         _createdPlayer = null;
 
@@ -80,18 +81,14 @@ public partial class AdventureServiceTests
             .Setup(d => d.GetAllArchetypes())
             .Returns([_archetype]);
 
-        _input
-            .Setup(i => i.ReadString(
-                It.IsAny<string>(),
-                It.IsAny<string[]?>()))
+        _input.Setup(i => i.ReadOptionalString("\nWhat is the name of your character?", null))
             .Returns("Test Hero");
 
-        _input
-            .Setup(i => i.Selector(
+        _input.Setup(i => i.Selector(
                 It.IsAny<List<Archetype>>(),
                 It.IsAny<Func<Archetype, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Archetype, ConsoleColor>>()))
+                "Select the archetype of Test Hero",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
             .Returns(_archetype);
 
         _playerDao
@@ -124,7 +121,8 @@ public partial class AdventureServiceTests
             _archetypeDao.Object, NullLogger<PlayerHelper>.Instance);
 
         _campaignService = new CampaignService(_playerHelper, NullLogger<CampaignService>.Instance);
-        _floorProgressionService = new FloorProgressionService(_floorFactory.Object, _lootService.Object, NullLogger<FloorProgressionService>.Instance, _scalingService.Object);
+        _floorProgressionService = new FloorProgressionService(_floorFactory.Object, _lootService.Object,
+            NullLogger<FloorProgressionService>.Instance, _scalingService.Object);
 
         _service = CreateAdventureService(
             _playerHelper,
@@ -153,7 +151,8 @@ public partial class AdventureServiceTests
             _output.Object,
             _itemHelper,
             new CombatRoundCoordinator(
-                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
+                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
+                NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
             new CombatDisplayHelper(
                 new CombatActionDisplayHelper(_output.Object),
                 new CombatMenuDisplayHelper(_output.Object)),
@@ -238,21 +237,16 @@ public partial class AdventureServiceTests
 
     private void ConfigureAdventurePlayerSelection(Player player)
     {
-        _playerDao
-            .Setup(d => d.GetAllPlayers())
-            .Returns([player]);
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([player]);
 
-        _input
-            .Setup(i => i.Selector(
+        _input.Setup(i => i.Selector(
                 It.IsAny<List<Player>>(),
                 It.IsAny<Func<Player, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Player, ConsoleColor>>()))
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
             .Returns(player);
 
-        _playerDao
-            .Setup(d => d.GetPlayerByIdNoTracking(player.Id))
-            .Returns(player);
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(player.Id)).Returns(player);
     }
 
     private GameSession StartCampaign(Floor floor)
@@ -281,14 +275,17 @@ public partial class AdventureServiceTests
             floor.GetEntrance(),
             session.Player.CurrentRoom);
 
-        _scalingService.Verify(s => s.CreateProfile(It.Is<Player>(p => ReferenceEquals(p, session.Player))), Times.Once());
+        _scalingService.Verify(s => s.CreateProfile(It.Is<Player>(p => ReferenceEquals(p, session.Player))),
+            Times.Once());
 
         return session;
     }
 
-    private void AssertNoProjectedScalingCalls() => _scalingService.Verify(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
+    private void AssertNoProjectedScalingCalls() =>
+        _scalingService.Verify(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
 
-    private void AssertProjectedScalingCalls(Player player, int targetLevel, Times times) => _scalingService.Verify(s => s.CreateProfileAtLevel(player, targetLevel), times);
+    private void AssertProjectedScalingCalls(Player player, int targetLevel, Times times) =>
+        _scalingService.Verify(s => s.CreateProfileAtLevel(player, targetLevel), times);
 
     private GameSession? GetSession()
     {
@@ -391,14 +388,10 @@ public partial class AdventureServiceTests
     }
 
     [TestMethod]
-    public void SetUpAdventure_PlayerInitializationFails_DoesNotCreateSession()
+    public void SetUpAdventure_NoSavedCharacters_DisplaysGuidanceWithoutCreatingSession()
     {
         // Arrange
-        _playerDao
-            .Setup(d => d.GetAllPlayers())
-            .Returns([]);
-
-        // No player selected: Selector<Player> returns null.
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
 
         // Act
         var result = _service.SetUpAdventure();
@@ -407,14 +400,27 @@ public partial class AdventureServiceTests
         Assert.IsFalse(result);
         Assert.IsNull(GetSession());
 
-        _floorFactory.Verify(
-            f => f.CreateFloor(
-                It.IsAny<int>(),
-                It.IsAny<bool>(),
-                It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
-            Times.Never);
+        _output.Verify(o => o.WriteLine(
+            "No saved characters are available. Start a Campaign to create your first character.",
+            ConsoleColor.Yellow), Times.Once);
 
+        _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Never);
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Player, ConsoleColor>?>()), Times.Never);
+
+        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+        _playerDao.VerifyNoOtherCalls();
+
+        _archetypeDao.VerifyNoOtherCalls();
+        _floorFactory.VerifyNoOtherCalls();
         _scalingService.VerifyNoOtherCalls();
+        _lootService.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -657,20 +663,10 @@ public partial class AdventureServiceTests
     }
 
     [TestMethod]
-    public void SetUpCampaign_PlayerInitializationFails_DoesNotCreateSession()
+    public void SetUpCampaign_NoArchetypes_DisplaysGuidanceWithoutCreatingSession()
     {
         // Arrange
-        _archetypeDao
-            .Setup(d => d.GetAllArchetypes())
-            .Returns([]);
-
-        _input
-            .Setup(i => i.Selector(
-                It.IsAny<List<Archetype>>(),
-                It.IsAny<Func<Archetype, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Archetype, ConsoleColor>>()))
-            .Returns((Archetype?)null);
+        _archetypeDao.Setup(d => d.GetAllArchetypes()).Returns([]);
 
         // Act
         var result = _service.SetUpCampaign();
@@ -678,16 +674,22 @@ public partial class AdventureServiceTests
         // Assert
         Assert.IsFalse(result);
         Assert.IsNull(GetSession());
+        Assert.IsNull(_createdPlayer);
 
-        _floorFactory.Verify(
-            f => f.CreateFloor(
-                It.IsAny<int>(),
-                It.IsAny<bool>(),
-                It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
-            Times.Never);
+        _output.Verify(o => o.WriteLine(
+            "No archetypes are available. Character creation is currently unavailable.",
+            ConsoleColor.Yellow), Times.Once);
 
+        _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Never);
+
+        _input.VerifyNoOtherCalls();
+
+        _archetypeDao.Verify(d => d.GetAllArchetypes(), Times.Once);
+        _archetypeDao.VerifyNoOtherCalls();
+
+        _playerDao.VerifyNoOtherCalls();
+        _floorFactory.VerifyNoOtherCalls();
         _lootService.VerifyNoOtherCalls();
-
         _scalingService.VerifyNoOtherCalls();
     }
 
@@ -854,17 +856,7 @@ public partial class AdventureServiceTests
         // Arrange
         var previousSession = StartCampaign(CreateFloor());
 
-        _playerDao
-            .Setup(d => d.GetAllPlayers())
-            .Returns([]);
-
-        _input
-            .Setup(i => i.Selector(
-                It.IsAny<List<Player>>(),
-                It.IsAny<Func<Player, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Player, ConsoleColor>>()))
-            .Returns((Player?)null);
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
 
         // Act
         var result = _service.SetUpAdventure();
@@ -873,21 +865,30 @@ public partial class AdventureServiceTests
         Assert.IsFalse(result);
         Assert.IsNull(GetSession());
 
-        Assert.AreEqual(
-            AdventureStatus.Running,
-            previousSession.Status);
+        Assert.AreEqual(AdventureStatus.Running, previousSession.Status);
 
-        _floorFactory.Verify(
-            f => f.CreateFloor(
-                It.IsAny<int>(),
-                false,
-                It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
-            Times.Never);
+        _output.Verify(o => o.WriteLine(
+            "No saved characters are available. Start a Campaign to create your first character.",
+            ConsoleColor.Yellow), Times.Once);
 
-        Assert.ThrowsException<InvalidOperationException>(() =>
-            _service.Adventure());
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Player, ConsoleColor>?>()), Times.Never);
 
+        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        _floorFactory.Verify(f => f.CreateFloor(
+            It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never);
+
+        Assert.ThrowsException<InvalidOperationException>(() => _service.Adventure());
+
+        _scalingService.Verify(s => s.CreateProfile(previousSession.Player), Times.Once);
         AssertNoProjectedScalingCalls();
+
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
+        _lootService.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -936,7 +937,8 @@ public partial class AdventureServiceTests
         Assert.IsNull(GetSession());
         Assert.IsNotNull(_createdPlayer);
         Assert.IsNull(_createdPlayer.CurrentRoom);
-        _scalingService.Verify(s => s.CreateProfile(It.Is<Player>(p => ReferenceEquals(p, _createdPlayer))), Times.Once());
+        _scalingService.Verify(s => s.CreateProfile(It.Is<Player>(p => ReferenceEquals(p, _createdPlayer))),
+            Times.Once());
         AssertNoProjectedScalingCalls();
         _scalingService.VerifyNoOtherCalls();
         _floorFactory.VerifyNoOtherCalls();
@@ -964,7 +966,9 @@ public partial class AdventureServiceTests
         _scalingService.Verify(s => s.CreateProfile(player), Times.Exactly(2));
         AssertNoProjectedScalingCalls();
         _scalingService.VerifyNoOtherCalls();
-        _floorFactory.Verify(f => f.CreateFloor(It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never());
+        _floorFactory.Verify(
+            f => f.CreateFloor(It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+            Times.Never());
         _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
         _lootService.VerifyNoOtherCalls();
     }
@@ -972,19 +976,39 @@ public partial class AdventureServiceTests
     [TestMethod]
     public void SetUpAdventure_SelectedPlayerNoLongerExists_DoesNotCreateSessionOrRequestMap()
     {
+        // Arrange
         var previous = StartCampaign(CreateFloor());
         var player = previous.Player;
+
         ConfigureAdventurePlayerSelection(player);
+
         _playerDao.Setup(d => d.GetPlayerByIdNoTracking(player.Id)).Returns((Player?)null);
 
-        Assert.IsFalse(_service.SetUpAdventure());
+        // Act
+        var result = _service.SetUpAdventure();
 
+        // Assert
+        Assert.IsFalse(result);
         Assert.IsNull(GetSession());
+
+        _output.Verify(o => o.WriteLine(
+            $"Character [{player.Name}] is no longer available. Select Adventure again to choose another character.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Never);
+
         _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
-        _scalingService.Verify(s => s.CreateProfile(player), Times.Once());
-        _floorFactory.Verify(f => f.CreateFloor(It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never);
-        _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Once());
+
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(player.Id), Times.Once);
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
+
+        _scalingService.Verify(s => s.CreateProfile(player), Times.Once);
         AssertNoProjectedScalingCalls();
+
+        _floorFactory.Verify(f => f.CreateFloor(
+            It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never);
+
+        _lootService.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -1001,5 +1025,317 @@ public partial class AdventureServiceTests
         _floorFactory.Verify(f => f.CreateFloor(1, true, false, _initialProfile), Times.Once());
         _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
         AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void SetUpCampaign_CharacterNameCancelled_DoesNotCreateSessionOrPersistPlayer()
+    {
+        // Arrange
+        _input.Setup(i => i.ReadOptionalString("\nWhat is the name of your character?", null))
+            .Returns((string?)null);
+
+        // Act
+        var result = _service.SetUpCampaign();
+
+        // Assert
+        Assert.IsFalse(result);
+        Assert.IsNull(GetSession());
+        Assert.IsNull(_createdPlayer);
+
+        _output.Verify(o => o.WriteLine(
+            "Character creation cancelled. Returning to the main menu.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Never);
+
+        _input.Verify(i => i.ReadOptionalString("\nWhat is the name of your character?", null), Times.Once);
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Never);
+
+        _input.VerifyNoOtherCalls();
+        _playerDao.VerifyNoOtherCalls();
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpCampaign_ArchetypeSelectionCancelled_DoesNotCreateSessionOrPersistPlayer()
+    {
+        // Arrange
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                "Select the archetype of Test Hero",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((Archetype?)null);
+
+        // Act
+        var result = _service.SetUpCampaign();
+
+        // Assert
+        Assert.IsFalse(result);
+        Assert.IsNull(GetSession());
+        Assert.IsNull(_createdPlayer);
+
+        _output.Verify(o => o.WriteLine(
+            "Character creation cancelled. Returning to the main menu.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Never);
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            "Select the archetype of Test Hero",
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Once);
+
+        _playerDao.VerifyNoOtherCalls();
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpAdventure_CharacterSelectionCancelled_DoesNotLoadPlayerOrRequestMap()
+    {
+        // Arrange
+        var player = new Player
+        {
+            Id = 10,
+            Name = "Existing Hero",
+            ArchetypeId = _archetype.Id,
+            Archetype = _archetype.CreateRuntimeArchetype(1)
+        };
+
+        player.Initialize();
+
+        ConfigureAdventurePlayerSelection(player);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((Player?)null);
+
+        // Act
+        var result = _service.SetUpAdventure();
+
+        // Assert
+        Assert.IsFalse(result);
+        Assert.IsNull(GetSession());
+
+        _output.Verify(o => o.WriteLine(
+            "Character selection cancelled. Returning to the main menu.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Never);
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            "Select a character to play with",
+            It.IsAny<Func<Player, ConsoleColor>?>()), Times.Once);
+
+        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+        _playerDao.VerifyNoOtherCalls();
+
+        _input.VerifyNoOtherCalls();
+        _archetypeDao.VerifyNoOtherCalls();
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpCampaign_CancelledThenRetried_CreatesNewSessionSuccessfully()
+    {
+        // Arrange
+        var floor = CreateFloor();
+        ConfigureCampaignSetup(floor);
+
+        _input.SetupSequence(i => i.ReadOptionalString("\nWhat is the name of your character?", null))
+            .Returns((string?)null)
+            .Returns("Test Hero")
+            .Throws(new InvalidOperationException("Unexpected additional character name input."));
+
+        // Act and Assert: first attempt is cancelled.
+        Assert.IsFalse(_service.SetUpCampaign());
+        Assert.IsNull(GetSession());
+        Assert.IsNull(_createdPlayer);
+
+        _playerDao.VerifyNoOtherCalls();
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+
+        // Act: retry character creation.
+        Assert.IsTrue(_service.SetUpCampaign());
+
+        // Assert
+        var session = GetSession();
+
+        Assert.IsNotNull(session);
+        Assert.IsNotNull(_createdPlayer);
+        Assert.AreSame(_createdPlayer, session.Player);
+        Assert.AreEqual("Test Hero", session.Player.Name);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.IsTrue(session.IsCampaign);
+
+        _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Once);
+        _floorFactory.Verify(f => f.CreateFloor(1, true, false, _initialProfile), Times.Once);
+        _scalingService.Verify(s => s.CreateProfile(session.Player), Times.Once);
+
+        _input.Verify(i => i.ReadOptionalString("\nWhat is the name of your character?", null), Times.Exactly(2));
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpAdventure_NoSavedCharacters_ThenCampaign_CreatesFirstCharacterSuccessfully()
+    {
+        // Arrange
+        _playerDao.Setup(d => d.GetAllPlayers()).Returns([]);
+
+        var floor = CreateFloor();
+        ConfigureCampaignSetup(floor);
+
+        // Act and Assert: Adventure is initially unavailable.
+        Assert.IsFalse(_service.SetUpAdventure());
+        Assert.IsNull(GetSession());
+
+        _output.Verify(o => o.WriteLine(
+            "No saved characters are available. Start a Campaign to create your first character.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+
+        // Act: follow the displayed guidance.
+        Assert.IsTrue(_service.SetUpCampaign());
+
+        // Assert
+        var session = GetSession();
+
+        Assert.IsNotNull(session);
+        Assert.IsNotNull(_createdPlayer);
+        Assert.AreSame(_createdPlayer, session.Player);
+        Assert.IsTrue(session.IsCampaign);
+        Assert.AreEqual(1, session.Player.Level);
+        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
+        _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Once);
+
+        _floorFactory.Verify(f => f.CreateFloor(1, true, false, _initialProfile), Times.Once);
+        _scalingService.Verify(s => s.CreateProfile(session.Player), Times.Once);
+
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpAdventure_UnavailableCharacterThenRetry_LoadsAvailableCharacterSuccessfully()
+    {
+        // Arrange
+        var missingPlayer = new Player
+        {
+            Id = 10,
+            Name = "Unavailable Hero",
+            ArchetypeId = _archetype.Id,
+            Archetype = _archetype.CreateRuntimeArchetype(1)
+        };
+
+        missingPlayer.Initialize();
+
+        var availablePlayer = new Player
+        {
+            Id = 20,
+            Name = "Available Hero",
+            ArchetypeId = _archetype.Id,
+            Archetype = _archetype.CreateRuntimeArchetype(1)
+        };
+
+        availablePlayer.Initialize();
+
+        _playerDao.SetupSequence(d => d.GetAllPlayers())
+            .Returns([missingPlayer, availablePlayer])
+            .Returns([availablePlayer])
+            .Throws(new InvalidOperationException("Unexpected additional player query."));
+
+        _input.SetupSequence(i => i.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns(missingPlayer)
+            .Returns(availablePlayer)
+            .Throws(new InvalidOperationException("Unexpected additional player selection."));
+
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(missingPlayer.Id)).Returns((Player?)null);
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(availablePlayer.Id)).Returns(availablePlayer);
+
+        _input.Setup(i => i.ReadMenuKey(2)).Returns(1);
+
+        var floor = CreateFloor(availablePlayer.Level);
+
+        _floorFactory.Setup(f => f.CreateFloor(
+            availablePlayer.Level, false, false, _initialProfile)).Returns(floor);
+
+        // Act and Assert: first character is unavailable.
+        Assert.IsFalse(_service.SetUpAdventure());
+        Assert.IsNull(GetSession());
+
+        _output.Verify(o => o.WriteLine(
+            $"Character [{missingPlayer.Name}] is no longer available. Select Adventure again to choose another character.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+
+        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        // Act: select the remaining character.
+        Assert.IsTrue(_service.SetUpAdventure());
+
+        // Assert
+        var session = GetSession();
+
+        Assert.IsNotNull(session);
+        Assert.AreSame(availablePlayer, session.Player);
+        Assert.IsFalse(session.IsCampaign);
+        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(missingPlayer.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(availablePlayer.Id), Times.Once);
+
+        _input.Verify(i => i.ReadMenuKey(2), Times.Once);
+
+        _scalingService.Verify(s => s.CreateProfile(availablePlayer), Times.Once);
+        _scalingService.Verify(s => s.CreateProfile(missingPlayer), Times.Never);
+
+        _floorFactory.Verify(f => f.CreateFloor(
+            availablePlayer.Level, false, false, _initialProfile), Times.Once);
+
+        _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Never);
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
     }
 }

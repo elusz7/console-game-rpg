@@ -21,13 +21,13 @@ public class GeneralTests
     private SqliteConnection _connection = null!;
     private GameContext _context = null!;
 
-    private PlayerDao _playerDao;
+    private PlayerDao _playerDao = null!;
 
     [TestInitialize]
     public void Initialize()
     {
         // Create and open an isolated in-memory SQLite database.
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
 
         // Configure the real GameContext to use SQLite.
@@ -1895,6 +1895,9 @@ public class GeneralTests
         var archetype = SeedArchetypeWithSkills();
         var archetypeId = archetype.Id;
 
+        var originalArchetypeCount = _context.Archetypes.Count();
+        var originalSkillCount = _context.Skills.Count();
+
         var expectedSkillNames = archetype.Skills
             .Select(s => s.Name)
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
@@ -1902,30 +1905,22 @@ public class GeneralTests
 
         _context.ChangeTracker.Clear();
 
-        var input = new Mock<IInputManager>();
+        var input = new Mock<IInputManager>(MockBehavior.Strict);
         var output = new Mock<IOutputManager>();
 
-        input.Setup(x => x.ReadString(
-                It.IsAny<string>(),
-                It.IsAny<string[]?>()))
+        input.Setup(x => x.ReadOptionalString("\nWhat is the name of your character?", null))
             .Returns("New Campaign Warrior");
 
         input.Setup(x => x.Selector(
                 It.IsAny<List<Archetype>>(),
                 It.IsAny<Func<Archetype, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Archetype, ConsoleColor>>()))
-            .Returns((
-                    List<Archetype> archetypes,
-                    Func<Archetype, string> _,
-                    string _,
-                    Func<Archetype, ConsoleColor> _) =>
+                "Select the archetype of New Campaign Warrior",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((List<Archetype> archetypes, Func<Archetype, string> _, string _,
+                    Func<Archetype, ConsoleColor>? _) =>
                 archetypes.Single(a => a.Id == archetypeId));
 
-        var helper = new PlayerHelper(
-            input.Object,
-            output.Object,
-            _playerDao,
+        var helper = new PlayerHelper(input.Object, output.Object, _playerDao,
             new ArchetypeDao(_context), NullLogger<PlayerHelper>.Instance);
 
         // Act
@@ -1933,8 +1928,15 @@ public class GeneralTests
 
         // Assert
         Assert.IsNotNull(player);
+        Assert.AreEqual("New Campaign Warrior", player.Name);
         Assert.AreEqual(1, player.Level);
         Assert.AreEqual(archetypeId, player.ArchetypeId);
+
+        Assert.IsTrue(player.Id > 0);
+        Assert.IsTrue(player.Inventory.Id > 0);
+
+        Assert.AreNotSame(archetype, player.Archetype);
+        Assert.AreNotSame(archetype.Skills, player.Archetype.Skills);
 
         CollectionAssert.AreEqual(
             expectedSkillNames,
@@ -1945,6 +1947,8 @@ public class GeneralTests
 
         foreach (var skill in player.Archetype.Skills)
         {
+            Assert.AreEqual(0, skill.Id, "Runtime skills must not receive database identities.");
+
             if (skill is UltimateSkill ultimate)
             {
                 Assert.AreEqual(0, ultimate.ElapsedTime);
@@ -1955,8 +1959,44 @@ public class GeneralTests
                 Assert.IsFalse(skill.IsOnCooldown);
             }
         }
+
+        // Verify initialized runtime state.
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+        Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
+        Assert.AreSame(player, player.Inventory.Player);
+
+        // Verify database persistence.
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Players
+            .AsNoTracking()
+            .Include(p => p.Inventory)
+            .Single(p => p.Id == player.Id);
+
+        Assert.AreEqual(player.Name, persisted.Name);
+        Assert.AreEqual(player.Level, persisted.Level);
+        Assert.AreEqual(player.MaxHealth, persisted.MaxHealth);
+        Assert.AreEqual(archetypeId, persisted.ArchetypeId);
+        Assert.AreEqual(player.Inventory.Id, persisted.Inventory.Id);
+        Assert.AreEqual(player.Id, persisted.Inventory.PlayerId);
+
+        // Character creation must not duplicate shared definitions.
+        Assert.AreEqual(originalArchetypeCount, _context.Archetypes.Count());
+        Assert.AreEqual(originalSkillCount, _context.Skills.Count());
+        Assert.AreEqual(1, _context.Players.Count());
+        Assert.AreEqual(1, _context.Inventories.Count());
+
+        input.Verify(x => x.ReadOptionalString("\nWhat is the name of your character?", null), Times.Once);
+
+        input.Verify(x => x.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            "Select the archetype of New Campaign Warrior",
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Once);
+
+        input.VerifyNoOtherCalls();
     }
-    
+
     [DataTestMethod]
     [DataRow(false)]
     [DataRow(true)]

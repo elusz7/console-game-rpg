@@ -27,14 +27,19 @@ public class PlayerHelperAdditionalTests
         _output = new Mock<IOutputManager>();
         _players = new Mock<IPlayerDao>();
         _archetypes = new Mock<IArchetypeDao>();
-        _sut = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object, NullLogger<PlayerHelper>.Instance);
+        _sut = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object,
+            NullLogger<PlayerHelper>.Instance);
     }
 
     private static Archetype NewArchetype()
     {
         var archetype = CreateArchetype("Test Martial", ArchetypeType.Martial, 30);
+
+        archetype.Id = 7;
+
         // Percentage-based resistance boosts need a positive underlying stat.
-        archetype.ResistanceBonus = 10m;
+        archetype.ResistanceBonus = 10M;
+
         return archetype;
     }
 
@@ -88,7 +93,7 @@ public class PlayerHelperAdditionalTests
         var archetype = NewArchetype();
         archetype.Id = 7;
 
-        _input.Setup(x => x.ReadString(
+        _input.Setup(x => x.ReadOptionalString(
                 It.IsAny<string>(),
                 It.IsAny<string[]?>()))
             .Returns("New Hero");
@@ -157,17 +162,33 @@ public class PlayerHelperAdditionalTests
     [TestMethod]
     public void InitializePlayer_Campaign_ArchetypeCancelled_DoesNotPersist()
     {
+        // Arrange
         var archetype = NewArchetype();
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))
+
+        _input.Setup(x => x.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>()))
             .Returns("Uncreated Hero");
+
         _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
+
         SelectArchetype(null);
 
+        // Act
         var result = _sut.InitializePlayer(campaign: true);
 
+        // Assert
         Assert.IsNull(result);
-        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Never);
-        _players.Verify(x => x.SavePlayerState(It.IsAny<Player>()), Times.Never);
+
+        VerifyMessage("Character creation cancelled. Returning to the main menu.");
+
+        _archetypes.Verify(x => x.GetAllArchetypes(), Times.Once);
+
+        _input.Verify(x => x.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            "Select the archetype of Uncreated Hero",
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Once);
+
+        _players.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -252,29 +273,65 @@ public class PlayerHelperAdditionalTests
     [TestMethod]
     public void InitializePlayer_Adventure_SelectionCancelled_DoesNotLoadPlayer()
     {
+        // Arrange
         var listed = NewInitializedPlayer();
+
         _players.Setup(x => x.GetAllPlayers()).Returns([listed]);
+
         SelectPlayer(null);
 
+        // Act
         var result = _sut.InitializePlayer(campaign: false);
 
+        // Assert
         Assert.IsNull(result);
+
+        VerifyMessage("Character selection cancelled. Returning to the main menu.");
+
         _players.Verify(x => x.GetAllPlayers(), Times.Once);
+
+        _input.Verify(x => x.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            "Select a character to play with",
+            It.IsAny<Func<Player, ConsoleColor>?>()), Times.Once);
+
         _players.Verify(x => x.GetPlayerByIdNoTracking(It.IsAny<int>()), Times.Never);
-        _players.Verify(x => x.SavePlayerState(It.IsAny<Player>()), Times.Never);
+
+        _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
     }
 
     [TestMethod]
     public void InitializePlayer_Adventure_PlayerMissingAfterSelection_ReturnsNull()
     {
+        // Arrange
         var selected = NewInitializedPlayer();
+
+        var originalHealth = selected.CurrentHealth;
+        var originalLevel = selected.Level;
+        var originalResource = selected.Archetype.CurrentResource;
+
         ArrangeExistingCharacter(selected, loaded: null);
 
+        // Act
         var result = _sut.InitializePlayer(campaign: false);
 
+        // Assert
         Assert.IsNull(result);
+
+        VerifyMessage(
+            $"Character [{selected.Name}] is no longer available. Select Adventure again to choose another character.");
+
+        Assert.AreEqual(originalHealth, selected.CurrentHealth);
+        Assert.AreEqual(originalLevel, selected.Level);
+        Assert.AreEqual(originalResource, selected.Archetype.CurrentResource);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
         _players.Verify(x => x.GetPlayerByIdNoTracking(selected.Id), Times.Once);
-        _players.Verify(x => x.SavePlayerState(It.IsAny<Player>()), Times.Never);
+
+        _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -282,7 +339,7 @@ public class PlayerHelperAdditionalTests
     {
         var archetype = NewArchetype();
         archetype.Id = 7;
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))
+        _input.Setup(x => x.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>()))
             .Returns("New Hero");
         _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
         SelectArchetype(archetype);
@@ -318,7 +375,7 @@ public class PlayerHelperAdditionalTests
         var archetype = NewArchetype();
         archetype.Id = 7;
 
-        _input.Setup(x => x.ReadString(
+        _input.Setup(x => x.ReadOptionalString(
                 It.IsAny<string>(),
                 It.IsAny<string[]?>()))
             .Returns("New Hero");
@@ -358,7 +415,7 @@ public class PlayerHelperAdditionalTests
         var archetype = NewArchetype();
         archetype.Id = 7;
 
-        _input.Setup(x => x.ReadString(
+        _input.Setup(x => x.ReadOptionalString(
                 It.IsAny<string>(),
                 It.IsAny<string[]?>()))
             .Returns("New Hero");
@@ -511,7 +568,7 @@ public class PlayerHelperAdditionalTests
             x => x.SavePlayerState(It.IsAny<Player>()),
             Times.Never);
     }
-    
+
     private (Archetype Definition, Player First, Player Second)
         CreateCharactersWithSharedSkillDefinition(TestSkillType skillType)
     {
@@ -521,7 +578,7 @@ public class PlayerHelperAdditionalTests
         archetype.Skills.Add(
             CreateSkill("Shared Test Skill", skillType));
 
-        _input.Setup(x => x.ReadString(
+        _input.Setup(x => x.ReadOptionalString(
                 It.IsAny<string>(),
                 It.IsAny<string[]?>()))
             .Returns("Test Hero");
@@ -548,7 +605,7 @@ public class PlayerHelperAdditionalTests
 
         return (archetype, first, second);
     }
-    
+
     [DataTestMethod]
     [DataRow(TestSkillType.Martial)]
     [DataRow(TestSkillType.Magical)]
@@ -600,7 +657,7 @@ public class PlayerHelperAdditionalTests
             originalSkill.SkillCategory,
             firstSkill.SkillCategory);
     }
-    
+
     [DataTestMethod]
     [DataRow(TestSkillType.Martial)]
     [DataRow(TestSkillType.Magical)]
@@ -646,7 +703,7 @@ public class PlayerHelperAdditionalTests
             originalDefinitionElapsedTime,
             originalSkill.ElapsedTime);
     }
-    
+
     [DataTestMethod]
     [DataRow(TestSkillType.Martial)]
     [DataRow(TestSkillType.Magical)]
@@ -751,7 +808,7 @@ public class PlayerHelperAdditionalTests
             definitionResource,
             definition.CurrentResource);
     }
-    
+
     [DataTestMethod]
     [DataRow(TestSkillType.Martial)]
     [DataRow(TestSkillType.Magical)]
@@ -811,25 +868,45 @@ public class PlayerHelperAdditionalTests
     [TestMethod]
     public void InitializePlayer_Campaign_NoArchetypes_ReturnsNullWithoutPersistence()
     {
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
+        // Arrange
         _archetypes.Setup(x => x.GetAllArchetypes()).Returns([]);
-        SelectArchetype(null);
 
-        Assert.IsNull(_sut.InitializePlayer(true));
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        VerifyMessage(
+            "No archetypes are available. Character creation is currently unavailable.");
 
         _archetypes.Verify(x => x.GetAllArchetypes(), Times.Once);
+
+        // Character creation is impossible, so no input should be requested.
+        _input.VerifyNoOtherCalls();
         _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
     }
 
     [TestMethod]
     public void InitializePlayer_Adventure_NoCharacters_ReturnsNullWithoutLoading()
     {
+        // Arrange
         _players.Setup(x => x.GetAllPlayers()).Returns([]);
-        SelectPlayer(null);
 
-        Assert.IsNull(_sut.InitializePlayer(false));
+        // Act
+        var result = _sut.InitializePlayer(false);
+
+        // Assert
+        Assert.IsNull(result);
+
+        VerifyMessage(
+            "No saved characters are available. Start a Campaign to create your first character.");
 
         _players.Verify(x => x.GetAllPlayers(), Times.Once);
+
+        // An empty selector must never be displayed.
+        _input.VerifyNoOtherCalls();
         _players.VerifyNoOtherCalls();
         _archetypes.VerifyNoOtherCalls();
     }
@@ -839,7 +916,7 @@ public class PlayerHelperAdditionalTests
     {
         var definition = NewArchetype();
         definition.HealthBase = 1;
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
+        _input.Setup(x => x.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
         _archetypes.Setup(x => x.GetAllArchetypes()).Returns([definition]);
         SelectArchetype(definition);
 
@@ -941,15 +1018,601 @@ public class PlayerHelperAdditionalTests
     public void InitializePlayer_Campaign_NonpositivePersistenceIds_RejectsCreation(int playerId, int inventoryId)
     {
         var definition = NewArchetype();
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
+        _input.Setup(x => x.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
         _archetypes.Setup(x => x.GetAllArchetypes()).Returns([definition]);
         SelectArchetype(definition);
-        _players.Setup(x => x.AddPlayer(It.IsAny<Player>())).Callback<Player>(p => { p.Id = playerId; p.Inventory.Id = inventoryId; });
+        _players.Setup(x => x.AddPlayer(It.IsAny<Player>())).Callback<Player>(p =>
+        {
+            p.Id = playerId;
+            p.Inventory.Id = inventoryId;
+        });
 
         var ex = Assert.ThrowsException<InvalidOperationException>(() => _sut.InitializePlayer(true));
 
         StringAssert.Contains(ex.Message, "Failed to persist the new campaign player and inventory.");
         _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Once);
         _players.VerifyNoOtherCalls();
+    }
+
+    #region Character Name Validation
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_NameCancelled_DoesNotSelectArchetypeOrPersist()
+    {
+        // Arrange
+        var archetype = NewArchetype();
+
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns((string?)null);
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        VerifyMessage("Character creation cancelled. Returning to the main menu.");
+
+        _archetypes.Verify(x => x.GetAllArchetypes(), Times.Once);
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Once);
+
+        VerifyNoArchetypeSelection();
+
+        _input.VerifyNoOtherCalls();
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow(" ")]
+    [DataRow("   ")]
+    [DataRow("\t")]
+    [DataRow("\r\n")]
+    public void InitializePlayer_Campaign_WhitespaceName_Retries(string invalidName)
+    {
+        // Arrange
+        ArrangeCampaignCreation();
+
+        _input.SetupSequence(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns(invalidName)
+            .Returns("Valid Hero")
+            .Throws(new ApplicationException("Unexpected additional character name input."));
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual("Valid Hero", result.Name);
+
+        VerifyMessage("Character name cannot be empty.");
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(2));
+
+        _players.Verify(x => x.AddPlayer(result), Times.Once);
+        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Once);
+    }
+
+    [TestMethod]
+    [DataRow(" Hero ", "Hero")]
+    [DataRow("   New Hero   ", "New Hero")]
+    [DataRow("\tHero\t", "Hero")]
+    [DataRow("Hero of the North", "Hero of the North")]
+    public void InitializePlayer_Campaign_ValidName_IsTrimmed(string input, string expectedName)
+    {
+        // Arrange
+        ArrangeCampaignCreation();
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns(input);
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(expectedName, result.Name);
+
+        _input.Verify(x => x.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            $"Select the archetype of {expectedName}",
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Once);
+
+        _players.Verify(x => x.AddPlayer(
+            It.Is<Player>(p => p.Name == expectedName)), Times.Once);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_MultipleInvalidNames_RetriesUntilValid()
+    {
+        // Arrange
+        ArrangeCampaignCreation();
+
+        _input.SetupSequence(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("")
+            .Returns("  ")
+            .Returns("\t")
+            .Returns("  Valid Hero  ")
+            .Throws(new ApplicationException("Unexpected additional character name input."));
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual("Valid Hero", result.Name);
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(4));
+
+        _output.Verify(o => o.WriteLine(
+            "Character name cannot be empty.",
+            ConsoleColor.Yellow), Times.Exactly(3));
+
+        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Once);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_InvalidNameThenCancelled_DoesNotPersist()
+    {
+        // Arrange
+        var archetype = NewArchetype();
+
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
+
+        _input.SetupSequence(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("   ")
+            .Returns((string?)null)
+            .Throws(new ApplicationException("Unexpected additional character name input."));
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        VerifyMessage("Character name cannot be empty.");
+        VerifyMessage("Character creation cancelled. Returning to the main menu.");
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(2));
+
+        VerifyNoArchetypeSelection();
+
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_UsesOptionalNameInputInsteadOfLegacyInput()
+    {
+        // Arrange
+        ArrangeCampaignCreation();
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("New Hero");
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual("New Hero", result.Name);
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Once);
+
+        _input.Verify(x => x.ReadString(
+            It.IsAny<string>(),
+            It.IsAny<string[]?>()), Times.Never);
+
+        _players.Verify(x => x.AddPlayer(result), Times.Once);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_ChecksArchetypeAvailabilityBeforeRequestingName()
+    {
+        // Arrange
+        var archetype = NewArchetype();
+        var operations = new List<string>();
+
+        ArrangeCampaignCreation(archetype);
+
+        _archetypes.Setup(x => x.GetAllArchetypes())
+            .Returns(() =>
+            {
+                operations.Add("GetArchetypes");
+                return new List<Archetype> { archetype };
+            });
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns(() =>
+            {
+                operations.Add("ReadName");
+                return "New Hero";
+            });
+
+        _input.Setup(x => x.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns(() =>
+            {
+                operations.Add("SelectArchetype");
+                return archetype;
+            });
+
+        _players.Setup(x => x.AddPlayer(It.IsAny<Player>()))
+            .Callback<Player>(player =>
+            {
+                operations.Add("PersistPlayer");
+
+                player.Id = 21;
+                player.Inventory.Id = 34;
+            });
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "GetArchetypes",
+                "ReadName",
+                "SelectArchetype",
+                "PersistPlayer"
+            },
+            operations.ToArray());
+    }
+
+    #endregion
+
+    #region Character Selection and Recovery
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_NoCharactersThenAvailable_CanLoadCharacter()
+    {
+        // Arrange
+        var selected = NewInitializedPlayer();
+        var loaded = NewInitializedPlayer(selected.Id);
+
+        loaded.CurrentHealth = 2;
+        loaded.Archetype.UseResource(5);
+
+        _players.SetupSequence(x => x.GetAllPlayers())
+            .Returns([])
+            .Returns([selected]);
+
+        SelectPlayer(selected);
+
+        _players.Setup(x => x.GetPlayerByIdNoTracking(selected.Id))
+            .Returns(loaded);
+
+        // Act - first attempt
+        var unavailable = _sut.InitializePlayer(false);
+
+        // Assert first attempt
+        Assert.IsNull(unavailable);
+
+        _input.VerifyNoOtherCalls();
+
+        _players.Verify(x => x.GetPlayerByIdNoTracking(It.IsAny<int>()), Times.Never);
+
+        VerifyMessage(
+            "No saved characters are available. Start a Campaign to create your first character.");
+
+        // Act - second attempt
+        var result = _sut.InitializePlayer(false);
+
+        // Assert successful recovery
+        Assert.AreSame(loaded, result);
+
+        Assert.AreEqual(loaded.MaxHealth, loaded.CurrentHealth);
+        Assert.AreEqual(loaded.Archetype.MaxResource, loaded.Archetype.CurrentResource);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Exactly(2));
+        _players.Verify(x => x.GetPlayerByIdNoTracking(selected.Id), Times.Once);
+
+        _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_SelectionCancelledThenRetried_LoadsSelectedCharacter()
+    {
+        // Arrange
+        var selected = NewInitializedPlayer();
+        var loaded = NewInitializedPlayer(selected.Id);
+
+        _players.Setup(x => x.GetAllPlayers()).Returns([selected]);
+
+        _input.SetupSequence(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((Player?)null)
+            .Returns(selected);
+
+        _players.Setup(x => x.GetPlayerByIdNoTracking(selected.Id))
+            .Returns(loaded);
+
+        // Act - first selection is cancelled
+        var cancelled = _sut.InitializePlayer(false);
+
+        Assert.IsNull(cancelled);
+
+        _players.Verify(x => x.GetPlayerByIdNoTracking(It.IsAny<int>()), Times.Never);
+
+        // Act - retry selection
+        var result = _sut.InitializePlayer(false);
+
+        // Assert
+        Assert.AreSame(loaded, result);
+
+        VerifyMessage("Character selection cancelled. Returning to the main menu.");
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Exactly(2));
+        _players.Verify(x => x.GetPlayerByIdNoTracking(selected.Id), Times.Once);
+
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_MissingCharacterThenRetried_UsesCurrentSelection()
+    {
+        // Arrange
+        var missing = NewInitializedPlayer(21);
+        missing.Name = "Missing Hero";
+
+        var replacement = NewInitializedPlayer(22);
+        replacement.Name = "Available Hero";
+
+        var loaded = NewInitializedPlayer(replacement.Id);
+        loaded.Name = replacement.Name;
+
+        _players.SetupSequence(x => x.GetAllPlayers())
+            .Returns([missing, replacement])
+            .Returns([replacement]);
+
+        _input.SetupSequence(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns(missing)
+            .Returns(replacement);
+
+        _players.Setup(x => x.GetPlayerByIdNoTracking(missing.Id))
+            .Returns((Player?)null);
+
+        _players.Setup(x => x.GetPlayerByIdNoTracking(replacement.Id))
+            .Returns(loaded);
+
+        // Act - stale selection
+        var unavailable = _sut.InitializePlayer(false);
+
+        Assert.IsNull(unavailable);
+
+        // Act - subsequent selection
+        var result = _sut.InitializePlayer(false);
+
+        // Assert
+        Assert.AreSame(loaded, result);
+        Assert.AreEqual(22, result!.Id);
+        Assert.AreEqual("Available Hero", result.Name);
+
+        VerifyMessage(
+            "Character [Missing Hero] is no longer available. Select Adventure again to choose another character.");
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Exactly(2));
+
+        _players.Verify(x => x.GetPlayerByIdNoTracking(missing.Id), Times.Once);
+        _players.Verify(x => x.GetPlayerByIdNoTracking(replacement.Id), Times.Once);
+
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_MultipleCharacters_LoadsOnlySelectedCharacter()
+    {
+        // Arrange
+        var first = NewInitializedPlayer(21);
+        first.Name = "First Hero";
+
+        var second = NewInitializedPlayer(22);
+        second.Name = "Second Hero";
+
+        var loaded = NewInitializedPlayer(second.Id);
+        loaded.Name = second.Name;
+
+        _players.Setup(x => x.GetAllPlayers()).Returns([first, second]);
+
+        SelectPlayer(second);
+
+        _players.Setup(x => x.GetPlayerByIdNoTracking(second.Id))
+            .Returns(loaded);
+
+        // Act
+        var result = _sut.InitializePlayer(false);
+
+        // Assert
+        Assert.AreSame(loaded, result);
+        Assert.AreEqual(second.Id, result!.Id);
+        Assert.AreEqual(second.Name, result.Name);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
+
+        _players.Verify(x => x.GetPlayerByIdNoTracking(first.Id), Times.Never);
+        _players.Verify(x => x.GetPlayerByIdNoTracking(second.Id), Times.Once);
+
+        _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_DoesNotRequestCampaignNameOrArchetype()
+    {
+        // Arrange
+        var selected = NewInitializedPlayer();
+        var loaded = NewInitializedPlayer(selected.Id);
+
+        ArrangeExistingCharacter(selected, loaded);
+
+        // Act
+        var result = _sut.InitializePlayer(false);
+
+        // Assert
+        Assert.AreSame(loaded, result);
+
+        _input.Verify(x => x.ReadOptionalString(
+            It.IsAny<string>(),
+            It.IsAny<string[]?>()), Times.Never);
+
+        _input.Verify(x => x.ReadString(
+            It.IsAny<string>(),
+            It.IsAny<string[]?>()), Times.Never);
+
+        VerifyNoArchetypeSelection();
+
+        _archetypes.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_DoesNotQueryExistingCharacters()
+    {
+        // Arrange
+        ArrangeCampaignCreation();
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("New Campaign Hero");
+
+        // Act
+        var result = _sut.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Never);
+
+        _players.Verify(x => x.GetPlayerByIdNoTracking(It.IsAny<int>()), Times.Never);
+
+        _input.Verify(x => x.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Player, ConsoleColor>?>()), Times.Never);
+
+        _players.Verify(x => x.AddPlayer(result), Times.Once);
+    }
+
+    #endregion
+
+    #region Initialization Failure Handling
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_ArchetypeQueryFails_DoesNotPromptOrPersist()
+    {
+        // Arrange
+        var expected = new InvalidOperationException("Archetype query failed.");
+
+        _archetypes.Setup(x => x.GetAllArchetypes())
+            .Throws(expected);
+
+        // Act
+        var actual = Assert.ThrowsException<InvalidOperationException>(() => _sut.InitializePlayer(true));
+
+        // Assert
+        Assert.AreSame(expected, actual);
+
+        _archetypes.Verify(x => x.GetAllArchetypes(), Times.Once);
+
+        _input.VerifyNoOtherCalls();
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_NameInputFails_DoesNotSelectArchetypeOrPersist()
+    {
+        // Arrange
+        var archetype = NewArchetype();
+        var expected = new ApplicationException("Character input failed.");
+
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Throws(expected);
+
+        // Act
+        var actual = Assert.ThrowsException<ApplicationException>(() => _sut.InitializePlayer(true));
+
+        // Assert
+        Assert.AreSame(expected, actual);
+
+        VerifyNoArchetypeSelection();
+
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_CharacterQueryFails_DoesNotPromptOrLoad()
+    {
+        // Arrange
+        var expected = new InvalidOperationException("Character query failed.");
+
+        _players.Setup(x => x.GetAllPlayers()).Throws(expected);
+
+        // Act
+        var actual = Assert.ThrowsException<InvalidOperationException>(() => _sut.InitializePlayer(false));
+
+        // Assert
+        Assert.AreSame(expected, actual);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
+
+        _players.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
+    }
+
+    #endregion
+
+    private const string CharacterNamePrompt = "\nWhat is the name of your character?";
+
+    private void ArrangeCampaignCreation(Archetype? definition = null)
+    {
+        var archetype = definition ?? NewArchetype();
+
+        archetype.Id = 7;
+
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([archetype]);
+
+        SelectArchetype(archetype);
+
+        _players.Setup(x => x.AddPlayer(It.IsAny<Player>()))
+            .Callback<Player>(player =>
+            {
+                player.Id = 21;
+                player.Inventory.Id = 34;
+            });
+    }
+
+    private void VerifyMessage(string message)
+    {
+        _output.Verify(o => o.WriteLine(
+            message, ConsoleColor.Yellow), Times.Once);
+    }
+
+    private void VerifyNoArchetypeSelection()
+    {
+        _input.Verify(x => x.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Never);
     }
 }

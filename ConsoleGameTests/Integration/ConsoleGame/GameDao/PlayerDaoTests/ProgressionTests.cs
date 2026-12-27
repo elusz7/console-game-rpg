@@ -24,7 +24,7 @@ public class PlayerProgressionTests
     [TestInitialize]
     public void Initialize()
     {
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
 
         var options = new DbContextOptionsBuilder<GameContext>()
@@ -82,7 +82,7 @@ public class PlayerProgressionTests
         _context.ChangeTracker.Clear();
         return Reload(player.Id);
     }
-    
+
     private Player ReloadRuntimePlayer(int playerId)
     {
         _context.ChangeTracker.Clear();
@@ -261,81 +261,83 @@ public class PlayerProgressionTests
         return archetype;
     }
 
-    private Player CreateCharacterUsingArchetype(
-        string name,
-        int archetypeId)
+    private Player CreateCharacterUsingArchetype(string name, int archetypeId)
     {
-        var input = new Mock<IInputManager>();
+        var input = new Mock<IInputManager>(MockBehavior.Strict);
         var output = new Mock<IOutputManager>();
-
         var archetypeDao = new ArchetypeDao(_context);
 
-        input
-            .Setup(i => i.ReadString(
-                It.IsAny<string>(),
-                It.IsAny<string[]?>()))
+        input.Setup(i => i.ReadOptionalString("\nWhat is the name of your character?", null))
             .Returns(name);
 
-        input
-            .Setup(i => i.Selector(
+        input.Setup(i => i.Selector(
                 It.IsAny<List<Archetype>>(),
                 It.IsAny<Func<Archetype, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Archetype, ConsoleColor>>()))
-            .Returns((
-                List<Archetype> archetypes,
-                Func<Archetype, string> _,
-                string _,
-                Func<Archetype, ConsoleColor> _) =>
-            {
-                return archetypes.Single(archetype => archetype.Id == archetypeId);
-            });
+                $"Select the archetype of {name}",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((List<Archetype> archetypes, Func<Archetype, string> _, string _,
+                    Func<Archetype, ConsoleColor>? _) =>
+                archetypes.Single(archetype => archetype.Id == archetypeId));
 
-        var helper = new PlayerHelper(
-            input.Object,
-            output.Object,
-            _playerDao,
+        var helper = new PlayerHelper(input.Object, output.Object, _playerDao,
             archetypeDao, NullLogger<PlayerHelper>.Instance);
 
         var player = helper.InitializePlayer(true)
-                     ?? throw new AssertFailedException(
-                         "Campaign character creation failed.");
+                     ?? throw new AssertFailedException("Campaign character creation failed.");
 
         Assert.IsTrue(player.Id > 0);
         Assert.IsTrue(player.Inventory.Id > 0);
+        Assert.AreEqual(name, player.Name);
+        Assert.AreEqual(archetypeId, player.ArchetypeId);
+        Assert.AreEqual(1, player.Level);
+        Assert.AreSame(player, player.Inventory.Player);
+
+        input.Verify(i => i.ReadOptionalString("\nWhat is the name of your character?", null), Times.Once);
+
+        input.Verify(i => i.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            $"Select the archetype of {name}",
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Once);
+
+        input.VerifyNoOtherCalls();
 
         return player;
     }
 
     private Player LoadAdventureCharacter(int playerId)
     {
-        var input = new Mock<IInputManager>();
+        var input = new Mock<IInputManager>(MockBehavior.Strict);
         var output = new Mock<IOutputManager>();
 
-        input
-            .Setup(i => i.Selector(
+        input.Setup(i => i.Selector(
                 It.IsAny<List<Player>>(),
                 It.IsAny<Func<Player, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Player, ConsoleColor>>()))
-            .Returns((
-                List<Player> players,
-                Func<Player, string> _,
-                string _,
-                Func<Player, ConsoleColor> _) =>
-            {
-                return players.Single(player => player.Id == playerId);
-            });
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((List<Player> players, Func<Player, string> _, string _, Func<Player, ConsoleColor>? _) =>
+                players.Single(player => player.Id == playerId));
 
-        var helper = new PlayerHelper(
-            input.Object,
-            output.Object,
-            _playerDao,
+        var helper = new PlayerHelper(input.Object, output.Object, _playerDao,
             new ArchetypeDao(_context), NullLogger<PlayerHelper>.Instance);
 
-        return helper.InitializePlayer(false)
-               ?? throw new AssertFailedException(
-                   "Adventure character initialization failed.");
+        var player = helper.InitializePlayer(false)
+                     ?? throw new AssertFailedException("Adventure character initialization failed.");
+
+        Assert.AreEqual(playerId, player.Id);
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+        Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
+        Assert.AreSame(player, player.Inventory.Player);
+
+        input.Verify(i => i.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            "Select a character to play with",
+            It.IsAny<Func<Player, ConsoleColor>?>()), Times.Once);
+
+        input.VerifyNoOtherCalls();
+
+        return player;
     }
 
     private static decimal[] CaptureProgressionStats(
@@ -363,6 +365,7 @@ public class PlayerProgressionTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void SavePlayerState_LevelUp_DoesNotModifyCoreArchetype(
         ArchetypeType archetypeType)
     {
@@ -405,6 +408,7 @@ public class PlayerProgressionTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void SavePlayerState_LevelUp_DoesNotModifyOtherSavedCharacter(
         ArchetypeType archetypeType)
     {
@@ -471,6 +475,7 @@ public class PlayerProgressionTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void AddPlayer_AfterExperiencedCharacterSaved_UsesOriginalBaseStats(
         ArchetypeType archetypeType)
     {
@@ -529,6 +534,7 @@ public class PlayerProgressionTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void SavePlayerState_DetachedPlayerLevelUp_PreservesProgressionAfterReload(
         ArchetypeType archetypeType)
     {
@@ -596,6 +602,7 @@ public class PlayerProgressionTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void InitializePlayer_RepeatedAdventureLoads_DoNotDuplicateLevelBonuses(
         ArchetypeType archetypeType)
     {
@@ -666,6 +673,7 @@ public class PlayerProgressionTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void InitializePlayer_TemporaryAdventureProgression_DoesNotModifySavedCharacter(
         ArchetypeType archetypeType)
     {
@@ -752,6 +760,7 @@ public class PlayerProgressionTests
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial)]
     [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
     public void InitializePlayer_UnsavedCampaignProgression_DoesNotLeakThroughUnrelatedSave(
         ArchetypeType archetypeType)
     {

@@ -98,7 +98,6 @@ public class AdventureService(
         if (player == null)
         {
             _logger.LogDebug("Game session initialization stopped because no player was selected or available. Campaign mode: {IsCampaign}", isCampaign);
-            _outputManager.WriteLine("No player selected.", ConsoleColor.Red);
             return false;
         }
 

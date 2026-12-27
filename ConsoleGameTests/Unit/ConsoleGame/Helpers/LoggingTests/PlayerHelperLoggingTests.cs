@@ -33,6 +33,9 @@ public class PlayerHelperLoggingTests
     private const string Persisting = "Persisting new campaign player {PlayerName}. Archetype ID: {ArchetypeId}";
     private const string PersistenceError = "Persistence validation failed for new campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}";
     private const string Created = "Created campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}";
+    private const string CharacterNamePrompt = "\nWhat is the name of your character?";
+    private const string NoArchetypes = "Character creation unavailable because no archetypes exist.";
+    private const string NameCancelled = "Character name entry cancelled during campaign character creation.";
     private const string Characters = "Retrieved available characters for player selection. Available characters: {CharacterCount}";
     private const string NoCharacters = "No existing characters are available for selection.";
     private const string CharacterCancelled = "Existing character selection cancelled or unavailable.";
@@ -52,11 +55,17 @@ public class PlayerHelperLoggingTests
     public void Setup()
     {
         _helper = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object, _logger.Object);
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Hero");
-        _archetypes.Setup(x => x.GetAllArchetypes()).Returns(new List<Archetype>());
-        _players.Setup(x => x.GetAllPlayers()).Returns(new List<Player>());
-        _input.Setup(x => x.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(), It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>())).Returns((Archetype?)null);
-        _input.Setup(x => x.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns((Player?)null);
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null)).Returns("Hero");
+
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([]);
+        _players.Setup(x => x.GetAllPlayers()).Returns([]);
+
+        _input.Setup(x => x.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(),
+            It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>())).Returns((Archetype?)null);
+
+        _input.Setup(x => x.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(),
+            It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns((Player?)null);
     }
 
     private sealed record LogEntry(LogLevel Level, Dictionary<string, object?> Properties)
@@ -209,7 +218,10 @@ public class PlayerHelperLoggingTests
     [TestMethod]
     public void InitializePlayer_CharacterNameEntered_LogsName()
     {
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([NewArchetype()]);
+
         Assert.IsNull(_helper.InitializePlayer(true));
+
         Check(NameEntered, Trace, ("PlayerName", "Hero"));
     }
 
@@ -225,7 +237,21 @@ public class PlayerHelperLoggingTests
     public void InitializePlayer_EmptyArchetypes_LogsZeroArchetypes()
     {
         Assert.IsNull(_helper.InitializePlayer(true));
+
         Check(ArchetypeCount, Trace, ("ArchetypeCount", 0));
+        Check(NoArchetypes, Warning);
+
+        Absent(NameEntered);
+        Absent(NameCancelled);
+        Absent(ArchetypeCancelled);
+        Absent(ArchetypeSelected);
+        Absent(Persisting);
+        Absent(Created);
+
+        Order(Request, CreationStart, ArchetypeCount, NoArchetypes);
+
+        _input.VerifyNoOtherCalls();
+        _players.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -313,7 +339,8 @@ public class PlayerHelperLoggingTests
         Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true)));
         Absent(Created);
         Absent(PersistenceError); // The DAO threw before ID validation.
-        Order(Request, CreationStart, NameEntered, ArchetypeCount, ArchetypeSelected, RuntimeArchetype, NewInitialized, Persisting);
+        Order(Request, CreationStart, ArchetypeCount, NameEntered, ArchetypeSelected,
+            RuntimeArchetype, NewInitialized, Persisting);
     }
 
     [TestMethod]
@@ -328,9 +355,22 @@ public class PlayerHelperLoggingTests
     public void InitializePlayer_NoCharacters_LogsUnavailableCharacters()
     {
         Assert.IsNull(_helper.InitializePlayer(false));
+
         Check(Characters, Trace, ("CharacterCount", 0));
         Check(NoCharacters, Debug);
-        Order(Request, Characters, NoCharacters, CharacterCancelled);
+
+        Absent(CharacterCancelled);
+        Absent(Selected);
+        Absent(NotFound);
+        Absent(RuntimeStart);
+        Absent(Loaded);
+
+        Order(Request, Characters, NoCharacters);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
+        _players.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -518,7 +558,8 @@ public class PlayerHelperLoggingTests
     {
         ArrangeCreation();
         Create();
-        Order(Request, CreationStart, NameEntered, ArchetypeCount, ArchetypeSelected, RuntimeArchetype, NewInitialized, Persisting, Created);
+        Order(Request, CreationStart, ArchetypeCount, NameEntered, ArchetypeSelected,
+            RuntimeArchetype, NewInitialized, Persisting, Created);
     }
 
     [TestMethod]
@@ -532,10 +573,24 @@ public class PlayerHelperLoggingTests
     [TestMethod]
     public void InitializePlayer_ArchetypeSelectionCancelled_DoesNotLogCreationSuccess()
     {
+        _archetypes.Setup(x => x.GetAllArchetypes()).Returns([NewArchetype()]);
+
         Assert.IsNull(_helper.InitializePlayer(true));
+
+        Check(ArchetypeCancelled, Debug, ("PlayerName", "Hero"));
+
+        Absent(NoArchetypes);
+        Absent(NameCancelled);
+        Absent(ArchetypeSelected);
+        Absent(RuntimeArchetype);
+        Absent(NewInitialized);
         Absent(Persisting);
+        Absent(PersistenceError);
         Absent(Created);
-        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Never);
+
+        Order(Request, CreationStart, ArchetypeCount, NameEntered, ArchetypeCancelled);
+
+        _players.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -558,7 +613,7 @@ public class PlayerHelperLoggingTests
         Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true));
 
         Check(RuntimeArchetype, Trace, ("PlayerName", "Hero"), ("ArchetypeId", 3), ("SkillCount", 2));
-        Order(Request, CreationStart, NameEntered, ArchetypeCount, ArchetypeSelected, RuntimeArchetype);
+        Order(Request, CreationStart, ArchetypeCount, NameEntered, ArchetypeSelected, RuntimeArchetype);
         _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Never);
     }
 
@@ -566,12 +621,20 @@ public class PlayerHelperLoggingTests
     public void InitializePlayer_Campaign_ArchetypeDaoThrows_LogsOnlyPrecedingEvents()
     {
         var failure = new InvalidOperationException("Archetype query failed");
+
         _archetypes.Setup(x => x.GetAllArchetypes()).Throws(failure);
 
         Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true)));
 
-        Order(Request, CreationStart, NameEntered);
-        _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Never);
+        Order(Request, CreationStart);
+
+        Absent(ArchetypeCount);
+        Absent(NameEntered);
+        Absent(NoArchetypes);
+        Absent(Created);
+
+        _input.VerifyNoOtherCalls();
+        _players.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -663,6 +726,200 @@ public class PlayerHelperLoggingTests
         Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true));
 
         Check(PersistenceError, Error, ("PlayerName", "Hero"), ("PlayerId", playerId), ("InventoryId", inventoryId));
-        Order(Request, CreationStart, NameEntered, ArchetypeCount, ArchetypeSelected, RuntimeArchetype, NewInitialized, Persisting, PersistenceError);
+        Order(Request, CreationStart, ArchetypeCount, NameEntered, ArchetypeSelected,
+            RuntimeArchetype, NewInitialized, Persisting, PersistenceError);
+    }
+    
+    [TestMethod]
+    public void InitializePlayer_Campaign_NameCancelled_LogsCancellationWithoutPersisting()
+    {
+        ArrangeCreation();
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null)).Returns((string?)null);
+
+        Assert.IsNull(_helper.InitializePlayer(true));
+
+        Check(ArchetypeCount, Trace, ("ArchetypeCount", 1));
+        Check(NameCancelled, Debug);
+
+        Absent(NameEntered);
+        Absent(NoArchetypes);
+        Absent(ArchetypeCancelled);
+        Absent(ArchetypeSelected);
+        Absent(RuntimeArchetype);
+        Absent(NewInitialized);
+        Absent(Persisting);
+        Absent(PersistenceError);
+        Absent(Created);
+
+        Order(Request, CreationStart, ArchetypeCount, NameCancelled);
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Once);
+
+        _input.Verify(x => x.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(),
+            It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Never);
+
+        _players.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void InitializePlayer_Campaign_InvalidNamesThenValidName_LogsOnlyAcceptedName()
+    {
+        ArrangeCreation();
+
+        _input.SetupSequence(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("")
+            .Returns("   ")
+            .Returns("\t")
+            .Returns("Hero")
+            .Throws(new InvalidOperationException("Unexpected additional name input."));
+
+        var player = Create();
+
+        Assert.AreEqual("Hero", player.Name);
+
+        Check(NameEntered, Trace, ("PlayerName", "Hero"));
+        Check(Created, Information, ("PlayerName", "Hero"));
+
+        Absent(NameCancelled);
+        Absent(ArchetypeCancelled);
+        Absent(NoArchetypes);
+
+        Order(Request, CreationStart, ArchetypeCount, NameEntered, ArchetypeSelected,
+            RuntimeArchetype, NewInitialized, Persisting, Created);
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(4));
+        _players.Verify(x => x.AddPlayer(player), Times.Once);
+    }
+    
+    [TestMethod]
+    public void InitializePlayer_Campaign_NameContainsSurroundingWhitespace_LogsNormalizedName()
+    {
+        ArrangeCreation();
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null)).Returns("  Hero  ");
+
+        var player = Create();
+
+        Assert.AreEqual("Hero", player.Name);
+
+        Check(NameEntered, Trace, ("PlayerName", "Hero"));
+        Check(ArchetypeSelected, Debug, ("PlayerName", "Hero"));
+        Check(RuntimeArchetype, Trace, ("PlayerName", "Hero"));
+        Check(NewInitialized, Debug, ("PlayerName", "Hero"));
+        Check(Persisting, Trace, ("PlayerName", "Hero"));
+        Check(Created, Information, ("PlayerName", "Hero"));
+
+        _players.Verify(x => x.AddPlayer(player), Times.Once);
+    }
+    
+    [DataTestMethod]
+    [DataRow("")]
+    [DataRow("   ")]
+    [DataRow("\t")]
+    public void InitializePlayer_Campaign_InvalidNameThenCancellation_DoesNotLogNameEntered(string invalidName)
+    {
+        ArrangeCreation();
+
+        _input.SetupSequence(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns(invalidName)
+            .Returns((string?)null)
+            .Throws(new InvalidOperationException("Unexpected additional name input."));
+
+        Assert.IsNull(_helper.InitializePlayer(true));
+
+        Check(NameCancelled, Debug);
+
+        Absent(NameEntered);
+        Absent(ArchetypeSelected);
+        Absent(Persisting);
+        Absent(Created);
+
+        Order(Request, CreationStart, ArchetypeCount, NameCancelled);
+
+        _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(2));
+        _players.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void InitializePlayer_Adventure_SelectionCancelled_LogsCancellationWithoutLoading()
+    {
+        ArrangeLoading();
+
+        _input.Setup(x => x.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(),
+            It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns((Player?)null);
+
+        Assert.IsNull(_helper.InitializePlayer(false));
+
+        Check(Characters, Trace, ("CharacterCount", 1));
+        Check(CharacterCancelled, Debug);
+
+        Absent(NoCharacters);
+        Absent(Selected);
+        Absent(NotFound);
+        Absent(Independent);
+        Absent(RuntimeStart);
+        Absent(RuntimeComplete);
+        Absent(Loaded);
+
+        Order(Request, Characters, CharacterCancelled);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
+        _players.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void InitializePlayer_Adventure_CharacterUnavailableAfterSelection_LogsWarningWithoutInitializing()
+    {
+        ArrangeLoading();
+
+        _players.Setup(x => x.GetPlayerByIdNoTracking(11)).Returns((Player?)null);
+
+        Assert.IsNull(_helper.InitializePlayer(false));
+
+        Check(Characters, Trace, ("CharacterCount", 1));
+        Check(Selected, Debug, ("PlayerName", "Hero"), ("PlayerId", 11), ("PlayerLevel", 4));
+        Check(NotFound, Warning, ("PlayerName", "Hero"), ("PlayerId", 11));
+
+        Absent(NoCharacters);
+        Absent(CharacterCancelled);
+        Absent(Independent);
+        Absent(RuntimeStart);
+        Absent(RuntimeSkill);
+        Absent(Health);
+        Absent(Resource);
+        Absent(RuntimeComplete);
+        Absent(Loaded);
+
+        Order(Request, Characters, Selected, NotFound);
+
+        _players.Verify(x => x.GetAllPlayers(), Times.Once);
+        _players.Verify(x => x.GetPlayerByIdNoTracking(11), Times.Once);
+        _players.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void InitializePlayer_Campaign_NameInputThrows_PropagatesExceptionWithoutLoggingCancellation()
+    {
+        ArrangeCreation();
+
+        var failure = new InvalidOperationException("Character input failed");
+
+        _input.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null)).Throws(failure);
+
+        Assert.AreSame(failure, Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializePlayer(true)));
+
+        Check(ArchetypeCount, Trace, ("ArchetypeCount", 1));
+
+        Absent(NameEntered);
+        Absent(NameCancelled);
+        Absent(ArchetypeCancelled);
+        Absent(ArchetypeSelected);
+        Absent(Persisting);
+        Absent(Created);
+
+        Order(Request, CreationStart, ArchetypeCount);
+
+        _players.VerifyNoOtherCalls();
     }
 }

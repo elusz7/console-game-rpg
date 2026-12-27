@@ -32,7 +32,7 @@ public class PlayerHelperTestsWithDao
     public void Initialize()
     {
         // Create and open an isolated in-memory SQLite database.
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         _connection.Open();
 
         // Configure the real GameContext to use SQLite.
@@ -279,26 +279,31 @@ public class PlayerHelperTestsWithDao
     private static Armor NewArmor(string name) => new()
     {
         Name = name, Description = $"Test armor: {name}", ItemType = "Armor",
-        RequiredLevel = 1, Durability = 10, DefensePower = 6, Resistance = 4, ArmorType = ArmorType.Head, Value = 20m, Weight = 1m
+        RequiredLevel = 1, Durability = 10, DefensePower = 6, Resistance = 4, ArmorType = ArmorType.Head, Value = 20m,
+        Weight = 1m
     };
 
     private Player CreateCampaign(int archetypeId, string name)
     {
         _context.ChangeTracker.Clear();
-        _inputManager.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns(name);
-        _inputManager.Setup(x => x.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(), It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>()))
-            .Returns((List<Archetype> options, Func<Archetype, string> _, string _, Func<Archetype, ConsoleColor>? _) => options.Single(a => a.Id == archetypeId));
 
-        return _playerHelper.InitializePlayer(true) ?? throw new AssertFailedException("Campaign initialization returned null.");
+        _inputManager.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns(name);
+
+        SelectArchetype(archetypeId);
+
+        return _playerHelper.InitializePlayer(true)
+               ?? throw new AssertFailedException("Campaign initialization returned null.");
     }
 
     private Player LoadAdventure(int id)
     {
         _context.ChangeTracker.Clear();
-        _inputManager.Setup(x => x.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>()))
-            .Returns((List<Player> options, Func<Player, string> _, string _, Func<Player, ConsoleColor>? _) => options.Single(p => p.Id == id));
 
-        return _playerHelper.InitializePlayer(false) ?? throw new AssertFailedException("Adventure initialization returned null.");
+        SelectAdventurePlayer(id);
+
+        return _playerHelper.InitializePlayer(false)
+               ?? throw new AssertFailedException("Adventure initialization returned null.");
     }
 
     [TestMethod]
@@ -316,7 +321,8 @@ public class PlayerHelperTestsWithDao
         Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
         Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
         Assert.AreSame(player, player.Inventory.Player);
-        CollectionAssert.AreEquivalent(new[] { "Strike", "Final Strike", "Future Strike" }, player.Archetype.Skills.Select(s => s.Name).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "Strike", "Final Strike", "Future Strike" },
+            player.Archetype.Skills.Select(s => s.Name).ToArray());
         Assert.IsFalse(player.Archetype.Skills.Single(s => s.Name == "Strike").IsOnCooldown);
         var ultimate = player.Archetype.Skills.OfType<UltimateSkill>().Single();
         Assert.AreEqual(0, ultimate.ElapsedTime);
@@ -344,7 +350,8 @@ public class PlayerHelperTestsWithDao
 
         Assert.AreNotSame(first.Archetype, second.Archetype);
         Assert.AreNotSame(first.Inventory, second.Inventory);
-        Assert.AreNotSame(first.Archetype.Skills.Single(s => s.Name == "Strike"), second.Archetype.Skills.Single(s => s.Name == "Strike"));
+        Assert.AreNotSame(first.Archetype.Skills.Single(s => s.Name == "Strike"),
+            second.Archetype.Skills.Single(s => s.Name == "Strike"));
 
         first.LevelUp();
         first.LevelUp();
@@ -372,7 +379,7 @@ public class PlayerHelperTestsWithDao
         Assert.AreEqual(1, reloadedSecond.Level);
         Assert.AreEqual(10m, reloadedSecond.Archetype.AttackBonus);
         Assert.AreEqual(secondGold, reloadedSecond.Inventory.Gold);
-        
+
         Assert.IsTrue(persistedDefinition.IsCore);
         Assert.AreEqual(definition.Id, persistedDefinition.Id);
         Assert.AreEqual(definition.DefenseBonus, persistedDefinition.DefenseBonus);
@@ -485,7 +492,11 @@ public class PlayerHelperTestsWithDao
         player.Equip(sword);
         _playerHelper.SavePlayer(player);
 
-        var rune = new WeaponRune { Name = "Fire Rune", RuneType = "WeaponRune", Power = 2, Duration = 3, Rarity = RarityLevel.Common, Element = ElementType.Fire };
+        var rune = new WeaponRune
+        {
+            Name = "Fire Rune", RuneType = "WeaponRune", Power = 2, Duration = 3, Rarity = RarityLevel.Common,
+            Element = ElementType.Fire
+        };
         _context.Runes.Add(rune);
         _context.SaveChanges();
 
@@ -527,37 +538,716 @@ public class PlayerHelperTestsWithDao
     [TestMethod]
     public void InitializePlayer_Campaign_ArchetypeSelectionCancelled_DoesNotInsertPlayer()
     {
-        SeedArchetype();
-        _inputManager.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Cancelled Hero");
-        _inputManager.Setup(x => x.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(), It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>())).Returns((Archetype?)null);
+        // Arrange
+        var definition = SeedArchetype();
 
-        Assert.IsNull(_playerHelper.InitializePlayer(true));
+        _inputManager.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("Cancelled Hero");
 
-        Assert.AreEqual(0, _context.Players.Count());
-        Assert.AreEqual(0, _context.Inventories.Count());
-        Assert.AreEqual(1, _context.Archetypes.Count());
-        Assert.AreEqual(3, _context.Skills.Count());
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((Archetype?)null);
+
+        // Act
+        var result = _playerHelper.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 1, skills: 3);
+        AssertNoPendingChanges();
+
+        // Do not clear the tracker before saving.
+        _context.SaveChanges();
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage("Character creation cancelled. Returning to the main menu.");
     }
 
     [TestMethod]
     public void InitializePlayer_Adventure_SelectionCancelled_LeavesPersistedPlayerUnchanged()
     {
+        // Arrange
         var definition = SeedArchetype();
         var player = CreateCampaign(definition.Id, "Existing Hero");
-        var gold = player.Inventory.Gold;
-        var capacity = player.Inventory.Capacity;
-        _context.ChangeTracker.Clear();
-        _inputManager.Setup(x => x.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns((Player?)null);
 
+        player.LevelUp();
+        player.Inventory.AddItem(NewWeapon("Existing Sword"));
+
+        _playerHelper.SavePlayer(player);
+
+        var originalLevel = player.Level;
+        var originalMaxHealth = player.MaxHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalCapacity = player.Inventory.Capacity;
+        var originalItemId = player.Inventory.Items.Single().Id;
+
+        _context.ChangeTracker.Clear();
+
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((Player?)null);
+
+        // Act
+        var result = _playerHelper.InitializePlayer(false);
+
+        // Assert
+        Assert.IsNull(result);
+        AssertNoPendingChanges();
+
+        _context.SaveChanges();
+
+        using var db = NewContext();
+
+        var persisted = db.Players.AsNoTracking()
+            .Include(p => p.Inventory)
+            .ThenInclude(i => i.Items)
+            .Single(p => p.Id == player.Id);
+
+        Assert.AreEqual("Existing Hero", persisted.Name);
+        Assert.AreEqual(definition.Id, persisted.ArchetypeId);
+        Assert.AreEqual(originalLevel, persisted.Level);
+        Assert.AreEqual(originalMaxHealth, persisted.MaxHealth);
+        Assert.AreEqual(originalGold, persisted.Inventory.Gold);
+        Assert.AreEqual(originalCapacity, persisted.Inventory.Capacity);
+
+        Assert.AreEqual(1, persisted.Inventory.Items.Count);
+        Assert.AreEqual(originalItemId, persisted.Inventory.Items.Single().Id);
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage("Character selection cancelled. Returning to the main menu.");
+    }
+
+    #region Character Creation Validation
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_NoArchetypes_DoesNotCreatePlayerOrInventory()
+    {
+        // Arrange
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 0, skills: 0);
+
+        // Act
+        var result = _playerHelper.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        _inputManager.VerifyNoOtherCalls();
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 0, skills: 0);
+        AssertNoPendingChanges();
+
+        VerifyMessage(
+            "No archetypes are available. Character creation is currently unavailable.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_NameCancelled_DoesNotPersistAnyCharacterEntities()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        _inputManager.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns((string?)null);
+
+        // Act
+        var result = _playerHelper.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        _inputManager.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Once);
+
+        _inputManager.Verify(x => x.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Never);
+
+        AssertNoPendingChanges();
+
+        _context.SaveChanges();
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage("Character creation cancelled. Returning to the main menu.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_InvalidNameThenCancelled_DoesNotPersistAnyCharacterEntities()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        _inputManager.SetupSequence(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("   ")
+            .Returns((string?)null)
+            .Throws(new ApplicationException("Unexpected additional character name input."));
+
+        // Act
+        var result = _playerHelper.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        _inputManager.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(2));
+
+        _inputManager.Verify(x => x.Selector(
+            It.IsAny<List<Archetype>>(),
+            It.IsAny<Func<Archetype, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Archetype, ConsoleColor>?>()), Times.Never);
+
+        AssertNoPendingChanges();
+
+        _context.SaveChanges();
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage("Character name cannot be empty.");
+        VerifyMessage("Character creation cancelled. Returning to the main menu.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_WhitespaceName_RetriesAndPersistsTrimmedName()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        _inputManager.SetupSequence(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("")
+            .Returns("   ")
+            .Returns("  Valid Hero  ")
+            .Throws(new ApplicationException("Unexpected additional character name input."));
+
+        SelectArchetype(definition.Id);
+
+        // Act
+        var result = _playerHelper.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual("Valid Hero", result.Name);
+
+        using var db = NewContext();
+
+        var persisted = db.Players.AsNoTracking()
+            .Include(p => p.Inventory)
+            .Single();
+
+        Assert.AreEqual("Valid Hero", persisted.Name);
+        Assert.AreEqual(result.Id, persisted.Id);
+        Assert.AreEqual(definition.Id, persisted.ArchetypeId);
+        Assert.AreEqual(result.Inventory.Id, persisted.Inventory.Id);
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        _inputManager.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(3));
+
+        _outputManager.Verify(o => o.WriteLine(
+            "Character name cannot be empty.",
+            ConsoleColor.Yellow), Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_ArchetypeSelectionCancelledThenRetried_PersistsOnlySuccessfulCharacter()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        _inputManager.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("Cancelled Hero");
+
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((Archetype?)null);
+
+        // Act - cancelled creation
+        Assert.IsNull(_playerHelper.InitializePlayer(true));
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 1, skills: 3);
+        AssertNoPendingChanges();
+
+        // Act - retry using the same context and helper.
+        // Do not use CreateCampaign(), because it clears the tracker.
+        _inputManager.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns("Successful Hero");
+
+        SelectArchetype(definition.Id);
+
+        var result = _playerHelper.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNotNull(result);
+
+        using var db = NewContext();
+
+        var persisted = db.Players.AsNoTracking()
+            .Include(p => p.Inventory)
+            .Single();
+
+        Assert.AreEqual("Successful Hero", persisted.Name);
+        Assert.AreEqual(result.Id, persisted.Id);
+        Assert.AreEqual(definition.Id, persisted.ArchetypeId);
+
+        Assert.IsFalse(db.Players.Any(p => p.Name == "Cancelled Hero"));
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage("Character creation cancelled. Returning to the main menu.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Campaign_NameCancelled_DoesNotModifyExistingCharacter()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var existingPlayer = CreateCampaign(definition.Id, "Existing Hero");
+
+        existingPlayer.LevelUp();
+        existingPlayer.Inventory.Gold = 123M;
+
+        _playerHelper.SavePlayer(existingPlayer);
+
+        var originalHealth = existingPlayer.MaxHealth;
+        var originalCapacity = existingPlayer.Inventory.Capacity;
+
+        _inputManager.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns((string?)null);
+
+        // Act
+        var result = _playerHelper.InitializePlayer(true);
+
+        // Assert
+        Assert.IsNull(result);
+
+        AssertNoPendingChanges();
+
+        _context.SaveChanges();
+
+        using var db = NewContext();
+
+        var persisted = db.Players.AsNoTracking()
+            .Include(p => p.Inventory)
+            .Single();
+
+        Assert.AreEqual(existingPlayer.Id, persisted.Id);
+        Assert.AreEqual("Existing Hero", persisted.Name);
+        Assert.AreEqual(2, persisted.Level);
+        Assert.AreEqual(originalHealth, persisted.MaxHealth);
+        Assert.AreEqual(123M, persisted.Inventory.Gold);
+        Assert.AreEqual(originalCapacity, persisted.Inventory.Capacity);
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+    }
+
+    #endregion
+
+    #region Adventure Initialization and Recovery
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_NoSavedCharacters_DoesNotRequestInput()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        // Act
+        var result = _playerHelper.InitializePlayer(false);
+
+        // Assert
+        Assert.IsNull(result);
+
+        _inputManager.VerifyNoOtherCalls();
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 1, skills: 3);
+        AssertNoPendingChanges();
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage(
+            "No saved characters are available. Start a Campaign to create your first character.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_NoSavedCharactersThenCampaignCreated_CanLoadNewCharacter()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        // Act - Adventure is unavailable.
+        var unavailable = _playerHelper.InitializePlayer(false);
+
+        Assert.IsNull(unavailable);
+
+        _inputManager.VerifyNoOtherCalls();
+
+        AssertDatabaseCounts(players: 0, inventories: 0, archetypes: 1, skills: 3);
+
+        // Create a Campaign character.
+        var created = CreateCampaign(definition.Id, "First Hero");
+
+        // Act - Adventure is now available.
+        var loaded = LoadAdventure(created.Id);
+
+        // Assert
+        Assert.AreEqual(created.Id, loaded.Id);
+        Assert.AreEqual("First Hero", loaded.Name);
+        Assert.AreEqual(created.ArchetypeId, loaded.ArchetypeId);
+        Assert.AreEqual(created.Inventory.Id, loaded.Inventory.Id);
+
+        Assert.AreNotSame(created, loaded);
+        Assert.AreNotSame(created.Archetype, loaded.Archetype);
+        Assert.AreNotSame(created.Inventory, loaded.Inventory);
+
+        Assert.AreEqual(1, loaded.Level);
+        Assert.AreEqual(loaded.MaxHealth, loaded.CurrentHealth);
+
+        Assert.AreEqual(
+            loaded.Archetype.MaxResource,
+            loaded.Archetype.CurrentResource);
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage(
+            "No saved characters are available. Start a Campaign to create your first character.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_SelectionCancelledThenRetried_LoadsExistingCharacterWithoutDuplication()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+        var player = CreateCampaign(definition.Id, "Returning Hero");
+
+        player.LevelUp();
+        player.Inventory.Gold = 120M;
+
+        _playerHelper.SavePlayer(player);
+
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((Player?)null);
+
+        // Act - cancelled Adventure selection
         Assert.IsNull(_playerHelper.InitializePlayer(false));
 
-        var persisted = _context.Players.AsNoTracking().Include(p => p.Inventory).Single();
-        Assert.AreEqual(player.Id, persisted.Id);
-        Assert.AreEqual(player.Level, persisted.Level);
-        Assert.AreEqual(player.MaxHealth, persisted.MaxHealth);
-        Assert.AreEqual(gold, persisted.Inventory.Gold);
-        Assert.AreEqual(capacity, persisted.Inventory.Capacity);
-        Assert.AreEqual(1, _context.Players.Count());
-        Assert.AreEqual(1, _context.Inventories.Count());
+        AssertNoPendingChanges();
+
+        // Retry without clearing the original context.
+        SelectAdventurePlayer(player.Id);
+
+        var loaded = _playerHelper.InitializePlayer(false);
+
+        // Assert
+        Assert.IsNotNull(loaded);
+
+        Assert.AreEqual(player.Id, loaded.Id);
+        Assert.AreEqual(player.Inventory.Id, loaded.Inventory.Id);
+        Assert.AreEqual(2, loaded.Level);
+        Assert.AreEqual(120M, loaded.Inventory.Gold);
+
+        Assert.AreNotSame(player, loaded);
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage("Character selection cancelled. Returning to the main menu.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_MultipleSavedCharacters_LoadsOnlySelectedCharacter()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var first = CreateCampaign(definition.Id, "First Hero");
+        var second = CreateCampaign(definition.Id, "Second Hero");
+
+        first.LevelUp();
+        first.Inventory.Gold = 75M;
+
+        second.LevelUp();
+        second.LevelUp();
+        second.Inventory.Gold = 150M;
+
+        _playerHelper.SavePlayer(first);
+        _playerHelper.SavePlayer(second);
+
+        SelectAdventurePlayer(second.Id);
+
+        // Act
+        var result = _playerHelper.InitializePlayer(false);
+
+        // Assert
+        Assert.IsNotNull(result);
+
+        Assert.AreEqual(second.Id, result.Id);
+        Assert.AreEqual("Second Hero", result.Name);
+        Assert.AreEqual(3, result.Level);
+        Assert.AreEqual(150M, result.Inventory.Gold);
+
+        using var db = NewContext();
+
+        var persistedFirst = db.Players.AsNoTracking()
+            .Include(p => p.Inventory)
+            .Single(p => p.Id == first.Id);
+
+        Assert.AreEqual(2, persistedFirst.Level);
+        Assert.AreEqual(75M, persistedFirst.Inventory.Gold);
+
+        AssertDatabaseCounts(players: 2, inventories: 2, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_SelectedCharacterDeletedDuringSelection_ReturnsNull()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var removedPlayer = CreateCampaign(definition.Id, "Removed Hero");
+        var remainingPlayer = CreateCampaign(definition.Id, "Remaining Hero");
+
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((List<Player> options, Func<Player, string> formatter,
+                string prompt, Func<Player, ConsoleColor>? color) =>
+            {
+                var selection = options.Single(p => p.Id == removedPlayer.Id);
+
+                // Simulate the selected player being removed by another operation
+                // after the list was retrieved, but before the player is loaded.
+                using var db = NewContext();
+
+                new PlayerDao(db).DeletePlayer(selection);
+
+                return selection;
+            });
+
+        // Act
+        var result = _playerHelper.InitializePlayer(false);
+
+        // Assert
+        Assert.IsNull(result);
+
+        AssertNoPendingChanges();
+
+        _context.SaveChanges();
+
+        using var verification = NewContext();
+
+        Assert.IsFalse(verification.Players.Any(p => p.Id == removedPlayer.Id));
+        Assert.IsFalse(verification.Inventories.Any(i => i.Id == removedPlayer.Inventory.Id));
+
+        Assert.IsTrue(verification.Players.Any(p => p.Id == remainingPlayer.Id));
+        Assert.IsTrue(verification.Inventories.Any(i => i.Id == remainingPlayer.Inventory.Id));
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+
+        VerifyMessage(
+            "Character [Removed Hero] is no longer available. Select Adventure again to choose another character.");
+    }
+
+    [TestMethod]
+    public void InitializePlayer_Adventure_SelectedCharacterDeletedThenRetried_LoadsRemainingCharacter()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var removedPlayer = CreateCampaign(definition.Id, "Removed Hero");
+        var remainingPlayer = CreateCampaign(definition.Id, "Remaining Hero");
+
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((List<Player> options, Func<Player, string> formatter,
+                string prompt, Func<Player, ConsoleColor>? color) =>
+            {
+                var selection = options.Single(p => p.Id == removedPlayer.Id);
+
+                using var db = NewContext();
+
+                new PlayerDao(db).DeletePlayer(selection);
+
+                return selection;
+            });
+
+        // Act - the initial selection no longer exists.
+        Assert.IsNull(_playerHelper.InitializePlayer(false));
+
+        AssertNoPendingChanges();
+
+        // Retry using the current persisted character collection.
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((List<Player> options, Func<Player, string> formatter,
+                string prompt, Func<Player, ConsoleColor>? color) =>
+            {
+                Assert.AreEqual(1, options.Count);
+                Assert.IsFalse(options.Any(p => p.Id == removedPlayer.Id));
+
+                return options.Single(p => p.Id == remainingPlayer.Id);
+            });
+
+        var loaded = _playerHelper.InitializePlayer(false);
+
+        // Assert
+        Assert.IsNotNull(loaded);
+
+        Assert.AreEqual(remainingPlayer.Id, loaded.Id);
+        Assert.AreEqual("Remaining Hero", loaded.Name);
+        Assert.AreEqual(remainingPlayer.Inventory.Id, loaded.Inventory.Id);
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+    }
+
+    #endregion
+
+    private const string CharacterNamePrompt = "\nWhat is the name of your character?";
+
+    private GameContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<GameContext>()
+            .UseSqlite(_connection)
+            .Options;
+
+        return new GameContext(options);
+    }
+
+    private void SelectArchetype(int archetypeId)
+    {
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((List<Archetype> options, Func<Archetype, string> formatter,
+                    string prompt, Func<Archetype, ConsoleColor>? color) =>
+                options.Single(a => a.Id == archetypeId));
+    }
+
+    private void SelectAdventurePlayer(int playerId)
+    {
+        _inputManager.Setup(x => x.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((List<Player> options, Func<Player, string> formatter,
+                    string prompt, Func<Player, ConsoleColor>? color) =>
+                options.Single(p => p.Id == playerId));
+    }
+
+    private void AssertDatabaseCounts(int players, int inventories, int archetypes, int skills)
+    {
+        using var db = NewContext();
+
+        Assert.AreEqual(players, db.Players.Count());
+        Assert.AreEqual(inventories, db.Inventories.Count());
+        Assert.AreEqual(archetypes, db.Archetypes.Count());
+        Assert.AreEqual(skills, db.Skills.Count());
+    }
+
+    private void AssertNoPendingChanges()
+    {
+        _context.ChangeTracker.DetectChanges();
+
+        Assert.IsFalse(
+            _context.ChangeTracker.Entries().Any(e =>
+                e.State is EntityState.Added
+                    or EntityState.Modified
+                    or EntityState.Deleted),
+            "Character initialization must not leave unintended pending database changes.");
+    }
+
+    private void AssertArchetypeDefinitionUnchanged(Archetype original)
+    {
+        using var db = NewContext();
+
+        var persisted = db.Archetypes.AsNoTracking()
+            .Include(a => a.Skills)
+            .Single(a => a.Id == original.Id);
+
+        Assert.AreEqual(original.Id, persisted.Id);
+        Assert.AreEqual(original.Name, persisted.Name);
+        Assert.AreEqual(original.Description, persisted.Description);
+        Assert.AreEqual(original.IsCore, persisted.IsCore);
+
+        Assert.AreEqual(original.ArchetypeType, persisted.ArchetypeType);
+        Assert.AreEqual(original.HealthBase, persisted.HealthBase);
+
+        Assert.AreEqual(original.AttackBonus, persisted.AttackBonus);
+        Assert.AreEqual(original.MagicBonus, persisted.MagicBonus);
+        Assert.AreEqual(original.DefenseBonus, persisted.DefenseBonus);
+        Assert.AreEqual(original.ResistanceBonus, persisted.ResistanceBonus);
+
+        Assert.AreEqual(original.Speed, persisted.Speed);
+        Assert.AreEqual(original.MaxResource, persisted.MaxResource);
+        Assert.AreEqual(original.RecoveryRate, persisted.RecoveryRate);
+        Assert.AreEqual(original.RecoveryGrowth, persisted.RecoveryGrowth);
+
+        Assert.AreEqual(original.ResourceName, persisted.ResourceName);
+
+        Assert.AreEqual(original.AttackMultiplier, persisted.AttackMultiplier);
+        Assert.AreEqual(original.MagicMultiplier, persisted.MagicMultiplier);
+        Assert.AreEqual(original.DefenseMultiplier, persisted.DefenseMultiplier);
+        Assert.AreEqual(original.ResistanceMultiplier, persisted.ResistanceMultiplier);
+        Assert.AreEqual(original.SpeedMultiplier, persisted.SpeedMultiplier);
+        Assert.AreEqual(original.ResourceMultiplier, persisted.ResourceMultiplier);
+
+        Assert.AreEqual(original.Skills.Count, persisted.Skills.Count);
+
+        foreach (var originalSkill in original.Skills)
+        {
+            var persistedSkill = persisted.Skills.Single(s => s.Id == originalSkill.Id);
+
+            Assert.AreEqual(originalSkill.GetType(), persistedSkill.GetType());
+            Assert.AreEqual(originalSkill.Name, persistedSkill.Name);
+            Assert.AreEqual(originalSkill.Description, persistedSkill.Description);
+            Assert.AreEqual(originalSkill.RequiredLevel, persistedSkill.RequiredLevel);
+            Assert.AreEqual(originalSkill.Power, persistedSkill.Power);
+            Assert.AreEqual(originalSkill.Cost, persistedSkill.Cost);
+            Assert.AreEqual(originalSkill.Cooldown, persistedSkill.Cooldown);
+            Assert.AreEqual(originalSkill.TargetType, persistedSkill.TargetType);
+            Assert.AreEqual(originalSkill.SkillCategory, persistedSkill.SkillCategory);
+        }
+    }
+
+    private void VerifyMessage(string message)
+    {
+        _outputManager.Verify(o => o.WriteLine(
+            message, ConsoleColor.Yellow), Times.Once);
     }
 }

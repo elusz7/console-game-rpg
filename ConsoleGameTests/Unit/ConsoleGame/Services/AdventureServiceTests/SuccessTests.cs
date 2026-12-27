@@ -58,7 +58,8 @@ public partial class AdventureServiceSuccessTests
         _mapManager = new Mock<IMapManager>();
         _scalingService = new Mock<IMonsterScalingProfileService>();
         _scalingService.Setup(s => s.CreateProfile(It.IsAny<Player>())).Returns(_initialProfile);
-        _scalingService.Setup(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>())).Returns(_nextFloorProfile);
+        _scalingService.Setup(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()))
+            .Returns(_nextFloorProfile);
         _navigationService = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
         _lootService = new Mock<ILootService>();
 
@@ -75,15 +76,14 @@ public partial class AdventureServiceSuccessTests
         _archetypeDao.Setup(d => d.GetAllArchetypes())
             .Returns([archetype]);
 
-        _input.Setup(i => i.ReadString(
-                It.IsAny<string>(), It.IsAny<string[]?>()))
+        _input.Setup(i => i.ReadOptionalString("\nWhat is the name of your character?", null))
             .Returns("Test Hero");
 
         _input.Setup(i => i.Selector(
                 It.IsAny<List<Archetype>>(),
                 It.IsAny<Func<Archetype, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Archetype, ConsoleColor>>()))
+                "Select the archetype of Test Hero",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
             .Returns(archetype);
 
         _playerDao.Setup(d => d.AddPlayer(It.IsAny<Player>()))
@@ -107,7 +107,8 @@ public partial class AdventureServiceSuccessTests
             _playerDao.Object, _archetypeDao.Object, NullLogger<PlayerHelper>.Instance);
 
         var campaign = new CampaignService(playerHelper, NullLogger<CampaignService>.Instance);
-        var progression = new FloorProgressionService(_floorFactory.Object, _lootService.Object, NullLogger<FloorProgressionService>.Instance, _scalingService.Object);
+        var progression = new FloorProgressionService(_floorFactory.Object, _lootService.Object,
+            NullLogger<FloorProgressionService>.Instance, _scalingService.Object);
 
         _service = CreateAdventureService(
             playerHelper,
@@ -139,7 +140,8 @@ public partial class AdventureServiceSuccessTests
             _output.Object,
             _itemHelper,
             new CombatRoundCoordinator(
-                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance), NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
+                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
+                NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance),
             new CombatDisplayHelper(
                 new CombatActionDisplayHelper(_output.Object),
                 new CombatMenuDisplayHelper(_output.Object)),
@@ -236,14 +238,17 @@ public partial class AdventureServiceSuccessTests
             AdventureStatus.Running,
             session.Status);
 
-        _scalingService.Verify(s => s.CreateProfile(It.Is<Player>(p => ReferenceEquals(p, session.Player))), Times.Once());
+        _scalingService.Verify(s => s.CreateProfile(It.Is<Player>(p => ReferenceEquals(p, session.Player))),
+            Times.Once());
 
         return session;
     }
 
-    private void AssertNoProjectedScalingCalls() => _scalingService.Verify(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
+    private void AssertNoProjectedScalingCalls() =>
+        _scalingService.Verify(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
 
-    private void AssertProjectedScalingCalls(Player player, int targetLevel, Times times) => _scalingService.Verify(s => s.CreateProfileAtLevel(player, targetLevel), times);
+    private void AssertProjectedScalingCalls(Player player, int targetLevel, Times times) =>
+        _scalingService.Verify(s => s.CreateProfileAtLevel(player, targetLevel), times);
 
     private void QueueMenuActions(params string[] actions)
     {
@@ -352,31 +357,62 @@ public partial class AdventureServiceSuccessTests
     {
         var player = new Player(_random.Object)
         {
-            Id = 42, Name = "Test Adventurer",
-            Archetype = new Archetype { Id = 1, Name = "Warrior", HealthBase = 100, ArchetypeType = ArchetypeType.Martial, Skills = [] }
+            Id = 42,
+            Name = "Test Adventurer",
+            ArchetypeId = 1,
+            Archetype = new Archetype
+            {
+                Id = 1,
+                Name = "Warrior",
+                HealthBase = 100,
+                ArchetypeType = ArchetypeType.Martial,
+                Skills = []
+            }
         };
+
         player.Initialize();
         player.Level = floor.Level;
         player.Inventory.Id = 2;
+
         _playerDao.Setup(d => d.GetAllPlayers()).Returns([player]);
         _playerDao.Setup(d => d.GetPlayerByIdNoTracking(player.Id)).Returns(player);
-        _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns(player);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns(player);
+
         _input.Setup(i => i.ReadMenuKey(2)).Returns(1);
-        _floorFactory.Setup(f => f.CreateFloor(player.Level, false, false, _initialProfile)).Returns(floor);
         _input.Setup(i => i.ConfirmAction("Quit Adventure")).Returns(true);
 
+        _floorFactory.Setup(f => f.CreateFloor(player.Level, false, false, _initialProfile))
+            .Returns(floor);
+
         Assert.IsTrue(_service.SetUpAdventure());
+
         var field = typeof(AdventureService).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.IsNotNull(field);
+
         var session = field.GetValue(_service) as GameSession;
         Assert.IsNotNull(session);
+
         Assert.AreSame(player, session.Player);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
         Assert.IsFalse(session.IsCampaign);
         Assert.AreEqual(AdventureStatus.Running, session.Status);
-        _scalingService.Verify(s => s.CreateProfile(player), Times.Once());
-        _floorFactory.Verify(f => f.CreateFloor(player.Level, false, false, _initialProfile), Times.Once());
+
+        // Runtime initialization.
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+        Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
+
+        // Verify character loading and floor generation.
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(player.Id), Times.AtLeastOnce);
+        _scalingService.Verify(s => s.CreateProfile(player), Times.Once);
+        _floorFactory.Verify(f => f.CreateFloor(player.Level, false, false, _initialProfile), Times.AtLeastOnce);
+
         return session;
     }
 
@@ -572,6 +608,139 @@ public partial class AdventureServiceSuccessTests
         _floorFactory.Verify(
             f => f.CreateFloor(It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
             Times.Once);
+
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_CampaignThenAdventure_UsesCorrectPersistenceBehavior()
+    {
+        // Arrange: start a campaign.
+        var campaignFloor = CreateFloor(1);
+        AddDistantMonster(campaignFloor);
+
+        var campaignSession = StartCampaign(campaignFloor);
+        var campaignPlayer = campaignSession.Player;
+
+        QueueMenuActions("Quit Campaigning");
+
+        // Act: leave the campaign.
+        _service.Adventure();
+
+        // Assert: campaign progress is saved.
+        Assert.AreEqual(AdventureStatus.Quit, campaignSession.Status);
+        Assert.IsTrue(campaignSession.IsCampaign);
+
+        _playerDao.Verify(d => d.SavePlayerState(campaignPlayer), Times.Once);
+
+        // Arrange: start an Adventure session.
+        var adventureFloor = CreateFloor(1);
+        AddDistantMonster(adventureFloor);
+
+        var adventureSession = StartAdventureSession(adventureFloor);
+        var adventurePlayer = adventureSession.Player;
+
+        adventurePlayer.CurrentHealth -= 20;
+
+        QueueMenuActions("Rest", "Quit Adventuring");
+
+        // Act
+        _service.Adventure();
+
+        // Assert: Adventure uses a different session and does not save.
+        Assert.AreNotSame(campaignSession, adventureSession);
+        Assert.AreNotSame(campaignPlayer, adventurePlayer);
+
+        Assert.IsTrue(campaignSession.IsCampaign);
+        Assert.IsFalse(adventureSession.IsCampaign);
+
+        Assert.AreEqual(AdventureStatus.Quit, campaignSession.Status);
+        Assert.AreEqual(AdventureStatus.Quit, adventureSession.Status);
+
+        Assert.AreEqual(adventurePlayer.MaxHealth, adventurePlayer.CurrentHealth);
+
+        Assert.AreSame(campaignFloor, campaignSession.CurrentFloor);
+        Assert.AreSame(adventureFloor, adventureSession.CurrentFloor);
+        Assert.AreSame(adventureFloor.GetEntrance(), adventurePlayer.CurrentRoom);
+
+        _input.Verify(i => i.ConfirmAction("Quit Campaign"), Times.Once);
+        _input.Verify(i => i.ConfirmAction("Quit Adventure"), Times.Once);
+
+        // Only the earlier Campaign session should have been saved.
+        _playerDao.Verify(d => d.SavePlayerState(campaignPlayer), Times.Once);
+        _playerDao.Verify(d => d.SavePlayerState(adventurePlayer), Times.Never);
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Once);
+
+        _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Once);
+
+        _floorFactory.Verify(f => f.CreateFloor(1, true, false, _initialProfile), Times.Once);
+        _floorFactory.Verify(f => f.CreateFloor(1, false, false, _initialProfile), Times.Once);
+
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_AdventureThenCampaign_RestoresCampaignPersistenceBehavior()
+    {
+        // Arrange: start an Adventure.
+        var adventureFloor = CreateFloor(1);
+        AddDistantMonster(adventureFloor);
+
+        var adventureSession = StartAdventureSession(adventureFloor);
+        var adventurePlayer = adventureSession.Player;
+
+        QueueMenuActions("Quit Adventuring");
+
+        // Act
+        _service.Adventure();
+
+        // Assert: Adventure progress is not saved.
+        Assert.AreEqual(AdventureStatus.Quit, adventureSession.Status);
+        Assert.IsFalse(adventureSession.IsCampaign);
+
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
+        _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Never);
+
+        // Arrange: start a new Campaign.
+        var campaignFloor = CreateFloor(1);
+        AddDistantMonster(campaignFloor);
+
+        var campaignSession = StartCampaign(campaignFloor);
+        var campaignPlayer = campaignSession.Player;
+
+        campaignPlayer.CurrentHealth -= 20;
+
+        QueueMenuActions("Rest", "Quit Campaigning");
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreNotSame(adventureSession, campaignSession);
+        Assert.AreNotSame(adventurePlayer, campaignPlayer);
+
+        Assert.IsFalse(adventureSession.IsCampaign);
+        Assert.IsTrue(campaignSession.IsCampaign);
+
+        Assert.AreEqual(AdventureStatus.Quit, adventureSession.Status);
+        Assert.AreEqual(AdventureStatus.Quit, campaignSession.Status);
+
+        Assert.AreEqual(campaignPlayer.MaxHealth, campaignPlayer.CurrentHealth);
+        Assert.AreSame(campaignFloor, campaignSession.CurrentFloor);
+        Assert.AreSame(campaignFloor.GetEntrance(), campaignPlayer.CurrentRoom);
+
+        _input.Verify(i => i.ConfirmAction("Quit Adventure"), Times.Once);
+        _input.Verify(i => i.ConfirmAction("Quit Campaign"), Times.Once);
+
+        _playerDao.Verify(d => d.AddPlayer(campaignPlayer), Times.Once);
+
+        // Campaign rest checkpoint and confirmed quit.
+        _playerDao.Verify(d => d.SavePlayerState(campaignPlayer), Times.Exactly(2));
+        _playerDao.Verify(d => d.SavePlayerState(adventurePlayer), Times.Never);
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Exactly(2));
+
+        _floorFactory.Verify(f => f.CreateFloor(1, false, false, _initialProfile), Times.Once);
+        _floorFactory.Verify(f => f.CreateFloor(1, true, false, _initialProfile), Times.Once);
 
         AssertNoProjectedScalingCalls();
     }

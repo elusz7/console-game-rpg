@@ -45,12 +45,24 @@ public class AdventureServiceLoggingTests
     private const int ExistingPlayerId = 42;
     private const int CampaignPlayerId = 43;
     private const string InitializationRequested = "Game session initialization requested. Campaign mode: {IsCampaign}";
-    private const string InitializationStopped = "Game session initialization stopped because no player was selected or available. Campaign mode: {IsCampaign}";
-    private const string InitializationFailed = "Game session initialization failed during player initialization. Campaign mode: {IsCampaign}";
-    private const string SessionInitialized = "Game session initialized for player {PlayerName}. Player ID: {PlayerId}, Campaign mode: {IsCampaign}, Floor: {FloorLevel}, Player level: {PlayerLevel}, Random map: {RandomMap}";
-    private const string SessionEnded = "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Campaign mode: {IsCampaign}, Session status: {SessionStatus}, Floor: {FloorLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
-    private const string TreasureCollectionFailed = "Treasure collection failed for player {PlayerName}. Player ID: {PlayerId}, Floor: {FloorLevel}, Room: {RoomName}, Monster: {MonsterName}";
-    private const string FloorAdvancementFailed = "Floor advancement failed for player {PlayerName}. Player ID: {PlayerId}, Current floor: {FloorLevel}, Campaign mode: {IsCampaign}, Completing campaign: {CompletingCampaign}, Random map: {RandomMap}";
+
+    private const string InitializationStopped =
+        "Game session initialization stopped because no player was selected or available. Campaign mode: {IsCampaign}";
+
+    private const string InitializationFailed =
+        "Game session initialization failed during player initialization. Campaign mode: {IsCampaign}";
+
+    private const string SessionInitialized =
+        "Game session initialized for player {PlayerName}. Player ID: {PlayerId}, Campaign mode: {IsCampaign}, Floor: {FloorLevel}, Player level: {PlayerLevel}, Random map: {RandomMap}";
+
+    private const string SessionEnded =
+        "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Campaign mode: {IsCampaign}, Session status: {SessionStatus}, Floor: {FloorLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
+
+    private const string TreasureCollectionFailed =
+        "Treasure collection failed for player {PlayerName}. Player ID: {PlayerId}, Floor: {FloorLevel}, Room: {RoomName}, Monster: {MonsterName}";
+
+    private const string FloorAdvancementFailed =
+        "Floor advancement failed for player {PlayerName}. Player ID: {PlayerId}, Current floor: {FloorLevel}, Campaign mode: {IsCampaign}, Completing campaign: {CompletingCampaign}, Random map: {RandomMap}";
 
     [TestInitialize]
     public void Setup()
@@ -67,7 +79,8 @@ public class AdventureServiceLoggingTests
         _loggerMock = new Mock<ILogger<AdventureService>>();
 
         _loggerMock.Setup(logger => logger.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
-        _randomProviderMock.Setup(random => random.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int _) => min);
+        _randomProviderMock.Setup(random => random.Next(It.IsAny<int>(), It.IsAny<int>()))
+            .Returns((int min, int _) => min);
         _randomProviderMock.Setup(random => random.NextDouble()).Returns(0.5);
 
         _menuChoices.Clear();
@@ -81,8 +94,11 @@ public class AdventureServiceLoggingTests
         ConfigurePersistence();
 
         _scalingProfileMock.Setup(service => service.CreateProfile(It.IsAny<Player>())).Returns(_profile);
-        _scalingProfileMock.Setup(service => service.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>())).Returns(_profile);
-        _floorFactoryMock.Setup(factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>())).Returns(() => _floor);
+        _scalingProfileMock.Setup(service => service.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()))
+            .Returns(_profile);
+        _floorFactoryMock
+            .Setup(factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(),
+                It.IsAny<MonsterScalingProfile>())).Returns(() => _floor);
 
         _service = CreateService(_loggerMock.Object);
     }
@@ -106,33 +122,85 @@ public class AdventureServiceLoggingTests
     }
 
     [TestMethod]
-    public void SetUpAdventure_NoPlayerSelected_LogsCancellation()
+    public void SetUpAdventure_CharacterSelectionCancelled_LogsCancellation()
     {
-        _inputManagerMock.Setup(input => input.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns((Player?)null);
+        // Arrange
+        _inputManagerMock.Setup(input => input.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((Player?)null);
 
+        // Act
         Assert.IsFalse(_service.SetUpAdventure());
 
+        // Assert
+        AssertLog(LogLevel.Debug, InitializationRequested, null, ("IsCampaign", false));
         AssertLog(LogLevel.Debug, InitializationStopped, null, ("IsCampaign", false));
+
         AssertNoLog(SessionInitialized);
         AssertNoLog(InitializationFailed);
+        AssertNoLog(SessionEnded);
         AssertNoWarningOrError();
-        _floorFactoryMock.Verify(factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never);
-        _outputManagerMock.Verify(output => output.WriteLine("No player selected.", ConsoleColor.Red), Times.Once);
+
+        AssertSequence(InitializationRequested, InitializationStopped);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "Character selection cancelled. Returning to the main menu.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No player selected.", ConsoleColor.Red), Times.Never);
+
+        _playerDaoMock.Verify(dao => dao.GetAllPlayers(), Times.Once);
+        _playerDaoMock.VerifyNoOtherCalls();
+
+        _inputManagerMock.Verify(input => input.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _scalingProfileMock.VerifyNoOtherCalls();
+        _lootServiceMock.VerifyNoOtherCalls();
     }
 
     [TestMethod]
-    public void SetUpCampaign_NoArchetypeSelected_LogsCancellation()
+    public void SetUpCampaign_ArchetypeSelectionCancelled_LogsCancellation()
     {
-        _inputManagerMock.Setup(input => input.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(), It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>())).Returns((Archetype?)null);
+        // Arrange
+        _inputManagerMock.Setup(input => input.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                "Select the archetype of Test Campaign Player",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns((Archetype?)null);
 
+        // Act
         Assert.IsFalse(_service.SetUpCampaign());
 
+        // Assert
+        AssertLog(LogLevel.Debug, InitializationRequested, null, ("IsCampaign", true));
         AssertLog(LogLevel.Debug, InitializationStopped, null, ("IsCampaign", true));
+
         AssertNoLog(SessionInitialized);
         AssertNoLog(InitializationFailed);
+        AssertNoLog(SessionEnded);
         AssertNoWarningOrError();
-        _playerDaoMock.Verify(dao => dao.AddPlayer(It.IsAny<Player>()), Times.Never);
-        _floorFactoryMock.Verify(factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never);
+
+        AssertSequence(InitializationRequested, InitializationStopped);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "Character creation cancelled. Returning to the main menu.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No player selected.", ConsoleColor.Red), Times.Never);
+
+        Assert.IsNull(_createdCampaignPlayer);
+
+        _playerDaoMock.VerifyNoOtherCalls();
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _scalingProfileMock.VerifyNoOtherCalls();
+        _lootServiceMock.VerifyNoOtherCalls();
     }
 
     [DataTestMethod]
@@ -154,7 +222,9 @@ public class AdventureServiceLoggingTests
         AssertNoLog(SessionInitialized);
         AssertNoLog(InitializationStopped);
         _outputManagerMock.Verify(output => output.WriteLine(exception.Message, ConsoleColor.Red), Times.Once);
-        _floorFactoryMock.Verify(factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never);
+        _floorFactoryMock.Verify(
+            factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(),
+                It.IsAny<MonsterScalingProfile>()), Times.Never);
     }
 
     [DataTestMethod]
@@ -168,7 +238,8 @@ public class AdventureServiceLoggingTests
 
         AssertInitialized(_existingPlayer, false, randomMap);
         Assert.AreSame(_floor.GetEntrance(), _existingPlayer.CurrentRoom);
-        _floorFactoryMock.Verify(factory => factory.CreateFloor(_existingPlayer.Level, false, randomMap, _profile), Times.Once);
+        _floorFactoryMock.Verify(factory => factory.CreateFloor(_existingPlayer.Level, false, randomMap, _profile),
+            Times.Once);
         AssertNoWarningOrError();
     }
 
@@ -206,8 +277,10 @@ public class AdventureServiceLoggingTests
         _floor.Monsters.Add(monster);
 
         var exception = new TreasureException("Treasure could not be collected.");
-        _lootServiceMock.Setup(service => service.LootMonster(It.IsAny<GameSession>(), monster, true)).Throws(exception);
-        _inputManagerMock.Setup(input => input.Selector(It.IsAny<List<Monster>>(), It.IsAny<Func<Monster, string>>(), "Select a monster to examine", It.IsAny<Func<Monster, ConsoleColor>?>())).Returns(monster);
+        _lootServiceMock.Setup(service => service.LootMonster(It.IsAny<GameSession>(), monster, true))
+            .Throws(exception);
+        _inputManagerMock.Setup(input => input.Selector(It.IsAny<List<Monster>>(), It.IsAny<Func<Monster, string>>(),
+            "Select a monster to examine", It.IsAny<Func<Monster, ConsoleColor>?>())).Returns(monster);
 
         Assert.IsTrue(_service.SetUpAdventure());
 
@@ -247,7 +320,8 @@ public class AdventureServiceLoggingTests
     [TestMethod]
     public void TryAdvanceFloor_TreasureFailure_LogsWarning()
     {
-        AssertAdvancementFailure(new TreasureException("Unable to collect remaining rewards."), failDuringRewardCollection: true);
+        AssertAdvancementFailure(new TreasureException("Unable to collect remaining rewards."),
+            failDuringRewardCollection: true);
     }
 
     #endregion
@@ -284,7 +358,8 @@ public class AdventureServiceLoggingTests
 
         AssertEnded(player, isCampaign, AdventureStatus.PlayerDead);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), isCampaign ? Times.Once() : Times.Never());
-        _inputManagerMock.Verify(input => input.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()), Times.Never);
+        _inputManagerMock.Verify(input => input.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()),
+            Times.Never);
         AssertNoWarningOrError();
     }
 
@@ -303,8 +378,11 @@ public class AdventureServiceLoggingTests
 
         AssertEnded(player, true, AdventureStatus.Completed);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), Times.Once);
-        _floorFactoryMock.Verify(factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Once);
-        _scalingProfileMock.Verify(service => service.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()), Times.Never);
+        _floorFactoryMock.Verify(
+            factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(),
+                It.IsAny<MonsterScalingProfile>()), Times.Once);
+        _scalingProfileMock.Verify(service => service.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()),
+            Times.Never);
         AssertNoWarningOrError();
         AssertAllMenuChoicesUsed();
     }
@@ -322,23 +400,30 @@ public class AdventureServiceLoggingTests
 
         // These concrete helpers are non-virtual. Use real instances with
         // mocked external dependencies and silent loggers to isolate the SUT.
-        var playerHelper = new PlayerHelper(input, output, _playerDaoMock.Object, _archetypeDaoMock.Object, NullLogger<PlayerHelper>.Instance);
+        var playerHelper = new PlayerHelper(input, output, _playerDaoMock.Object, _archetypeDaoMock.Object,
+            NullLogger<PlayerHelper>.Instance);
         var equipmentHelper = new EquipmentHelper(input, output, NullLogger<EquipmentHelper>.Instance);
         var consumableHelper = new CombatConsumableHelper(input, output, NullLogger<CombatConsumableHelper>.Instance);
         var combatItemHelper = new CombatItemHelper(equipmentHelper, consumableHelper);
         var turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
-        var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance, NullLogger<DamageResolver>.Instance);
-        var combatDisplayHelper = new CombatDisplayHelper(new CombatActionDisplayHelper(output), new CombatMenuDisplayHelper(output));
+        var roundCoordinator = new CombatRoundCoordinator(turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+            NullLogger<DamageResolver>.Instance);
+        var combatDisplayHelper =
+            new CombatDisplayHelper(new CombatActionDisplayHelper(output), new CombatMenuDisplayHelper(output));
         var combatSkillHelper = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
-        var combatHelper = new CombatHelper(input, output, combatItemHelper, roundCoordinator, combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
+        var combatHelper = new CombatHelper(input, output, combatItemHelper, roundCoordinator, combatDisplayHelper,
+            combatSkillHelper, NullLogger<CombatHelper>.Instance);
         var merchantHelper = new MerchantHelper(input, output, random, recipeDao, NullLogger<MerchantHelper>.Instance);
         var recipeMenu = new RecipeMenu(recipeDao, input, output);
         var craftMenu = new CraftMenu(output, input, recipeDao, new Mock<ICraftingService>().Object, recipeMenu);
         var campaignService = new CampaignService(playerHelper, NullLogger<CampaignService>.Instance);
-        var floorProgressionService = new FloorProgressionService(_floorFactoryMock.Object, _lootServiceMock.Object, NullLogger<FloorProgressionService>.Instance, _scalingProfileMock.Object);
+        var floorProgressionService = new FloorProgressionService(_floorFactoryMock.Object, _lootServiceMock.Object,
+            NullLogger<FloorProgressionService>.Instance, _scalingProfileMock.Object);
 
-        return new AdventureService(output, input, playerHelper, new Mock<IMapManager>().Object, new Mock<IRoomNavigationService>().Object, combatHelper,
-            merchantHelper, equipmentHelper, _floorFactoryMock.Object, floorProgressionService, _lootServiceMock.Object, campaignService, craftMenu, _scalingProfileMock.Object, logger);
+        return new AdventureService(output, input, playerHelper, new Mock<IMapManager>().Object,
+            new Mock<IRoomNavigationService>().Object, combatHelper,
+            merchantHelper, equipmentHelper, _floorFactoryMock.Object, floorProgressionService, _lootServiceMock.Object,
+            campaignService, craftMenu, _scalingProfileMock.Object, logger);
     }
 
     private Archetype CreateArchetype()
@@ -410,23 +495,40 @@ public class AdventureServiceLoggingTests
 
     private void ConfigureInput()
     {
-        _inputManagerMock.Setup(input => input.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Test Campaign Player");
+        _inputManagerMock.Setup(input => input.ReadOptionalString("\nWhat is the name of your character?", null))
+            .Returns("Test Campaign Player");
+
         _inputManagerMock.Setup(input => input.ReadMenuKey(2)).Returns(1);
         _inputManagerMock.Setup(input => input.ReadKey()).Returns(default(ConsoleKeyInfo));
 
-        _inputManagerMock.Setup(input => input.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>())).Returns(_existingPlayer);
-        _inputManagerMock.Setup(input => input.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(), It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>())).Returns(_archetype);
+        _inputManagerMock.Setup(input => input.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns(_existingPlayer);
 
-        _inputManagerMock.Setup(input => input.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Returns((string prompt, int? max, bool _) =>
-        {
-            Assert.IsTrue(max.HasValue, $"Expected a bounded menu: {prompt}");
-            Assert.IsTrue(_menuChoices.Count > 0, $"Unexpected extra menu prompt: {prompt}");
+        _inputManagerMock.Setup(input => input.Selector(
+                It.IsAny<List<Archetype>>(),
+                It.IsAny<Func<Archetype, string>>(),
+                "Select the archetype of Test Campaign Player",
+                It.IsAny<Func<Archetype, ConsoleColor>?>()))
+            .Returns(_archetype);
 
-            var selection = _menuChoices.Dequeue()(max.GetValueOrDefault());
-            Assert.IsTrue(selection >= 1 && selection <= max.GetValueOrDefault(), $"Invalid scripted menu selection: {selection}");
+        _inputManagerMock.Setup(input => input.ReadInt(
+                It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Returns((string prompt, int? max, bool _) =>
+            {
+                Assert.IsTrue(max.HasValue, $"Expected a bounded menu: {prompt}");
+                Assert.IsTrue(_menuChoices.Count > 0, $"Unexpected extra menu prompt: {prompt}");
 
-            return selection;
-        });
+                var selection = _menuChoices.Dequeue()(max.GetValueOrDefault());
+
+                Assert.IsTrue(selection >= 1 && selection <= max.GetValueOrDefault(),
+                    $"Invalid scripted menu selection: {selection}");
+
+                return selection;
+            });
     }
 
     private void QueueMenuChoices(params Func<int, int>[] choices)
@@ -437,7 +539,8 @@ public class AdventureServiceLoggingTests
 
     private void ConfirmQuit(bool isCampaign)
     {
-        _inputManagerMock.Setup(input => input.ConfirmAction(isCampaign ? "Quit Campaign" : "Quit Adventure")).Returns(true);
+        _inputManagerMock.Setup(input => input.ConfirmAction(isCampaign ? "Quit Campaign" : "Quit Adventure"))
+            .Returns(true);
     }
 
     private void AssertAllMenuChoicesUsed()
@@ -467,10 +570,12 @@ public class AdventureServiceLoggingTests
         // progression option is immediately before Quit.
         if (failDuringRewardCollection)
         {
-            var monster = new Monster(_randomProviderMock.Object) { Id = 8, Name = "Defeated Monster", CurrentHealth = 0, MaxHealth = 20 };
+            var monster = new Monster(_randomProviderMock.Object)
+                { Id = 8, Name = "Defeated Monster", CurrentHealth = 0, MaxHealth = 20 };
             _floor.Monsters.Add(monster);
             _floorFactoryMock.Setup(factory => factory.CreateFloor(2, false, false, _profile)).Returns(CreateFloor(2));
-            _lootServiceMock.Setup(service => service.LootMonster(It.IsAny<GameSession>(), monster, false)).Throws(exception);
+            _lootServiceMock.Setup(service => service.LootMonster(It.IsAny<GameSession>(), monster, false))
+                .Throws(exception);
         }
         else
         {
@@ -492,7 +597,8 @@ public class AdventureServiceLoggingTests
         _floorFactoryMock.Verify(factory => factory.CreateFloor(2, false, false, _profile), Times.Once);
         Assert.AreEqual(1, _existingPlayer.Level);
         Assert.AreSame(_floor.GetEntrance(), _existingPlayer.CurrentRoom);
-        _outputManagerMock.Verify(output => output.WriteLine($"\nUnable to advance: {exception.Message}", ConsoleColor.Red), Times.Once);
+        _outputManagerMock.Verify(
+            output => output.WriteLine($"\nUnable to advance: {exception.Message}", ConsoleColor.Red), Times.Once);
         AssertEnded(_existingPlayer, false, AdventureStatus.Quit);
         AssertAllMenuChoicesUsed();
     }
@@ -527,7 +633,8 @@ public class AdventureServiceLoggingTests
         AssertOrder(SessionInitialized, SessionEnded);
     }
 
-    private void AssertLog(LogLevel level, string template, Exception? expectedException, params (string Key, object? Value)[] properties)
+    private void AssertLog(LogLevel level, string template, Exception? expectedException,
+        params (string Key, object? Value)[] properties)
     {
         // Match the original message template rather than rendered text,
         // then verify severity, exception identity and structured values.
@@ -541,7 +648,8 @@ public class AdventureServiceLoggingTests
 
         foreach (var (key, expectedValue) in properties)
         {
-            Assert.IsTrue(match.Properties.TryGetValue(key, out var actualValue), $"Missing structured property '{key}'.");
+            Assert.IsTrue(match.Properties.TryGetValue(key, out var actualValue),
+                $"Missing structured property '{key}'.");
             Assert.AreEqual(expectedValue, actualValue, $"Incorrect structured property '{key}' for '{template}'.");
         }
     }
@@ -563,12 +671,14 @@ public class AdventureServiceLoggingTests
 
     private void AssertNoLog(string template)
     {
-        Assert.IsFalse(GetLogs().Any(log => string.Equals(log.Template, template, StringComparison.Ordinal)), $"Unexpected log with template '{template}'.");
+        Assert.IsFalse(GetLogs().Any(log => string.Equals(log.Template, template, StringComparison.Ordinal)),
+            $"Unexpected log with template '{template}'.");
     }
 
     private void AssertNoWarningOrError()
     {
-        Assert.IsFalse(GetLogs().Any(log => log.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical), "Expected no warning, error or critical log.");
+        Assert.IsFalse(GetLogs().Any(log => log.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical),
+            "Expected no warning, error or critical log.");
     }
 
     private IReadOnlyList<LoggedEntry> GetLogs()
@@ -576,22 +686,30 @@ public class AdventureServiceLoggingTests
         var result = new List<LoggedEntry>();
 
         // ILogger extension methods write through ILogger.Log<TState>.
-        foreach (var invocation in _loggerMock.Invocations.Where(invocation => invocation.Method.Name == nameof(ILogger.Log)))
+        foreach (var invocation in _loggerMock.Invocations.Where(invocation =>
+                     invocation.Method.Name == nameof(ILogger.Log)))
         {
-            Assert.IsTrue(invocation.Arguments[2] is IEnumerable<KeyValuePair<string, object?>>, "Expected structured logging state.");
+            Assert.IsTrue(invocation.Arguments[2] is IEnumerable<KeyValuePair<string, object?>>,
+                "Expected structured logging state.");
             var state = (IEnumerable<KeyValuePair<string, object?>>)invocation.Arguments[2];
             var properties = state.ToDictionary(pair => pair.Key, pair => pair.Value);
 
-            Assert.IsTrue(properties.TryGetValue("{OriginalFormat}", out var template), "Missing original log message template.");
+            Assert.IsTrue(properties.TryGetValue("{OriginalFormat}", out var template),
+                "Missing original log message template.");
             Assert.IsTrue(template is string, "Expected a string message template.");
 
-            result.Add(new LoggedEntry((LogLevel)invocation.Arguments[0], (string)template, invocation.Arguments[3] as Exception, properties));
+            result.Add(new LoggedEntry((LogLevel)invocation.Arguments[0], (string)template,
+                invocation.Arguments[3] as Exception, properties));
         }
 
         return result;
     }
 
-    private sealed record LoggedEntry(LogLevel Level, string Template, Exception? Exception, IReadOnlyDictionary<string, object?> Properties);
+    private sealed record LoggedEntry(
+        LogLevel Level,
+        string Template,
+        Exception? Exception,
+        IReadOnlyDictionary<string, object?> Properties);
 
     #endregion
 
@@ -613,7 +731,9 @@ public class AdventureServiceLoggingTests
 
         AssertLog(LogLevel.Debug, InitializationRequested, null, ("IsCampaign", isCampaign));
         AssertSequence(InitializationRequested);
-        _floorFactoryMock.Verify(f => f.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never());
+        _floorFactoryMock.Verify(
+            f => f.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+            Times.Never());
     }
 
     [DataTestMethod]
@@ -622,7 +742,9 @@ public class AdventureServiceLoggingTests
     public void SetUp_FloorGenerationFails_DoesNotLogSuccessfulInitialization(bool isCampaign)
     {
         var error = new InvalidOperationException("Initial floor generation failed.");
-        _floorFactoryMock.Setup(f => f.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>())).Throws(error);
+        _floorFactoryMock.Setup(f =>
+                f.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()))
+            .Throws(error);
 
         Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() =>
         {
@@ -793,4 +915,221 @@ public class AdventureServiceLoggingTests
     }
 
     #endregion
+
+    [TestMethod]
+    public void SetUpAdventure_NoSavedCharacters_LogsInitializationStopped()
+    {
+        // Arrange
+        _playerDaoMock.Setup(dao => dao.GetAllPlayers()).Returns([]);
+
+        // Act
+        Assert.IsFalse(_service.SetUpAdventure());
+
+        // Assert
+        AssertLog(LogLevel.Debug, InitializationRequested, null, ("IsCampaign", false));
+        AssertLog(LogLevel.Debug, InitializationStopped, null, ("IsCampaign", false));
+
+        AssertSequence(InitializationRequested, InitializationStopped);
+        AssertNoWarningOrError();
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No saved characters are available. Start a Campaign to create your first character.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No player selected.", ConsoleColor.Red), Times.Never);
+
+        _playerDaoMock.Verify(dao => dao.GetAllPlayers(), Times.Once);
+        _playerDaoMock.VerifyNoOtherCalls();
+
+        _inputManagerMock.VerifyNoOtherCalls();
+        _archetypeDaoMock.VerifyNoOtherCalls();
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _scalingProfileMock.VerifyNoOtherCalls();
+        _lootServiceMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpCampaign_NoArchetypes_LogsInitializationStopped()
+    {
+        // Arrange
+        _archetypeDaoMock.Setup(dao => dao.GetAllArchetypes()).Returns([]);
+
+        // Act
+        Assert.IsFalse(_service.SetUpCampaign());
+
+        // Assert
+        AssertLog(LogLevel.Debug, InitializationRequested, null, ("IsCampaign", true));
+        AssertLog(LogLevel.Debug, InitializationStopped, null, ("IsCampaign", true));
+
+        AssertSequence(InitializationRequested, InitializationStopped);
+        AssertNoWarningOrError();
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No archetypes are available. Character creation is currently unavailable.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No player selected.", ConsoleColor.Red), Times.Never);
+
+        Assert.IsNull(_createdCampaignPlayer);
+
+        _archetypeDaoMock.Verify(dao => dao.GetAllArchetypes(), Times.Once);
+        _archetypeDaoMock.VerifyNoOtherCalls();
+
+        _inputManagerMock.VerifyNoOtherCalls();
+        _playerDaoMock.VerifyNoOtherCalls();
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _scalingProfileMock.VerifyNoOtherCalls();
+        _lootServiceMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpCampaign_CharacterNameCancelled_LogsInitializationStopped()
+    {
+        // Arrange
+        _inputManagerMock.Setup(input => input.ReadOptionalString(
+                "\nWhat is the name of your character?", null))
+            .Returns((string?)null);
+
+        // Act
+        Assert.IsFalse(_service.SetUpCampaign());
+
+        // Assert
+        AssertLog(LogLevel.Debug, InitializationRequested, null, ("IsCampaign", true));
+        AssertLog(LogLevel.Debug, InitializationStopped, null, ("IsCampaign", true));
+
+        AssertSequence(InitializationRequested, InitializationStopped);
+        AssertNoWarningOrError();
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "Character creation cancelled. Returning to the main menu.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No player selected.", ConsoleColor.Red), Times.Never);
+
+        _inputManagerMock.Verify(input => input.ReadOptionalString(
+            "\nWhat is the name of your character?", null), Times.Once);
+
+        _inputManagerMock.VerifyNoOtherCalls();
+
+        Assert.IsNull(_createdCampaignPlayer);
+
+        _playerDaoMock.VerifyNoOtherCalls();
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _scalingProfileMock.VerifyNoOtherCalls();
+        _lootServiceMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpAdventure_SelectedCharacterUnavailable_LogsInitializationStopped()
+    {
+        // Arrange
+        _playerDaoMock.Setup(dao => dao.GetPlayerByIdNoTracking(_existingPlayer.Id))
+            .Returns((Player?)null);
+
+        // Act
+        Assert.IsFalse(_service.SetUpAdventure());
+
+        // Assert
+        AssertLog(LogLevel.Debug, InitializationRequested, null, ("IsCampaign", false));
+        AssertLog(LogLevel.Debug, InitializationStopped, null, ("IsCampaign", false));
+
+        AssertSequence(InitializationRequested, InitializationStopped);
+        AssertNoWarningOrError();
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            $"Character [{_existingPlayer.Name}] is no longer available. Select Adventure again to choose another character.",
+            ConsoleColor.Yellow), Times.Once);
+
+        _outputManagerMock.Verify(output => output.WriteLine(
+            "No player selected.", ConsoleColor.Red), Times.Never);
+
+        _playerDaoMock.Verify(dao => dao.GetAllPlayers(), Times.Once);
+        _playerDaoMock.Verify(dao => dao.GetPlayerByIdNoTracking(_existingPlayer.Id), Times.Once);
+        _playerDaoMock.VerifyNoOtherCalls();
+
+        _inputManagerMock.Verify(input => input.ReadMenuKey(It.IsAny<int>()), Times.Never);
+
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _scalingProfileMock.VerifyNoOtherCalls();
+        _lootServiceMock.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpAdventure_SelectionCancelledThenRetry_LogsStoppedAndSuccessfulInitializationInOrder()
+    {
+        // Arrange
+        _inputManagerMock.SetupSequence(input => input.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                "Select a character to play with",
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns((Player?)null)
+            .Returns(_existingPlayer)
+            .Throws(new InvalidOperationException("Unexpected additional character selection."));
+
+        // Act: first attempt is cancelled.
+        Assert.IsFalse(_service.SetUpAdventure());
+
+        // Assert the unsuccessful attempt.
+        AssertSequence(InitializationRequested, InitializationStopped);
+
+        AssertLog(LogLevel.Debug, InitializationStopped, null, ("IsCampaign", false));
+
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _scalingProfileMock.VerifyNoOtherCalls();
+
+        // Act: retry with a valid character.
+        Assert.IsTrue(_service.SetUpAdventure());
+
+        // Assert the complete event sequence.
+        AssertSequence(
+            InitializationRequested,
+            InitializationStopped,
+            InitializationRequested,
+            SessionInitialized);
+
+        var requests = GetLogs()
+            .Where(log => log.Template == InitializationRequested)
+            .ToList();
+
+        Assert.AreEqual(2, requests.Count);
+
+        foreach (var request in requests)
+        {
+            Assert.AreEqual(LogLevel.Debug, request.Level);
+            Assert.AreEqual(false, request.Properties["IsCampaign"]);
+            Assert.IsNull(request.Exception);
+        }
+
+        AssertLog(LogLevel.Information, SessionInitialized, null,
+            ("PlayerName", _existingPlayer.Name),
+            ("PlayerId", _existingPlayer.Id),
+            ("IsCampaign", false),
+            ("FloorLevel", _floor.Level),
+            ("PlayerLevel", _existingPlayer.Level),
+            ("RandomMap", false));
+
+        AssertNoLog(InitializationFailed);
+        AssertNoLog(SessionEnded);
+        AssertNoWarningOrError();
+
+        Assert.AreSame(_floor.GetEntrance(), _existingPlayer.CurrentRoom);
+
+        _playerDaoMock.Verify(dao => dao.GetAllPlayers(), Times.Exactly(2));
+
+        _playerDaoMock.Verify(dao => dao.GetPlayerByIdNoTracking(_existingPlayer.Id), Times.Once);
+
+        _scalingProfileMock.Verify(service => service.CreateProfile(_existingPlayer), Times.Once);
+
+        _floorFactoryMock.Verify(factory => factory.CreateFloor(
+            _existingPlayer.Level, false, false, _profile), Times.Once);
+
+        _inputManagerMock.Verify(input => input.ReadMenuKey(2), Times.Once);
+
+        _playerDaoMock.Verify(dao => dao.SavePlayerState(It.IsAny<Player>()), Times.Never);
+        _playerDaoMock.Verify(dao => dao.AddPlayer(It.IsAny<Player>()), Times.Never);
+    }
 }
