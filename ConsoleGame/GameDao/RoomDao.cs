@@ -1,13 +1,16 @@
 using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConsoleGame.GameDao;
 
-public class RoomDao(GameContext context) : IRoomDao
+public partial class RoomDao(GameContext context, IMapHelper? mapHelper = null) : IRoomDao
 {
-    private readonly GameContext _context = context;
+    private readonly GameContext _context = context ?? throw new ArgumentNullException(nameof(context));
+    private readonly IMapHelper _administrationMap = mapHelper ?? new MapHelper(new ConsoleGame.Models.RandomProvider());
 
     public void AddRoom(Room room)
     {
@@ -155,9 +158,10 @@ public class RoomDao(GameContext context) : IRoomDao
 
     public Room GetEntrance()
     {
-        return _context.Rooms.FirstOrDefault(r => r.Id == 1)
-               ?? throw new InvalidOperationException(
-                   "Entrance room not found.");
+        return GetRoomsForAdministration()
+                   .SingleOrDefault(r => r.Id == 1 &&
+                                         string.Equals(r.Name, "Entrance", StringComparison.OrdinalIgnoreCase))
+               ?? throw new InvalidOperationException("Entrance room not found.");
     }
 
     public List<Room> GetAllEditableRooms()

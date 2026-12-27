@@ -34,70 +34,30 @@ public class RoomMenuTests
         _management = new RoomManagement(_input.Object, _output.Object, _dao.Object, _mapHelper.Object);
         _connectionManagement = new RoomConnectionManagement(_input.Object, _output.Object, _dao.Object, _mapHelper.Object);
 
-        _menu = new RoomMenu(_input.Object, _output.Object, _management,
-            _connectionManagement, _mapManager.Object, _dao.Object);
+        _menu = new RoomMenu(_input.Object, _output.Object, _mapManager.Object,
+            _dao.Object, _management, _connectionManagement);
     }
 
     #region Constructor Tests
 
     [TestMethod]
-    public void Constructor_NullInputManager_ThrowsArgumentNullException()
+    [DataRow("inputManager")]
+    [DataRow("outputManager")]
+    [DataRow("mapManager")]
+    [DataRow("roomDao")]
+    [DataRow("roomManagement")]
+    [DataRow("roomConnectionManagement")]
+    public void Constructor_NullDependency_ThrowsArgumentNullException(string parameter)
     {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
-            new RoomMenu(null!, _output.Object, _management,
-                _connectionManagement, _mapManager.Object, _dao.Object));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new RoomMenu(
+            parameter == "inputManager" ? null! : _input.Object,
+            parameter == "outputManager" ? null! : _output.Object,
+            parameter == "mapManager" ? null! : _mapManager.Object,
+            parameter == "roomDao" ? null! : _dao.Object,
+            parameter == "roomManagement" ? null! : _management,
+            parameter == "roomConnectionManagement" ? null! : _connectionManagement));
 
-        Assert.AreEqual("inputManager", exception.ParamName);
-    }
-
-    [TestMethod]
-    public void Constructor_NullOutputManager_ThrowsArgumentNullException()
-    {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
-            new RoomMenu(_input.Object, null!, _management,
-                _connectionManagement, _mapManager.Object, _dao.Object));
-
-        Assert.AreEqual("outputManager", exception.ParamName);
-    }
-
-    [TestMethod]
-    public void Constructor_NullRoomManagement_ThrowsArgumentNullException()
-    {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
-            new RoomMenu(_input.Object, _output.Object, null!,
-                _connectionManagement, _mapManager.Object, _dao.Object));
-
-        Assert.AreEqual("roomManagement", exception.ParamName);
-    }
-
-    [TestMethod]
-    public void Constructor_NullRoomConnectionManagement_ThrowsArgumentNullException()
-    {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
-            new RoomMenu(_input.Object, _output.Object, _management,
-                null!, _mapManager.Object, _dao.Object));
-
-        Assert.AreEqual("roomConnectionManagement", exception.ParamName);
-    }
-
-    [TestMethod]
-    public void Constructor_NullMapManager_ThrowsArgumentNullException()
-    {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
-            new RoomMenu(_input.Object, _output.Object, _management,
-                _connectionManagement, null!, _dao.Object));
-
-        Assert.AreEqual("mapManager", exception.ParamName);
-    }
-
-    [TestMethod]
-    public void Constructor_NullRoomDao_ThrowsArgumentNullException()
-    {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
-            new RoomMenu(_input.Object, _output.Object, _management,
-                _connectionManagement, _mapManager.Object, null!));
-
-        Assert.AreEqual("roomDao", exception.ParamName);
+        Assert.AreEqual(parameter, exception.ParamName);
     }
 
     #endregion
@@ -135,11 +95,10 @@ public class RoomMenuTests
         VerifyMessage("1. Browse Rooms");
         VerifyMessage("2. View Map");
         VerifyMessage("3. Manage Rooms");
-        VerifyMessage("4. Update Room Connections");
+        VerifyMessage("4. Manage Room Connections");
         VerifyMessage("0. Back");
 
         VerifyChoices(1);
-
         VerifyNoUnexpectedCalls();
     }
 
@@ -149,40 +108,70 @@ public class RoomMenuTests
         // Arrange
         SetupChoices(3, 0);
 
-        _input.Setup(i => i.ReadMenuKey(4)).Returns(4);
+        _input.Setup(i => i.ReadMenuChoice(3, true)).Returns(0);
 
         // Act
         _menu.RoomMainMenu();
 
         // Assert
-        VerifyMessage("Room Management Menu");
+        VerifyMessage("1. Create Room");
+        VerifyMessage("2. Edit Room Description");
+        VerifyMessage("3. Delete Room");
 
-        _input.Verify(i => i.ReadMenuKey(4), Times.Once);
+        _input.Verify(i => i.ReadMenuChoice(3, true), Times.Once);
 
         VerifyChoices(2);
+
+        // Both RoomMenu and RoomManagement use the same heading.
+        VerifyMenuHeading(3);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void RoomMainMenu_ManageRoomConnections_ReturnsToParentMenu()
+    {
+        // Arrange
+        // Both the parent and connection submenu use ReadMenuChoice(4, true).
+        SetupChoices(4, 0, 0);
+
+        // Act
+        _menu.RoomMainMenu();
+
+        // Assert
+        VerifyMessage("=== Room Connection Management ===");
+        VerifyMessage("1. Move Room");
+        VerifyMessage("2. Reconnect Unreachable Room");
+        VerifyMessage("3. Link Adjacent Rooms");
+        VerifyMessage("4. Remove Connection");
+
+        VerifyChoices(3);
         VerifyMenuHeading(2);
 
         VerifyNoUnexpectedCalls();
     }
 
     [TestMethod]
-    public void RoomMainMenu_UpdateRoomConnections_ReturnsToParentMenu()
+    public void RoomMainMenu_ManageRoomsThenManageConnections_ReturnsToParentMenu()
     {
         // Arrange
-        SetupChoices(4, 0);
+        SetupChoices(3, 4, 0, 0);
 
-        _input.Setup(i => i.ReadMenuKey(5)).Returns(5);
+        _input.Setup(i => i.ReadMenuChoice(3, true)).Returns(0);
 
         // Act
         _menu.RoomMainMenu();
 
         // Assert
-        VerifyMessage("Room Connection Management Menu");
+        VerifyMessage("1. Create Room");
+        VerifyMessage("=== Room Connection Management ===");
 
-        _input.Verify(i => i.ReadMenuKey(5), Times.Once);
+        _input.Verify(i => i.ReadMenuChoice(3, true), Times.Once);
 
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
+        VerifyChoices(4);
+
+        // Three parent headings and one RoomManagement heading.
+        VerifyMenuHeading(4);
 
         VerifyNoUnexpectedCalls();
     }
@@ -197,7 +186,7 @@ public class RoomMenuTests
         // Arrange
         SetupChoices(1, 0);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns([]);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns([]);
 
         // Act
         _menu.RoomMainMenu();
@@ -207,7 +196,7 @@ public class RoomMenuTests
 
         _output.Verify(o => o.WriteLine("No rooms found.", ConsoleColor.Yellow), Times.Once);
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
 
         VerifyViewerNotCalled();
         VerifyChoices(2);
@@ -225,7 +214,7 @@ public class RoomMenuTests
         SetupChoices(1, 0);
         SetupViewer(rooms);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
 
         // Act
         _menu.RoomMainMenu();
@@ -234,7 +223,7 @@ public class RoomMenuTests
         VerifyMessage("=== All Rooms ===");
         VerifyMessage($"Rooms found: {rooms.Count}");
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
 
         VerifyViewer(rooms);
         VerifyChoices(2);
@@ -248,12 +237,11 @@ public class RoomMenuTests
     {
         // Arrange
         var rooms = CreateRooms();
+        Func<Room, string>? displayFormatter = null;
 
         SetupChoices(1, 0);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        Func<Room, string>? displayFormatter = null;
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
 
         _input.Setup(i => i.Viewer(
                 rooms,
@@ -261,10 +249,7 @@ public class RoomMenuTests
                 "",
                 null))
             .Callback<List<Room>, Func<Room, string>, string, Func<Room, ConsoleColor>?>(
-                (_, formatter, _, _) =>
-                {
-                    displayFormatter = formatter;
-                })
+                (_, formatter, _, _) => displayFormatter = formatter)
             .Returns((Room?)null);
 
         // Act
@@ -277,7 +262,7 @@ public class RoomMenuTests
             (Func<Room, string>)ColorfulToStringHelper.RoomToString,
             displayFormatter);
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
 
         VerifyViewer(rooms);
         VerifyChoices(2);
@@ -305,7 +290,7 @@ public class RoomMenuTests
         SetupViewer(firstCollection);
         SetupViewer(secondCollection);
 
-        _dao.SetupSequence(d => d.GetAllRooms())
+        _dao.SetupSequence(d => d.GetRoomsForAdministration())
             .Returns(firstCollection)
             .Returns(secondCollection)
             .Throws(new InvalidOperationException("Unexpected additional DAO query."));
@@ -317,7 +302,7 @@ public class RoomMenuTests
         VerifyMessage("Rooms found: 1");
         VerifyMessage("Rooms found: 2");
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Exactly(2));
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Exactly(2));
 
         VerifyViewer(firstCollection);
         VerifyViewer(secondCollection);
@@ -335,7 +320,7 @@ public class RoomMenuTests
         var operations = new List<string>();
         var choices = new Queue<int>([1, 0]);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
 
         _output.Setup(o => o.Clear())
             .Callback(() => operations.Add("Clear"));
@@ -375,7 +360,7 @@ public class RoomMenuTests
             operations.ToArray(),
             "Browsing results should not be cleared before the next menu selection.");
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
 
         VerifyViewer(rooms);
         VerifyChoices(2);
@@ -396,7 +381,7 @@ public class RoomMenuTests
         SetupChoices(1, 0);
         SetupViewer(rooms);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
 
         // Act
         _menu.RoomMainMenu();
@@ -405,8 +390,60 @@ public class RoomMenuTests
         VerifyMessage("=== All Rooms ===");
         VerifyMessage("Rooms found: 2");
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
         _dao.Verify(d => d.GetEntrance(), Times.Never);
+
+        VerifyViewer(rooms);
+        VerifyChoices(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void RoomMainMenu_BrowseDisconnectedRooms_IncludesAllRooms()
+    {
+        // Arrange
+        var entrance = CreateRoom(1, "Entrance");
+        var hallway = CreateRoom(2, "Hallway");
+        var disconnectedRoom = CreateRoom(3, "Disconnected Room");
+
+        entrance.North = hallway;
+        entrance.NorthId = hallway.Id;
+
+        hallway.South = entrance;
+        hallway.SouthId = entrance.Id;
+
+        var rooms = new List<Room>
+        {
+            entrance,
+            hallway,
+            disconnectedRoom
+        };
+
+        SetupChoices(1, 0);
+
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
+
+        _input.Setup(i => i.Viewer(
+                It.IsAny<List<Room>>(),
+                It.IsAny<Func<Room, string>>(),
+                "",
+                null))
+            .Returns((List<Room> available, Func<Room, string> formatter,
+                string prompt, Func<Room, ConsoleColor>? color) =>
+            {
+                Assert.AreEqual(3, available.Count);
+                Assert.IsTrue(available.Contains(disconnectedRoom));
+                return null;
+            });
+
+        // Act
+        _menu.RoomMainMenu();
+
+        // Assert
+        VerifyMessage("Rooms found: 3");
+
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
 
         VerifyViewer(rooms);
         VerifyChoices(2);
@@ -422,25 +459,27 @@ public class RoomMenuTests
     public void RoomMainMenu_ViewMap_EntranceExists_TraversesMap()
     {
         // Arrange
-        var rooms = CreateRooms();
-        var entrance = rooms[0];
+        var entrance = CreateRoom(1, "Entrance");
+        var hallway = CreateRoom(2, "Hallway");
+
+        entrance.North = hallway;
+        hallway.South = entrance;
 
         SetupChoices(2, 0);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
         _dao.Setup(d => d.GetEntrance()).Returns(entrance);
-
         _mapManager.Setup(m => m.TraverseMap(entrance));
 
         // Act
         _menu.RoomMainMenu();
 
         // Assert
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
-        _dao.Verify(d => d.GetEntrance(), Times.Once);
+        VerifyMessage("=== Room Map ===");
 
+        _dao.Verify(d => d.GetEntrance(), Times.Once);
         _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
 
+        VerifyNoRoomCollectionQueries();
         VerifyViewerNotCalled();
         VerifyChoices(2);
         VerifyMenuHeading(2);
@@ -456,20 +495,19 @@ public class RoomMenuTests
 
         SetupChoices(2, 0);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns([entrance]);
         _dao.Setup(d => d.GetEntrance()).Returns(entrance);
-
         _mapManager.Setup(m => m.TraverseMap(entrance));
 
         // Act
         _menu.RoomMainMenu();
 
         // Assert
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
-        _dao.Verify(d => d.GetEntrance(), Times.Once);
+        VerifyMessage("=== Room Map ===");
 
+        _dao.Verify(d => d.GetEntrance(), Times.Once);
         _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
 
+        VerifyNoRoomCollectionQueries();
         VerifyViewerNotCalled();
         VerifyChoices(2);
         VerifyMenuHeading(2);
@@ -478,128 +516,30 @@ public class RoomMenuTests
     }
 
     [TestMethod]
-    public void RoomMainMenu_ViewMap_EntranceNotFirstInCollection_TraversesMap()
-    {
-        // Arrange
-        var entrance = CreateRoom(1, "Entrance");
-
-        var rooms = new List<Room>
-        {
-            CreateRoom(2, "Hallway"),
-            CreateRoom(3, "Treasure Room"),
-            entrance
-        };
-
-        SetupChoices(2, 0);
-
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
-        _dao.Setup(d => d.GetEntrance()).Returns(entrance);
-
-        _mapManager.Setup(m => m.TraverseMap(entrance));
-
-        // Act
-        _menu.RoomMainMenu();
-
-        // Assert
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
-        _dao.Verify(d => d.GetEntrance(), Times.Once);
-
-        _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
-
-        VerifyViewerNotCalled();
-        VerifyChoices(2);
-
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void RoomMainMenu_ViewMap_NoRooms_DisplaysMessageWithoutTraversingMap()
+    public void RoomMainMenu_ViewMap_EntranceMissing_DisplaysErrorWithoutTraversingMap()
     {
         // Arrange
         SetupChoices(2, 0);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns([]);
+        _dao.Setup(d => d.GetEntrance())
+            .Throws(new InvalidOperationException("Entrance room not found."));
 
         // Act
         _menu.RoomMainMenu();
 
         // Assert
         _output.Verify(o => o.WriteLine(
-            "Cannot display map: No rooms found.",
-            ConsoleColor.Yellow), Times.Once);
+            "Unable to display map: Entrance room not found.",
+            ConsoleColor.Red), Times.Once);
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
-        _dao.Verify(d => d.GetEntrance(), Times.Never);
+        _dao.Verify(d => d.GetEntrance(), Times.Once);
 
         _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never);
 
+        VerifyNoRoomCollectionQueries();
         VerifyViewerNotCalled();
         VerifyChoices(2);
         VerifyMenuHeading(2);
-
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void RoomMainMenu_ViewMap_NoEntrance_DisplaysMessageWithoutTraversingMap()
-    {
-        // Arrange
-        var rooms = new List<Room>
-        {
-            CreateRoom(2, "Hallway"),
-            CreateRoom(3, "Treasure Room")
-        };
-
-        SetupChoices(2, 0);
-
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        // Act
-        _menu.RoomMainMenu();
-
-        // Assert
-        _output.Verify(o => o.WriteLine(
-            "Cannot display map: Entrance room not found.",
-            ConsoleColor.Yellow), Times.Once);
-
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
-        _dao.Verify(d => d.GetEntrance(), Times.Never);
-
-        _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never);
-
-        VerifyViewerNotCalled();
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void RoomMainMenu_ViewMap_RoomNamedEntranceWithWrongId_DoesNotTraverseMap()
-    {
-        // Arrange
-        var rooms = new List<Room>
-        {
-            CreateRoom(2, "Entrance")
-        };
-
-        SetupChoices(2, 0);
-
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
-
-        // Act
-        _menu.RoomMainMenu();
-
-        // Assert
-        VerifyMessage("Cannot display map: Entrance room not found.");
-
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
-        _dao.Verify(d => d.GetEntrance(), Times.Never);
-
-        _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never);
-
-        VerifyViewerNotCalled();
-        VerifyChoices(2);
 
         VerifyNoUnexpectedCalls();
     }
@@ -609,14 +549,13 @@ public class RoomMenuTests
     {
         // Arrange
         var firstEntrance = CreateRoom(1, "Entrance");
-        var secondEntrance = CreateRoom(1, "Updated Entrance");
+        var secondEntrance = CreateRoom(1, "Entrance");
+        var hallway = CreateRoom(2, "Hallway");
+
+        secondEntrance.North = hallway;
+        hallway.South = secondEntrance;
 
         SetupChoices(2, 2, 0);
-
-        _dao.SetupSequence(d => d.GetAllRooms())
-            .Returns([firstEntrance])
-            .Returns([secondEntrance])
-            .Throws(new InvalidOperationException("Unexpected additional room query."));
 
         _dao.SetupSequence(d => d.GetEntrance())
             .Returns(firstEntrance)
@@ -630,12 +569,47 @@ public class RoomMenuTests
         _menu.RoomMainMenu();
 
         // Assert
-        _dao.Verify(d => d.GetAllRooms(), Times.Exactly(2));
+        VerifyMessage("=== Room Map ===", 2);
+
         _dao.Verify(d => d.GetEntrance(), Times.Exactly(2));
 
         _mapManager.Verify(m => m.TraverseMap(firstEntrance), Times.Once);
         _mapManager.Verify(m => m.TraverseMap(secondEntrance), Times.Once);
 
+        VerifyNoRoomCollectionQueries();
+        VerifyViewerNotCalled();
+        VerifyChoices(3);
+        VerifyMenuHeading(3);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void RoomMainMenu_ViewMap_ExpectedFailure_AllowsRetry()
+    {
+        // Arrange
+        var entrance = CreateRoom(1, "Entrance");
+
+        SetupChoices(2, 2, 0);
+
+        _dao.SetupSequence(d => d.GetEntrance())
+            .Throws(new InvalidOperationException("Entrance room not found."))
+            .Returns(entrance)
+            .Throws(new InvalidOperationException("Unexpected additional entrance query."));
+
+        _mapManager.Setup(m => m.TraverseMap(entrance));
+
+        // Act
+        _menu.RoomMainMenu();
+
+        // Assert
+        VerifyMessage("Unable to display map: Entrance room not found.");
+        VerifyMessage("=== Room Map ===");
+
+        _dao.Verify(d => d.GetEntrance(), Times.Exactly(2));
+        _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
+
+        VerifyNoRoomCollectionQueries();
         VerifyViewerNotCalled();
         VerifyChoices(3);
         VerifyMenuHeading(3);
@@ -657,7 +631,7 @@ public class RoomMenuTests
         SetupChoices(1, 2, 0);
         SetupViewer(rooms);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
         _dao.Setup(d => d.GetEntrance()).Returns(entrance);
 
         _mapManager.Setup(m => m.TraverseMap(entrance));
@@ -668,8 +642,9 @@ public class RoomMenuTests
         // Assert
         VerifyMessage("=== All Rooms ===");
         VerifyMessage($"Rooms found: {rooms.Count}");
+        VerifyMessage("=== Room Map ===");
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Exactly(2));
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
         _dao.Verify(d => d.GetEntrance(), Times.Once);
 
         _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
@@ -691,7 +666,7 @@ public class RoomMenuTests
         SetupChoices(2, 1, 0);
         SetupViewer(rooms);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
         _dao.Setup(d => d.GetEntrance()).Returns(entrance);
 
         _mapManager.Setup(m => m.TraverseMap(entrance));
@@ -700,10 +675,11 @@ public class RoomMenuTests
         _menu.RoomMainMenu();
 
         // Assert
+        VerifyMessage("=== Room Map ===");
         VerifyMessage("=== All Rooms ===");
         VerifyMessage($"Rooms found: {rooms.Count}");
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Exactly(2));
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
         _dao.Verify(d => d.GetEntrance(), Times.Once);
 
         _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
@@ -728,18 +704,23 @@ public class RoomMenuTests
         SetupChoices(2, 1, 0);
         SetupViewer(rooms);
 
-        _dao.Setup(d => d.GetAllRooms()).Returns(rooms);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Returns(rooms);
+
+        _dao.Setup(d => d.GetEntrance())
+            .Throws(new InvalidOperationException("Entrance room not found."));
 
         // Act
         _menu.RoomMainMenu();
 
         // Assert
-        VerifyMessage("Cannot display map: Entrance room not found.");
+        VerifyMessage("Unable to display map: Entrance room not found.");
         VerifyMessage("=== All Rooms ===");
         VerifyMessage("Rooms found: 2");
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Exactly(2));
-        _dao.Verify(d => d.GetEntrance(), Times.Never);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
+        _dao.Verify(d => d.GetEntrance(), Times.Once);
+
+        _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never);
 
         VerifyViewer(rooms);
         VerifyChoices(3);
@@ -760,16 +741,15 @@ public class RoomMenuTests
 
         var expectedException = new InvalidOperationException("Database unavailable.");
 
-        _dao.Setup(d => d.GetAllRooms()).Throws(expectedException);
+        _dao.Setup(d => d.GetRoomsForAdministration()).Throws(expectedException);
 
         // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
-            _menu.RoomMainMenu());
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => _menu.RoomMainMenu());
 
         // Assert
         Assert.AreSame(expectedException, exception);
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Once);
 
         VerifyViewerNotCalled();
         VerifyChoices(1);
@@ -778,53 +758,89 @@ public class RoomMenuTests
     }
 
     [TestMethod]
-    public void RoomMainMenu_ViewMapRoomQueryFailure_PropagatesException()
+    public void RoomMainMenu_ViewMapEntranceQueryFailure_DisplaysErrorAndReturnsToMenu()
     {
         // Arrange
-        SetupChoices(2);
+        SetupChoices(2, 0);
 
-        var expectedException = new InvalidOperationException("Database unavailable.");
-
-        _dao.Setup(d => d.GetAllRooms()).Throws(expectedException);
+        _dao.Setup(d => d.GetEntrance())
+            .Throws(new InvalidOperationException("Entrance query failed."));
 
         // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
-            _menu.RoomMainMenu());
+        _menu.RoomMainMenu();
 
         // Assert
-        Assert.AreSame(expectedException, exception);
+        _output.Verify(o => o.WriteLine(
+            "Unable to display map: Entrance query failed.",
+            ConsoleColor.Red), Times.Once);
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
-        _dao.Verify(d => d.GetEntrance(), Times.Never);
+        _dao.Verify(d => d.GetEntrance(), Times.Once);
 
+        _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never);
+
+        VerifyNoRoomCollectionQueries();
         VerifyViewerNotCalled();
-        VerifyChoices(1);
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
 
         VerifyNoUnexpectedCalls();
     }
 
     [TestMethod]
-    public void RoomMainMenu_ViewMapEntranceQueryFailure_PropagatesException()
+    public void RoomMainMenu_ViewMapTraversalFailure_DisplaysErrorAndReturnsToMenu()
     {
         // Arrange
-        SetupChoices(2);
-
         var entrance = CreateRoom(1, "Entrance");
-        var expectedException = new InvalidOperationException("Entrance query failed.");
 
-        _dao.Setup(d => d.GetAllRooms()).Returns([entrance]);
+        SetupChoices(2, 0);
+
+        _dao.Setup(d => d.GetEntrance()).Returns(entrance);
+
+        _mapManager.Setup(m => m.TraverseMap(entrance))
+            .Throws(new InvalidOperationException("Map traversal failed."));
+
+        // Act
+        _menu.RoomMainMenu();
+
+        // Assert
+        VerifyMessage("=== Room Map ===");
+
+        _output.Verify(o => o.WriteLine(
+            "Unable to display map: Map traversal failed.",
+            ConsoleColor.Red), Times.Once);
+
+        _dao.Verify(d => d.GetEntrance(), Times.Once);
+        _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
+
+        VerifyNoRoomCollectionQueries();
+        VerifyViewerNotCalled();
+        VerifyChoices(2);
+        VerifyMenuHeading(2);
+
+        VerifyNoUnexpectedCalls();
+    }
+
+    [TestMethod]
+    public void RoomMainMenu_ViewMapUnexpectedEntranceQueryFailure_PropagatesException()
+    {
+        // Arrange
+        SetupChoices(2);
+
+        var expectedException = new ApplicationException("Unexpected entrance query failure.");
+
         _dao.Setup(d => d.GetEntrance()).Throws(expectedException);
 
         // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
-            _menu.RoomMainMenu());
+        var exception = Assert.ThrowsException<ApplicationException>(() => _menu.RoomMainMenu());
 
         // Assert
         Assert.AreSame(expectedException, exception);
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
         _dao.Verify(d => d.GetEntrance(), Times.Once);
 
+        _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never);
+
+        VerifyNoRoomCollectionQueries();
         VerifyViewerNotCalled();
         VerifyChoices(1);
 
@@ -832,31 +848,27 @@ public class RoomMenuTests
     }
 
     [TestMethod]
-    public void RoomMainMenu_ViewMapTraversalFailure_PropagatesException()
+    public void RoomMainMenu_ViewMapUnexpectedTraversalFailure_PropagatesException()
     {
         // Arrange
+        var entrance = CreateRoom(1, "Entrance");
+        var expectedException = new ApplicationException("Unexpected map traversal failure.");
+
         SetupChoices(2);
 
-        var entrance = CreateRoom(1, "Entrance");
-        var expectedException = new InvalidOperationException("Map traversal failed.");
-
-        _dao.Setup(d => d.GetAllRooms()).Returns([entrance]);
         _dao.Setup(d => d.GetEntrance()).Returns(entrance);
-
         _mapManager.Setup(m => m.TraverseMap(entrance)).Throws(expectedException);
 
         // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
-            _menu.RoomMainMenu());
+        var exception = Assert.ThrowsException<ApplicationException>(() => _menu.RoomMainMenu());
 
         // Assert
         Assert.AreSame(expectedException, exception);
 
-        _dao.Verify(d => d.GetAllRooms(), Times.Once);
         _dao.Verify(d => d.GetEntrance(), Times.Once);
-
         _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once);
 
+        VerifyNoRoomCollectionQueries();
         VerifyViewerNotCalled();
         VerifyChoices(1);
 
@@ -871,58 +883,52 @@ public class RoomMenuTests
     {
         var sequence = _input.SetupSequence(i => i.ReadMenuChoice(4, true));
 
-        foreach (int choice in choices)
+        foreach (var choice in choices)
             sequence.Returns(choice);
 
         sequence.Throws(new InvalidOperationException("Unexpected additional menu input."));
     }
 
-    private void VerifyChoices(int count)
-    {
+    private void VerifyChoices(int count) =>
         _input.Verify(i => i.ReadMenuChoice(4, true), Times.Exactly(count));
-    }
 
-    private void SetupViewer(List<Room> rooms)
-    {
+    private void SetupViewer(List<Room> rooms) =>
         _input.Setup(i => i.Viewer(
                 rooms,
                 It.IsAny<Func<Room, string>>(),
                 "",
                 null))
             .Returns((Room?)null);
-    }
 
-    private void VerifyViewer(List<Room> rooms)
-    {
+    private void VerifyViewer(List<Room> rooms) =>
         _input.Verify(i => i.Viewer(
-                rooms,
-                It.IsAny<Func<Room, string>>(),
-                "",
-                null), Times.Once);
-    }
+            rooms,
+            It.IsAny<Func<Room, string>>(),
+            "",
+            null), Times.Once);
 
-    private void VerifyViewerNotCalled()
-    {
+    private void VerifyViewerNotCalled() =>
         _input.Verify(i => i.Viewer(
-                It.IsAny<List<Room>>(),
-                It.IsAny<Func<Room, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Room, ConsoleColor>?>()), Times.Never);
+            It.IsAny<List<Room>>(),
+            It.IsAny<Func<Room, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Room, ConsoleColor>?>()), Times.Never);
+
+    private void VerifyNoRoomCollectionQueries()
+    {
+        _dao.Verify(d => d.GetAllRooms(), Times.Never);
+        _dao.Verify(d => d.GetRoomsForAdministration(), Times.Never);
     }
 
-    private void VerifyMenuHeading(int count)
-    {
+    private void VerifyMenuHeading(int count) =>
         _output.Verify(o => o.WriteLine(
             "\n=== Room Management ===",
             ConsoleColor.Cyan), Times.Exactly(count));
-    }
 
-    private void VerifyMessage(string expected, int count = 1)
-    {
+    private void VerifyMessage(string expected, int count = 1) =>
         _output.Verify(o => o.WriteLine(
             It.Is<string>(message => message.Contains(expected)),
             It.IsAny<ConsoleColor>()), Times.Exactly(count));
-    }
 
     private void VerifyNoUnexpectedCalls()
     {
@@ -932,25 +938,19 @@ public class RoomMenuTests
         _mapHelper.VerifyNoOtherCalls();
     }
 
-    private static Room CreateRoom(int id, string name)
+    private static Room CreateRoom(int id, string name) => new()
     {
-        return new Room
-        {
-            Id = id,
-            Name = name,
-            Description = $"Description for {name}."
-        };
-    }
+        Id = id,
+        Name = name,
+        Description = $"Description for {name}."
+    };
 
-    private static List<Room> CreateRooms()
-    {
-        return
-        [
-            CreateRoom(1, "Entrance"),
-            CreateRoom(2, "Hallway"),
-            CreateRoom(3, "Treasure Room")
-        ];
-    }
+    private static List<Room> CreateRooms() =>
+    [
+        CreateRoom(1, "Entrance"),
+        CreateRoom(2, "Hallway"),
+        CreateRoom(3, "Treasure Room")
+    ];
 
     #endregion
 }

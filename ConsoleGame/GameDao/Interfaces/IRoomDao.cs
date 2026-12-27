@@ -1,3 +1,4 @@
+using ConsoleGame.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,4 +22,11 @@ public interface IRoomDao
     public List<Room> GetAllEditableRooms();
     public List<Room> GetAllDeletableRooms();
     public List<Room> GetAllRoomsMaxConnections(int maxConnections);
+    List<Room> GetRoomsForAdministration();
+    void CreateConnectedRoom(string name, string description, int parentId, string direction, IReadOnlyList<RoomMapState> expected);
+    void UpdateRoomDescription(int roomId, string expectedDescription, string description);
+    void DeleteRoomForAdministration(int roomId, IReadOnlyList<RoomMapState> expected);
+    void MoveRoom(int roomId, int parentId, string direction, IReadOnlyList<RoomMapState> expected);
+    void LinkRooms(int fromId, int toId, string direction, IReadOnlyList<RoomMapState> expected);
+    void UnlinkRooms(int fromId, int toId, string direction, IReadOnlyList<RoomMapState> expected);
 }

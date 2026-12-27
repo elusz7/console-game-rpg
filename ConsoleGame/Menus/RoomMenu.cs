@@ -1,24 +1,20 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 
 namespace ConsoleGame.Menus;
 
-public class RoomMenu(
-    IInputManager inputManager,
-    IOutputManager outputManager,
-    RoomManagement roomManagement,
-    RoomConnectionManagement roomConnectionManagement,
-    IMapManager mapManager,
-    IRoomDao roomDao)
+public class RoomMenu(IInputManager inputManager, IOutputManager outputManager,
+    IMapManager mapManager, IRoomDao roomDao, RoomManagement roomManagement,
+    RoomConnectionManagement roomConnectionManagement)
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
-    private readonly RoomManagement _roomManagement = roomManagement ?? throw new ArgumentNullException(nameof(roomManagement));
-    private readonly RoomConnectionManagement _roomConnectionManagement = roomConnectionManagement ?? throw new ArgumentNullException(nameof(roomConnectionManagement));
     private readonly IMapManager _mapManager = mapManager ?? throw new ArgumentNullException(nameof(mapManager));
     private readonly IRoomDao _roomDao = roomDao ?? throw new ArgumentNullException(nameof(roomDao));
+    private readonly RoomManagement _roomManagement = roomManagement ?? throw new ArgumentNullException(nameof(roomManagement));
+    private readonly RoomConnectionManagement _roomConnectionManagement = roomConnectionManagement ?? throw new ArgumentNullException(nameof(roomConnectionManagement));
 
     public void RoomMainMenu()
     {
@@ -30,7 +26,7 @@ public class RoomMenu(
             _outputManager.WriteLine("1. Browse Rooms"
                                      + "\n2. View Map"
                                      + "\n3. Manage Rooms"
-                                     + "\n4. Update Room Connections"
+                                     + "\n4. Manage Room Connections"
                                      + "\n0. Back");
 
             switch (_inputManager.ReadMenuChoice(4, allowBack: true))
@@ -38,27 +34,31 @@ public class RoomMenu(
                 case 1:
                     BrowseRooms();
                     break;
+
                 case 2:
                     ViewMap();
                     break;
+
                 case 3:
                     _roomManagement.Menu();
                     break;
+
                 case 4:
                     _roomConnectionManagement.Menu();
                     break;
+
                 case 0:
                     _outputManager.Clear();
                     return;
             }
         }
     }
-    
+
     private void BrowseRooms()
     {
         _outputManager.WriteLine("\n=== All Rooms ===", ConsoleColor.Cyan);
 
-        var rooms = _roomDao.GetAllRooms();
+        var rooms = _roomDao.GetRoomsForAdministration();
 
         if (rooms.Count == 0)
         {
@@ -68,25 +68,25 @@ public class RoomMenu(
 
         _outputManager.WriteLine($"Rooms found: {rooms.Count}");
 
-        _inputManager.Viewer(rooms, ColorfulToStringHelper.RoomToString, "");
+        _inputManager.Viewer(
+            rooms,
+            ColorfulToStringHelper.RoomToString,
+            "");
     }
 
     private void ViewMap()
     {
-        var rooms = _roomDao.GetAllRooms();
-
-        if (rooms.Count == 0)
+        try
         {
-            _outputManager.WriteLine("Cannot display map: No rooms found.", ConsoleColor.Yellow);
-            return;
-        }
+            var entrance = _roomDao.GetEntrance();
 
-        if (rooms.All(room => room.Id != 1))
+            _outputManager.WriteLine("\n=== Room Map ===", ConsoleColor.Cyan);
+
+            _mapManager.TraverseMap(entrance);
+        }
+        catch (InvalidOperationException ex)
         {
-            _outputManager.WriteLine("Cannot display map: Entrance room not found.", ConsoleColor.Yellow);
-            return;
+            _outputManager.WriteLine($"Unable to display map: {ex.Message}", ConsoleColor.Red);
         }
-
-        _mapManager.TraverseMap(_roomDao.GetEntrance());
     }
 }
