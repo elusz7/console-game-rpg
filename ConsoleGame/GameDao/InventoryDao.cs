@@ -21,6 +21,15 @@ public class InventoryDao(GameContext context) : IInventoryDao
         try
         {
             PlayerPersistenceValidator.ValidateBalances(inventory);
+            // Read the persisted capacity and contents, even when the supplied
+            // inventory is already tracked and contains staged scalar changes.
+            var persisted = _context.Inventories.AsNoTracking()
+                .Include(i => i.Items)
+                .SingleOrDefault(i => i.Id == inventory.Id)
+                ?? throw new InvalidOperationException($"Inventory {inventory.Id} could not be found.");
+
+            InventoryCapacityRules.ValidateCapacityChange(persisted, inventory.Capacity);
+
             var saved = _context.Inventories.Find(inventory.Id)
                         ?? throw new InvalidOperationException($"Inventory {inventory.Id} could not be found.");
             saved.Gold = inventory.Gold;
@@ -37,10 +46,21 @@ public class InventoryDao(GameContext context) : IInventoryDao
     public List<Item> GetAvailableItems(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        var availableCapacity = player.Inventory.Capacity - player.Inventory.GetCarryingWeight();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(player.Id);
 
-        return AvailableItems()
-            .Where(i => i.Weight <= availableCapacity)
+        // Use the persisted inventory rather than a potentially stale or
+        // partially loaded Player navigation supplied by the menu.
+        var inventory = _context.Inventories.AsNoTracking()
+            .Include(i => i.Items)
+            .SingleOrDefault(i => i.PlayerId == player.Id)
+            ?? throw new InvalidOperationException($"Inventory for player {player.Id} could not be found.");
+
+        // Apply database ownership/protection filters first. Evaluate domain
+        // rules in memory because subtype and per-type capacity checks are
+        // not a simple SQL weight predicate.
+        return AvailableItems().AsNoTracking()
+            .ToList()
+            .Where(item => InventoryCapacityRules.CanAddItem(inventory, item))
             .ToList();
     }
 

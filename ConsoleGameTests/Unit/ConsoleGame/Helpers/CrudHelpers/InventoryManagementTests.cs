@@ -3,7 +3,9 @@ using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -76,7 +78,7 @@ public class InventoryManagementTests
         _management.Menu();
 
         VerifyMessage("Player selection cancelled. Returning to previous menu.");
-        _playerDao.Verify(d => d.GetPlayerById(It.IsAny<int>()), Times.Never);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(It.IsAny<int>()), Times.Never);
         VerifyPlayerSelection();
         _input.VerifyNoOtherCalls();
         VerifyNoWrites();
@@ -87,13 +89,13 @@ public class InventoryManagementTests
     {
         SetupPlayerSelection(_player);
         var current = NewPlayer(_player.Id, _player.Inventory.Id, "Current Hero");
-        _playerDao.Setup(d => d.GetPlayerById(_player.Id)).Returns(current);
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(_player.Id)).Returns(current);
         SetupChoices(0);
 
         _management.Menu();
 
         VerifyMessage("=== Current Hero's Inventory Management ===");
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Once);
         VerifyPlayerSelection();
         VerifyChoices(1);
         VerifyNoWrites();
@@ -109,7 +111,7 @@ public class InventoryManagementTests
 
         VerifyMessage("=== Hero's Inventory Management ===");
         _playerDao.Verify(d => d.GetAllPlayers(), Times.Never);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Once);
         VerifyChoices(1);
         _input.VerifyNoOtherCalls();
         VerifyNoWrites();
@@ -118,13 +120,13 @@ public class InventoryManagementTests
     [TestMethod]
     public void Menu_PlayerNoLongerExists_ReturnsWithoutDisplayingOptions()
     {
-        _playerDao.Setup(d => d.GetPlayerById(_player.Id)).Returns((Player?)null);
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(_player.Id)).Returns((Player?)null);
 
         _management.Menu(_player);
 
         VerifyMessage("Player is no longer available.");
         _input.VerifyNoOtherCalls();
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Once);
         VerifyNoWrites();
     }
 
@@ -141,8 +143,8 @@ public class InventoryManagementTests
 
         VerifyMessage("=== Hero's Inventory Management ===");
         VerifyMessage("=== Second Hero's Inventory Management ===");
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(second.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(second.Id), Times.Once);
         VerifyChoices(2);
         VerifyNoWrites();
     }
@@ -195,7 +197,7 @@ public class InventoryManagementTests
         VerifyNoWrites();
         AssertUnowned(_item);
         Assert.AreEqual(0, _player.Inventory.Items.Count);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Once);
     }
 
     [TestMethod]
@@ -208,17 +210,21 @@ public class InventoryManagementTests
         _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id)).Callback(() =>
         {
             AssertUnowned(_item);
-            Assert.AreEqual(0, _player.Inventory.Items.Count, "The menu must not mutate ownership before the DAO call.");
+            Assert.AreEqual(0, _player.Inventory.Items.Count,
+                "The menu must not mutate ownership before the DAO call.");
         });
 
         _management.Menu(_player);
 
         _inventoryDao.Verify(d => d.AddItemToInventory(_player.Id, _item.Id), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
         _inventoryDao.Verify(d => d.RemoveItemFromInventory(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+
         VerifyNoLegacyWrite();
         AssertUnowned(_item);
-        Assert.AreEqual(0, _player.Inventory.Items.Count, "The mocked DAO did not mutate the entity, so the menu must not do so either.");
+
+        Assert.AreEqual(0, _player.Inventory.Items.Count,
+            "The mocked DAO did not mutate the entity, so the menu must not do so either.");
     }
 
     [TestMethod]
@@ -227,12 +233,19 @@ public class InventoryManagementTests
         var refreshed = NewPlayer(_player.Id, _player.Inventory.Id, _player.Name);
         var added = NewItem(_item.Id, _item.Name);
         refreshed.Inventory.AddItem(added);
-        _playerDao.SetupSequence(d => d.GetPlayerById(_player.Id)).Returns(_player).Returns(refreshed);
+
+        _playerDao.SetupSequence(d => d.GetPlayerByIdNoTracking(_player.Id))
+            .Returns(_player)
+            .Returns(refreshed);
+
         SetupChoices(1, 1, 0);
+
         _inventoryDao.Setup(d => d.GetAvailableItems(_player)).Returns([_item]);
         _inventoryDao.Setup(d => d.GetAvailableItems(refreshed)).Returns([]);
+
         SetupItemSelection(AddPrompt, _item);
         Confirm(AddConfirmation(_player, _item), true);
+
         _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id));
 
         _management.Menu(_player);
@@ -240,7 +253,8 @@ public class InventoryManagementTests
         _inventoryDao.Verify(d => d.GetAvailableItems(_player), Times.Once);
         _inventoryDao.Verify(d => d.GetAvailableItems(refreshed), Times.Once);
         _inventoryDao.Verify(d => d.AddItemToInventory(_player.Id, _item.Id), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+
         VerifyChoices(3);
         VerifyNoLegacyWrite();
     }
@@ -287,9 +301,11 @@ public class InventoryManagementTests
         _management.Menu(_player);
 
         _input.Verify(i => i.ConfirmAction(RemoveConfirmation(_player, _item)), Times.Once);
+
         VerifyNoWrites();
         AssertOwned(_player, _item);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Once);
+
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Once);
     }
 
     [TestMethod]
@@ -298,14 +314,16 @@ public class InventoryManagementTests
         SetupRemoval(_item);
         SetupChoices(2, 0);
         Confirm(RemoveConfirmation(_player, _item), true);
-        _inventoryDao.Setup(d => d.RemoveItemFromInventory(_player.Id, _item.Id)).Callback(() =>
-            AssertOwned(_player, _item));
+
+        _inventoryDao.Setup(d => d.RemoveItemFromInventory(_player.Id, _item.Id))
+            .Callback(() => AssertOwned(_player, _item));
 
         _management.Menu(_player);
 
         _inventoryDao.Verify(d => d.RemoveItemFromInventory(_player.Id, _item.Id), Times.Once);
         _inventoryDao.Verify(d => d.AddItemToInventory(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+
         VerifyNoLegacyWrite();
         AssertOwned(_player, _item);
     }
@@ -315,17 +333,24 @@ public class InventoryManagementTests
     {
         _player.Inventory.AddItem(_item);
         var refreshed = NewPlayer(_player.Id, _player.Inventory.Id, _player.Name);
-        _playerDao.SetupSequence(d => d.GetPlayerById(_player.Id)).Returns(_player).Returns(refreshed);
+
+        _playerDao.SetupSequence(d => d.GetPlayerByIdNoTracking(_player.Id))
+            .Returns(_player)
+            .Returns(refreshed);
+
         SetupChoices(2, 2, 0);
         SetupItemSelection(RemovePrompt, _item);
         Confirm(RemoveConfirmation(_player, _item), true);
+
         _inventoryDao.Setup(d => d.RemoveItemFromInventory(_player.Id, _item.Id));
 
         _management.Menu(_player);
 
         VerifyItemSelection(RemovePrompt, _item);
+
         _inventoryDao.Verify(d => d.RemoveItemFromInventory(_player.Id, _item.Id), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+
         VerifyChoices(3);
         VerifyNoLegacyWrite();
     }
@@ -349,13 +374,17 @@ public class InventoryManagementTests
         {
             SetupAddition(_item);
             Confirm(AddConfirmation(_player, _item), true);
-            _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id)).Throws(expected);
+
+            _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id))
+                .Throws(expected);
         }
         else
         {
             SetupRemoval(_item);
             Confirm(RemoveConfirmation(_player, _item), true);
-            _inventoryDao.Setup(d => d.RemoveItemFromInventory(_player.Id, _item.Id)).Throws(expected);
+
+            _inventoryDao.Setup(d => d.RemoveItemFromInventory(_player.Id, _item.Id))
+                .Throws(expected);
         }
 
         SetupChoices(choice, 0);
@@ -363,19 +392,23 @@ public class InventoryManagementTests
         _management.Menu(_player);
 
         VerifyMessage("Injected ownership failure");
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Exactly(2));
+
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+
         VerifyChoices(2);
         VerifyNoLegacyWrite();
 
         if (choice == 1)
         {
             _inventoryDao.Verify(d => d.AddItemToInventory(_player.Id, _item.Id), Times.Once);
+
             AssertUnowned(_item);
             Assert.AreEqual(0, _player.Inventory.Items.Count);
         }
         else
         {
             _inventoryDao.Verify(d => d.RemoveItemFromInventory(_player.Id, _item.Id), Times.Once);
+
             AssertOwned(_player, _item);
         }
     }
@@ -384,39 +417,56 @@ public class InventoryManagementTests
     public void Menu_ExpectedAddFailure_UsesRefreshedPlayerOnRetry()
     {
         var refreshed = NewPlayer(_player.Id, _player.Inventory.Id, _player.Name);
-        _playerDao.SetupSequence(d => d.GetPlayerById(_player.Id)).Returns(_player).Returns(refreshed);
+
+        _playerDao.SetupSequence(d => d.GetPlayerByIdNoTracking(_player.Id))
+            .Returns(_player)
+            .Returns(refreshed);
+
         SetupChoices(1, 1, 0);
+
         _inventoryDao.Setup(d => d.GetAvailableItems(_player)).Returns([_item]);
         _inventoryDao.Setup(d => d.GetAvailableItems(refreshed)).Returns([]);
+
         SetupItemSelection(AddPrompt, _item);
         Confirm(AddConfirmation(_player, _item), true);
+
         _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id))
             .Throws(new InventoryException("Item no longer available"));
 
         _management.Menu(_player);
 
         VerifyMessage("Item no longer available");
+
         _inventoryDao.Verify(d => d.GetAvailableItems(refreshed), Times.Once);
         _inventoryDao.Verify(d => d.AddItemToInventory(_player.Id, _item.Id), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+
         VerifyNoLegacyWrite();
     }
 
     [TestMethod]
     public void Menu_PlayerDisappearsAfterWrite_ReturnsSafely()
     {
-        _playerDao.SetupSequence(d => d.GetPlayerById(_player.Id)).Returns(_player).Returns((Player?)null);
+        _playerDao.SetupSequence(d => d.GetPlayerByIdNoTracking(_player.Id))
+            .Returns(_player)
+            .Returns((Player?)null);
+
         SetupChoices(1);
+
         _inventoryDao.Setup(d => d.GetAvailableItems(_player)).Returns([_item]);
+
         SetupItemSelection(AddPrompt, _item);
         Confirm(AddConfirmation(_player, _item), true);
+
         _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id));
 
         _management.Menu(_player);
 
         VerifyMessage("Player is no longer available.");
+
         _inventoryDao.Verify(d => d.AddItemToInventory(_player.Id, _item.Id), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(_player.Id), Times.Exactly(2));
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+
         VerifyChoices(1);
         VerifyNoLegacyWrite();
     }
@@ -427,14 +477,215 @@ public class InventoryManagementTests
         SetupAddition(_item);
         SetupChoices(1);
         Confirm(AddConfirmation(_player, _item), true);
+
         var expected = new ApplicationException("Unexpected persistence failure");
-        _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id)).Throws(expected);
+
+        _inventoryDao.Setup(d => d.AddItemToInventory(_player.Id, _item.Id))
+            .Throws(expected);
 
         var actual = Assert.ThrowsException<ApplicationException>(() => _management.Menu(_player));
 
         Assert.AreSame(expected, actual);
         AssertUnowned(_item);
         VerifyNoLegacyWrite();
+    }
+
+    #endregion
+
+    #region Capacity Presentation and Stale Selections
+
+    [TestMethod]
+    public void Menu_DisplaysEquipmentAndSeparateConsumableCapacity()
+    {
+        _player.Inventory.AddItem(_item);
+
+        var potion = new Consumable
+        {
+            Id = 30,
+            Name = "Potion",
+            ConsumableType = ConsumableType.Health,
+            Weight = 100M
+        };
+
+        _player.Inventory.AddItem(potion);
+
+        SetupRefresh(_player);
+        SetupChoices(0);
+
+        _management.Menu(_player);
+
+        VerifyMessage("Equipment weight: 1 / 10");
+        VerifyMessage("Health: 1/3");
+        VerifyMessage("Resource: 0/3");
+        VerifyMessage("Durability: 0/3");
+        VerifyNoWrites();
+    }
+
+    [TestMethod]
+    public void Menu_ProvidedUnsavedPlayer_DoesNotQueryOrWrite()
+    {
+        _player.Id = 0;
+
+        _management.Menu(_player);
+
+        VerifyMessage("Inventory management requires a persisted player.");
+        _playerDao.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        VerifyNoWrites();
+    }
+
+    [TestMethod]
+    public void Menu_RefreshReturnsDifferentPlayer_RejectsSnapshot()
+    {
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(_player.Id))
+            .Returns(NewPlayer(99, 100, "Wrong Hero"));
+
+        _management.Menu(_player);
+
+        VerifyMessage("Player is no longer available.");
+        _input.VerifyNoOtherCalls();
+        VerifyNoWrites();
+    }
+
+    [TestMethod]
+    public void Menu_RefreshThrowsExpectedException_ReturnsSafely()
+    {
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(_player.Id))
+            .Throws(new InventoryException("Inventory missing"));
+
+        _management.Menu(_player);
+
+        VerifyMessage("Inventory could not be loaded: Inventory missing");
+        _input.VerifyNoOtherCalls();
+        VerifyNoWrites();
+    }
+
+    [TestMethod]
+    public void Menu_AddItem_SelectionOutsideAvailableItems_RejectsWithoutConfirmation()
+    {
+        SetupAddition(NewItem(999, "Unavailable Sword"));
+        SetupChoices(1, 0);
+
+        _management.Menu(_player);
+
+        VerifyMessage("The selected item is not available to add.");
+        VerifyNoConfirmation();
+        VerifyNoWrites();
+
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public void Menu_AddItem_CoreCandidateFromDao_RejectsWithoutConfirmation()
+    {
+        _item.IsCore = true;
+
+        SetupAddition(_item);
+        SetupChoices(1, 0);
+
+        _management.Menu(_player);
+
+        VerifyMessage("The selected item is not available to add.");
+        VerifyNoConfirmation();
+        VerifyNoWrites();
+    }
+
+    [TestMethod]
+    public void Menu_RemoveItem_SelectionOutsideInventory_RejectsWithoutConfirmation()
+    {
+        SetupRemoval(NewItem(999, "Unavailable Sword"));
+        SetupChoices(2, 0);
+
+        _management.Menu(_player);
+
+        VerifyMessage("The selected item is not in this inventory.");
+        VerifyNoConfirmation();
+        VerifyNoWrites();
+        AssertOwned(_player, _item);
+    }
+
+    [TestMethod]
+    public void Menu_AddItem_AvailabilityQueryFails_RefreshesAndDoesNotWrite()
+    {
+        SetupRefresh(_player);
+        SetupChoices(1, 0);
+
+        _inventoryDao.Setup(d => d.GetAvailableItems(_player))
+            .Throws(new InventoryException("Inventory no longer available"));
+
+        _management.Menu(_player);
+
+        VerifyMessage("Available items could not be loaded: Inventory no longer available");
+
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(_player.Id), Times.Exactly(2));
+
+        VerifyNoItemSelection();
+        VerifyNoConfirmation();
+        VerifyNoWrites();
+    }
+
+    [TestMethod]
+    public void Menu_AddItem_ConsumablePreview_UsesPerTypeLimit()
+    {
+        var potion = new Consumable
+        {
+            Id = 30,
+            Name = "Potion",
+            ConsumableType = ConsumableType.Health,
+            Weight = 100M
+        };
+
+        SetupRefresh(_player);
+        SetupChoices(1, 0);
+
+        _inventoryDao.Setup(d => d.GetAvailableItems(_player)).Returns([potion]);
+
+        SetupItemSelection(AddPrompt, potion);
+        Confirm(AddConfirmation(_player, potion), false);
+
+        _management.Menu(_player);
+
+        VerifyMessage("Projected Health consumables: 1/3");
+        VerifyMessage("Consumables do not count toward equipment weight.");
+        VerifyNoWrites();
+    }
+
+    [TestMethod]
+    public void Menu_RemoveItem_EquippedRunedItem_WarnsBeforeConfirmationAndDoesNotMutate()
+    {
+        var weapon = (Weapon)_item;
+
+        SetupRemoval(weapon);
+        SetupChoices(2, 0);
+
+        weapon.Equip();
+
+        var attachment = new EquippedRune
+        {
+            InventoryRune = new InventoryRune
+            {
+                Rune = new WeaponRune(),
+                Quantity = 1,
+                Tier = 1
+            },
+            Tier = 1
+        };
+
+        weapon.EquipRune(attachment);
+
+        Confirm(RemoveConfirmation(_player, weapon), false);
+
+        _management.Menu(_player);
+
+        VerifyMessage("The item will be released, not sold or deleted. Gold is unchanged.");
+        VerifyMessage("This equipment will be unequipped.");
+        VerifyMessage("Warning: Removing this item will destroy its attached rune copy.");
+
+        VerifyNoWrites();
+
+        Assert.IsTrue(weapon.IsEquipped());
+        Assert.AreSame(attachment, weapon.EquippedRune);
+        AssertOwned(_player, weapon);
     }
 
     #endregion
@@ -454,54 +705,72 @@ public class InventoryManagementTests
     private static Player NewPlayer(int id, int inventoryId, string name)
     {
         var player = CreatePlayer(name, CreateArchetype("Warrior", ArchetypeType.Martial), CreateInventory(100));
+
         player.Id = id;
         player.MaxHealth = 100;
         player.Inventory.Id = inventoryId;
         player.Inventory.PlayerId = id;
         player.Inventory.Player = player;
+
         return player;
     }
 
     private static Item NewItem(int id, string name)
     {
         var item = CreateItem(name, 1, 10, TestItemType.Weapon);
+
         item.Id = id;
         item.Weight = 1M;
+
         return item;
     }
 
     private void SetupChoices(params int[] choices)
     {
         var sequence = _input.SetupSequence(i => i.ReadMenuChoice(2, true));
+
         foreach (var choice in choices)
             sequence.Returns(choice);
+
         sequence.Throws(new InvalidOperationException("Unexpected additional inventory menu input."));
     }
 
     private void SetupRefresh(Player player) =>
-        _playerDao.Setup(d => d.GetPlayerById(player.Id)).Returns(player);
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(player.Id)).Returns(player);
 
     private void SetupPlayerSelection(Player? selected)
     {
         _playerDao.Setup(d => d.GetAllPlayers()).Returns([_player]);
-        _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), PlayerPrompt,
-            It.IsAny<Func<Player, ConsoleColor>?>())).Returns(selected);
+
+        _input.Setup(i => i.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            PlayerPrompt,
+            It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Returns(selected);
     }
 
     private void SetupItemSelection(string prompt, Item? selected) =>
-        _input.Setup(i => i.Selector(It.IsAny<List<Item>>(), It.IsAny<Func<Item, string>>(), prompt,
-            It.IsAny<Func<Item, ConsoleColor>?>())).Returns(selected);
+        _input.Setup(i => i.Selector(
+            It.IsAny<List<Item>>(),
+            It.IsAny<Func<Item, string>>(),
+            prompt,
+            It.IsAny<Func<Item, ConsoleColor>?>()))
+            .Returns(selected);
 
     private void SetupAddition(Item? selected)
     {
         SetupRefresh(_player);
+
         _inventoryDao.Setup(d => d.GetAvailableItems(_player)).Returns([_item]);
+
         SetupItemSelection(AddPrompt, selected);
     }
 
     private void SetupRemoval(Item? selected)
     {
         _player.Inventory.AddItem(_item);
+
         SetupRefresh(_player);
         SetupItemSelection(RemovePrompt, selected);
     }
@@ -510,16 +779,25 @@ public class InventoryManagementTests
         _input.Setup(i => i.ConfirmAction(prompt)).Returns(confirmed);
 
     private void VerifyPlayerSelection() =>
-        _input.Verify(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), PlayerPrompt,
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Player>>(),
+            It.IsAny<Func<Player, string>>(),
+            PlayerPrompt,
             It.IsAny<Func<Player, ConsoleColor>?>()), Times.Once);
 
     private void VerifyItemSelection(string prompt, Item expected) =>
-        _input.Verify(i => i.Selector(It.Is<List<Item>>(items => items.Count == 1 && items[0] == expected),
-            It.IsAny<Func<Item, string>>(), prompt, It.IsAny<Func<Item, ConsoleColor>?>()), Times.Once);
+        _input.Verify(i => i.Selector(
+            It.Is<List<Item>>(items => items.Count == 1 && items[0] == expected),
+            It.IsAny<Func<Item, string>>(),
+            prompt,
+            It.IsAny<Func<Item, ConsoleColor>?>()), Times.Once);
 
     private void VerifyNoItemSelection() =>
-        _input.Verify(i => i.Selector(It.IsAny<List<Item>>(), It.IsAny<Func<Item, string>>(),
-            It.IsAny<string>(), It.IsAny<Func<Item, ConsoleColor>?>()), Times.Never);
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Item>>(),
+            It.IsAny<Func<Item, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Item, ConsoleColor>?>()), Times.Never);
 
     private void VerifyNoConfirmation() =>
         _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
@@ -528,7 +806,9 @@ public class InventoryManagementTests
         _input.Verify(i => i.ReadMenuChoice(2, true), Times.Exactly(count));
 
     private void VerifyMessage(string expected) =>
-        _output.Verify(o => o.WriteLine(It.Is<string>(message => message.Contains(expected)), It.IsAny<ConsoleColor>()), Times.AtLeastOnce);
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.Contains(expected)),
+            It.IsAny<ConsoleColor>()), Times.AtLeastOnce);
 
     private void VerifyNoLegacyWrite()
     {
@@ -540,6 +820,7 @@ public class InventoryManagementTests
     private void VerifyNoWrites()
     {
         VerifyNoLegacyWrite();
+
         _inventoryDao.Verify(d => d.AddItemToInventory(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
         _inventoryDao.Verify(d => d.RemoveItemFromInventory(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
     }

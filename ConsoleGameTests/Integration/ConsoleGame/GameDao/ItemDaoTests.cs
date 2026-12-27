@@ -213,13 +213,14 @@ public class ItemDaoTests
         // Arrange
         var item = CreateItem("Test Item", 1, 10, TestItemType.Weapon);
         _itemDao.AddItem(item);
-        _context.SaveChanges();
+
+        var originalDurability = item.Durability;
 
         item.Name = "Updated Item";
         item.Description = "Updated description.";
         item.RequiredLevel = 5;
         item.Value = 12.5M;
-        item.Durability = 8;
+        item.Weight = 2.5M;
 
         // Act
         _itemDao.UpdateItem(item);
@@ -232,7 +233,8 @@ public class ItemDaoTests
         Assert.AreEqual("Updated description.", result.Description);
         Assert.AreEqual(5, result.RequiredLevel);
         Assert.AreEqual(12.5M, result.Value);
-        Assert.AreEqual(8, result.Durability);
+        Assert.AreEqual(2.5M, result.Weight);
+        Assert.AreEqual(originalDurability, result.Durability);
     }
 
     [TestMethod]
@@ -240,13 +242,12 @@ public class ItemDaoTests
     {
         // Arrange
         var weapon = (Weapon)CreateItem("Test Weapon", 1, 10, TestItemType.Weapon);
-
         _itemDao.AddItem(weapon);
-        _context.SaveChanges();
+
+        var originalDurability = weapon.Durability;
 
         weapon.AttackPower = 25;
         weapon.DamageType = DamageType.Magical;
-        weapon.Durability = 10;
 
         // Act
         _itemDao.UpdateItem(weapon);
@@ -258,7 +259,7 @@ public class ItemDaoTests
         // Assert
         Assert.AreEqual(25, result.AttackPower);
         Assert.AreEqual(DamageType.Magical, result.DamageType);
-        Assert.AreEqual(10, result.Durability);
+        Assert.AreEqual(originalDurability, result.Durability);
     }
 
     [TestMethod]
@@ -266,13 +267,13 @@ public class ItemDaoTests
     {
         // Arrange
         var armor = (Armor)CreateItem("Test Armor", 1, 10, TestItemType.Armor);
-
         _itemDao.AddItem(armor);
-        _context.SaveChanges();
+
+        var originalDurability = armor.Durability;
 
         armor.DefensePower = 30;
+        armor.Resistance = 15;
         armor.ArmorType = ArmorType.Chest;
-        armor.Durability = 12;
 
         // Act
         _itemDao.UpdateItem(armor);
@@ -283,8 +284,9 @@ public class ItemDaoTests
 
         // Assert
         Assert.AreEqual(30, result.DefensePower);
+        Assert.AreEqual(15, result.Resistance);
         Assert.AreEqual(ArmorType.Chest, result.ArmorType);
-        Assert.AreEqual(12, result.Durability);
+        Assert.AreEqual(originalDurability, result.Durability);
     }
 
     [TestMethod]
@@ -292,13 +294,12 @@ public class ItemDaoTests
     {
         // Arrange
         var consumable = (Consumable)CreateItem("Test Consumable", 1, 10, TestItemType.Consumable);
-
         _itemDao.AddItem(consumable);
-        _context.SaveChanges();
+
+        var originalDurability = consumable.Durability;
 
         consumable.Power = 30;
         consumable.ConsumableType = ConsumableType.Durability;
-        consumable.Durability = 5;
 
         // Act
         _itemDao.UpdateItem(consumable);
@@ -310,7 +311,7 @@ public class ItemDaoTests
         // Assert
         Assert.AreEqual(30, result.Power);
         Assert.AreEqual(ConsumableType.Durability, result.ConsumableType);
-        Assert.AreEqual(5, result.Durability);
+        Assert.AreEqual(originalDurability, result.Durability);
     }
 
     [TestMethod]

@@ -351,40 +351,227 @@ public class InventoryManagementIntegrationTests
     #region Failure Recovery Tests
 
     [TestMethod]
-    public void Menu_AddItem_ConsumableCapacityRejected_RefreshesAndAllowsAnotherAddition()
+    public void Menu_AddItem_FullConsumableCategory_IsExcludedBeforeSelection()
     {
-        // Capacity 10 permits three consumables of each type.
+        // Arrange
         var player = SeedPlayer("Hero");
+
         var existingIds = new[]
         {
             SeedItem("Potion One", ownerInventoryId: player.Inventory.Id, consumable: true),
             SeedItem("Potion Two", ownerInventoryId: player.Inventory.Id, consumable: true),
             SeedItem("Potion Three", ownerInventoryId: player.Inventory.Id, consumable: true)
         };
-        var rejectedId = SeedItem("Extra Potion", consumable: true);
+
+        var excludedId = SeedItem("Extra Potion", consumable: true);
         var acceptedId = SeedItem("Sword");
-        SetupChoices(1, 1, 0);
-        var selections = new Queue<int>([rejectedId, acceptedId]);
-        _input.Setup(i => i.Selector(It.IsAny<List<Item>>(), It.IsAny<Func<Item, string>>(), AddPrompt,
+
+        SetupChoices(1, 0);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Item>>(),
+                It.IsAny<Func<Item, string>>(),
+                AddPrompt,
                 It.IsAny<Func<Item, ConsoleColor>?>()))
             .Returns((List<Item> items, Func<Item, string> formatter, string prompt, Func<Item, ConsoleColor>? color) =>
             {
-                int id = selections.Dequeue();
-                return items.Single(i => i.Id == id);
+                Assert.IsFalse(items.Any(i => i.Id == excludedId),
+                    "Consumables exceeding the category limit must not be offered.");
+
+                Assert.IsTrue(items.Any(i => i.Id == acceptedId));
+
+                return items.Single(i => i.Id == acceptedId);
             });
 
-        Confirm(AddConfirmation("Hero", "Extra Potion", rejectedId), true);
         Confirm(AddConfirmation("Hero", "Sword", acceptedId), true);
 
+        // Act
         _management.Menu(player);
 
-        AssertOwner(rejectedId, null);
+        // Assert
+        AssertOwner(excludedId, null);
         AssertOwner(acceptedId, player.Inventory.Id);
+
         AssertInventory(player.Id, [.. existingIds, acceptedId]);
         AssertBalances(player);
-        _output.Verify(o => o.WriteLine(It.Is<string>(message => message.Contains("cannot carry more", StringComparison.OrdinalIgnoreCase)),
-            It.IsAny<ConsoleColor>()), Times.AtLeastOnce);
+        AssertNoPendingChanges();
+
+        _input.Verify(i => i.ConfirmAction(
+            AddConfirmation("Hero", "Extra Potion", excludedId)), Times.Never);
+
+        _input.Verify(i => i.ConfirmAction(
+            AddConfirmation("Hero", "Sword", acceptedId)), Times.Once);
     }
+    
+    [TestMethod]
+public void Menu_AddItem_ConsumableCapacityChangesAfterSelection_RefreshesAndAllowsAnotherAddition()
+{
+    // Arrange
+    var player = SeedPlayer("Hero");
+
+    var firstId = SeedItem("Potion One",
+        ownerInventoryId: player.Inventory.Id, consumable: true);
+
+    var secondId = SeedItem("Potion Two",
+        ownerInventoryId: player.Inventory.Id, consumable: true);
+
+    var rejectedId = SeedItem("Extra Potion", consumable: true);
+    var acceptedId = SeedItem("Sword");
+
+    int concurrentPotionId = 0;
+
+    SetupChoices(1, 1, 0);
+
+    var selections = new Queue<int>([rejectedId, acceptedId]);
+
+    _input.Setup(i => i.Selector(
+            It.IsAny<List<Item>>(),
+            It.IsAny<Func<Item, string>>(),
+            AddPrompt,
+            It.IsAny<Func<Item, ConsoleColor>?>()))
+        .Returns((List<Item> items, Func<Item, string> formatter, string prompt, Func<Item, ConsoleColor>? color) =>
+        {
+            int selectedId = selections.Dequeue();
+
+            if (selectedId == acceptedId)
+            {
+                Assert.IsFalse(items.Any(i => i.Id == rejectedId),
+                    "The refreshed collection must exclude the now-ineligible potion.");
+            }
+
+            return items.Single(i => i.Id == selectedId);
+        });
+
+    _input.Setup(i => i.ConfirmAction(
+            AddConfirmation("Hero", "Extra Potion", rejectedId)))
+        .Returns(() =>
+        {
+            // Simulate another committed inventory operation after selection,
+            // but before the original addition reaches InventoryDao.
+            using var db = NewContext();
+
+            var concurrentPotion = CreateItem(
+                "Concurrent Potion", 1, 10, TestItemType.Consumable,
+                consumable: ConsumableType.Health);
+
+            concurrentPotion.InventoryId = player.Inventory.Id;
+            concurrentPotion.Weight = 1M;
+
+            db.Items.Add(concurrentPotion);
+            db.SaveChanges();
+
+            concurrentPotionId = concurrentPotion.Id;
+
+            return true;
+        });
+
+    Confirm(AddConfirmation("Hero", "Sword", acceptedId), true);
+
+    // Act
+    _management.Menu(player);
+
+    // Assert
+    Assert.IsTrue(concurrentPotionId > 0);
+
+    AssertOwner(rejectedId, null);
+    AssertOwner(acceptedId, player.Inventory.Id);
+
+    AssertInventory(player.Id,
+        firstId, secondId, concurrentPotionId, acceptedId);
+
+    AssertBalances(player);
+    AssertNoPendingChanges();
+    Assert.AreEqual(0, selections.Count);
+
+    _output.Verify(o => o.WriteLine(
+        It.Is<string>(message =>
+            message.Contains("Item addition failed:") &&
+            message.Contains("cannot carry more", StringComparison.OrdinalIgnoreCase)),
+        ConsoleColor.Red), Times.Once);
+
+    _input.Verify(i => i.ConfirmAction(
+        AddConfirmation("Hero", "Extra Potion", rejectedId)), Times.Once);
+
+    _input.Verify(i => i.ConfirmAction(
+        AddConfirmation("Hero", "Sword", acceptedId)), Times.Once);
+}
+
+[TestMethod]
+public void Menu_AddItem_FullEquipmentWeight_StillAllowsHeavyConsumableAndValuable()
+{
+    // Arrange
+    var player = SeedPlayer("Hero");
+
+    var equippedItemId = SeedItem("Heavy Sword",
+        ownerInventoryId: player.Inventory.Id);
+
+    var excludedId = SeedItem("Extra Sword");
+    var consumableId = SeedItem("Heavy Potion", consumable: true);
+
+    var valuable = CreateItem("Heavy Treasure", 1, 10, TestItemType.Valuable);
+    valuable.Weight = 20M;
+
+    _context.Items.Add(valuable);
+
+    var equipment = _context.Items.Single(i => i.Id == equippedItemId);
+    equipment.Weight = 10M;
+
+    var consumable = _context.Items.Single(i => i.Id == consumableId);
+    consumable.Weight = 20M;
+
+    _context.SaveChanges();
+
+    int valuableId = valuable.Id;
+
+    _context.ChangeTracker.Clear();
+
+    SetupChoices(1, 1, 0);
+
+    var selections = new Queue<int>([consumableId, valuableId]);
+
+    _input.Setup(i => i.Selector(
+            It.IsAny<List<Item>>(),
+            It.IsAny<Func<Item, string>>(),
+            AddPrompt,
+            It.IsAny<Func<Item, ConsoleColor>?>()))
+        .Returns((List<Item> items, Func<Item, string> formatter, string prompt, Func<Item, ConsoleColor>? color) =>
+        {
+            Assert.IsFalse(items.Any(i => i.Id == excludedId),
+                "Additional equipment must not exceed carrying capacity.");
+
+            int selectedId = selections.Dequeue();
+
+            Assert.IsTrue(items.Any(i => i.Id == selectedId));
+
+            return items.Single(i => i.Id == selectedId);
+        });
+
+    Confirm(AddConfirmation("Hero", "Heavy Potion", consumableId), true);
+    Confirm(AddConfirmation("Hero", "Heavy Treasure", valuableId), true);
+
+    // Act
+    _management.Menu(player);
+
+    // Assert
+    AssertInventory(player.Id, equippedItemId, consumableId, valuableId);
+
+    AssertOwner(excludedId, null);
+    AssertOwner(consumableId, player.Inventory.Id);
+    AssertOwner(valuableId, player.Inventory.Id);
+
+    AssertBalances(player);
+    AssertNoPendingChanges();
+
+    using var db = NewContext();
+
+    var inventory = db.Inventories
+        .AsNoTracking()
+        .Include(i => i.Items)
+        .Single(i => i.PlayerId == player.Id);
+
+    Assert.AreEqual(10M, inventory.GetCarryingWeight());
+    Assert.AreEqual(0, selections.Count);
+}
 
     #endregion
 

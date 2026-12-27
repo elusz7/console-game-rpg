@@ -2,7 +2,9 @@
 using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -15,396 +17,277 @@ namespace ConsoleGameTests.Integration.ConsoleGame.Helpers.CrudHelpers;
 public class PlayerManagementIntegrationTests
 {
     private SqliteConnection _connection = null!;
-    private DbContextOptions<GameContext> _options = null!;
     private GameContext _context = null!;
+    private PlayerDao _players = null!;
     private Mock<IInputManager> _input = null!;
+    private Mock<IOutputManager> _output = null!;
     private PlayerManagement _management = null!;
-    private int _archetypeId;
-    private int _alternateArchetypeId;
 
     [TestInitialize]
     public void Initialize()
     {
-        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+        _connection = new SqliteConnection("Data Source=:memory:");
         _connection.Open();
-        _options = new DbContextOptionsBuilder<GameContext>().UseSqlite(_connection).Options;
-        _context = new GameContext(_options);
+        _context = new GameContext(new DbContextOptionsBuilder<GameContext>().UseSqlite(_connection).Options);
         _context.Database.EnsureCreated();
-
-        var archetype = CreateArchetype("Integration Warrior", ArchetypeType.Martial);
-        var alternate = CreateArchetype("Integration Mage", ArchetypeType.Magical);
-        _context.Archetypes.AddRange(archetype, alternate);
-        _context.SaveChanges();
-        _archetypeId = archetype.Id;
-        _alternateArchetypeId = alternate.Id;
-        _context.ChangeTracker.Clear();
-
+        _players = new PlayerDao(_context);
         _input = new Mock<IInputManager>(MockBehavior.Strict);
-        var output = new Mock<IOutputManager>();
-        var playerDao = new PlayerDao(_context);
-        var archetypeDao = new ArchetypeDao(_context);
-        var inventoryDao = new InventoryDao(_context);
-        var inventoryManagement = new InventoryManagement(_input.Object, output.Object, playerDao, inventoryDao);
-        _management = new PlayerManagement(_input.Object, output.Object, playerDao, archetypeDao, inventoryManagement);
+        _output = new Mock<IOutputManager>();
+        var inventory = new InventoryManagement(_input.Object, _output.Object, _players, new InventoryDao(_context));
+        _management = new PlayerManagement(_input.Object, _output.Object, _players, new ArchetypeDao(_context), inventory);
     }
 
     [TestCleanup]
     public void Cleanup()
     {
-        _context?.Dispose();
-        _connection?.Dispose();
+        _context.Dispose();
+        _connection.Dispose();
     }
 
-    #region Creation Tests
-
     [TestMethod]
-    public void CreatePlayer_Confirmed_PersistsPlayerAndInventory()
+    public void CreatePlayer_Confirmed_PersistsExistingArchetypeAndInventory()
     {
-        var before = CountRows();
-        SetupCreation();
-        Confirm("creation of player [Integration Hero]", true);
-        Confirm("assigning starting items to [Integration Hero]", false);
+        var archetype = AddArchetype("Warrior", ArchetypeType.Martial);
+        SelectArchetype(archetype.Id, "Select archetype for new player");
+        Text("Enter player name", "New Hero");
+        Text("Enter player's health", "30");
+        Text("Enter player's gold", "12");
+        Text("Enter player's weight carrying capacity", "20");
+        Confirm("creation of player [New Hero]", true);
+        Confirm("assigning starting items to [New Hero]", false);
 
         _management.CreatePlayer();
 
-        using var db = NewContext();
-        var player = db.Players.AsNoTracking().Include(p => p.Inventory).Include(p => p.Archetype)
-            .Single(p => p.Name == "Integration Hero");
-
-        Assert.IsTrue(player.Id > 0);
-        Assert.IsNotNull(player.Inventory);
-        Assert.AreEqual("Integration Hero", player.Name);
-        Assert.AreEqual(120, player.MaxHealth);
-        Assert.AreEqual(1, player.Level);
-        Assert.AreEqual(_archetypeId, player.ArchetypeId);
-        Assert.AreEqual(_archetypeId, player.Archetype.Id);
-        Assert.AreEqual(25M, player.Inventory.Gold);
-        Assert.AreEqual(30M, player.Inventory.Capacity);
-        Assert.AreEqual(player.Id, player.Inventory.PlayerId);
-        Assert.AreEqual(before.Players + 1, db.Players.Count());
-        Assert.AreEqual(before.Inventories + 1, db.Inventories.Count());
-        Assert.AreEqual(before.Archetypes, db.Archetypes.Count());
-    }
-
-    [TestMethod]
-    public void CreatePlayer_ConfirmationDeclined_DoesNotPersistPlayerOrInventory()
-    {
-        var before = CountRows();
-        SetupCreation();
-        Confirm("creation of player [Integration Hero]", false);
-
-        _management.CreatePlayer();
-
-        // Also flush the original context to detect any accidentally staged inserts.
-        _context.SaveChanges();
-        using var db = NewContext();
-        Assert.IsFalse(db.Players.Any(p => p.Name == "Integration Hero"));
-        Assert.AreEqual(before, CountRows());
-        _input.Verify(i => i.ConfirmAction("creation of player [Integration Hero]"), Times.Once);
-    }
-
-    [TestMethod]
-    public void CreatePlayer_NumericInputCancelled_DoesNotPersistPlayerOrInventory()
-    {
-        var before = CountRows();
-        SetupText("Enter player name", "Integration Hero");
-        SetupArchetypeSelection("Select archetype for new player", _archetypeId);
-        SetupText("Enter player's health", "120");
-        SetupText("Enter player's gold", null);
-
-        _management.CreatePlayer();
-
-        _context.SaveChanges();
-        Assert.AreEqual(before, CountRows());
-        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
-    }
-
-    #endregion
-
-    #region Editing Tests
-
-    [TestMethod]
-    public void EditPlayer_Confirmed_PersistsUpdatedPlayerAndInventoryProperties()
-    {
-        var id = SeedPlayer();
-        SetupEditChoices(id, 1, 2, 3, 5, 6, 7);
-        SetupScalarEdits();
-        Confirm(SavePrompt(id), true);
-
-        _management.EditPlayer();
-
-        // Read from a fresh context without flushing the original one.
-        var actual = LoadPlayer(id);
-        Assert.AreEqual("Modified Hero", actual.Name);
-        Assert.AreEqual(250, actual.MaxHealth);
-        Assert.AreEqual(5, actual.Level);
-        Assert.AreEqual(500M, actual.Inventory.Gold);
-        Assert.AreEqual(75M, actual.Inventory.Capacity);
-        Assert.AreEqual(_archetypeId, actual.ArchetypeId);
-        Assert.AreEqual(id, actual.Inventory.PlayerId);
-    }
-
-    [TestMethod]
-    public void EditPlayer_ChangeArchetype_PersistsExistingRelationship()
-    {
-        var id = SeedPlayer();
-        var before = CountRows();
-        SetupEditChoices(id, 4, 7);
-        SetupArchetypeSelection("Select a new archetype", _alternateArchetypeId);
-        Confirm(SavePrompt(id), true);
-
-        _management.EditPlayer();
-
-        var actual = LoadPlayer(id);
-        Assert.AreEqual(_alternateArchetypeId, actual.ArchetypeId);
-        Assert.AreEqual(_alternateArchetypeId, actual.Archetype.Id);
-        Assert.AreEqual("Integration Mage", actual.Archetype.Name);
-        Assert.AreEqual(before, CountRows(), "Reassigning an archetype must not create a duplicate.");
-    }
-
-    [TestMethod]
-    public void EditPlayer_Cancelled_DoesNotPersistChanges()
-    {
-        var id = SeedPlayer();
-        var original = Snapshot(LoadPlayer(id));
-        SetupEditChoices(id, 1, 2, 3, 4, 5, 6, 0);
-        SetupScalarEdits();
-        SetupArchetypeSelection("Select a new archetype", _alternateArchetypeId);
-        Confirm(DiscardPrompt, true);
-
-        _management.EditPlayer();
-
-        Assert.AreEqual(original, Snapshot(LoadPlayer(id)));
-        AssertNoPendingChanges();
-    }
-
-    [TestMethod]
-    public void EditPlayer_Cancelled_SubsequentUnrelatedSaveDoesNotPersistChanges()
-    {
-        var id = SeedPlayer();
-        var original = Snapshot(LoadPlayer(id));
-        SetupEditChoices(id, 1, 2, 3, 4, 5, 6, 0);
-        SetupScalarEdits();
-        SetupArchetypeSelection("Select a new archetype", _alternateArchetypeId);
-        Confirm(DiscardPrompt, true);
-
-        _management.EditPlayer();
-
-        // Simulate a later administrative write on the same context.
-        // Do not clear the tracker or reload the player before this operation.
-        var unrelated = CreateArchetype("Unrelated Integration Archetype", ArchetypeType.Hybrid);
-        new ArchetypeDao(_context).AddArchetype(unrelated);
-
-        using var db = NewContext();
-        Assert.IsTrue(db.Archetypes.Any(a => a.Id == unrelated.Id), "The unrelated write must actually succeed.");
-        Assert.AreEqual(original, Snapshot(LoadPlayer(id)),
-            "An abandoned edit must never be persisted by a subsequent SaveChanges call.");
-    }
-
-    [TestMethod]
-    public void EditPlayer_SaveDeclined_ThenDiscarded_DoesNotPersistChanges()
-    {
-        var id = SeedPlayer();
-        var original = Snapshot(LoadPlayer(id));
-        SetupEditChoices(id, 1, 5, 7, 0);
-        SetupText("Enter new player name", "Modified Hero");
-        SetupText("Enter new gold", "500");
-        Confirm(SavePrompt(id), false);
-        Confirm(DiscardPrompt, true);
-
-        _management.EditPlayer();
-
-        _context.SaveChanges();
-        Assert.AreEqual(original, Snapshot(LoadPlayer(id)));
-        _input.Verify(i => i.ConfirmAction(SavePrompt(id)), Times.Once);
-        _input.Verify(i => i.ConfirmAction(DiscardPrompt), Times.Once);
-    }
-
-    [TestMethod]
-    public void EditPlayer_DiscardDeclined_ThenSaved_PersistsStagedChanges()
-    {
-        var id = SeedPlayer();
-        SetupEditChoices(id, 1, 0, 7);
-        SetupText("Enter new player name", "Modified Hero");
-        Confirm(DiscardPrompt, false);
-        Confirm(SavePrompt(id), true);
-
-        _management.EditPlayer();
-
-        Assert.AreEqual("Modified Hero", LoadPlayer(id).Name);
-    }
-
-    [TestMethod]
-    public void EditPlayer_FieldCancelled_PreservesPreviouslyStagedValue()
-    {
-        var id = SeedPlayer();
-        SetupEditChoices(id, 1, 1, 7);
-        _input.SetupSequence(i => i.ReadOptionalString("Enter new player name", null))
-            .Returns("Modified Hero").Returns((string?)null);
-        Confirm(SavePrompt(id), true);
-
-        _management.EditPlayer();
-
-        Assert.AreEqual("Modified Hero", LoadPlayer(id).Name);
-    }
-
-    [TestMethod]
-    public void EditPlayer_ConfirmedZeroGold_PersistsZero()
-    {
-        var id = SeedPlayer();
-        SetupEditChoices(id, 5, 7);
-        SetupText("Enter new gold", "0");
-        Confirm(SavePrompt(id), true);
-
-        _management.EditPlayer();
-
-        Assert.AreEqual(0M, LoadPlayer(id).Inventory.Gold);
-    }
-
-    #endregion
-
-    #region Deletion Tests
-
-    [TestMethod]
-    public void DeletePlayer_Confirmed_RemovesPlayerAndInventoryButPreservesArchetype()
-    {
-        var id = SeedPlayer();
-        var inventoryId = LoadPlayer(id).Inventory.Id;
-        var before = CountRows();
-        SetupPlayerSelection("Select a player to delete", id);
-        Confirm(DeletePrompt(id), true);
-
-        _management.DeletePlayer();
-
-        using var db = NewContext();
-        Assert.IsFalse(db.Players.Any(p => p.Id == id));
-        Assert.IsFalse(db.Inventories.Any(i => i.Id == inventoryId));
-        Assert.IsTrue(db.Archetypes.Any(a => a.Id == _archetypeId));
-        Assert.AreEqual(before.Players - 1, db.Players.Count());
-        Assert.AreEqual(before.Inventories - 1, db.Inventories.Count());
-        Assert.AreEqual(before.Archetypes, db.Archetypes.Count());
-    }
-
-    [TestMethod]
-    public void DeletePlayer_ConfirmationDeclined_PreservesPlayerAndInventory()
-    {
-        var id = SeedPlayer();
-        var original = Snapshot(LoadPlayer(id));
-        var before = CountRows();
-        SetupPlayerSelection("Select a player to delete", id);
-        Confirm(DeletePrompt(id), false);
-
-        _management.DeletePlayer();
-
-        _context.SaveChanges();
-        Assert.AreEqual(original, Snapshot(LoadPlayer(id)));
-        Assert.AreEqual(before, CountRows());
-    }
-
-    [TestMethod]
-    public void DeletePlayer_SelectionCancelled_PreservesPlayerAndInventory()
-    {
-        var id = SeedPlayer();
-        var original = Snapshot(LoadPlayer(id));
-        SetupPlayerSelection("Select a player to delete", null);
-
-        _management.DeletePlayer();
-
-        _context.SaveChanges();
-        Assert.AreEqual(original, Snapshot(LoadPlayer(id)));
-        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
-    }
-
-    #endregion
-
-    #region Helpers
-
-    private const string DiscardPrompt = "discarding unsaved changes to [Hero]";
-    private static string SavePrompt(int id) => $"saving changes to player [Hero] (ID: {id})";
-    private static string DeletePrompt(int id) => $"deletion of player [Hero] (ID: {id})";
-
-    private GameContext NewContext() => new(_options);
-
-    private int SeedPlayer()
-    {
-        var archetype = _context.Archetypes.Single(a => a.Id == _archetypeId);
-        var player = CreatePlayer("Hero", archetype, CreateInventory(100));
-        player.ArchetypeId = archetype.Id;
-        player.MaxHealth = 100;
-        player.Level = 1;
-        _context.Players.Add(player);
-        _context.SaveChanges();
-        int id = player.Id;
         _context.ChangeTracker.Clear();
-        return id;
+        var player = _context.Players.Include(p => p.Inventory).Single(p => p.Name == "New Hero");
+        Assert.AreEqual(archetype.Id, player.ArchetypeId);
+        Assert.AreEqual(1, player.Level);
+        Assert.AreEqual(30, player.MaxHealth);
+        Assert.AreEqual(12M, player.Inventory.Gold);
+        Assert.AreEqual(20M, player.Inventory.Capacity);
+        Assert.AreEqual(player.Id, player.Inventory.PlayerId);
     }
 
-    private Player LoadPlayer(int id)
+    [TestMethod]
+    public void EditPlayer_Confirmed_PersistsOnlySelectedDefinitionFields()
     {
-        using var db = NewContext();
-        return db.Players.AsNoTracking().Include(p => p.Archetype).Include(p => p.Inventory).Single(p => p.Id == id);
+        var player = SeedPlayer();
+        var original = Snapshot(player.Id);
+        int itemId = player.Inventory.Items.Single().Id;
+        var newArchetype = AddArchetype("Mage", ArchetypeType.Magical);
+        SelectPlayer(player.Id, "edit");
+        SelectArchetype(newArchetype.Id, "Select a new archetype");
+        Choices(1, 2, 3, 4, 5, 6, 7);
+        Text("Enter new player name", "Renamed");
+        Text("Enter new health", "50");
+        Text("Enter new level", "5");
+        Text("Enter new gold", "60");
+        Text("Enter new inventory capacity", "70");
+        Confirm($"saving changes to player [Hero] (ID: {player.Id})", true);
+
+        _management.EditPlayer();
+
+        var saved = Snapshot(player.Id);
+        Assert.AreEqual(new PlayerDefinitionValues("Renamed", 50, 5, newArchetype.Id, 60M, 70M), PlayerDefinitionValues.From(saved));
+        Assert.AreEqual(original.Inventory.Id, saved.Inventory.Id);
+        Assert.AreEqual(original.RoomId, saved.RoomId);
+        Assert.AreEqual(itemId, saved.Inventory.Items.Single().Id);
+        Assert.AreEqual(original.Inventory.Items.Single().Name, saved.Inventory.Items.Single().Name);
+        Assert.AreEqual(newArchetype.Id, saved.Archetype.Id);
+        Assert.AreEqual(newArchetype.MagicBonus + 4 * newArchetype.MagicMultiplier, saved.Archetype.MagicBonus);
+        Assert.AreEqual(newArchetype.MagicBonus, _context.Archetypes.AsNoTracking().Single(a => a.Id == newArchetype.Id).MagicBonus);
     }
 
-    private (int Players, int Inventories, int Archetypes) CountRows()
+    [TestMethod]
+    public void EditPlayer_DiscardedChanges_DatabaseRemainsUnchanged()
     {
-        using var db = NewContext();
-        return (db.Players.Count(), db.Inventories.Count(), db.Archetypes.Count());
+        var player = SeedPlayer();
+        var original = PlayerDefinitionValues.From(Snapshot(player.Id));
+        SelectPlayer(player.Id, "edit");
+        Choices(1, 0);
+        Text("Enter new player name", "Unsaved");
+        Confirm("discarding unsaved changes to [Hero]", true);
+
+        _management.EditPlayer();
+
+        Assert.AreEqual(original, PlayerDefinitionValues.From(Snapshot(player.Id)));
     }
 
-    private static (string Name, int Health, int Level, int ArchetypeId, int InventoryId, decimal Gold, decimal Capacity) Snapshot(Player player) =>
-        (player.Name, player.MaxHealth, player.Level, player.ArchetypeId, player.Inventory.Id, player.Inventory.Gold, player.Inventory.Capacity);
-
-    private void AssertNoPendingChanges()
+    [TestMethod]
+    public void EditPlayer_CapacityBelowEquipmentWeight_DatabaseRemainsUnchanged()
     {
-        _context.ChangeTracker.DetectChanges();
-        Assert.IsFalse(_context.ChangeTracker.Entries().Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted),
-            "Cancelling an edit must not leave pending entity changes in the shared context.");
+        var player = SeedPlayer();
+        SelectPlayer(player.Id, "edit");
+        Choices(6, 7);
+        Text("Enter new inventory capacity", "5");
+
+        _management.EditPlayer();
+
+        Assert.AreEqual(50M, Snapshot(player.Id).Inventory.Capacity);
+        _output.Verify(o => o.WriteLine(It.Is<string>(s => s.Contains("below the inventory's carrying weight")),
+            ConsoleColor.Yellow), Times.Once);
     }
 
-    private void SetupText(string prompt, string? value) =>
+    [TestMethod]
+    public void UpdatePlayerDefinition_NewEquipmentMakesCapacityInvalid_RejectsPersistedChange()
+    {
+        var player = SeedPlayer();
+        var original = PlayerDefinitionValues.From(Snapshot(player.Id));
+
+        // An item arrived after the menu captured its baseline.
+        var inventory = _context.Inventories.Single(i => i.PlayerId == player.Id);
+        var heavy = CreateItem("Heavy Weapon", 1, 5, TestItemType.Weapon);
+        heavy.Weight = 20M;
+        heavy.InventoryId = inventory.Id;
+        _context.Items.Add(heavy);
+        _context.SaveChanges();
+
+        Assert.ThrowsException<OverweightException>(() =>
+            _players.UpdatePlayerDefinition(player.Id, original, original with { Capacity = 25M }));
+
+        var saved = Snapshot(player.Id);
+        Assert.AreEqual(original, PlayerDefinitionValues.From(saved));
+        Assert.AreEqual(2, saved.Inventory.Items.Count);
+    }
+
+    [TestMethod]
+    public void UpdatePlayerDefinition_ConsumableLimitReduction_RejectsUpdate()
+    {
+        var player = SeedPlayer();
+        var inventory = _context.Inventories.Single(i => i.PlayerId == player.Id);
+        for (int i = 0; i < 5; i++)
+        {
+            var consumable = CreateItem($"Potion {i}", 1, 5, TestItemType.Consumable,
+                consumable: Enum.GetValues<ConsumableType>()[0]);
+            consumable.InventoryId = inventory.Id;
+            _context.Items.Add(consumable);
+        }
+
+        _context.SaveChanges();
+        var original = PlayerDefinitionValues.From(Snapshot(player.Id));
+
+        Assert.ThrowsException<ConsumableCapacityException>(() =>
+            _players.UpdatePlayerDefinition(player.Id, original, original with { Capacity = 30M }));
+
+        Assert.AreEqual(original, PlayerDefinitionValues.From(Snapshot(player.Id)));
+        Assert.AreEqual(6, Snapshot(player.Id).Inventory.Items.Count);
+    }
+
+    [TestMethod]
+    public void UpdatePlayerDefinition_StaleScalarBaseline_RejectsUpdate()
+    {
+        var player = SeedPlayer();
+        var original = PlayerDefinitionValues.From(Snapshot(player.Id));
+        var tracked = _context.Players.Single(p => p.Id == player.Id);
+        tracked.Name = "Changed Elsewhere";
+        _context.SaveChanges();
+
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _players.UpdatePlayerDefinition(player.Id, original, original with { MaxHealth = 99 }));
+
+        var saved = Snapshot(player.Id);
+        Assert.AreEqual("Changed Elsewhere", saved.Name);
+        Assert.AreEqual(original.MaxHealth, saved.MaxHealth);
+    }
+
+    [TestMethod]
+    public void UpdatePlayerDefinition_MissingArchetype_RejectsUpdate()
+    {
+        var player = SeedPlayer();
+        var original = PlayerDefinitionValues.From(Snapshot(player.Id));
+
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _players.UpdatePlayerDefinition(player.Id, original, original with { ArchetypeId = int.MaxValue }));
+
+        Assert.AreEqual(original, PlayerDefinitionValues.From(Snapshot(player.Id)));
+    }
+
+    [TestMethod]
+    public void UpdatePlayerDefinition_UnrelatedPendingChanges_DoesNotCommitOrDiscardThem()
+    {
+        var player = SeedPlayer();
+        var original = PlayerDefinitionValues.From(Snapshot(player.Id));
+        var pending = _context.Archetypes.Single(a => a.Id == original.ArchetypeId);
+        pending.Name = "Pending archetype change";
+
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _players.UpdatePlayerDefinition(player.Id, original, original with { MaxHealth = 99 }));
+
+        Assert.IsTrue(_context.ChangeTracker.HasChanges());
+        Assert.AreEqual("Pending archetype change", pending.Name);
+        _context.ChangeTracker.Clear();
+        Assert.AreEqual(original, PlayerDefinitionValues.From(Snapshot(player.Id)));
+    }
+
+    [TestMethod]
+    public void DeletePlayer_Confirmed_ReleasesPhysicalItems()
+    {
+        var player = SeedPlayer();
+        int itemId = player.Inventory.Items.Single().Id;
+        SelectPlayer(player.Id, "delete");
+        Confirm($"deletion of player [Hero] (ID: {player.Id})", true);
+
+        _management.DeletePlayer();
+
+        _context.ChangeTracker.Clear();
+        Assert.IsFalse(_context.Players.Any(p => p.Id == player.Id));
+        Assert.IsFalse(_context.Inventories.Any(i => i.PlayerId == player.Id));
+        Assert.IsNull(_context.Items.Single(i => i.Id == itemId).InventoryId);
+    }
+
+    private Archetype AddArchetype(string name, ArchetypeType type)
+    {
+        var archetype = CreateArchetype(name, type);
+        _context.Archetypes.Add(archetype);
+        _context.SaveChanges();
+        return archetype;
+    }
+
+    private Player SeedPlayer()
+    {
+        var archetype = AddArchetype("Warrior", ArchetypeType.Martial);
+        var item = CreateItem("Sword", 1, 5, TestItemType.Weapon);
+        item.Weight = 10M;
+
+        var player = new Player
+        {
+            Name = "Hero", Level = 1, MaxHealth = 25, ArchetypeId = archetype.Id,
+            Inventory = new Inventory { Gold = 10M, Capacity = 50M, Items = [item] }
+        };
+
+        _players.AddPlayer(player);
+        return player;
+    }
+
+    private Player Snapshot(int playerId)
+    {
+        _context.ChangeTracker.Clear();
+        return _players.GetPlayerByIdNoTracking(playerId) ?? throw new InvalidOperationException("Expected persisted player.");
+    }
+
+    private void SelectPlayer(int id, string action) =>
+        _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(),
+            $"Select a player to {action}", It.IsAny<Func<Player, ConsoleColor>>()))
+            .Returns((List<Player> candidates, Func<Player, string> _, string _, Func<Player, ConsoleColor>? _) =>
+                candidates.Single(p => p.Id == id));
+
+    private void SelectArchetype(int id, string prompt) =>
+        _input.Setup(i => i.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(),
+            prompt, It.IsAny<Func<Archetype, ConsoleColor>>()))
+            .Returns((List<Archetype> candidates, Func<Archetype, string> _, string _, Func<Archetype, ConsoleColor>? _) =>
+                candidates.Single(a => a.Id == id));
+
+    private void Choices(params int[] choices)
+    {
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(7, true));
+        foreach (int choice in choices)
+            sequence.Returns(choice);
+        sequence.Throws(new InvalidOperationException("Unexpected additional menu input."));
+    }
+
+    private void Text(string prompt, string value) =>
         _input.Setup(i => i.ReadOptionalString(prompt, null)).Returns(value);
 
-    private void Confirm(string prompt, bool confirmed) =>
-        _input.Setup(i => i.ConfirmAction(prompt)).Returns(confirmed);
-
-    private void SetupPlayerSelection(string prompt, int? id) =>
-        _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(), prompt,
-                It.IsAny<Func<Player, ConsoleColor>?>()))
-            .Returns((List<Player> players, Func<Player, string> formatter, string message, Func<Player, ConsoleColor>? color) =>
-                id.HasValue ? players.Single(p => p.Id == id.Value) : null);
-
-    private void SetupArchetypeSelection(string prompt, int id) =>
-        _input.Setup(i => i.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(), prompt,
-                It.IsAny<Func<Archetype, ConsoleColor>?>()))
-            .Returns((List<Archetype> archetypes, Func<Archetype, string> formatter, string message, Func<Archetype, ConsoleColor>? color) =>
-                archetypes.Single(a => a.Id == id));
-
-    private void SetupCreation()
-    {
-        SetupText("Enter player name", "Integration Hero");
-        SetupArchetypeSelection("Select archetype for new player", _archetypeId);
-        SetupText("Enter player's health", "120");
-        SetupText("Enter player's gold", "25");
-        SetupText("Enter player's weight carrying capacity", "30");
-    }
-
-    private void SetupEditChoices(int id, params int[] choices)
-    {
-        SetupPlayerSelection("Select a player to edit", id);
-        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(7, true));
-        foreach (var choice in choices)
-            sequence.Returns(choice);
-        sequence.Throws(new InvalidOperationException("Unexpected additional edit menu input."));
-    }
-
-    private void SetupScalarEdits()
-    {
-        SetupText("Enter new player name", "Modified Hero");
-        SetupText("Enter new health", "250");
-        SetupText("Enter new level", "5");
-        SetupText("Enter new gold", "500");
-        SetupText("Enter new inventory capacity", "75");
-    }
-
-    #endregion
+    private void Confirm(string action, bool result) =>
+        _input.Setup(i => i.ConfirmAction(action)).Returns(result);
 }

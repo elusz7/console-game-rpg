@@ -1398,3 +1398,12 @@ Add this to the post-roadmap technical debt backlog. It is a worthwhile refactor
 - [ ] Document terminal requirements and configuration.
 
 **Completion criteria:** The RPG provides a visually cohesive, accessible, and modern console experience without coupling gameplay logic to a specific UI library.
+
+
+
+
+--- adjust capacity to be based on the health base value to give some additional variation to archetypes? maybe include this in the armor weight class introduction?
+
+
+
+---with the introduction of the blacksmith, what if he could repair a broken item for a hefty price, but it would reduce the max durability too

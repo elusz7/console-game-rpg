@@ -25,49 +25,7 @@ public class Inventory : IInventory
 
     public virtual void AddItem(Item item)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        
-        if (Capacity < 0)
-            throw new InventoryException("Inventory capacity cannot be negative.");
-
-        if (item.Weight < 0)
-            throw new InventoryException("Item weight cannot be negative.");
-        
-        // Check for the same item reference already in this inventory first.
-        if (Items.Contains(item))
-        {
-            throw new DuplicateItemException(
-                $"You already have {item.Name} in your inventory.");
-        }
-
-        // Reject items that still belong to another inventory or monster.
-        if (item.Inventory != null || item.Monster != null)
-        {
-            throw new InventoryException(
-                $"You cannot add {item.Name} because it already belongs to another owner.");
-        }
-
-        // Keep the existing consumable, valuable, and regular-item logic below.
-        if (item is Consumable consumable)
-        {
-            AddConsumable(consumable);
-            return;
-        }
-
-        if (item is Valuable)
-        {
-            AttachItem(item);
-            return;
-        }
-        
-        var wiggleRoom = Capacity - GetCarryingWeight();
-
-        if (item.Weight > wiggleRoom)
-        {
-            throw new OverweightException(
-                $"You cannot add {item.Name} to your inventory. Will exceed carrying capacity.");
-        }
-
+        InventoryCapacityRules.ValidateAddition(this, item);
         AttachItem(item);
     }
 
@@ -91,31 +49,7 @@ public class Inventory : IInventory
         item.InventoryId = null;
     }
 
-    private void AddConsumable(Consumable consumable)
-    {
-        var cap = Math.Max(3M, Capacity * 0.10M);
-        var consumableCap = (int)Math.Floor(cap);
-
-        var currentCount = Items.OfType<Consumable>()
-            .Count(c => c.ConsumableType == consumable.ConsumableType);
-
-        if (currentCount >= consumableCap)
-        {
-            throw new ConsumableCapacityException(
-                $"You cannot carry more than {consumableCap} {consumable.ConsumableType} consumables.");
-        }
-
-        Items.Add(consumable);
-        consumable.InventoryId = Id;
-        consumable.Inventory = this;
-    }
-
-    public decimal GetCarryingWeight()
-    {
-        return Items
-            .Where(i => i is Weapon || i is Armor)
-            .Sum(i => i.Weight);
-    }
+    public decimal GetCarryingWeight() => InventoryCapacityRules.GetCarryingWeight(this);
 
     public bool ContainsConsumables()
     {

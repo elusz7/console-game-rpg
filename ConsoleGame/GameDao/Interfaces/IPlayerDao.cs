@@ -13,6 +13,7 @@ public interface IPlayerDao
 {
     void AddPlayer(Player player);
     void UpdatePlayer(Player player);
+    void UpdatePlayerDefinition(int playerId, PlayerDefinitionValues original, PlayerDefinitionValues proposed);
     void DeletePlayer(Player player);
     Player? GetPlayerByName(string name);
     Player? GetPlayerById(int id);

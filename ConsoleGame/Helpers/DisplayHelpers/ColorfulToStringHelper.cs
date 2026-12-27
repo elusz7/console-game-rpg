@@ -220,9 +220,10 @@ public static class ColorfulToStringHelper
     public static string PlayerToString(Player player)
     {
         var sb = new StringBuilder();
-        sb.Append($"{player.Name} [Level {player.Level} {player.Archetype.Name}]");
-        sb.Append(CultureInfo.InvariantCulture, 
-            $"\n\t[Health: {player.MaxHealth}, Gold: {player.Inventory.Gold}, Carrying Weight: {player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]");
+
+        sb.Append($"{player.Name} [Level {player.Level} {player.Archetype.Name}] (ID: {player.Id})");
+        sb.Append(CultureInfo.InvariantCulture, $"\n\t[Health: {player.MaxHealth}, Gold: {player.Inventory.Gold:0.00}, " +
+                                                $"Equipment Weight: {player.Inventory.GetCarryingWeight():0.00}/{player.Inventory.Capacity:0.00}]");
 
         return sb.ToString();
     }

@@ -429,12 +429,14 @@ public class InventoryMenuTests
     {
         // Arrange
         var player = CreatePlayer(1, "Test Player");
+        player.Inventory.Id = 101;
+
         var players = new List<Player> { player };
 
         SetupChoices(6, 0);
 
         _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
-        _playerDao.Setup(d => d.GetPlayerById(player.Id)).Returns(player);
+        _playerDao.Setup(d => d.GetPlayerByIdNoTracking(player.Id)).Returns(player);
 
         _input.Setup(i => i.Selector(
                 players,
@@ -452,7 +454,8 @@ public class InventoryMenuTests
         VerifyMessage("=== Test Player's Inventory Management ===");
 
         _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(player.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(player.Id), Times.Once);
+        _playerDao.Verify(d => d.GetPlayerById(It.IsAny<int>()), Times.Never);
 
         _input.Verify(i => i.Selector(
             players,
@@ -1050,58 +1053,62 @@ public class InventoryMenuTests
     }
 
     [TestMethod]
-    public void InventoryMainMenu_ManagePlayerInventory_MultiplePlayers_UsesCurrentSelection()
-    {
-        // Arrange
-        var firstPlayer = CreatePlayer(1, "First Player");
-        var secondPlayer = CreatePlayer(2, "Second Player");
+public void InventoryMainMenu_ManagePlayerInventory_MultiplePlayers_UsesCurrentSelection()
+{
+    // Arrange
+    var firstPlayer = CreatePlayer(1, "First Player");
+    var secondPlayer = CreatePlayer(2, "Second Player");
 
-        var players = new List<Player> { firstPlayer, secondPlayer };
+    firstPlayer.Inventory.Id = 101;
+    secondPlayer.Inventory.Id = 102;
 
-        SetupChoices(6, 6, 0);
+    var players = new List<Player> { firstPlayer, secondPlayer };
 
-        _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
-        _playerDao.Setup(d => d.GetPlayerById(firstPlayer.Id)).Returns(firstPlayer);
-        _playerDao.Setup(d => d.GetPlayerById(secondPlayer.Id)).Returns(secondPlayer);
+    SetupChoices(6, 6, 0);
 
-        _input.SetupSequence(i => i.Selector(
-                players,
-                It.IsAny<Func<Player, string>>(),
-                "Select a player to manage their inventory",
-                It.IsAny<Func<Player, ConsoleColor>?>()))
-            .Returns(firstPlayer)
-            .Returns(secondPlayer)
-            .Throws(new InvalidOperationException("Unexpected additional player selection."));
+    _playerDao.Setup(d => d.GetAllPlayers()).Returns(players);
+    _playerDao.Setup(d => d.GetPlayerByIdNoTracking(firstPlayer.Id)).Returns(firstPlayer);
+    _playerDao.Setup(d => d.GetPlayerByIdNoTracking(secondPlayer.Id)).Returns(secondPlayer);
 
-        _input.SetupSequence(i => i.ReadMenuChoice(2, true))
-            .Returns(0)
-            .Returns(0)
-            .Throws(new InvalidOperationException("Unexpected additional inventory menu input."));
-
-        // Act
-        _menu.InventoryMainMenu();
-
-        // Assert
-        VerifyMessage("=== First Player's Inventory Management ===");
-        VerifyMessage("=== Second Player's Inventory Management ===");
-
-        _playerDao.Verify(d => d.GetAllPlayers(), Times.Exactly(2));
-        _playerDao.Verify(d => d.GetPlayerById(firstPlayer.Id), Times.Once);
-        _playerDao.Verify(d => d.GetPlayerById(secondPlayer.Id), Times.Once);
-
-        _input.Verify(i => i.Selector(
+    _input.SetupSequence(i => i.Selector(
             players,
             It.IsAny<Func<Player, string>>(),
             "Select a player to manage their inventory",
-            It.IsAny<Func<Player, ConsoleColor>?>()), Times.Exactly(2));
+            It.IsAny<Func<Player, ConsoleColor>?>()))
+        .Returns(firstPlayer)
+        .Returns(secondPlayer)
+        .Throws(new InvalidOperationException("Unexpected additional player selection."));
 
-        _input.Verify(i => i.ReadMenuChoice(2, true), Times.Exactly(2));
+    _input.SetupSequence(i => i.ReadMenuChoice(2, true))
+        .Returns(0)
+        .Returns(0)
+        .Throws(new InvalidOperationException("Unexpected additional inventory menu input."));
 
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
+    // Act
+    _menu.InventoryMainMenu();
 
-        VerifyNoUnexpectedCalls();
-    }
+    // Assert
+    VerifyMessage("=== First Player's Inventory Management ===");
+    VerifyMessage("=== Second Player's Inventory Management ===");
+
+    _playerDao.Verify(d => d.GetAllPlayers(), Times.Exactly(2));
+    _playerDao.Verify(d => d.GetPlayerByIdNoTracking(firstPlayer.Id), Times.Once);
+    _playerDao.Verify(d => d.GetPlayerByIdNoTracking(secondPlayer.Id), Times.Once);
+    _playerDao.Verify(d => d.GetPlayerById(It.IsAny<int>()), Times.Never);
+
+    _input.Verify(i => i.Selector(
+        players,
+        It.IsAny<Func<Player, string>>(),
+        "Select a player to manage their inventory",
+        It.IsAny<Func<Player, ConsoleColor>?>()), Times.Exactly(2));
+
+    _input.Verify(i => i.ReadMenuChoice(2, true), Times.Exactly(2));
+
+    VerifyChoices(3);
+    VerifyMenuHeading(3);
+
+    VerifyNoUnexpectedCalls();
+}
 
     #region Helpers
 

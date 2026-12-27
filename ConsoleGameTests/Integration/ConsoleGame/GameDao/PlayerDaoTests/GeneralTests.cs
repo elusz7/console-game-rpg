@@ -1956,4 +1956,53 @@ public class GeneralTests
             }
         }
     }
+    
+    [DataTestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BrowsePlayers_LoadsInventoryItemsAndReturnsDetachedEntities(bool searchByName)
+    {
+        // Arrange
+        var archetype = CreateArchetype("Warrior", ArchetypeType.Martial);
+        var inventory = CreateInventory(100);
+        inventory.Capacity = 30M;
+
+        var weapon = CreateItem("Iron Sword", 1, 10, TestItemType.Weapon);
+        weapon.Weight = 8M;
+
+        var armor = CreateItem("Iron Armor", 1, 8, TestItemType.Armor);
+        armor.Weight = 12M;
+
+        inventory.AddItem(weapon);
+        inventory.AddItem(armor);
+
+        var player = CreatePlayer("Test Warrior", archetype, inventory);
+        _playerDao.AddPlayer(player);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var players = searchByName
+            ? _playerDao.GetAllPlayers("Warrior")
+            : _playerDao.GetAllPlayers();
+
+        // Assert
+        Assert.AreEqual(1, players.Count);
+
+        var result = players.Single();
+
+        Assert.AreEqual(player.Id, result.Id);
+        Assert.AreEqual(2, result.Inventory.Items.Count);
+        Assert.AreEqual(20M, result.Inventory.GetCarryingWeight());
+        Assert.AreEqual(30M, result.Inventory.Capacity);
+
+        Assert.AreEqual(EntityState.Detached, _context.Entry(result).State);
+        Assert.AreEqual(EntityState.Detached, _context.Entry(result.Inventory).State);
+        Assert.AreEqual(EntityState.Detached, _context.Entry(result.Archetype).State);
+
+        foreach (var item in result.Inventory.Items)
+        {
+            Assert.AreEqual(EntityState.Detached, _context.Entry(item).State);
+        }
+    }
 }

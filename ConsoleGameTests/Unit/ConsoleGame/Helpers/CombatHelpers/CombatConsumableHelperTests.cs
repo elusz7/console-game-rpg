@@ -87,21 +87,29 @@ public class CombatConsumableHelperTests
     [TestMethod]
     public void UseConsumable_InvalidTarget_DisplaysErrorAndReturnsFalse()
     {
-        // The helper routes all valid consumable types to their compatible target.
-        // An unsupported enum value is needed to reach Consumable.UseOn(Player)'s
-        // InvalidTargetException through this public helper method.
+        // Arrange
         var player = NewPlayer();
-        var consumable = NewConsumable((ConsumableType)999);
+        var consumable = NewConsumable(ConsumableType.Health);
         player.Inventory.AddItem(consumable);
-        SelectItem(consumable);
-        var originalHealth = player.CurrentHealth;
 
+        // Simulate invalid runtime state after inventory validation.
+        consumable.ConsumableType = (ConsumableType)999;
+
+        SelectItem(consumable);
+
+        var originalHealth = player.CurrentHealth;
+        var originalDurability = consumable.Durability;
+
+        // Act
         var result = _helper.UseConsumable(player);
 
+        // Assert
         Assert.IsFalse(result);
         Assert.AreEqual(originalHealth, player.CurrentHealth);
-        Assert.AreEqual(2, consumable.Durability);
+        Assert.AreEqual(originalDurability, consumable.Durability);
         Assert.IsTrue(player.Inventory.Items.Contains(consumable));
+        Assert.AreSame(player.Inventory, consumable.Inventory);
+
         _output.Verify(x => x.WriteLine(
             It.Is<string>(s => s.Contains("cannot be used", StringComparison.OrdinalIgnoreCase)),
             ConsoleColor.Red), Times.Once);

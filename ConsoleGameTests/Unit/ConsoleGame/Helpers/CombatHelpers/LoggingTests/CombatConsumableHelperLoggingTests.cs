@@ -243,11 +243,21 @@ public class CombatConsumableHelperLoggingTests
     [TestMethod]
     public void UseConsumable_InvalidTargetException_LogsCaughtException()
     {
+        // Arrange
         var player = NewPlayer();
-        var potion = AddPotion(player, (ConsumableType)999);
+        var potion = AddPotion(player, ConsumableType.Health);
+
+        // Simulate invalid runtime state after successful inventory addition.
+        potion.ConsumableType = (ConsumableType)999;
+
         var before = potion.Durability;
         Select(potion);
-        Assert.IsFalse(_helper.UseConsumable(player));
+
+        // Act
+        var result = _helper.UseConsumable(player);
+
+        // Assert
+        Assert.IsFalse(result);
         AssertFailure<InvalidTargetException>(potion);
         Assert.AreEqual(before, potion.Durability);
         Assert.IsTrue(player.Inventory.Items.Contains(potion));

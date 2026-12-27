@@ -224,23 +224,40 @@ public class PlayerTests
     [TestMethod]
     public void Equip_Weapon_UnequipsOldWeapon()
     {
+        // Arrange
         var player = CreatePlayer();
         var oldWeapon = CreateWeapon();
         var newWeapon = CreateWeapon();
+
+        oldWeapon.Id = 7;
+        oldWeapon.Name = "Spear";
+        oldWeapon.RequiredLevel = player.Level;
+
+        newWeapon.Id = 8;
+        newWeapon.Name = "Sword";
+        newWeapon.RequiredLevel = player.Level;
+
         player.Inventory.AddItem(oldWeapon);
         player.Inventory.AddItem(newWeapon);
-
-        oldWeapon.RequiredLevel = player.Level;
-        oldWeapon.Name = "Spear";
-        newWeapon.RequiredLevel = player.Level;
 
         player.Equip(oldWeapon);
         player.ClearActionItems();
 
+        // Act
         player.Equip(newWeapon);
 
+        // Assert
         Assert.IsFalse(player.Equipment.Contains(oldWeapon));
         Assert.IsTrue(player.Equipment.Contains(newWeapon));
+
+        Assert.IsFalse(oldWeapon.IsEquipped());
+        Assert.IsTrue(newWeapon.IsEquipped());
+        Assert.AreEqual(1, player.Equipment.OfType<Weapon>().Count());
+
+        // Unequipping must not remove the old weapon from inventory.
+        Assert.IsTrue(player.Inventory.Items.Contains(oldWeapon));
+        Assert.IsTrue(player.Inventory.Items.Contains(newWeapon));
+
         Assert.IsTrue(player.ActionItems.Values.Any(a => a.Contains($"unequipped {oldWeapon.Name}")));
         Assert.IsTrue(player.ActionItems.Values.Any(a => a.Contains($"equipped {newWeapon.Name}")));
     }

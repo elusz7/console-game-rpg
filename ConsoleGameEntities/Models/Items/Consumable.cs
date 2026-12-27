@@ -14,6 +14,8 @@ public class Consumable(IRandomProvider random) : Item(random)
     {
     }
 
+    public const int MAX_USES = 3;
+
     public int Power { get; set; }
     public ConsumableType ConsumableType { get; set; }
 
@@ -117,7 +119,7 @@ public class Consumable(IRandomProvider random) : Item(random)
 
     public override void CalculateStatsByLevel()
     {
-        Durability = 3;
+        Durability = MAX_USES;
         Power = ConsumableType switch
         {
             ConsumableType.Health => Random.Next(RequiredLevel * 3, RequiredLevel * 5),
@@ -143,7 +145,7 @@ public class Consumable(IRandomProvider random) : Item(random)
     public override decimal GetSellPrice()
     {
         var durabilityMultiplier = Math.Clamp(
-            Durability / 3M,
+            Durability / (decimal)MAX_USES,
             0M,
             1M);
 
