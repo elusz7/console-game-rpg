@@ -1,73 +1,80 @@
 ﻿using ConsoleGame.Managers.Interfaces;
-using ConsoleGame.Menus;
+using ConsoleGame.Services.Interfaces;
 
 namespace ConsoleGame.Services;
 
 public class GameEngine(
-    StartMenu startMenu,
-    AdminMenu adminMenu,
     IInputManager inputManager,
     IOutputManager outputManager,
-    AdventureService adventureService)
+    IAdventureService adventureService)
 {
-    private readonly StartMenu _startMenu = startMenu ?? throw new ArgumentNullException(nameof(startMenu));
-    private readonly AdminMenu _adminMenu = adminMenu ?? throw new ArgumentNullException(nameof(adminMenu));
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
-    private readonly AdventureService _adventureService = adventureService ?? throw new ArgumentNullException(nameof(adventureService));
+    private readonly IAdventureService _adventureService = adventureService ?? throw new ArgumentNullException(nameof(adventureService));
 
     public void Run()
     {
-        if (_startMenu.ShowStartMenu())
-        {
-            GameLoop();
-        }
-    }
-
-    private void GameLoop()
-    {
         _outputManager.Clear();
+        _outputManager.WriteLine("Welcome to the RPG Game!", ConsoleColor.Yellow);
 
         while (true)
         {
-            _outputManager.WriteLine("Main Menu:", ConsoleColor.Cyan);
-            _outputManager.WriteLine("1. Administrator View"
-                                     + "\n2. Adventure"
-                                     + "\n3. Campaign"
-                                     + "\n4. Quit");
+            DisplayMainMenu();
 
-            var input = _inputManager.ReadMenuKey(4);
-
-            switch (input)
+            switch (_inputManager.ReadMenuChoice(2, allowBack: true))
             {
                 case 1:
-                    _adminMenu.AdminMainMenu();
+                    StartCampaign();
                     break;
+
                 case 2:
-                    if (_adventureService.SetUpAdventure())
-                    {
-                        _outputManager.Write("\n\nPress any key to begin your adventure!", ConsoleColor.Cyan);
-                        _outputManager.Display();
-                        _inputManager.ReadKey();
-                        _adventureService.Adventure();
-                    }
-
+                    StartAdventure();
                     break;
-                case 3:
-                    if (_adventureService.SetUpCampaign())
-                    {
-                        _outputManager.Write("\nPress any key to begin the campaign!", ConsoleColor.Cyan);
-                        _outputManager.Display();
-                        _inputManager.ReadKey();
-                        _adventureService.Adventure();
-                    }
 
-                    break;
-                case 4:
-                    _outputManager.WriteLine("Until next time, intrepid adventurer...", ConsoleColor.Red);
+                case 0:
+                    _outputManager.WriteLine("\nUntil next time, intrepid adventurer!", ConsoleColor.Cyan);
                     _outputManager.Display();
                     return;
             }
         }
+    }
+
+    private void DisplayMainMenu()
+    {
+        _outputManager.WriteLine("\n=== Main Menu ===", ConsoleColor.Cyan);
+
+        _outputManager.WriteLine("1. Start Campaign", ConsoleColor.Yellow);
+        _outputManager.WriteLine("   Create a new character and save your progression.");
+
+        _outputManager.WriteLine("2. Start Adventure", ConsoleColor.Yellow);
+        _outputManager.WriteLine("   Play with an existing character without permanently changing their saved progression.");
+
+        _outputManager.WriteLine("0. Exit Game", ConsoleColor.Yellow);
+    }
+
+    private void StartCampaign()
+    {
+        if (!_adventureService.SetUpCampaign())
+            return;
+
+        BeginGameplay("Press any key to begin the campaign!");
+    }
+
+    private void StartAdventure()
+    {
+        if (!_adventureService.SetUpAdventure())
+            return;
+
+        BeginGameplay("Press any key to begin your adventure!");
+    }
+
+    private void BeginGameplay(string message)
+    {
+        _outputManager.WriteLine($"\n{message}", ConsoleColor.Cyan);
+        _outputManager.Display();
+
+        _inputManager.ReadKey();
+
+        _adventureService.Adventure();
     }
 }

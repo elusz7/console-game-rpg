@@ -26,7 +26,7 @@ public class AdventureService(
     CampaignService campaignService,
     CraftMenu craftMenu,
     IMonsterScalingProfileService monsterScalingProfileService,
-    ILogger<AdventureService> logger)
+    ILogger<AdventureService> logger) : IAdventureService
 {
     private readonly ILogger<AdventureService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));

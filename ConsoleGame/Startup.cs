@@ -87,7 +87,6 @@ public static class Startup
         services.AddScoped<IMonsterDropDao, MonsterDropDao>();
 
         services.AddTransient<GameEngine>();
-        services.AddTransient<StartMenu>();
         services.AddTransient<AdminMenu>();
 
         services.AddTransient<InventoryMenu>();
@@ -122,7 +121,7 @@ public static class Startup
         services.AddTransient<IMapFactory, MapFactory>();
         services.AddSingleton<IRandomProvider, RandomProvider>();
 
-        services.AddTransient<AdventureService>();
+        services.AddTransient<IAdventureService, AdventureService>();
         // Handles player leveling, automatic loot, and floor transitions.
         services.AddTransient<FloorProgressionService>();
         // Handles monster treasure collection and monster cleanup.
