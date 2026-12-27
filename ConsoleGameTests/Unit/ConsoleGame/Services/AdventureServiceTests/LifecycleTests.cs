@@ -2,7 +2,6 @@
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Entities;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services.AdventureServiceTests;
 
@@ -49,10 +48,155 @@ public partial class AdventureServiceTests
 
         Assert.AreEqual(AdventureStatus.Running, session.Status);
 
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), true), Times.Once());
+
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            "You wake up feeling refreshed and ready to take on the world!",
+            ConsoleColor.Green), Times.Never());
+
+        _lootService.VerifyNoOtherCalls();
+
         _playerDao.Verify(
             d => d.SavePlayerState(player),
             Times.Once);
 
+        AssertNoProjectedScalingCalls();
+    }
+
+    [DataTestMethod]
+    [DataRow(AdventureStatus.Quit)]
+    [DataRow(AdventureStatus.PlayerDead)]
+    public void Adventure_TerminalSaveFailed_RepeatedAdventureCallDoesNotRestartOrSaveAgain(
+        AdventureStatus terminalStatus)
+    {
+        // Arrange
+        var floor = CreateFloor();
+        AddDistantMonster(floor);
+
+        var session = StartCampaign(floor);
+        var player = session.Player;
+
+        var originalInventory = player.Inventory;
+        var originalRoom = player.CurrentRoom;
+
+        var expectedException = new InvalidOperationException(
+            "Terminal save failed.");
+
+        if (terminalStatus == AdventureStatus.PlayerDead)
+        {
+            player.CurrentHealth = 0;
+        }
+        else
+        {
+            QueueMenuActions(ReturnToMainMenu);
+        }
+
+        _playerDao.Setup(d => d.SavePlayerState(player))
+            .Callback(() =>
+            {
+                Assert.AreEqual(terminalStatus, session.Status);
+
+                throw expectedException;
+            });
+
+        // Act: execute gameplay and encounter the persistence failure.
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => _service.Adventure());
+
+        // Assert
+        Assert.AreSame(expectedException, exception);
+        Assert.AreEqual(terminalStatus, session.Status);
+
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
+
+        var inputCalls = _input.Invocations.Count;
+        var outputCalls = _output.Invocations.Count;
+        var mapCalls = _mapManager.Invocations.Count;
+        var factoryCalls = _floorFactory.Invocations.Count;
+
+        // Act: attempt to execute the already-terminated session again.
+        _service.Adventure();
+
+        // Assert: gameplay must not restart.
+        Assert.AreEqual(terminalStatus, session.Status);
+
+        Assert.AreSame(player, session.Player);
+        Assert.AreSame(originalInventory, player.Inventory);
+        Assert.AreSame(originalRoom, player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+
+        Assert.AreEqual(inputCalls, _input.Invocations.Count);
+        Assert.AreEqual(outputCalls, _output.Invocations.Count);
+        Assert.AreEqual(mapCalls, _mapManager.Invocations.Count);
+        Assert.AreEqual(factoryCalls, _floorFactory.Invocations.Count);
+
+        // The failed terminal save must not be repeated automatically.
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
+
+        _lootService.VerifyNoOtherCalls();
+        AssertNoProjectedScalingCalls();
+    }
+
+    [DataTestMethod]
+    [DataRow(AdventureStatus.Quit)]
+    [DataRow(AdventureStatus.PlayerDead)]
+    public void Adventure_SuccessfullyTerminatedSession_RepeatedAdventureCallDoesNotRepeatTerminalActions(
+        AdventureStatus terminalStatus)
+    {
+        // Arrange
+        var floor = CreateFloor();
+        AddDistantMonster(floor);
+
+        var session = StartCampaign(floor);
+        var player = session.Player;
+
+        if (terminalStatus == AdventureStatus.PlayerDead)
+        {
+            player.CurrentHealth = 0;
+        }
+        else
+        {
+            QueueMenuActions(ReturnToMainMenu);
+        }
+
+        // Act: terminate the session.
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(terminalStatus, session.Status);
+
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
+
+        var inputCalls = _input.Invocations.Count;
+        var outputCalls = _output.Invocations.Count;
+        var mapCalls = _mapManager.Invocations.Count;
+        var factoryCalls = _floorFactory.Invocations.Count;
+
+        // Act: invoke gameplay again.
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(terminalStatus, session.Status);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
+
+        Assert.AreEqual(inputCalls, _input.Invocations.Count);
+        Assert.AreEqual(outputCalls, _output.Invocations.Count);
+        Assert.AreEqual(mapCalls, _mapManager.Invocations.Count);
+        Assert.AreEqual(factoryCalls, _floorFactory.Invocations.Count);
+
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
+
+        _input.Verify(
+            i => i.ConfirmAction(QuitCampaignPrompt),
+            terminalStatus == AdventureStatus.Quit ? Times.Once() : Times.Never());
+
+        _input.Verify(
+            i => i.ReadKey(),
+            terminalStatus == AdventureStatus.PlayerDead ? Times.Once() : Times.Never());
+
+        _lootService.VerifyNoOtherCalls();
         AssertNoProjectedScalingCalls();
     }
 
@@ -65,43 +209,43 @@ public partial class AdventureServiceTests
 
         var session = StartCampaign(floor);
         var player = session.Player;
+
         var originalInventory = player.Inventory;
+        var originalRoom = player.CurrentRoom;
 
-        // Entrance options:
-        // 1 Rest
-        // 2 Merchant
-        // 3 Equipment
-        // 4 Craft
-        // 5 Quit
-        QueueMenuActions("Quit Campaigning");
+        var expectedException = new InvalidOperationException(
+            "Campaign save failed.");
 
-        _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+        QueueMenuActions(ReturnToMainMenu);
+
+        _input.Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
-        _playerDao
-            .Setup(d => d.SavePlayerState(player))
-            .Throws(new InvalidOperationException(
-                "Campaign save failed."));
+        _playerDao.Setup(d => d.SavePlayerState(player))
+            .Callback(() =>
+            {
+                Assert.AreEqual(AdventureStatus.Quit, session.Status);
+                throw expectedException;
+            });
 
         // Act
         var exception = Assert.ThrowsException<InvalidOperationException>(() => _service.Adventure());
 
         // Assert
-        StringAssert.Contains(
-            exception.Message,
-            "Campaign save failed");
-
+        Assert.AreSame(expectedException, exception);
         Assert.AreEqual(AdventureStatus.Quit, session.Status);
 
         Assert.AreSame(player, session.Player);
         Assert.AreSame(originalInventory, player.Inventory);
+        Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
 
-        _playerDao.Verify(
-            d => d.SavePlayerState(player),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), true), Times.Once());
 
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
+
+        _lootService.VerifyNoOtherCalls();
         AssertNoProjectedScalingCalls();
     }
 
@@ -147,6 +291,14 @@ public partial class AdventureServiceTests
 
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(entrance, player.CurrentRoom);
+
+        _input.Verify(
+            i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()),
+            Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Room Actions ===",
+            ConsoleColor.Cyan), Times.Never());
 
         _playerDao.Verify(
             d => d.SavePlayerState(player),
@@ -212,6 +364,14 @@ public partial class AdventureServiceTests
         Assert.AreEqual(1, session.Player.Level);
 
         _input.Verify(
+            i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()),
+            Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Room Actions ===",
+            ConsoleColor.Cyan), Times.Never());
+
+        _input.Verify(
             i => i.ReadInt(
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
@@ -263,6 +423,14 @@ public partial class AdventureServiceTests
 
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreEqual(1, session.Player.Level);
+
+        _input.Verify(
+            i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()),
+            Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Room Actions ===",
+            ConsoleColor.Cyan), Times.Never());
 
         _input.Verify(
             i => i.ReadInt(

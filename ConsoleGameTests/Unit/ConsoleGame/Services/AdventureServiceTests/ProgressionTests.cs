@@ -6,7 +6,6 @@ using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services.AdventureServiceTests;
 
@@ -38,7 +37,7 @@ public partial class AdventureServiceTests
                 "Next floor generation failed."));
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         Assert.IsTrue(session.IsFloorCleared);
@@ -57,7 +56,7 @@ public partial class AdventureServiceTests
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -172,16 +171,16 @@ public partial class AdventureServiceTests
 
         _input
             .Setup(i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"))
+                AdvanceWithTreasurePrompt))
             .Returns(false);
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -207,7 +206,7 @@ public partial class AdventureServiceTests
 
         _input.Verify(
             i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"),
+                AdvanceWithTreasurePrompt),
             Times.Once);
 
         _floorFactory.Verify(
@@ -247,17 +246,17 @@ public partial class AdventureServiceTests
 
         _input
             .Setup(i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"))
+                AdvanceWithTreasurePrompt))
             .Returns(false);
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Progress To Next Floor",
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -271,7 +270,7 @@ public partial class AdventureServiceTests
 
         _input.Verify(
             i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"),
+                AdvanceWithTreasurePrompt),
             Times.Exactly(2));
 
         _floorFactory.Verify(
@@ -303,12 +302,12 @@ public partial class AdventureServiceTests
             .Returns(invalidFloor);
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -366,17 +365,15 @@ public partial class AdventureServiceTests
 
         field.SetValue(_service, adventure);
 
-        _input
-            .Setup(i => i.ReadMenuKey(2))
-            .Returns(1);
+        QueueFloorMapChoices(1);
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Adventure"))
+            .Setup(i => i.ConfirmAction(QuitAdventurePrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Adventuring");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -385,6 +382,13 @@ public partial class AdventureServiceTests
         Assert.AreEqual(int.MaxValue, player.Level);
         Assert.AreSame(floor, adventure.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
+        
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(QuitAdventurePrompt), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Next Floor Map ===",
+            ConsoleColor.Cyan), Times.Once());
 
         _output.Verify(
             o => o.WriteLine(
@@ -446,12 +450,12 @@ public partial class AdventureServiceTests
             .Throws(failure);
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -505,13 +509,13 @@ public partial class AdventureServiceTests
                 "Next floor generation failed."));
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Rest",
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -579,12 +583,12 @@ public partial class AdventureServiceTests
             });
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -634,8 +638,8 @@ public partial class AdventureServiceTests
         var originalRoom = player.CurrentRoom;
 
         _scalingService.Setup(s => s.CreateProfileAtLevel(player, 2)).Throws(new InvalidOperationException("Next floor scaling failed."));
-        _input.Setup(i => i.ConfirmAction("Quit Campaign")).Returns(true);
-        QueueMenuActions("Progress To Next Floor", "Quit Campaigning");
+        _input.Setup(i => i.ConfirmAction(QuitCampaignPrompt)).Returns(true);
+        QueueMenuActions("Progress To Next Floor", ReturnToMainMenu);
 
         _service.Adventure();
 
@@ -684,34 +688,65 @@ public partial class AdventureServiceTests
     [TestMethod]
     public void Adventure_AdvancementBecomesUnavailableAfterMenuBuilt_RevalidatesAndRejects()
     {
+        // Arrange
         var floor = CreateFloor();
         var session = StartCampaign(floor);
+
         var otherRoom = new Room("Hall", "Not the entrance");
         floor.Rooms.Add(otherRoom);
-        var calls = 0;
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
-            .Returns((string prompt, int? max, bool _) =>
-            {
-                if (++calls == 1)
-                {
-                    session.Player.CurrentRoom = otherRoom;
-                    return max!.Value - 1; // Previously offered progression option.
-                }
-                if (calls == 2) return max!.Value; // Quit.
-                throw new AssertFailedException($"Unexpected menu: {prompt}");
-            });
-        _input.Setup(i => i.ConfirmAction("Quit Campaign")).Returns(true);
 
+        var calls = 0;
+
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int maximum, bool _) =>
+            {
+                calls++;
+
+                if (calls == 1)
+                {
+                    _output.Verify(o => o.WriteLine(
+                        $"{maximum}. Progress To Next Floor",
+                        ConsoleColor.Yellow), Times.Once());
+
+                    // Simulate the advancement option becoming stale.
+                    session.Player.CurrentRoom = otherRoom;
+
+                    return maximum;
+                }
+
+                if (calls == 2)
+                    return 0;
+
+                throw new AssertFailedException("Unexpected additional room menu.");
+            });
+
+        // Act
         _service.Adventure();
 
+        // Assert
+        Assert.AreEqual(2, calls);
         Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(otherRoom, session.Player.CurrentRoom);
         Assert.AreEqual(1, session.Player.Level);
-        _output.Verify(o => o.WriteLine("You cannot advance at this time.", ConsoleColor.Red), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "You cannot advance at this time.",
+            ConsoleColor.Red), Times.Once());
+
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Never());
+        _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Never());
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
+
+        _floorFactory.Verify(f => f.CreateFloor(
+                2, It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+            Times.Never());
+
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+
         AssertNoProjectedScalingCalls();
         _lootService.VerifyNoOtherCalls();
-        _floorFactory.Verify(f => f.CreateFloor(2, It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never());
     }
 }
 
@@ -768,7 +803,7 @@ public partial class AdventureServiceSuccessTests
         // 4. Craft Runes
         // 5. Quit Campaigning
 
-        QueueMenuActions("Progress To Next Floor", "Quit Campaigning");
+        QueueMenuActions("Progress To Next Floor", ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -820,20 +855,13 @@ public partial class AdventureServiceSuccessTests
                 nextFloor.GetEntrance()),
             Times.Once);
 
-        // There was no outstanding physical treasure,
-        // so advancement did not require confirmation.
-        _input.Verify(
-            i => i.ConfirmAction("Quit Campaign"),
-            Times.Once);
+        // Ordinary advancement and exiting the campaign each require confirmation.
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
 
-        _input.Verify(
-            i => i.ConfirmAction(It.IsAny<string>()),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Never());
 
-        // Successful advancement includes a continue prompt.
-        _input.Verify(
-            i => i.ReadKey(),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Exactly(2));
 
         _lootService.VerifyNoOtherCalls();
 
@@ -883,10 +911,24 @@ public partial class AdventureServiceSuccessTests
             })
             .Returns(nextFloor);
 
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<string>>(),
+                It.IsAny<Func<string, string>>(),
+                "Select a direction to move",
+                It.IsAny<Func<string, ConsoleColor>?>()))
+            .Returns((List<string> directions, Func<string, string> display, string _, Func<string, ConsoleColor>? _) =>
+            {
+                CollectionAssert.AreEqual(new[] { "South" }, directions.ToArray());
+
+                Assert.AreEqual("South - Entrance", display("South"));
+
+                return "South";
+            });
+
         QueueMenuActions(
-            "Go South",
+            "Move to Another Room",
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -899,6 +941,17 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(
             nextFloor.GetEntrance(),
             session.Player.CurrentRoom);
+        
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<string>>(),
+            It.IsAny<Func<string, string>>(),
+            "Select a direction to move",
+            It.IsAny<Func<string, ConsoleColor>?>()), Times.Once());
+
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        AssertProjectedScalingCalls(session.Player, 2, Times.Once());
 
         _mapManager.Verify(
             m => m.UpdateCurrentRoom(north),
@@ -945,7 +998,7 @@ public partial class AdventureServiceSuccessTests
             "Rest",
             "Progress To Next Floor",
             "Rest",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -988,7 +1041,7 @@ public partial class AdventureServiceSuccessTests
         QueueMenuActions(
             "Progress To Next Floor",
             "Rest",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1036,7 +1089,7 @@ public partial class AdventureServiceSuccessTests
         QueueMenuActions(
             "Progress To Next Floor",
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1053,6 +1106,15 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(
             inventory,
             session.Player.Inventory);
+        
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Exactly(2));
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
+
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Exactly(3));
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Next Floor Map ===",
+            ConsoleColor.Cyan), Times.Never());
 
         _floorFactory.Verify(
             f => f.CreateFloor(1, true, false, _initialProfile),
@@ -1110,7 +1172,7 @@ public partial class AdventureServiceSuccessTests
         QueueMenuActions(
             "Progress To Next Floor",
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1125,6 +1187,9 @@ public partial class AdventureServiceSuccessTests
             player.CurrentRoom);
 
         Assert.AreSame(originalInventory, player.Inventory);
+        
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Exactly(2));
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
 
         _floorFactory.Verify(
             f => f.CreateFloor(2, true, false, _nextFloorProfile),
@@ -1177,7 +1242,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1195,16 +1260,13 @@ public partial class AdventureServiceSuccessTests
     }
 
     [TestMethod]
-    public void Adventure_NoPhysicalTreasure_AdvancesWithoutConfirmation()
+    public void Adventure_NoPhysicalTreasure_UsesStandardAdvancementConfirmation()
     {
         // Arrange
         var firstFloor = CreateFloor(1);
 
         var monster = AddMonsterToFloor(
-            firstFloor,
-            firstFloor.GetEntrance(),
-            "Defeated Goblin",
-            0);
+            firstFloor, firstFloor.GetEntrance(), "Defeated Goblin", 0);
 
         var nextFloor = CreateFloor(2);
 
@@ -1212,34 +1274,37 @@ public partial class AdventureServiceSuccessTests
 
         var session = StartCampaign(firstFloor);
 
-        _floorFactory
-            .Setup(f => f.CreateFloor(2, true, false, _nextFloorProfile))
+        _floorFactory.Setup(f => f.CreateFloor(2, true, false, _nextFloorProfile))
             .Returns(nextFloor);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
 
         // Assert
-        _input.Verify(
-            i => i.ConfirmAction(It.IsAny<string>()),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
 
-        _input.Verify(
-            i => i.ConfirmAction("Quit Campaign"),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Never());
 
-        _lootService.Verify(
-            l => l.LootMonster(session, monster, false),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Exactly(2));
 
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.Contains("Uncollected treasures:")),
+            ConsoleColor.Yellow), Times.Never());
+
+        _lootService.Verify(l => l.LootMonster(session, monster, false), Times.Once());
         _lootService.VerifyNoOtherCalls();
 
         Assert.AreSame(nextFloor, session.CurrentFloor);
+        Assert.AreSame(nextFloor.GetEntrance(), session.Player.CurrentRoom);
         Assert.AreEqual(2, session.Player.Level);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        AssertProjectedScalingCalls(session.Player, 2, Times.Once());
     }
 
     [TestMethod]
@@ -1274,7 +1339,7 @@ public partial class AdventureServiceSuccessTests
 
         _input
             .Setup(i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"))
+                AdvanceWithTreasurePrompt))
             .Returns(true);
 
         _floorFactory
@@ -1283,7 +1348,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1300,6 +1365,12 @@ public partial class AdventureServiceSuccessTests
 
         Assert.AreSame(treasure, monster.Treasure);
         Assert.IsFalse(monster.TreasureLooted);
+        
+        _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Never());
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
+
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Exactly(2));
 
         _lootService.Verify(
             l => l.LootMonster(session, monster, false),
@@ -1316,7 +1387,7 @@ public partial class AdventureServiceSuccessTests
 
         _input.Verify(
             i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"),
+                AdvanceWithTreasurePrompt),
             Times.Once);
     }
 
@@ -1372,7 +1443,7 @@ public partial class AdventureServiceSuccessTests
 
         _input
             .Setup(i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"))
+                AdvanceWithTreasurePrompt))
             .Returns(true);
 
         _floorFactory
@@ -1381,7 +1452,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1411,19 +1482,15 @@ public partial class AdventureServiceSuccessTests
     }
 
     [TestMethod]
-    public void Adventure_AlreadyLootedTreasure_DoesNotRequireConfirmation()
+    public void Adventure_AlreadyLootedTreasure_UsesStandardAdvancementConfirmation()
     {
         // Arrange
         var firstFloor = CreateFloor(1);
 
         var monster = AddMonsterToFloor(
-            firstFloor,
-            firstFloor.GetEntrance(),
-            "Previously Looted Goblin",
-            0);
+            firstFloor, firstFloor.GetEntrance(), "Previously Looted Goblin", 0);
 
-        // Deliberately retain the item reference to verify
-        // that the completion flag is respected.
+        // Retain the item reference to verify that TreasureLooted is respected.
         monster.SetLoot(new Valuable
         {
             Name = "Previously Collected Ruby",
@@ -1433,43 +1500,43 @@ public partial class AdventureServiceSuccessTests
         monster.TreasureLooted = true;
 
         var nextFloor = CreateFloor(2);
-
         AddDistantMonster(nextFloor);
 
         var session = StartCampaign(firstFloor);
 
-        _floorFactory
-            .Setup(f => f.CreateFloor(2, true, false, _nextFloorProfile))
+        _floorFactory.Setup(f => f.CreateFloor(2, true, false, _nextFloorProfile))
             .Returns(nextFloor);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
 
         // Assert
-        _input.Verify(
-            i => i.ConfirmAction(It.IsAny<string>()),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
 
-        _input.Verify(
-            i => i.ConfirmAction("Quit Campaign"),
-            Times.Once);
+        _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Never());
 
-        _output.Verify(
-            o => o.WriteLine(
-                It.Is<string>(message =>
-                    message.Contains("Uncollected treasures:")),
-                ConsoleColor.Yellow),
-            Times.Never);
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Exactly(2));
 
-        _lootService.Verify(
-            l => l.LootMonster(session, monster, false),
-            Times.Once);
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.Contains("Uncollected treasures:")),
+            ConsoleColor.Yellow), Times.Never());
+
+        _lootService.Verify(l => l.LootMonster(session, monster, false), Times.Once());
+        _lootService.VerifyNoOtherCalls();
 
         Assert.AreSame(nextFloor, session.CurrentFloor);
+        Assert.AreSame(nextFloor.GetEntrance(), session.Player.CurrentRoom);
+
+        Assert.AreEqual(2, session.Player.Level);
+        Assert.IsTrue(monster.TreasureLooted);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        AssertProjectedScalingCalls(session.Player, 2, Times.Once());
     }
 
     [TestMethod]
@@ -1512,7 +1579,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1554,9 +1621,7 @@ public partial class AdventureServiceSuccessTests
 
         var session = StartAdventureSession(firstFloor);
 
-        _input
-            .Setup(i => i.ReadMenuKey(2))
-            .Returns(mapChoice);
+        QueueFloorMapChoices(mapChoice);
 
         _floorFactory
             .Setup(f => f.CreateFloor(2, false, generateRandomMap, _nextFloorProfile))
@@ -1564,7 +1629,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Adventuring");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1580,9 +1645,18 @@ public partial class AdventureServiceSuccessTests
             AdventureStatus.Quit,
             session.Status);
 
-        _input.Verify(
-            i => i.ReadMenuKey(2),
-            Times.Exactly(2));
+        _output.Verify(o => o.WriteLine(
+            "\n=== Adventure Map ===",
+            ConsoleColor.Cyan), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Next Floor Map ===",
+            ConsoleColor.Cyan), Times.Once());
+
+        Assert.AreEqual(0, _floorMapChoices.Count);
+
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(QuitAdventurePrompt), Times.Once());
 
         _floorFactory.Verify(
             f => f.CreateFloor(2, false, generateRandomMap, _nextFloorProfile),
@@ -1615,9 +1689,7 @@ public partial class AdventureServiceSuccessTests
 
         var session = StartAdventureSession(firstFloor);
 
-        _input
-            .Setup(i => i.ReadMenuKey(2))
-            .Returns(1);
+        QueueFloorMapChoices(1);
 
         _floorFactory
             .Setup(f => f.CreateFloor(startingLevel + 1, false, false, _nextFloorProfile))
@@ -1625,7 +1697,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Adventuring");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1640,6 +1712,11 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(
             AdventureStatus.Quit,
             session.Status);
+        
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(CompleteCampaignPrompt), Times.Never());
+
+        Assert.AreEqual(0, _floorMapChoices.Count);
 
         _output.Verify(
             o => o.WriteLine(
@@ -1681,12 +1758,12 @@ public partial class AdventureServiceSuccessTests
 
         _input
             .Setup(i => i.ConfirmAction(
-                "Leave the remaining treasure behind and advance to the next floor?"))
+                AdvanceWithTreasurePrompt))
             .Returns(false);
 
         QueueMenuActions(
             "Progress To Next Floor",
-            "Quit Adventuring");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -1695,9 +1772,16 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreEqual(1, session.Player.Level);
 
-        _input.Verify(
-            i => i.ReadMenuKey(2),
-            Times.Once);
+        _output.Verify(o => o.WriteLine(
+            "\n=== Adventure Map ===",
+            ConsoleColor.Cyan), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Next Floor Map ===",
+            ConsoleColor.Cyan), Times.Never());
+
+        _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Never());
 
         _floorFactory.Verify(
             f => f.CreateFloor(It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
@@ -1736,7 +1820,7 @@ public partial class AdventureServiceSuccessTests
             Assert.AreSame(firstFloor, session.CurrentFloor);
         }).Returns(nextFloor);
 
-        QueueMenuActions("Progress To Next Floor", "Progress To Next Floor", "Quit Campaigning");
+        QueueMenuActions("Progress To Next Floor", "Progress To Next Floor", ReturnToMainMenu);
 
         _service.Adventure();
 
@@ -1789,7 +1873,7 @@ public partial class AdventureServiceSuccessTests
             Assert.AreSame(secondFloor, session.CurrentFloor);
         }).Returns(thirdFloor);
 
-        QueueMenuActions("Progress To Next Floor", "Progress To Next Floor", "Quit Campaigning");
+        QueueMenuActions("Progress To Next Floor", "Progress To Next Floor", ReturnToMainMenu);
 
         _service.Adventure();
 
@@ -1810,4 +1894,481 @@ public partial class AdventureServiceSuccessTests
         _input.Verify(i => i.ReadKey(), Times.Exactly(2));
         _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
     }
+    
+    [DataTestMethod]
+[DataRow(true)]
+[DataRow(false)]
+public void Adventure_StandardAdvancementDeclined_PreservesCurrentFloorAndPlayerState(bool isCampaign)
+{
+    // Arrange
+    var floor = CreateFloor(1);
+    var entrance = floor.GetEntrance();
+
+    var monster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
+
+    var session = isCampaign
+        ? StartCampaign(floor)
+        : StartAdventureSession(floor);
+
+    var player = session.Player;
+
+    var originalLevel = player.Level;
+    var originalHealth = player.CurrentHealth;
+    var originalMaxHealth = player.MaxHealth;
+    var originalGold = player.Inventory.Gold;
+    var originalCapacity = player.Inventory.Capacity;
+    var originalInventory = player.Inventory;
+
+    var originalAttack = player.Archetype.AttackBonus;
+    var originalResource = player.Archetype.MaxResource;
+
+    _input.Setup(i => i.ConfirmAction(AdvanceFloorPrompt)).Returns(false);
+
+    QueueMenuActions(
+        "Progress To Next Floor",
+        ReturnToMainMenu);
+
+    // Act
+    _service.Adventure();
+
+    // Assert
+    Assert.AreEqual(originalLevel, player.Level);
+    Assert.AreEqual(originalHealth, player.CurrentHealth);
+    Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+
+    Assert.AreEqual(originalAttack, player.Archetype.AttackBonus);
+    Assert.AreEqual(originalResource, player.Archetype.MaxResource);
+
+    Assert.AreSame(originalInventory, player.Inventory);
+    Assert.AreSame(floor, session.CurrentFloor);
+    Assert.AreSame(entrance, player.CurrentRoom);
+
+    Assert.IsTrue(floor.Monsters.Contains(monster));
+    Assert.IsTrue(entrance.Monsters.Contains(monster));
+
+    Assert.IsFalse(monster.IngredientsLooted);
+
+    Assert.IsTrue(session.IsFloorCleared);
+    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+    _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+    _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Never());
+
+    _output.Verify(o => o.WriteLine(
+        "You may continue exploring the current floor.",
+        ConsoleColor.Cyan), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "\n=== Next Floor Map ===",
+        ConsoleColor.Cyan), Times.Never());
+
+    _output.Verify(o => o.WriteLine(
+        It.Is<string>(message => message.Contains("You have advanced to Floor")),
+        It.IsAny<ConsoleColor>()), Times.Never());
+
+    _floorFactory.Verify(f => f.CreateFloor(
+        2, It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+        Times.Never());
+
+    _input.Verify(i => i.ReadKey(), Times.Never());
+
+    _playerDao.Verify(
+        d => d.SavePlayerState(player),
+        isCampaign ? Times.Once() : Times.Never());
+
+    AssertNoProjectedScalingCalls();
+    _lootService.VerifyNoOtherCalls();
+}
+
+[DataTestMethod]
+[DataRow(true)]
+[DataRow(false)]
+public void Adventure_StandardAdvancementDeclined_DoesNotResetFloorSpecificState(bool isCampaign)
+{
+    // Arrange
+    var floor = CreateFloor(1);
+
+    var session = isCampaign
+        ? StartCampaign(floor)
+        : StartAdventureSession(floor);
+
+    var player = session.Player;
+
+    player.CurrentHealth -= 10;
+
+    _input.Setup(i => i.ConfirmAction(AdvanceFloorPrompt)).Returns(false);
+
+    QueueMenuActions(
+        "Rest",
+        "Progress To Next Floor",
+        "Progress To Next Floor",
+        ReturnToMainMenu);
+
+    // Act
+    _service.Adventure();
+
+    // Assert
+    Assert.AreSame(floor, session.CurrentFloor);
+    Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
+
+    Assert.AreEqual(1, player.Level);
+    Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+    _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Exactly(2));
+
+    _output.Verify(o => o.WriteLine(
+        It.Is<string>(message => message.EndsWith(". Rest", StringComparison.Ordinal)),
+        ConsoleColor.Yellow), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "You have cleared the floor of monsters. Congratulations!",
+        ConsoleColor.Green), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "You may continue exploring the current floor.",
+        ConsoleColor.Cyan), Times.Exactly(2));
+
+    _output.Verify(o => o.WriteLine(
+        "\n=== Next Floor Map ===",
+        ConsoleColor.Cyan), Times.Never());
+
+    _mapManager.Verify(m => m.UpdateCurrentRoom(floor.GetEntrance()), Times.Once());
+
+    _floorFactory.Verify(f => f.CreateFloor(
+        2, It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+        Times.Never());
+
+    // Campaign persists the rest checkpoint and confirmed exit.
+    // Adventure persists neither operation.
+    _playerDao.Verify(
+        d => d.SavePlayerState(player),
+        isCampaign ? Times.Exactly(2) : Times.Never());
+
+    AssertNoProjectedScalingCalls();
+    _lootService.VerifyNoOtherCalls();
+}
+
+[DataTestMethod]
+[DataRow(false)]
+[DataRow(true)]
+public void Adventure_NextFloorMapSelectionCancelled_PreservesCurrentFloorAndRewards(
+    bool hasPhysicalTreasure)
+{
+    // Arrange
+    var floor = CreateFloor(1);
+    var entrance = floor.GetEntrance();
+
+    var boss = AddDefeatedBoss(floor, entrance);
+
+    if (hasPhysicalTreasure)
+    {
+        boss.SetLoot(new Valuable
+        {
+            Name = "Ruby",
+            Value = 50M
+        });
+    }
+
+    var originalTreasure = boss.Treasure;
+
+    var session = StartAdventureSession(floor);
+    var player = session.Player;
+
+    var originalLevel = player.Level;
+    var originalHealth = player.CurrentHealth;
+    var originalMaxHealth = player.MaxHealth;
+    var originalGold = player.Inventory.Gold;
+    var originalCapacity = player.Inventory.Capacity;
+    var originalInventory = player.Inventory;
+    var originalItemCount = player.Inventory.Items.Count;
+
+    var originalAttack = player.Archetype.AttackBonus;
+    var originalResource = player.Archetype.MaxResource;
+
+    var expectedPrompt = hasPhysicalTreasure
+        ? AdvanceWithTreasurePrompt
+        : AdvanceFloorPrompt;
+
+    var unexpectedPrompt = hasPhysicalTreasure
+        ? AdvanceFloorPrompt
+        : AdvanceWithTreasurePrompt;
+
+    _input.Setup(i => i.ConfirmAction(expectedPrompt)).Returns(true);
+
+    QueueFloorMapChoices(0);
+
+    QueueMenuActions(
+        "Progress To Next Floor",
+        ReturnToMainMenu);
+
+    // Act
+    _service.Adventure();
+
+    // Assert
+    Assert.AreSame(floor, session.CurrentFloor);
+    Assert.AreSame(entrance, player.CurrentRoom);
+    Assert.AreSame(originalInventory, player.Inventory);
+
+    Assert.AreEqual(originalLevel, player.Level);
+    Assert.AreEqual(originalHealth, player.CurrentHealth);
+    Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+
+    Assert.AreEqual(originalGold, player.Inventory.Gold);
+    Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+    Assert.AreEqual(originalItemCount, player.Inventory.Items.Count);
+
+    Assert.AreEqual(originalAttack, player.Archetype.AttackBonus);
+    Assert.AreEqual(originalResource, player.Archetype.MaxResource);
+
+    Assert.AreSame(originalTreasure, boss.Treasure);
+
+    Assert.IsFalse(boss.GoldLooted);
+    Assert.IsFalse(boss.IngredientsLooted);
+    Assert.IsFalse(boss.TreasureLooted);
+
+    Assert.IsTrue(floor.Monsters.Contains(boss));
+    Assert.IsTrue(entrance.Monsters.Contains(boss));
+
+    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    Assert.IsFalse(session.IsCampaign);
+
+    _input.Verify(i => i.ConfirmAction(expectedPrompt), Times.Once());
+    _input.Verify(i => i.ConfirmAction(unexpectedPrompt), Times.Never());
+
+    _output.Verify(o => o.WriteLine(
+        "\n=== Next Floor Map ===",
+        ConsoleColor.Cyan), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "Map selection cancelled. You remain on the current floor.",
+        ConsoleColor.Yellow), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        It.Is<string>(message => message.Contains("You have advanced to Floor")),
+        It.IsAny<ConsoleColor>()), Times.Never());
+
+    Assert.AreEqual(0, _floorMapChoices.Count);
+
+    _floorFactory.Verify(f => f.CreateFloor(
+        2, false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+        Times.Never());
+
+    _input.Verify(i => i.ReadKey(), Times.Never());
+
+    _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+    AssertNoProjectedScalingCalls();
+    _lootService.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void Adventure_NextFloorMapSelectionCancelled_DoesNotResetRestOrFloorNotice()
+{
+    // Arrange
+    var floor = CreateFloor(1);
+
+    var session = StartAdventureSession(floor);
+    var player = session.Player;
+
+    player.CurrentHealth -= 20;
+
+    QueueFloorMapChoices(0, 0);
+
+    QueueMenuActions(
+        "Rest",
+        "Progress To Next Floor",
+        "Progress To Next Floor",
+        ReturnToMainMenu);
+
+    // Act
+    _service.Adventure();
+
+    // Assert
+    Assert.AreSame(floor, session.CurrentFloor);
+    Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
+
+    Assert.AreEqual(1, player.Level);
+    Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+    _output.Verify(o => o.WriteLine(
+        It.Is<string>(message => message.EndsWith(". Rest", StringComparison.Ordinal)),
+        ConsoleColor.Yellow), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "You have cleared the floor of monsters. Congratulations!",
+        ConsoleColor.Green), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "\n=== Next Floor Map ===",
+        ConsoleColor.Cyan), Times.Exactly(2));
+
+    _output.Verify(o => o.WriteLine(
+        "Map selection cancelled. You remain on the current floor.",
+        ConsoleColor.Yellow), Times.Exactly(2));
+
+    _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Exactly(2));
+
+    _mapManager.Verify(m => m.UpdateCurrentRoom(floor.GetEntrance()), Times.Once());
+
+    _floorFactory.Verify(f => f.CreateFloor(
+            2, false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+        Times.Never());
+
+    _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+    Assert.AreEqual(0, _floorMapChoices.Count);
+
+    AssertNoProjectedScalingCalls();
+    _lootService.VerifyNoOtherCalls();
+}
+
+[DataTestMethod]
+[DataRow(1, false)]
+[DataRow(2, true)]
+public void Adventure_NextFloorMapSelectionCancelledThenRetried_AdvancesExactlyOnce(
+    int mapChoice,
+    bool generateRandomMap)
+{
+    // Arrange
+    var firstFloor = CreateFloor(1);
+    var entrance = firstFloor.GetEntrance();
+
+    var boss = AddDefeatedBoss(firstFloor, entrance);
+
+    var treasure = new Valuable
+    {
+        Name = "Uncollected Ruby",
+        Value = 50M
+    };
+
+    boss.SetLoot(treasure);
+
+    var nextFloor = CreateFloor(2);
+    AddDistantMonster(nextFloor);
+
+    var session = StartAdventureSession(firstFloor);
+    var player = session.Player;
+
+    var originalInventory = player.Inventory;
+    var originalGold = player.Inventory.Gold;
+    var originalItemCount = player.Inventory.Items.Count;
+
+    var confirmationCount = 0;
+
+    _input.Setup(i => i.ConfirmAction(AdvanceWithTreasurePrompt))
+        .Returns(() =>
+        {
+            confirmationCount++;
+
+            // State must still be unchanged on both attempts.
+            Assert.AreEqual(1, player.Level);
+            Assert.AreSame(firstFloor, session.CurrentFloor);
+            Assert.AreSame(entrance, player.CurrentRoom);
+
+            Assert.AreSame(originalInventory, player.Inventory);
+            Assert.AreEqual(originalGold, player.Inventory.Gold);
+
+            Assert.IsFalse(boss.GoldLooted);
+            Assert.IsFalse(boss.IngredientsLooted);
+            Assert.IsFalse(boss.TreasureLooted);
+
+            _floorFactory.Verify(f => f.CreateFloor(
+                2, false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+                Times.Never());
+
+            AssertNoProjectedScalingCalls();
+            _lootService.VerifyNoOtherCalls();
+
+            return true;
+        });
+
+    _floorFactory.Setup(f => f.CreateFloor(
+            2, false, generateRandomMap, _nextFloorProfile))
+        .Returns(nextFloor);
+
+    _lootService.Setup(l => l.LootMonster(session, boss, false))
+        .Callback(() =>
+        {
+            player.Inventory.Gold += 150M;
+
+            boss.GoldLooted = true;
+            boss.IngredientsLooted = true;
+        });
+
+    QueueFloorMapChoices(0, mapChoice);
+
+    QueueMenuActions(
+        "Progress To Next Floor",
+        "Progress To Next Floor",
+        ReturnToMainMenu);
+
+    // Act
+    _service.Adventure();
+
+    // Assert
+    Assert.AreEqual(2, confirmationCount);
+    Assert.AreEqual(2, player.Level);
+
+    Assert.AreSame(nextFloor, session.CurrentFloor);
+    Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
+    Assert.AreSame(originalInventory, player.Inventory);
+
+    const decimal bossGoldReward = 150M;
+    const decimal levelUpGoldReward = 2 * 8M;
+
+    Assert.AreEqual(
+        originalGold + bossGoldReward + levelUpGoldReward,
+        player.Inventory.Gold);
+    Assert.AreEqual(originalItemCount, player.Inventory.Items.Count);
+
+    Assert.IsTrue(boss.GoldLooted);
+    Assert.IsTrue(boss.IngredientsLooted);
+    Assert.IsFalse(boss.TreasureLooted);
+
+    Assert.AreSame(treasure, boss.Treasure);
+    Assert.IsFalse(player.Inventory.Items.Contains(treasure));
+
+    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+    _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Exactly(2));
+    _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Never());
+
+    _output.Verify(o => o.WriteLine(
+        "Map selection cancelled. You remain on the current floor.",
+        ConsoleColor.Yellow), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "\n=== Next Floor Map ===",
+        ConsoleColor.Cyan), Times.Exactly(2));
+
+    _output.Verify(o => o.WriteLine(
+        "You have advanced to Floor 2!",
+        ConsoleColor.Green), Times.Once());
+
+    _floorFactory.Verify(f => f.CreateFloor(
+        2, false, generateRandomMap, _nextFloorProfile),
+        Times.Once());
+
+    _floorFactory.Verify(f => f.CreateFloor(
+        2, false, !generateRandomMap, It.IsAny<MonsterScalingProfile>()),
+        Times.Never());
+
+    _lootService.Verify(l => l.LootMonster(session, boss, false), Times.Once());
+    _lootService.VerifyNoOtherCalls();
+
+    AssertProjectedScalingCalls(player, 2, Times.Once());
+
+    _input.Verify(i => i.ReadKey(), Times.Once());
+
+    _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+    Assert.AreEqual(0, _floorMapChoices.Count);
+}
+
+
 }

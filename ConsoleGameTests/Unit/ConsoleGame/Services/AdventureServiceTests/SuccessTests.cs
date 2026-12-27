@@ -45,6 +45,17 @@ public partial class AdventureServiceSuccessTests
     private AdventureService _service = null!;
     private Player? _createdPlayer;
 
+    private const string QuitCampaignPrompt = "ending the campaign and saving your character's progress";
+    private const string QuitAdventurePrompt = "ending the adventure and discarding this session's progress";
+
+    private const string ReturnToMainMenu = "Return to Main Menu";
+    
+    private const string AdvanceFloorPrompt = "advancing to the next floor";
+    private const string CompleteCampaignPrompt = "completing the campaign";
+
+    private const string AdvanceWithTreasurePrompt = "leaving the remaining treasure behind and advancing to the next floor";
+    private const string CompleteWithTreasurePrompt = "leaving the remaining treasure behind and completing the campaign";
+
     [TestInitialize]
     public void Setup()
     {
@@ -63,6 +74,8 @@ public partial class AdventureServiceSuccessTests
         _navigationService = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
         _lootService = new Mock<ILootService>();
 
+        _floorMapChoices.Clear();
+        
         var archetype = new Archetype
         {
             Id = 1,
@@ -116,8 +129,11 @@ public partial class AdventureServiceSuccessTests
             _lootService.Object,
             campaign);
 
-        _input.Setup(i => i.ConfirmAction("Quit Campaign"))
-            .Returns(true);
+        _input.Setup(i => i.ConfirmAction(QuitCampaignPrompt)).Returns(true);
+        _input.Setup(i => i.ConfirmAction(QuitAdventurePrompt)).Returns(true);
+        
+        _input.Setup(i => i.ConfirmAction(AdvanceFloorPrompt)).Returns(true);
+        _input.Setup(i => i.ConfirmAction(CompleteCampaignPrompt)).Returns(true);
     }
 
     private AdventureService CreateAdventureService(
@@ -253,12 +269,25 @@ public partial class AdventureServiceSuccessTests
     private void QueueMenuActions(params string[] actions)
     {
         var pending = new Queue<string>(actions);
-        var displayedOptions = new Dictionary<string, int>();
+        var displayedOptions = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        _output
-            .Setup(o => o.WriteLine(
-                It.IsAny<string>(),
-                ConsoleColor.Yellow))
+        var selectingMap = false;
+
+        _output.Setup(o => o.WriteLine("\n=== Room Actions ===", ConsoleColor.Cyan))
+            .Callback(() =>
+            {
+                selectingMap = false;
+                displayedOptions.Clear();
+            });
+
+        _output.Setup(o => o.WriteLine("\n=== Next Floor Map ===", ConsoleColor.Cyan))
+            .Callback(() =>
+            {
+                selectingMap = true;
+                displayedOptions.Clear();
+            });
+
+        _output.Setup(o => o.WriteLine(It.IsAny<string>(), ConsoleColor.Yellow))
             .Callback<string, ConsoleColor>((message, _) =>
             {
                 var separator = message.IndexOf(". ", StringComparison.Ordinal);
@@ -269,41 +298,76 @@ public partial class AdventureServiceSuccessTests
                 if (!int.TryParse(message[..separator], out var index))
                     return;
 
+                Assert.IsTrue(index >= 0, $"Invalid menu index: {index}");
+
                 if (index == 1)
                     displayedOptions.Clear();
 
                 displayedOptions[message[(separator + 2)..]] = index;
             });
 
-        _input
-            .Setup(i => i.ReadInt(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>()))
+        int SelectAction(int maximum, bool allowBack)
+        {
+            Assert.IsTrue(
+                pending.Count > 0,
+                $"Unexpected menu request. Available options: {string.Join(", ", displayedOptions.Keys)}");
+
+            var action = pending.Dequeue();
+
+            Assert.IsTrue(
+                displayedOptions.TryGetValue(action, out var index),
+                $"Expected menu action '{action}' was unavailable. " +
+                $"Available options: {string.Join(", ", displayedOptions.Keys)}");
+
+            Assert.IsTrue(index >= (allowBack ? 0 : 1));
+            Assert.IsTrue(index <= maximum);
+
+            displayedOptions.Clear();
+
+            return index;
+        }
+
+        // Room actions and next-floor map selection.
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int maximum, bool allowBack) =>
+            {
+                if (selectingMap)
+                {
+                    Assert.AreEqual(2, maximum);
+                    Assert.IsTrue(_floorMapChoices.Count > 0, "Unexpected next-floor map selection.");
+
+                    selectingMap = false;
+
+                    var choice = _floorMapChoices.Dequeue();
+
+                    Assert.IsTrue(choice >= 0 && choice <= maximum);
+
+                    return choice;
+                }
+
+                return SelectAction(maximum, allowBack);
+            });
+
+        // Legacy nested gameplay menus, including combat.
+        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
             .Returns((string prompt, int? maximum, bool _) =>
             {
-                if (pending.Count == 0)
-                {
-                    throw new AssertFailedException(
-                        $"Unexpected menu request: {prompt}");
-                }
+                Assert.IsTrue(maximum.HasValue, $"Expected a bounded menu: {prompt}");
 
-                var action = pending.Dequeue();
-
-                Assert.IsTrue(
-                    displayedOptions.TryGetValue(action, out var index),
-                    $"Expected menu action '{action}' was unavailable. " +
-                    $"Available options: {string.Join(", ", displayedOptions.Keys)}");
-
-                if (maximum.HasValue)
-                {
-                    Assert.IsTrue(index <= maximum.Value);
-                }
-
-                displayedOptions.Clear();
-
-                return index;
+                return SelectAction(maximum.GetValueOrDefault(), false);
             });
+    }
+    
+    private readonly Queue<int> _floorMapChoices = new();
+
+    private void QueueFloorMapChoices(params int[] choices)
+    {
+        foreach (var choice in choices)
+        {
+            Assert.IsTrue(choice is >= 0 and <= 2, $"Invalid map choice: {choice}");
+
+            _floorMapChoices.Enqueue(choice);
+        }
     }
 
     private static Monster AddMonsterToFloor(
@@ -384,8 +448,7 @@ public partial class AdventureServiceSuccessTests
                 It.IsAny<Func<Player, ConsoleColor>?>()))
             .Returns(player);
 
-        _input.Setup(i => i.ReadMenuKey(2)).Returns(1);
-        _input.Setup(i => i.ConfirmAction("Quit Adventure")).Returns(true);
+        _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(1);
 
         _floorFactory.Setup(f => f.CreateFloor(player.Level, false, false, _initialProfile))
             .Returns(floor);
@@ -447,7 +510,7 @@ public partial class AdventureServiceSuccessTests
         var originalInventory = player.Inventory;
 
         // Entrance: Rest, Merchant, Equipment, Craft, Quit.
-        QueueMenuActions("Quit Campaigning");
+        QueueMenuActions(ReturnToMainMenu);
 
         _service.Adventure();
 
@@ -455,7 +518,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
         Assert.AreSame(originalInventory, player.Inventory);
-        _input.Verify(i => i.ConfirmAction("Quit Campaign"), Times.Once);
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once);
         _playerDao.Verify(d => d.SavePlayerState(player), Times.Once);
 
         Assert.AreEqual(1, player.Level);
@@ -479,7 +542,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Rest",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         _service.Adventure();
 
@@ -493,7 +556,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Rest",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -529,46 +592,290 @@ public partial class AdventureServiceSuccessTests
     {
         // Arrange
         var floor = CreateFloor(1);
-
         AddDistantMonster(floor);
 
         var session = StartCampaign(floor);
+        var player = session.Player;
+        var originalRoom = player.CurrentRoom;
+        var originalInventory = player.Inventory;
 
-        _input
-            .SetupSequence(i => i.ConfirmAction("Quit Campaign"))
-            .Returns(false)
-            .Returns(true);
+        player.CurrentHealth -= 10;
+
+        var confirmationCount = 0;
+
+        _input.Setup(i => i.ConfirmAction(QuitCampaignPrompt))
+            .Returns(() =>
+            {
+                confirmationCount++;
+
+                Assert.AreEqual(AdventureStatus.Running, session.Status);
+                Assert.AreSame(originalRoom, player.CurrentRoom);
+                Assert.AreSame(originalInventory, player.Inventory);
+
+                switch (confirmationCount)
+                {
+                    case 1:
+                        // Cancelling the initial exit must not save anything.
+                        _playerDao.Verify(
+                            d => d.SavePlayerState(It.IsAny<Player>()),
+                            Times.Never());
+
+                        return false;
+
+                    case 2:
+                        // Only the intervening rest checkpoint has been saved.
+                        _playerDao.Verify(
+                            d => d.SavePlayerState(player),
+                            Times.Once());
+
+                        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+
+                        return true;
+
+                    default:
+                        throw new AssertFailedException("Unexpected additional exit confirmation.");
+                }
+            });
 
         QueueMenuActions(
-            "Quit Campaigning",
+            ReturnToMainMenu,
             "Rest",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
 
         // Assert
-        Assert.AreEqual(
-            AdventureStatus.Quit,
-            session.Status);
-
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
         Assert.AreSame(floor, session.CurrentFloor);
-        Assert.AreEqual(1, session.Player.Level);
+        Assert.AreSame(originalRoom, player.CurrentRoom);
+        Assert.AreSame(originalInventory, player.Inventory);
 
-        _input.Verify(
-            i => i.ConfirmAction("Quit Campaign"),
-            Times.Exactly(2));
+        Assert.AreEqual(1, player.Level);
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+        Assert.AreEqual(2, confirmationCount);
 
-        // One rest checkpoint and one confirmed quit.
-        _playerDao.Verify(
-            d => d.SavePlayerState(session.Player),
-            Times.Exactly(2));
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Exactly(2));
+        _input.Verify(i => i.ConfirmAction(QuitAdventurePrompt), Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            "Exit cancelled. You may continue exploring.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\nThanks for playing!\n",
+            ConsoleColor.Yellow), Times.Once());
+
+        // One rest checkpoint and one confirmed exit.
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Exactly(2));
 
         _floorFactory.Verify(
             f => f.CreateFloor(2, true, false, It.IsAny<MonsterScalingProfile>()),
-            Times.Never);
+            Times.Never());
 
         AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_TemporaryAdventureQuitCancelled_CanContinueWithoutSaving()
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        AddDistantMonster(floor);
+
+        var session = StartAdventureSession(floor);
+        var player = session.Player;
+
+        var originalRoom = player.CurrentRoom;
+        var originalInventory = player.Inventory;
+
+        player.CurrentHealth -= 20;
+        player.Inventory.Gold += 75m;
+
+        var expectedGold = player.Inventory.Gold;
+        var confirmationCount = 0;
+
+        _input.Setup(i => i.ConfirmAction(QuitAdventurePrompt))
+            .Returns(() =>
+            {
+                confirmationCount++;
+
+                Assert.IsFalse(session.IsCampaign);
+                Assert.AreEqual(AdventureStatus.Running, session.Status);
+                Assert.AreSame(originalRoom, player.CurrentRoom);
+                Assert.AreSame(originalInventory, player.Inventory);
+                Assert.AreEqual(expectedGold, player.Inventory.Gold);
+
+                _playerDao.Verify(
+                    d => d.SavePlayerState(It.IsAny<Player>()),
+                    Times.Never());
+
+                return confirmationCount switch
+                {
+                    1 => false,
+                    2 => true,
+                    _ => throw new AssertFailedException("Unexpected additional exit confirmation.")
+                };
+            });
+
+        QueueMenuActions(
+            ReturnToMainMenu,
+            "Rest",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.IsFalse(session.IsCampaign);
+
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreSame(originalRoom, player.CurrentRoom);
+        Assert.AreSame(originalInventory, player.Inventory);
+
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+        Assert.AreEqual(expectedGold, player.Inventory.Gold);
+        Assert.AreEqual(1, player.Level);
+        Assert.AreEqual(2, confirmationCount);
+
+        _input.Verify(i => i.ConfirmAction(QuitAdventurePrompt), Times.Exactly(2));
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            "Exit cancelled. You may continue exploring.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\nThanks for playing!\n",
+            ConsoleColor.Yellow), Times.Once());
+
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+        _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Never());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Adventure_ReturnToMainMenu_UsesSessionSpecificConfirmation(bool isCampaign)
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        AddDistantMonster(floor);
+
+        var session = isCampaign
+            ? StartCampaign(floor)
+            : StartAdventureSession(floor);
+
+        var expectedPrompt = isCampaign
+            ? QuitCampaignPrompt
+            : QuitAdventurePrompt;
+
+        var unexpectedPrompt = isCampaign
+            ? QuitAdventurePrompt
+            : QuitCampaignPrompt;
+
+        QueueMenuActions(ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(isCampaign, session.IsCampaign);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
+
+        _output.Verify(o => o.WriteLine(
+            "0. Return to Main Menu",
+            ConsoleColor.Yellow), Times.Once());
+
+        _input.Verify(i => i.ConfirmAction(expectedPrompt), Times.Once());
+        _input.Verify(i => i.ConfirmAction(unexpectedPrompt), Times.Never());
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Once());
+
+        _playerDao.Verify(
+            d => d.SavePlayerState(session.Player),
+            isCampaign ? Times.Once() : Times.Never());
+
+        _playerDao.Verify(
+            d => d.SavePlayerState(It.IsAny<Player>()),
+            isCampaign ? Times.Once() : Times.Never());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Adventure_ReturnToMainMenuCancelled_PreservesRestAndRoomState(bool isCampaign)
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        AddDistantMonster(floor);
+
+        var session = isCampaign
+            ? StartCampaign(floor)
+            : StartAdventureSession(floor);
+
+        var player = session.Player;
+        var entrance = floor.GetEntrance();
+
+        player.CurrentHealth -= 20;
+
+        var prompt = isCampaign
+            ? QuitCampaignPrompt
+            : QuitAdventurePrompt;
+
+        _input.SetupSequence(i => i.ConfirmAction(prompt))
+            .Returns(false)
+            .Returns(true)
+            .Throws(new AssertFailedException("Unexpected additional exit confirmation."));
+
+        QueueMenuActions(
+            "Rest",
+            ReturnToMainMenu,
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreSame(entrance, player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+
+        // Rest must not become available again after cancelling an exit.
+        _output.Verify(o => o.WriteLine(
+            "1. Rest", ConsoleColor.Yellow), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "You wake up feeling refreshed and ready to take on the world!",
+            ConsoleColor.Green), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "Exit cancelled. You may continue exploring.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Once());
+
+        _input.Verify(i => i.ConfirmAction(prompt), Times.Exactly(2));
+
+        // Campaign: rest checkpoint and confirmed exit.
+        // Adventure: neither action persists the character.
+        _playerDao.Verify(
+            d => d.SavePlayerState(player),
+            isCampaign ? Times.Exactly(2) : Times.Never());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -585,7 +892,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Rest",
-            "Quit Adventuring");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -622,7 +929,7 @@ public partial class AdventureServiceSuccessTests
         var campaignSession = StartCampaign(campaignFloor);
         var campaignPlayer = campaignSession.Player;
 
-        QueueMenuActions("Quit Campaigning");
+        QueueMenuActions(ReturnToMainMenu);
 
         // Act: leave the campaign.
         _service.Adventure();
@@ -642,7 +949,7 @@ public partial class AdventureServiceSuccessTests
 
         adventurePlayer.CurrentHealth -= 20;
 
-        QueueMenuActions("Rest", "Quit Adventuring");
+        QueueMenuActions("Rest", ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -663,8 +970,8 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(adventureFloor, adventureSession.CurrentFloor);
         Assert.AreSame(adventureFloor.GetEntrance(), adventurePlayer.CurrentRoom);
 
-        _input.Verify(i => i.ConfirmAction("Quit Campaign"), Times.Once);
-        _input.Verify(i => i.ConfirmAction("Quit Adventure"), Times.Once);
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once);
+        _input.Verify(i => i.ConfirmAction(QuitAdventurePrompt), Times.Once);
 
         // Only the earlier Campaign session should have been saved.
         _playerDao.Verify(d => d.SavePlayerState(campaignPlayer), Times.Once);
@@ -689,7 +996,7 @@ public partial class AdventureServiceSuccessTests
         var adventureSession = StartAdventureSession(adventureFloor);
         var adventurePlayer = adventureSession.Player;
 
-        QueueMenuActions("Quit Adventuring");
+        QueueMenuActions(ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -710,7 +1017,7 @@ public partial class AdventureServiceSuccessTests
 
         campaignPlayer.CurrentHealth -= 20;
 
-        QueueMenuActions("Rest", "Quit Campaigning");
+        QueueMenuActions("Rest", ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -729,8 +1036,8 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(campaignFloor, campaignSession.CurrentFloor);
         Assert.AreSame(campaignFloor.GetEntrance(), campaignPlayer.CurrentRoom);
 
-        _input.Verify(i => i.ConfirmAction("Quit Adventure"), Times.Once);
-        _input.Verify(i => i.ConfirmAction("Quit Campaign"), Times.Once);
+        _input.Verify(i => i.ConfirmAction(QuitAdventurePrompt), Times.Once);
+        _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once);
 
         _playerDao.Verify(d => d.AddPlayer(campaignPlayer), Times.Once);
 

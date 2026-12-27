@@ -1407,3 +1407,11 @@ Add this to the post-roadmap technical debt backlog. It is a worthwhile refactor
 
 
 ---with the introduction of the blacksmith, what if he could repair a broken item for a hefty price, but it would reduce the max durability too
+
+
+--separate AdventureService separating these responsibilities:
+Class	Responsibility
+GameSessionInitializer	Character initialization, first-floor generation, scaling profiles
+AdventureRoomInteraction	Combat, inspection, resting, merchant, equipment, crafting
+AdventureSessionLifecycle	Floor transitions, session termination, persistence coordination
+AdventureService	Gameplay loop and navigation orchestration

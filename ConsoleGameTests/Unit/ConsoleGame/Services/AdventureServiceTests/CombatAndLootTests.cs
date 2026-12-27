@@ -18,36 +18,31 @@ public partial class AdventureServiceTests
     {
         // Arrange
         var floor = CreateFloor();
+        var entrance = floor.GetEntrance();
 
-        AddMonsterToFloor(
-            floor,
-            floor.GetEntrance(),
-            "Living Goblin",
-            20);
+        var connectedRoom = new Room("Eastern Chamber", "An adjacent chamber.");
+        entrance.East = connectedRoom;
+        connectedRoom.West = entrance;
+        floor.Rooms.Add(connectedRoom);
+
+        var livingMonster = AddMonsterToFloor(floor, entrance, "Living Goblin", 20);
+        var defeatedMonster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
 
         var session = StartCampaign(floor);
 
-        _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
-            .Returns(true);
-
-        QueueMenuActions("Quit Campaigning");
+        QueueMenuActions(ReturnToMainMenu);
 
         // Act
         _service.Adventure();
 
         // Assert
-        _output.Verify(
-            o => o.WriteLine(
-                "1. Fight Monsters",
-                ConsoleColor.Yellow),
-            Times.Once);
+        _output.Verify(o => o.WriteLine(
+            "1. Fight Monsters",
+            ConsoleColor.Yellow), Times.Once());
 
-        _output.Verify(
-            o => o.WriteLine(
-                "2. Quit Campaigning",
-                ConsoleColor.Yellow),
-            Times.Once);
+        _output.Verify(o => o.WriteLine(
+            "0. Return to Main Menu",
+            ConsoleColor.Yellow), Times.Once());
 
         foreach (var option in new[]
                  {
@@ -56,26 +51,46 @@ public partial class AdventureServiceTests
                      "Manage Equipment",
                      "Craft Runes",
                      "Examine Monsters",
+                     "View Map",
+                     "Move to Another Room",
                      "Progress To Next Floor",
                      "Complete Campaign"
                  })
         {
-            _output.Verify(
-                o => o.WriteLine(
-                    It.Is<string>(message =>
-                        message.EndsWith(". " + option)),
-                    ConsoleColor.Yellow),
-                Times.Never);
+            _output.Verify(o => o.WriteLine(
+                It.Is<string>(message => message.EndsWith(". " + option, StringComparison.Ordinal)),
+                ConsoleColor.Yellow), Times.Never());
         }
 
         Assert.IsFalse(session.IsFloorCleared);
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        Assert.AreEqual(20, livingMonster.CurrentHealth);
+        Assert.AreEqual(0, defeatedMonster.CurrentHealth);
+
+        Assert.IsTrue(entrance.Monsters.Contains(livingMonster));
+        Assert.IsTrue(entrance.Monsters.Contains(defeatedMonster));
+
+        _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Monster>>(),
+            It.IsAny<Func<Monster, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Never());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<string>>(),
+            It.IsAny<Func<string, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<string, ConsoleColor>?>()), Times.Never());
 
         _floorFactory.Verify(
             f => f.CreateFloor(2, true, false, It.IsAny<MonsterScalingProfile>()),
-            Times.Never);
+            Times.Never());
 
         _lootService.VerifyNoOtherCalls();
-
         AssertNoProjectedScalingCalls();
     }
 
@@ -108,8 +123,8 @@ public partial class AdventureServiceTests
             .Setup(i => i.Selector(
                 It.IsAny<List<Monster>>(),
                 It.IsAny<Func<Monster, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Monster, ConsoleColor>>()))
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
             .Returns(monster);
 
         _lootService
@@ -118,12 +133,12 @@ public partial class AdventureServiceTests
                 "Will exceed carrying capacity."));
 
         _input
-            .Setup(i => i.ConfirmAction("Quit Campaign"))
+            .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
             .Returns(true);
 
         QueueMenuActions(
             "Examine Monsters",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -178,8 +193,8 @@ public partial class AdventureServiceSuccessTests
             .Setup(i => i.Selector(
                 It.IsAny<List<Monster>>(),
                 It.IsAny<Func<Monster, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Monster, ConsoleColor>>()))
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
             .Returns(defeated);
 
         _lootService
@@ -212,7 +227,7 @@ public partial class AdventureServiceSuccessTests
         // 4. Craft Runes
         // 5. Quit Campaigning
 
-        QueueMenuActions("Examine Monsters", "Quit Campaigning");
+        QueueMenuActions("Examine Monsters", ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -269,12 +284,9 @@ public partial class AdventureServiceSuccessTests
     {
         // Arrange
         var floor = CreateFloor(1);
+        var entrance = floor.GetEntrance();
 
-        var monster = AddMonsterToFloor(
-            floor,
-            floor.GetEntrance(),
-            "Defeated Goblin",
-            0);
+        var monster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
 
         var treasure = new Valuable
         {
@@ -285,18 +297,21 @@ public partial class AdventureServiceSuccessTests
         monster.SetLoot(treasure);
 
         var session = StartCampaign(floor);
+        var player = session.Player;
 
-        _input
-            .Setup(i => i.Selector(
+        var originalGold = player.Inventory.Gold;
+        var originalItemCount = player.Inventory.Items.Count;
+
+        _input.Setup(i => i.Selector(
                 It.IsAny<List<Monster>>(),
                 It.IsAny<Func<Monster, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Monster, ConsoleColor>>()))
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
             .Returns((Monster?)null);
 
         QueueMenuActions(
             "Examine Monsters",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -308,18 +323,413 @@ public partial class AdventureServiceSuccessTests
         Assert.IsFalse(monster.IngredientsLooted);
 
         Assert.IsTrue(floor.Monsters.Contains(monster));
+        Assert.IsTrue(entrance.Monsters.Contains(monster));
+
+        Assert.AreSame(entrance, player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+
+        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalItemCount, player.Inventory.Items.Count);
 
         _lootService.VerifyNoOtherCalls();
 
-        _output.Verify(
-            o => o.WriteLine(
-                "\nNo monster selected.",
-                ConsoleColor.Red),
-            Times.Once);
+        _output.Verify(o => o.WriteLine(
+            "\nMonster inspection cancelled.",
+            ConsoleColor.Yellow), Times.Once());
 
-        Assert.AreEqual(
-            AdventureStatus.Quit,
-            session.Status);
+        _output.Verify(o => o.WriteLine(
+            "\nNo monster selected.",
+            ConsoleColor.Red), Times.Never());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Monster>>(),
+            It.IsAny<Func<Monster, string>>(),
+            "Select a monster to examine",
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Once());
+
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
+
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_NoDefeatedMonsters_DoesNotOfferExamination()
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+
+        AddDistantMonster(floor);
+
+        var session = StartCampaign(floor);
+        var entrance = floor.GetEntrance();
+
+        Assert.AreEqual(0, entrance.Monsters.Count);
+
+        QueueMenuActions(ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.EndsWith(
+                ". Examine Monsters", StringComparison.Ordinal)),
+            ConsoleColor.Yellow), Times.Never());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Monster>>(),
+            It.IsAny<Func<Monster, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Never());
+
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _lootService.VerifyNoOtherCalls();
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_ExamineMonsterListBecomesEmpty_DisplaysFeedbackWithoutSelector()
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        var entrance = floor.GetEntrance();
+
+        var monster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
+
+        var session = StartCampaign(floor);
+
+        var menuRequests = 0;
+
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int _, bool _) =>
+            {
+                menuRequests++;
+
+                if (menuRequests == 1)
+                {
+                    // Examine Monsters was offered as the first action.
+                    _output.Verify(o => o.WriteLine(
+                        "1. Examine Monsters",
+                        ConsoleColor.Yellow), Times.Once());
+
+                    // Simulate the monster disappearing before examination.
+                    entrance.Monsters.Remove(monster);
+                    floor.Monsters.Remove(monster);
+
+                    return 1;
+                }
+
+                if (menuRequests == 2)
+                    return 0;
+
+                throw new AssertFailedException("Unexpected additional room menu.");
+            });
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(2, menuRequests);
+
+        _output.Verify(o => o.WriteLine(
+            "\nThere are no monsters to examine.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Monster>>(),
+            It.IsAny<Func<Monster, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Never());
+
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        Assert.AreEqual(0, entrance.Monsters.Count);
+        Assert.AreEqual(0, floor.Monsters.Count);
+
+        _lootService.VerifyNoOtherCalls();
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_ExamineMonsterRemovedDuringSelection_DoesNotCollectRewards()
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        var entrance = floor.GetEntrance();
+
+        var monster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
+
+        var treasure = new Valuable
+        {
+            Name = "Ruby",
+            Value = 25M
+        };
+
+        monster.SetLoot(treasure);
+
+        var session = StartCampaign(floor);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
+            .Returns(() =>
+            {
+                entrance.Monsters.Remove(monster);
+                floor.Monsters.Remove(monster);
+
+                return monster;
+            });
+
+        QueueMenuActions(
+            "Examine Monsters",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(treasure, monster.Treasure);
+        Assert.IsFalse(monster.TreasureLooted);
+        Assert.IsFalse(monster.IngredientsLooted);
+
+        Assert.IsFalse(entrance.Monsters.Contains(monster));
+        Assert.IsFalse(floor.Monsters.Contains(monster));
+
+        _output.Verify(o => o.WriteLine(
+            "\nThe selected monster is no longer available to examine.",
+            ConsoleColor.Yellow), Times.Once());
+
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _lootService.VerifyNoOtherCalls();
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_ExamineMonsterNoLongerDefeated_DoesNotCollectRewards()
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        var entrance = floor.GetEntrance();
+
+        var monster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
+
+        var session = StartCampaign(floor);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
+            .Returns(() =>
+            {
+                monster.CurrentHealth = 1;
+
+                return monster;
+            });
+
+        QueueMenuActions(
+            "Examine Monsters",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(1, monster.CurrentHealth);
+        Assert.IsFalse(monster.TreasureLooted);
+        Assert.IsFalse(monster.IngredientsLooted);
+
+        Assert.IsTrue(entrance.Monsters.Contains(monster));
+        Assert.IsTrue(floor.Monsters.Contains(monster));
+
+        Assert.IsFalse(session.IsFloorCleared);
+
+        _output.Verify(o => o.WriteLine(
+            "\nThe selected monster is no longer available to examine.",
+            ConsoleColor.Yellow), Times.Once());
+
+        // The next menu must recognize that combat is required.
+        _output.Verify(o => o.WriteLine(
+            "1. Fight Monsters",
+            ConsoleColor.Yellow), Times.Once());
+
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _lootService.VerifyNoOtherCalls();
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_ExamineMonsterFromDifferentRoom_DoesNotCollectRewards()
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        var entrance = floor.GetEntrance();
+
+        var localMonster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
+
+        var distantRoom = new Room("Distant Chamber", "Another chamber.");
+        floor.Rooms.Add(distantRoom);
+
+        // Intentionally use the same name to verify object identity.
+        var distantMonster = AddMonsterToFloor(floor, distantRoom, "Defeated Goblin", 0);
+
+        var localTreasure = new Valuable { Name = "Ruby", Value = 25M };
+        var distantTreasure = new Valuable { Name = "Emerald", Value = 50M };
+
+        localMonster.SetLoot(localTreasure);
+        distantMonster.SetLoot(distantTreasure);
+
+        var session = StartCampaign(floor);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
+            .Returns((List<Monster> monsters, Func<Monster, string> _, string _, Func<Monster, ConsoleColor>? _) =>
+            {
+                Assert.AreEqual(1, monsters.Count);
+                Assert.AreSame(localMonster, monsters.Single());
+
+                return distantMonster;
+            });
+
+        QueueMenuActions(
+            "Examine Monsters",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(localTreasure, localMonster.Treasure);
+        Assert.AreSame(distantTreasure, distantMonster.Treasure);
+
+        Assert.IsFalse(localMonster.TreasureLooted);
+        Assert.IsFalse(localMonster.IngredientsLooted);
+        Assert.IsFalse(distantMonster.TreasureLooted);
+        Assert.IsFalse(distantMonster.IngredientsLooted);
+
+        Assert.IsTrue(entrance.Monsters.Contains(localMonster));
+        Assert.IsTrue(distantRoom.Monsters.Contains(distantMonster));
+
+        _output.Verify(o => o.WriteLine(
+            "\nThe selected monster is no longer available to examine.",
+            ConsoleColor.Yellow), Times.Once());
+
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _lootService.VerifyNoOtherCalls();
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_ExamineCancelledThenRetried_CollectsRewardsExactlyOnce()
+    {
+        // Arrange
+        var floor = CreateFloor(1);
+        var entrance = floor.GetEntrance();
+
+        var monster = AddMonsterToFloor(floor, entrance, "Defeated Goblin", 0);
+
+        var treasure = new Valuable
+        {
+            Name = "Ruby",
+            Value = 25M,
+            Weight = 1M
+        };
+
+        monster.SetLoot(treasure);
+
+        var session = StartCampaign(floor);
+        var player = session.Player;
+
+        var originalItemCount = player.Inventory.Items.Count;
+
+        _input.SetupSequence(i => i.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
+            .Returns((Monster?)null)
+            .Returns(monster)
+            .Throws(new AssertFailedException("Unexpected additional monster selection."));
+
+        _lootService.Setup(l => l.LootMonster(session, monster, true))
+            .Callback(() =>
+            {
+                Assert.IsFalse(monster.TreasureLooted);
+                Assert.IsFalse(monster.IngredientsLooted);
+
+                // Transfer ownership through the existing domain operation.
+                player.Loot(monster);
+
+                monster.TreasureLooted = true;
+                monster.IngredientsLooted = true;
+
+                entrance.Monsters.Remove(monster);
+                floor.Monsters.Remove(monster);
+            });
+
+        QueueMenuActions(
+            "Examine Monsters",
+            "Examine Monsters",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreEqual(originalItemCount + 1, player.Inventory.Items.Count);
+
+        Assert.AreEqual(1, player.Inventory.Items.Count(item => ReferenceEquals(item, treasure)));
+        
+        Assert.IsNull(monster.Treasure);
+
+        Assert.IsNull(treasure.Monster);
+        Assert.IsNull(treasure.MonsterId);
+
+        Assert.AreSame(player.Inventory, treasure.Inventory);
+        Assert.AreEqual(player.Inventory.Id, treasure.InventoryId);
+
+        Assert.AreEqual(0, player.ActionItems.Count);
+
+        Assert.IsTrue(monster.TreasureLooted);
+        Assert.IsTrue(monster.IngredientsLooted);
+
+        Assert.IsFalse(entrance.Monsters.Contains(monster));
+        Assert.IsFalse(floor.Monsters.Contains(monster));
+
+        _output.Verify(o => o.WriteLine(
+            "\nMonster inspection cancelled.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<Monster>>(),
+            It.IsAny<Func<Monster, string>>(),
+            "Select a monster to examine",
+            It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Exactly(2));
+
+        _lootService.Verify(l => l.LootMonster(session, monster, true), Times.Once());
+        _lootService.VerifyNoOtherCalls();
+
+        Assert.AreSame(entrance, player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
 
         AssertNoProjectedScalingCalls();
     }
@@ -345,8 +755,8 @@ public partial class AdventureServiceSuccessTests
             .Setup(i => i.Selector(
                 It.IsAny<List<Monster>>(),
                 It.IsAny<Func<Monster, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Monster, ConsoleColor>>()))
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
             .Returns(monster);
 
         _lootService
@@ -365,7 +775,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Examine Monsters",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -421,8 +831,8 @@ public partial class AdventureServiceSuccessTests
             .Setup(i => i.Selector(
                 It.IsAny<List<Monster>>(),
                 It.IsAny<Func<Monster, string>>(),
-                It.IsAny<string>(),
-                It.IsAny<Func<Monster, ConsoleColor>>()))
+                "Select a monster to examine",
+                It.IsAny<Func<Monster, ConsoleColor>?>()))
             .Returns(boss);
 
         _lootService
@@ -443,7 +853,7 @@ public partial class AdventureServiceSuccessTests
 
         QueueMenuActions(
             "Examine Monsters",
-            "Quit Campaigning");
+            ReturnToMainMenu);
 
         // Act
         _service.Adventure();
@@ -505,6 +915,7 @@ public partial class AdventureServiceSuccessTests
                 IngredientsLooted = CompleteLoot;
                 TreasureLooted = CompleteLoot;
             }
+
             return new AttackResolutionResult(0, 0, DamageType.Martial, 0, 0, null, false, false);
         }
     }
@@ -526,7 +937,7 @@ public partial class AdventureServiceSuccessTests
         floor.Monsters.Add(monster);
         var session = StartCampaign(floor);
         session.Player.Archetype.Speed = 100m;
-        QueueMenuActions("Fight Monsters", "Skip Turn", "Quit Campaigning");
+        QueueMenuActions("Fight Monsters", "Skip Turn", ReturnToMainMenu);
 
         _service.Adventure();
 
@@ -539,7 +950,8 @@ public partial class AdventureServiceSuccessTests
         Assert.IsTrue(room.Monsters.Contains(previouslyDefeated));
         Assert.IsTrue(floor.Monsters.Contains(previouslyDefeated));
         Assert.AreEqual(AdventureStatus.Quit, session.Status);
-        _output.Verify(o => o.WriteLine("\nYou have defeated all the monsters in the room!", ConsoleColor.Green), Times.Once());
+        _output.Verify(o => o.WriteLine("\nYou have defeated all the monsters in the room!", ConsoleColor.Green),
+            Times.Once());
         _lootService.VerifyNoOtherCalls();
         _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
     }
@@ -565,7 +977,8 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(AdventureStatus.PlayerDead, session.Status);
         Assert.AreEqual(0, session.Player.CurrentHealth);
         Assert.IsTrue(floor.Monsters.Contains(monster));
-        _output.Verify(o => o.WriteLine("\nYou have defeated all the monsters in the room!", ConsoleColor.Green), Times.Never());
+        _output.Verify(o => o.WriteLine("\nYou have defeated all the monsters in the room!", ConsoleColor.Green),
+            Times.Never());
         _input.Verify(i => i.ReadKey(), Times.Once());
         _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
         _lootService.VerifyNoOtherCalls();
@@ -578,7 +991,8 @@ public partial class AdventureServiceSuccessTests
         var monster = AddMonsterToFloor(floor, floor.GetEntrance(), "Defeated Monster", 0);
         var session = StartCampaign(floor);
         var error = new NotSupportedException("Unexpected loot failure.");
-        _input.Setup(i => i.Selector(It.IsAny<List<Monster>>(), It.IsAny<Func<Monster, string>>(), "Select a monster to examine", It.IsAny<Func<Monster, ConsoleColor>?>())).Returns(monster);
+        _input.Setup(i => i.Selector(It.IsAny<List<Monster>>(), It.IsAny<Func<Monster, string>>(),
+            "Select a monster to examine", It.IsAny<Func<Monster, ConsoleColor>?>())).Returns(monster);
         _lootService.Setup(l => l.LootMonster(session, monster, true)).Callback(() =>
         {
             session.Player.AddActionItem("Reward collected before failure.");

@@ -48,6 +48,22 @@ public partial class AdventureServiceTests
     private Archetype _archetype = null!;
     private Player? _createdPlayer;
 
+    private const string QuitCampaignPrompt = "ending the campaign and saving your character's progress";
+    private const string QuitAdventurePrompt = "ending the adventure and discarding this session's progress";
+
+    private const string AdvanceFloorPrompt = "advancing to the next floor";
+    private const string CompleteCampaignPrompt = "completing the campaign";
+
+    private const string AdvanceWithTreasurePrompt =
+        "leaving the remaining treasure behind and advancing to the next floor";
+
+    private const string CompleteWithTreasurePrompt =
+        "leaving the remaining treasure behind and completing the campaign";
+
+    private const string ReturnToMainMenu = "Return to Main Menu";
+
+    private readonly Queue<int> _floorMapChoices = new();
+
     [TestInitialize]
     public void Setup()
     {
@@ -65,6 +81,14 @@ public partial class AdventureServiceTests
         _scalingService.Setup(s => s.CreateProfile(It.IsAny<Player>())).Returns(_initialProfile);
         _scalingService.Setup(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()))
             .Returns(_nextFloorProfile);
+
+        _floorMapChoices.Clear();
+
+        _input.Setup(i => i.ConfirmAction(QuitCampaignPrompt)).Returns(true);
+        _input.Setup(i => i.ConfirmAction(QuitAdventurePrompt)).Returns(true);
+
+        _input.Setup(i => i.ConfirmAction(AdvanceFloorPrompt)).Returns(true);
+        _input.Setup(i => i.ConfirmAction(CompleteCampaignPrompt)).Returns(true);
 
         _createdPlayer = null;
 
@@ -301,12 +325,25 @@ public partial class AdventureServiceTests
     private void QueueMenuActions(params string[] actions)
     {
         var pending = new Queue<string>(actions);
-        var displayedOptions = new Dictionary<string, int>();
+        var displayedOptions = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        _output
-            .Setup(o => o.WriteLine(
-                It.IsAny<string>(),
-                ConsoleColor.Yellow))
+        var selectingMap = false;
+
+        _output.Setup(o => o.WriteLine("\n=== Room Actions ===", ConsoleColor.Cyan))
+            .Callback(() =>
+            {
+                selectingMap = false;
+                displayedOptions.Clear();
+            });
+
+        _output.Setup(o => o.WriteLine("\n=== Next Floor Map ===", ConsoleColor.Cyan))
+            .Callback(() =>
+            {
+                selectingMap = true;
+                displayedOptions.Clear();
+            });
+
+        _output.Setup(o => o.WriteLine(It.IsAny<string>(), ConsoleColor.Yellow))
             .Callback<string, ConsoleColor>((message, _) =>
             {
                 var separator = message.IndexOf(". ", StringComparison.Ordinal);
@@ -317,7 +354,7 @@ public partial class AdventureServiceTests
                 if (!int.TryParse(message[..separator], out var index))
                     return;
 
-                Assert.IsTrue(index >= 1);
+                Assert.IsTrue(index >= 0, $"Invalid menu index: {index}");
 
                 if (index == 1)
                     displayedOptions.Clear();
@@ -325,35 +362,66 @@ public partial class AdventureServiceTests
                 displayedOptions[message[(separator + 2)..]] = index;
             });
 
-        _input
-            .Setup(i => i.ReadInt(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>()))
+        int SelectAction(int maximum, bool allowBack)
+        {
+            Assert.IsTrue(
+                pending.Count > 0,
+                $"Unexpected menu request. Available options: {string.Join(", ", displayedOptions.Keys)}");
+
+            var action = pending.Dequeue();
+
+            Assert.IsTrue(
+                displayedOptions.TryGetValue(action, out var index),
+                $"Expected menu action '{action}' was unavailable. " +
+                $"Available options: {string.Join(", ", displayedOptions.Keys)}");
+
+            Assert.IsTrue(index >= (allowBack ? 0 : 1));
+            Assert.IsTrue(index <= maximum);
+
+            displayedOptions.Clear();
+
+            return index;
+        }
+
+        // Room actions and next-floor map selection.
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int maximum, bool allowBack) =>
+            {
+                if (selectingMap)
+                {
+                    Assert.AreEqual(2, maximum);
+                    Assert.IsTrue(_floorMapChoices.Count > 0, "Unexpected next-floor map selection.");
+
+                    selectingMap = false;
+
+                    var choice = _floorMapChoices.Dequeue();
+
+                    Assert.IsTrue(choice >= 0 && choice <= maximum);
+
+                    return choice;
+                }
+
+                return SelectAction(maximum, allowBack);
+            });
+
+        // Legacy nested gameplay menus, including combat.
+        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
             .Returns((string prompt, int? maximum, bool _) =>
             {
-                if (pending.Count == 0)
-                {
-                    throw new AssertFailedException(
-                        $"Unexpected menu request: {prompt}");
-                }
+                Assert.IsTrue(maximum.HasValue, $"Expected a bounded menu: {prompt}");
 
-                var action = pending.Dequeue();
-
-                Assert.IsTrue(
-                    displayedOptions.TryGetValue(action, out var index),
-                    $"Expected menu action '{action}' was unavailable. " +
-                    $"Available options: {string.Join(", ", displayedOptions.Keys)}");
-
-                if (maximum.HasValue)
-                {
-                    Assert.IsTrue(index <= maximum.Value);
-                }
-
-                displayedOptions.Clear();
-
-                return index;
+                return SelectAction(maximum.GetValueOrDefault(), false);
             });
+    }
+
+    private void QueueFloorMapChoices(params int[] choices)
+    {
+        foreach (var choice in choices)
+        {
+            Assert.IsTrue(choice is >= 0 and <= 2, $"Invalid map choice: {choice}");
+
+            _floorMapChoices.Enqueue(choice);
+        }
     }
 
     private static Monster AddMonsterToFloor(
@@ -412,7 +480,7 @@ public partial class AdventureServiceTests
             It.IsAny<string>(),
             It.IsAny<Func<Player, ConsoleColor>?>()), Times.Never);
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
 
         _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
         _playerDao.VerifyNoOtherCalls();
@@ -569,7 +637,7 @@ public partial class AdventureServiceTests
 
         // Campaign setup does not request a map selection.
         _input.Verify(
-            i => i.ReadMenuKey(2),
+            i => i.ReadMenuChoice(2, true),
             Times.Never);
 
         _lootService.VerifyNoOtherCalls();
@@ -593,7 +661,7 @@ public partial class AdventureServiceTests
         ConfigureAdventurePlayerSelection(existingPlayer);
 
         _input
-            .Setup(i => i.ReadMenuKey(2))
+            .Setup(i => i.ReadMenuChoice(2, true))
             .Returns(mapChoice);
 
         var floor = CreateFloor(existingPlayer.Level);
@@ -634,7 +702,7 @@ public partial class AdventureServiceTests
             Times.Once);
 
         _input.Verify(
-            i => i.ReadMenuKey(2),
+            i => i.ReadMenuChoice(2, true),
             Times.Once);
 
         _floorFactory.Verify(
@@ -707,7 +775,7 @@ public partial class AdventureServiceTests
         ConfigureAdventurePlayerSelection(player);
 
         _input
-            .Setup(i => i.ReadMenuKey(2))
+            .Setup(i => i.ReadMenuChoice(2, true))
             .Returns(mapChoice);
 
         var expectedException = new InvalidOperationException(
@@ -734,7 +802,7 @@ public partial class AdventureServiceTests
             Times.Once);
 
         _input.Verify(
-            i => i.ReadMenuKey(2),
+            i => i.ReadMenuChoice(2, true),
             Times.Once);
 
         _floorFactory.Verify(
@@ -765,7 +833,7 @@ public partial class AdventureServiceTests
         ConfigureAdventurePlayerSelection(player);
 
         _input
-            .Setup(i => i.ReadMenuKey(2))
+            .Setup(i => i.ReadMenuChoice(2, true))
             .Returns(mapChoice);
 
         var invalidFloor = CreateFloor(
@@ -791,7 +859,7 @@ public partial class AdventureServiceTests
             Times.Once);
 
         _input.Verify(
-            i => i.ReadMenuKey(2),
+            i => i.ReadMenuChoice(2, true),
             Times.Once);
 
         _floorFactory.Verify(
@@ -877,7 +945,7 @@ public partial class AdventureServiceTests
             It.IsAny<string>(),
             It.IsAny<Func<Player, ConsoleColor>?>()), Times.Never);
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
 
         _floorFactory.Verify(f => f.CreateFloor(
             It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()), Times.Never);
@@ -953,7 +1021,7 @@ public partial class AdventureServiceTests
         var previousSession = StartCampaign(CreateFloor());
         var player = previousSession.Player;
         ConfigureAdventurePlayerSelection(player);
-        _input.Setup(i => i.ReadMenuKey(2)).Returns(mapChoice);
+        _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(mapChoice);
 
         var expectedException = new InvalidOperationException("Adventure scaling profile creation failed.");
         _scalingService.Setup(s => s.CreateProfile(player)).Throws(expectedException);
@@ -997,7 +1065,7 @@ public partial class AdventureServiceTests
 
         _output.Verify(o => o.WriteLine("No player selected.", ConsoleColor.Red), Times.Never);
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
 
         _playerDao.Verify(d => d.GetPlayerByIdNoTracking(player.Id), Times.Once);
         _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
@@ -1142,7 +1210,7 @@ public partial class AdventureServiceTests
             "Select a character to play with",
             It.IsAny<Func<Player, ConsoleColor>?>()), Times.Once);
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
 
         _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
         _playerDao.VerifyNoOtherCalls();
@@ -1166,7 +1234,7 @@ public partial class AdventureServiceTests
             .Returns("Test Hero")
             .Throws(new InvalidOperationException("Unexpected additional character name input."));
 
-        // Act and Assert: first attempt is cancelled.
+        // Act and Assert: first attempt is canceled.
         Assert.IsFalse(_service.SetUpCampaign());
         Assert.IsNull(GetSession());
         Assert.IsNull(_createdPlayer);
@@ -1287,7 +1355,7 @@ public partial class AdventureServiceTests
         _playerDao.Setup(d => d.GetPlayerByIdNoTracking(missingPlayer.Id)).Returns((Player?)null);
         _playerDao.Setup(d => d.GetPlayerByIdNoTracking(availablePlayer.Id)).Returns(availablePlayer);
 
-        _input.Setup(i => i.ReadMenuKey(2)).Returns(1);
+        _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(1);
 
         var floor = CreateFloor(availablePlayer.Level);
 
@@ -1305,7 +1373,7 @@ public partial class AdventureServiceTests
         _floorFactory.VerifyNoOtherCalls();
         _scalingService.VerifyNoOtherCalls();
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
 
         // Act: select the remaining character.
         Assert.IsTrue(_service.SetUpAdventure());
@@ -1324,7 +1392,7 @@ public partial class AdventureServiceTests
         _playerDao.Verify(d => d.GetPlayerByIdNoTracking(missingPlayer.Id), Times.Once);
         _playerDao.Verify(d => d.GetPlayerByIdNoTracking(availablePlayer.Id), Times.Once);
 
-        _input.Verify(i => i.ReadMenuKey(2), Times.Once);
+        _input.Verify(i => i.ReadMenuChoice(2, true), Times.Once);
 
         _scalingService.Verify(s => s.CreateProfile(availablePlayer), Times.Once);
         _scalingService.Verify(s => s.CreateProfile(missingPlayer), Times.Never);
@@ -1338,4 +1406,617 @@ public partial class AdventureServiceTests
         AssertNoProjectedScalingCalls();
         _lootService.VerifyNoOtherCalls();
     }
+
+    #region Adventure Map Selection
+
+    [TestMethod]
+    public void SetUpAdventure_MapSelectionCancelled_DoesNotCreateSession()
+    {
+        // Arrange
+        var player = new Player
+        {
+            Id = 10,
+            Name = "Existing Hero",
+            ArchetypeId = _archetype.Id,
+            Archetype = _archetype.CreateRuntimeArchetype(1)
+        };
+
+        player.Initialize();
+
+        ConfigureAdventurePlayerSelection(player);
+
+        _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(0);
+
+        // Act
+        var result = _service.SetUpAdventure();
+
+        // Assert
+        Assert.IsFalse(result);
+        Assert.IsNull(GetSession());
+        Assert.IsNull(player.CurrentRoom);
+
+        _output.Verify(o => o.WriteLine(
+            "Map selection cancelled. Returning to the main menu.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _input.Verify(i => i.ReadMenuChoice(2, true), Times.Once());
+
+        _playerDao.Verify(d => d.GetAllPlayers(), Times.Once());
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(player.Id), Times.Once());
+        _playerDao.VerifyNoOtherCalls();
+
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+        _lootService.VerifyNoOtherCalls();
+        _mapManager.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SetUpAdventure_MapSelectionCancelled_ClearsPreviousSessionWithoutMovingPlayer()
+    {
+        // Arrange
+        var previousSession = StartCampaign(CreateFloor());
+        var player = previousSession.Player;
+        var previousRoom = player.CurrentRoom;
+
+        ConfigureAdventurePlayerSelection(player);
+
+        _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(0);
+
+        // Act
+        var result = _service.SetUpAdventure();
+
+        // Assert
+        Assert.IsFalse(result);
+        Assert.IsNull(GetSession());
+
+        Assert.AreSame(previousRoom, player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Running, previousSession.Status);
+
+        _floorFactory.Verify(f => f.CreateFloor(
+                It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
+            Times.Never());
+
+        _scalingService.Verify(s => s.CreateProfile(player), Times.Once());
+        AssertNoProjectedScalingCalls();
+        _scalingService.VerifyNoOtherCalls();
+
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+        _lootService.VerifyNoOtherCalls();
+        _mapManager.VerifyNoOtherCalls();
+    }
+
+    [DataTestMethod]
+    [DataRow(1, false)]
+    [DataRow(2, true)]
+    public void SetUpAdventure_MapSelectionCancelledThenRetried_CreatesSessionSuccessfully(
+        int mapChoice, bool generateRandomMap)
+    {
+        // Arrange
+        var player = new Player
+        {
+            Id = 10,
+            Name = "Returning Hero",
+            ArchetypeId = _archetype.Id,
+            Archetype = _archetype.CreateRuntimeArchetype(1)
+        };
+
+        player.Initialize();
+
+        ConfigureAdventurePlayerSelection(player);
+
+        _input.SetupSequence(i => i.ReadMenuChoice(2, true))
+            .Returns(0)
+            .Returns(mapChoice)
+            .Throws(new AssertFailedException("Unexpected additional map selection."));
+
+        var floor = CreateFloor(player.Level);
+
+        _floorFactory.Setup(f => f.CreateFloor(
+                player.Level, false, generateRandomMap, _initialProfile))
+            .Returns(floor);
+
+        // Act and Assert: cancel initial map selection.
+        Assert.IsFalse(_service.SetUpAdventure());
+
+        Assert.IsNull(GetSession());
+        Assert.IsNull(player.CurrentRoom);
+
+        _floorFactory.VerifyNoOtherCalls();
+        _scalingService.VerifyNoOtherCalls();
+
+        // Act: retry.
+        Assert.IsTrue(_service.SetUpAdventure());
+
+        // Assert
+        var session = GetSession();
+
+        Assert.IsNotNull(session);
+        Assert.AreSame(player, session.Player);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
+        Assert.IsFalse(session.IsCampaign);
+        Assert.AreEqual(AdventureStatus.Running, session.Status);
+
+        _input.Verify(i => i.ReadMenuChoice(2, true), Times.Exactly(2));
+
+        _playerDao.Verify(d => d.GetPlayerByIdNoTracking(player.Id), Times.Exactly(2));
+        _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+        _floorFactory.Verify(f => f.CreateFloor(
+            player.Level, false, generateRandomMap, _initialProfile), Times.Once());
+
+        _floorFactory.VerifyNoOtherCalls();
+
+        _scalingService.Verify(s => s.CreateProfile(player), Times.Once());
+        AssertNoProjectedScalingCalls();
+        _scalingService.VerifyNoOtherCalls();
+
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    #endregion
+
+    private static Room ConnectRoomToEntrance(Floor floor)
+    {
+        var entrance = floor.GetEntrance();
+
+        var room = new Room("Eastern Chamber", "A quiet chamber east of the entrance.");
+
+        entrance.East = room;
+        room.West = entrance;
+
+        floor.Rooms.Add(room);
+
+        return room;
+    }
+
+    private void ConfigureDirectionSelection(string? direction)
+    {
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<string>>(),
+                It.IsAny<Func<string, string>>(),
+                "Select a direction to move",
+                It.IsAny<Func<string, ConsoleColor>?>()))
+            .Returns(direction);
+    }
+
+    #region Room Navigation
+
+    [TestMethod]
+    public void Adventure_MoveSelectionCancelled_RemainsInCurrentRoom()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var destination = ConnectRoomToEntrance(floor);
+        var entrance = floor.GetEntrance();
+
+        var session = StartCampaign(floor);
+
+        ConfigureDirectionSelection(null);
+
+        QueueMenuActions(
+            "Move to Another Room",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(1, session.Player.Level);
+
+        _output.Verify(o => o.WriteLine(
+            $"Movement cancelled. You remain in {entrance.Name}.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Once());
+        _mapManager.Verify(m => m.UpdateCurrentRoom(destination), Times.Never());
+
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_MoveSelectionCancelled_DoesNotResetRestAvailability()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        ConnectRoomToEntrance(floor);
+
+        var entrance = floor.GetEntrance();
+
+        var session = StartCampaign(floor);
+        session.Player.CurrentHealth -= 10;
+
+        ConfigureDirectionSelection(null);
+
+        QueueMenuActions(
+            "Rest",
+            "Move to Another Room",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(session.Player.MaxHealth, session.Player.CurrentHealth);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _output.Verify(o => o.WriteLine(
+            "1. Rest", ConsoleColor.Yellow), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "You wake up feeling refreshed and ready to take on the world!",
+            ConsoleColor.Green), Times.Once());
+
+        // One rest checkpoint and one confirmed exit.
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Exactly(2));
+
+        AssertNoProjectedScalingCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_MoveSelectionValid_ChangesRoomAndUpdatesMap()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var entrance = floor.GetEntrance();
+        var destination = ConnectRoomToEntrance(floor);
+
+        var session = StartCampaign(floor);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<string>>(),
+                It.IsAny<Func<string, string>>(),
+                "Select a direction to move",
+                It.IsAny<Func<string, ConsoleColor>?>()))
+            .Returns((List<string> directions, Func<string, string> display, string _, Func<string, ConsoleColor>? _) =>
+            {
+                CollectionAssert.AreEquivalent(new[] { "East" }, directions.ToArray());
+
+                Assert.AreEqual("East - Eastern Chamber", display("East"));
+
+                return "East";
+            });
+
+        QueueMenuActions(
+            "Move to Another Room",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(destination, session.Player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(1, session.Player.Level);
+
+        _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Once());
+        _mapManager.Verify(m => m.UpdateCurrentRoom(destination), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            $"You are now in {destination.Name}.",
+            ConsoleColor.Cyan), Times.Once());
+
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_MoveSelectionUnavailable_DoesNotMovePlayer()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        ConnectRoomToEntrance(floor);
+
+        var entrance = floor.GetEntrance();
+        var session = StartCampaign(floor);
+
+        // Simulate a selection that is not among the available directions.
+        ConfigureDirectionSelection("North");
+
+        QueueMenuActions(
+            "Move to Another Room",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _output.Verify(o => o.WriteLine(
+            "The selected direction (North) is no longer available.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Once());
+
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_MoveConnectionRemovedDuringSelection_DoesNotMovePlayer()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var entrance = floor.GetEntrance();
+        var destination = ConnectRoomToEntrance(floor);
+
+        var session = StartCampaign(floor);
+
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<string>>(),
+                It.IsAny<Func<string, string>>(),
+                "Select a direction to move",
+                It.IsAny<Func<string, ConsoleColor>?>()))
+            .Returns(() =>
+            {
+                // Simulate the available connection becoming stale.
+                entrance.East = null;
+
+                return "East";
+            });
+
+        QueueMenuActions(
+            "Move to Another Room",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _output.Verify(o => o.WriteLine(
+            "The selected direction (East) is no longer available.",
+            ConsoleColor.Yellow), Times.Once());
+
+        _mapManager.Verify(m => m.UpdateCurrentRoom(destination), Times.Never());
+
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_NoConnectedRooms_DoesNotOfferMovement()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var session = StartCampaign(floor);
+
+        QueueMenuActions(ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
+
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.EndsWith(
+                ". Move to Another Room", StringComparison.Ordinal)),
+            ConsoleColor.Yellow), Times.Never());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<string>>(),
+            It.IsAny<Func<string, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<string, ConsoleColor>?>()), Times.Never());
+
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    }
+
+    [TestMethod]
+    public void Adventure_MoveToAnotherRoomAndReturn_ResetsRestAvailability()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var entrance = floor.GetEntrance();
+        var destination = ConnectRoomToEntrance(floor);
+
+        var session = StartCampaign(floor);
+
+        _input.SetupSequence(i => i.Selector(
+                It.IsAny<List<string>>(),
+                It.IsAny<Func<string, string>>(),
+                "Select a direction to move",
+                It.IsAny<Func<string, ConsoleColor>?>()))
+            .Returns("East")
+            .Returns("West")
+            .Throws(new AssertFailedException("Unexpected additional movement selection."));
+
+        QueueMenuActions(
+            "Rest",
+            "Move to Another Room",
+            "Move to Another Room",
+            "Rest",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Exactly(2));
+        _mapManager.Verify(m => m.UpdateCurrentRoom(destination), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "You wake up feeling refreshed and ready to take on the world!",
+            ConsoleColor.Green), Times.Exactly(2));
+
+        // Two rest checkpoints and one confirmed exit.
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Exactly(3));
+
+        AssertNoProjectedScalingCalls();
+    }
+
+    #endregion
+
+    #region Map Browsing
+
+    [TestMethod]
+    public void Adventure_ViewMap_ReturnsToOriginalRoomWithoutMovingPlayer()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var entrance = floor.GetEntrance();
+        var destination = ConnectRoomToEntrance(floor);
+
+        var session = StartCampaign(floor);
+
+        _mapManager.Setup(m => m.TraverseMap(entrance))
+            .Callback(() =>
+            {
+                Assert.AreSame(entrance, session.Player.CurrentRoom);
+                Assert.AreEqual(AdventureStatus.Running, session.Status);
+
+                _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+                _lootService.VerifyNoOtherCalls();
+            });
+
+        QueueMenuActions(
+            "View Map",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreSame(floor, session.CurrentFloor);
+
+        Assert.AreEqual(1, session.Player.Level);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once());
+
+        // Initial room rendering and restoration after browsing.
+        _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Exactly(2));
+        _mapManager.Verify(m => m.UpdateCurrentRoom(destination), Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            $"You are in {entrance.Name}.",
+            ConsoleColor.Cyan), Times.Once());
+
+        // Only the confirmed campaign exit saves the player.
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_ViewMapAfterRest_DoesNotResetRestAvailability()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var entrance = floor.GetEntrance();
+        var session = StartCampaign(floor);
+
+        QueueMenuActions(
+            "Rest",
+            "View Map",
+            ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "1. Rest", ConsoleColor.Yellow), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "You wake up feeling refreshed and ready to take on the world!",
+            ConsoleColor.Green), Times.Once());
+
+        _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Exactly(2));
+
+        AssertNoProjectedScalingCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Adventure_LivingMonstersPresent_HidesMapAndMovementOptions()
+    {
+        // Arrange
+        var floor = CreateFloor();
+
+        var entrance = floor.GetEntrance();
+
+        ConnectRoomToEntrance(floor);
+
+        AddMonsterToFloor(floor, entrance, "Goblin", 10);
+
+        var session = StartCampaign(floor);
+
+        QueueMenuActions(ReturnToMainMenu);
+
+        // Act
+        _service.Adventure();
+
+        // Assert
+        _output.Verify(o => o.WriteLine(
+            "1. Fight Monsters", ConsoleColor.Yellow), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.EndsWith(
+                ". View Map", StringComparison.Ordinal)),
+            ConsoleColor.Yellow), Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => message.EndsWith(
+                ". Move to Another Room", StringComparison.Ordinal)),
+            ConsoleColor.Yellow), Times.Never());
+
+        _mapManager.Verify(m => m.TraverseMap(It.IsAny<Room>()), Times.Never());
+
+        _input.Verify(i => i.Selector(
+            It.IsAny<List<string>>(),
+            It.IsAny<Func<string, string>>(),
+            It.IsAny<string>(),
+            It.IsAny<Func<string, ConsoleColor>?>()), Times.Never());
+
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    #endregion
 }
