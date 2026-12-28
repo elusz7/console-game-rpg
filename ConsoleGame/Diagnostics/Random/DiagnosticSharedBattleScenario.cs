@@ -329,10 +329,10 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
     internal static object DescribeFloor(Floor floor, bool includeScaledStats = true)
     {
         var roomIndices = floor.Rooms.Select((room, index) => (room, index))
-            .ToDictionary(entry => entry.room, entry => entry.index, ReferenceEqualityComparer.Instance);
+            .ToDictionary(entry => entry.room, entry => entry.index, (IEqualityComparer<Room>)ReferenceEqualityComparer.Instance);
 
         var monsterIndices = floor.Monsters.Select((monster, index) => (monster, index))
-            .ToDictionary(entry => entry.monster, entry => entry.index, ReferenceEqualityComparer.Instance);
+            .ToDictionary(entry => entry.monster, entry => entry.index, (IEqualityComparer<Monster>)ReferenceEqualityComparer.Instance);
 
         int? RoomIndex(Room? room) => room == null ? null : roomIndices[room];
 

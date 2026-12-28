@@ -485,7 +485,7 @@ public class EliteStrategyTests
 
         Assert.AreSame(fallbackResult, result);
         Assert.AreSame(skillResult, result.SkillResult);
-        Assert.AreSame(skill, result.SkillResult.Skill);
+        Assert.AreSame(skill, result.SkillResult?.Skill);
     }
 
     [TestMethod]
