@@ -87,7 +87,7 @@ Do not use `--startup-project .` from the repository root if it contains no proj
 
 ## Create and review a migration
 
-The migrations project is ConsoleGameEntities; the executable/startup project is ConsoleGame. The current migration chain ends at `20261226023219_Step15_PersistenceIntegrity` in the supplied snapshot.
+The migrations project is `ConsoleGameEntities`; the executable/startup project is `ConsoleGame`. The current migration chain contains 51 migrations and ends at `20261228171125_RestoreRoomForeignKeyTrust`.
 
 1. Create a focused branch, build, and back up the development database.
 2. Adjust entities and `GameContext.OnModelCreating` for schema changes. For a data-only change create an empty migration and add the appropriate InsertData/UpdateData or reviewed SQL.
@@ -102,7 +102,7 @@ dotnet ef migrations add AddExampleContent --project ConsoleGameEntities --start
 6. Generate a script for peer review (replace migration names with the actual previous/new names):
 
 ```powershell
-dotnet ef migrations script Step15_PersistenceIntegrity AddExampleContent --project ConsoleGameEntities --startup-project ConsoleGame --context GameContext --output migration-review.sql
+dotnet ef migrations script RestoreRoomForeignKeyTrust AddExampleContent --project ConsoleGameEntities --startup-project ConsoleGame --context GameContext --output migration-review.sql
 dotnet ef migrations script --idempotent --project ConsoleGameEntities --startup-project ConsoleGame --context GameContext --output migrations-idempotent.sql
 ```
 
@@ -179,9 +179,9 @@ dotnet ef database update --project ConsoleGameEntities --startup-project Consol
 A downgrade runs Down and may destroy new data. Back up and inspect the rollback before executing, and prefer restoring a known-good copy if Down is incomplete or lossy.
 
 ```powershell
-dotnet ef migrations script AddExampleContent Step15_PersistenceIntegrity --project ConsoleGameEntities --startup-project ConsoleGame --context GameContext --output rollback-review.sql
+dotnet ef migrations script AddExampleContent RestoreRoomForeignKeyTrust --project ConsoleGameEntities --startup-project ConsoleGame --context GameContext --output rollback-review.sql
 # After review and target verification:
-dotnet ef database update Step15_PersistenceIntegrity --project ConsoleGameEntities --startup-project ConsoleGame --context GameContext
+dotnet ef database update RestoreRoomForeignKeyTrust --project ConsoleGameEntities --startup-project ConsoleGame --context GameContext
 ```
 
 Never manually edit __EFMigrationsHistory to make an error disappear.
@@ -196,3 +196,25 @@ Never manually edit __EFMigrationsHistory to make an error disappear.
 | Migration fails with guarded seed error | Existing identities, dependent rows and migration preconditions. Work on a restored copy; do not disable guards. |
 | Constraint violation | Ownership, positive quantities, tier ranges, duplicate keys or invalid references. Fix the data/model workflow, not the constraint. |
 | SQLite test succeeds but SQL Server update fails | Provider-specific behavior and real migration SQL; reproduce against a disposable SQL Server database. |
+
+## Verified database compatibility
+
+As part of the final architecture stabilization, the following database
+migration paths were successfully verified using SQL Server LocalDB:
+
+- Fresh database creation using all 51 migrations.
+- Upgrade from the original master schema containing two EF Core 6.0.35
+  migrations to the consolidated EF Core 10.0.14 architecture.
+- Preservation of representative player records, inventory ownership,
+  gold balances, item values, and equipment durability.
+- Validation of foreign key enforcement, constraint trust, and database
+  integrity.
+- Successful gameplay, saving, and reloading against the upgraded database.
+
+The master-era test database was reconstructed using the original master
+migration definitions. Compatibility with every possible customized
+historical database is not guaranteed.
+
+The RestoreRoomForeignKeyTrust migration validates existing room
+relationships and restores SQL Server foreign key trust without deleting
+or modifying room data.
