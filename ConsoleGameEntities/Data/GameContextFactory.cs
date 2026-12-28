@@ -10,10 +10,15 @@ namespace ConsoleGameEntities.Data
         public GameContext CreateDbContext(string[] args)
         {
             // Build configuration
-            var configuration = ConfigurationHelper.GetConfiguration();
+            var basePath = Directory.GetCurrentDirectory();
+
+            var configuration = ConfigurationHelper.GetConfiguration(basePath);
 
             // Get connection string
-            var connectionString = configuration.GetConnectionString("DefaultConnection");
+            var connectionString = configuration.GetConnectionString("DefaultConnection")
+                                   ?? throw new InvalidOperationException(
+                                       "The 'DefaultConnection' connection string is missing from configuration.");
+            //var connectionString = configuration.GetConnectionString("DefaultConnection");
             //var connectionString = configuration.GetConnectionString("ProductionConnection");
 
             // Build options

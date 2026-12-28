@@ -1,46 +1,78 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Monsters;
+using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Factories;
 
-public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory, IItemFactory itemFactory) : IFloorFactory
+public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory, IItemFactory itemFactory,
+    IRandomProvider randomProvider, ILogger<FloorFactory> logger) : IFloorFactory
 {
-    private readonly IMapFactory _mapFactory = mapFactory;
-    private readonly IMonsterFactory _monsterFactory = monsterFactory;
-    private readonly IItemFactory _itemFactory = itemFactory;
+    private readonly IMapFactory _mapFactory = mapFactory ?? throw new ArgumentNullException(nameof(mapFactory));
+    private readonly IMonsterFactory _monsterFactory = monsterFactory ?? throw new ArgumentNullException(nameof(monsterFactory));
+    private readonly IItemFactory _itemFactory = itemFactory ?? throw new ArgumentNullException(nameof(itemFactory));
+    private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+    private readonly ILogger<FloorFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    public Floor CreateFloor(int level, bool campaign, bool randomMap)
+
+    public Floor CreateFloor(int level, bool campaign, bool randomMap, MonsterScalingProfile profile)
     {
-        var rooms = _mapFactory.GenerateMap(level, campaign, randomMap);
-        var monsters = _monsterFactory.GenerateMonsters(level, campaign);
-        var (loot, numberOfCursedItems) = _itemFactory.GenerateLoot(level, monsters.Count, campaign);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
-        var floor = new Floor
+        if (campaign && level > 20)
+            throw new ArgumentOutOfRangeException(
+                nameof(level), "Campaign levels cannot exceed 20.");
+
+        _logger.LogDebug(
+            "Generating floor {FloorLevel}. Campaign: {Campaign}, Random map: {RandomMap}",
+            level, campaign, randomMap);
+
+        var rooms = _mapFactory.GenerateMap(level, campaign, randomMap);
+
+        _logger.LogDebug(
+            "Generated {RoomCount} rooms for floor {FloorLevel}.",
+            rooms.Count, level);
+
+        var monsters = _monsterFactory.GenerateMonsters(
+            level, campaign, rooms.Count, profile);
+
+        _logger.LogDebug(
+            "Generated {MonsterCount} monsters for floor {FloorLevel}.",
+            monsters.Count, level);
+
+        var loot = _itemFactory.GenerateLoot(
+            level, monsters.Count, campaign);
+
+        _logger.LogDebug(
+            "Generated {LootCount} loot items for floor {FloorLevel}.",
+            loot.Count, level);
+
+        var floor = new Floor(_itemFactory, _randomProvider)
         {
             Level = level,
             Rooms = rooms,
             Monsters = monsters,
             Loot = loot,
-            NumberOfCursedItems = numberOfCursedItems,
-            ItemFactory = _itemFactory,
+            IsBossOnlyFloor = monsters is [BossMonster]
         };
 
-        floor.AssignCursesToItems();
         floor.AssignItemsToMonsters();
         floor.AssignMonstersToRooms();
         floor.UpdateMerchantItems();
 
-
-        System.Diagnostics.Debug.WriteLine($"Total Loot Value: {floor.Loot.Sum(l => l.Value)}");
-        foreach (var room in floor.Rooms)
-        {
-            if (room.Monsters.Count != 0)
-            {
-                System.Diagnostics.Debug.WriteLine($"--{room.Name}--");
-                foreach (var monster in room.Monsters)
-                    System.Diagnostics.Debug.WriteLine($"\t[{monster.Name}] Loot: {monster.Treasure?.Name}");
-            }
-        }
+        _logger.LogInformation(
+            "Created floor {FloorLevel} with {RoomCount} rooms, " +
+            "{MonsterCount} monsters and {LootCount} loot items. " +
+            "Campaign: {Campaign}, Boss-only floor: {IsBossOnlyFloor}",
+            level,
+            rooms.Count,
+            monsters.Count,
+            loot.Count,
+            campaign,
+            floor.IsBossOnlyFloor);
 
         return floor;
     }

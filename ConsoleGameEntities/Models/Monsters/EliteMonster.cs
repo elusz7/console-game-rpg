@@ -1,21 +1,37 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters.Strategies;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters;
 
-public class EliteMonster : Monster
+public class EliteMonster(IRandomProvider randomProvider) : Monster(randomProvider)
 {
-    public EliteMonster() { }
-    public EliteMonster(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior)
+    public EliteMonster() : this(new RandomProvider())
     {
-        Strategy = new EliteStrategy(skillSelector, behavior);
+    }
+
+    public EliteMonster(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : this(skillSelector, behavior, new RandomProvider())
+    {
+    }
+
+    public EliteMonster(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior, IRandomProvider randomProvider) : this(randomProvider)
+    {
+        InitializeStrategy(behavior, skillSelector);
+    }
+
+    public override void SetStrategy(MonsterBehaviorType behavior, IMonsterSkillSelector skillSelector) => InitializeStrategy(behavior, skillSelector);
+
+    private void InitializeStrategy(MonsterBehaviorType behavior, IMonsterSkillSelector skillSelector)
+    {
+        ArgumentNullException.ThrowIfNull(skillSelector);
+
+        if (behavior == MonsterBehaviorType.Boss)
+            throw new ArgumentException("Elite monsters cannot use the Boss behavior type.", nameof(behavior));
+
+        var strategy = new EliteStrategy(skillSelector, GetStrategyFor(behavior, skillSelector));
+
+        BehaviorType = behavior;
+        Strategy = strategy;
     }
 }

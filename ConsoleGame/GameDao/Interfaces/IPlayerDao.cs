@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,12 +13,16 @@ public interface IPlayerDao
 {
     void AddPlayer(Player player);
     void UpdatePlayer(Player player);
+    void UpdatePlayerDefinition(int playerId, PlayerDefinitionValues original, PlayerDefinitionValues proposed);
     void DeletePlayer(Player player);
     Player? GetPlayerByName(string name);
-    Player GetPlayerNoTracking(Player player);
+    Player? GetPlayerById(int id);
+    Player? GetPlayerByIdNoTracking(int playerId);
     List<Player> GetAllPlayers(string name);
     List<Player> GetAllPlayers();
-    List<Archetype> GetAllPlayerArchetypes();
-    List<Player> GetAllPlayersByArchetype(Archetype archetype);
-    List<Player> GetAllPlayersByLevel(int level);
+    List<Archetype> GetDistinctPlayerArchetypes();
+    List<Player> GetPlayersByArchetypeId(int archetypeId);
+    List<Player> GetPlayersByLevel(int level);
+
+    void SavePlayerState(Player player);
 }

@@ -1,296 +1,543 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using System.Globalization;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Models.Items;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Items.ItemDefinitionRules;
 
 namespace ConsoleGame.Helpers.CrudHelpers;
 
 public class ItemManagement(IInputManager inputManager, IOutputManager outputManager, IItemDao itemDao)
 {
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly IItemDao _itemDao = itemDao;
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly IItemDao _itemDao = itemDao ?? throw new ArgumentNullException(nameof(itemDao));
 
-    public void Menu()
+    public void CreateItem()
     {
-        _outputManager.Clear();
-        while (true)
+        var type = _inputManager.GetOptionalEnumChoice<ItemType>("Select item type to create");
+        if (type == null)
         {
-            _outputManager.WriteLine("Item Management Menu", ConsoleColor.Cyan);
-            _outputManager.WriteLine("1. Add Item"
-                + "\n2. Edit Item"
-                + "\n3. Remove Item"
-                + "\n4. Return to Inventory Main Menu");
-            
-            var input = _inputManager.ReadMenuKey(4);
+            CreationCancelled();
+            return;
+        }
 
-            switch (input)
-            {
-                case 1:
-                    AddItem();
-                    break;
-                case 2:
-                    EditItem();
-                    break;
-                case 3:
-                    DeleteItem();
-                    break;
-                case 4:
-                    _outputManager.Clear();
-                    return;
-            }
+        _outputManager.WriteLine("\n1. Generate Stats Automatically By Level"
+                                 + "\n2. Manually Enter Stats"
+                                 + "\n0. Back");
+
+        int choice = _inputManager.ReadMenuChoice(2, allowBack: true);
+        if (choice == 0)
+        {
+            CreationCancelled();
+            return;
+        }
+
+        Item? item;
+        try
+        {
+            item = choice == 1 ? CreateItemByLevel(type.Value) : CreateItemByStats(type.Value);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException)
+        {
+            _outputManager.WriteLine($"Item creation failed: {ex.Message}", ConsoleColor.Red);
+            return;
+        }
+
+        if (item == null)
+        {
+            CreationCancelled();
+            return;
+        }
+
+        if (!ValidateItem(item, isNew: true))
+            return;
+
+        _outputManager.WriteLine("\n=== Proposed Item ===", ConsoleColor.Cyan);
+        DisplayItem(item);
+
+        if (!_inputManager.ConfirmAction($"creation of item [{item.Name}]"))
+        {
+            CreationCancelled();
+            return;
+        }
+
+        try
+        {
+            _itemDao.AddItem(item);
+            _outputManager.WriteLine($"Item [{item.Name}] created successfully.", ConsoleColor.Green);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException or InventoryException)
+        {
+            _outputManager.WriteLine($"Item creation failed: {ex.Message}", ConsoleColor.Red);
         }
     }
-    private void AddItem()
+
+    private Item? CreateItemByLevel(ItemType type)
     {
-        do
-        {
-            _outputManager.WriteLine();
+        var item = ReadCommonFields(type);
+        if (item == null)
+            return null;
 
-            ItemType itemType = _inputManager.GetEnumChoice<ItemType>("Select item type to create");
+        var level = ReadOptionalInt("Enter item required level", 1, GetMaximumGeneratedLevel(item));
+        if (level == null)
+            return null;
 
-            var choice = _inputManager.ReadInt("\n1. Generate Stats Automatically By Level\n2. Manually Enter Stats\n3. Cancel\n\tChoose an option: ", 3);
+        if (!SelectSubtype(item))
+            return null;
 
-            Item item;
-            switch (choice)
-            {
-                case 1:
-                    item = CreateItemByLevel(itemType);
-                    break;
-                case 2:
-                    item = CreateItemByStats(itemType);
-                    break;
-                case 3:
-                    _outputManager.WriteLine($"\nItem Creation Cancelled.\n", ConsoleColor.Red);
-                    return;
-                default:
-                    return;
-            }
+        if (GetGenerationError(item, level.Value) is { } error)
+            throw new InvalidOperationException(error);
 
-            _itemDao.AddItem(item);
-
-            _outputManager.WriteLine($"\nItem {item.Name} successfully created.\n", ConsoleColor.Green);
-
-        } while (_inputManager.LoopAgain("add"));
-        _outputManager.WriteLine();
-    }
-    private Item CreateItemByLevel(ItemType itemType)
-    {
-        string name = _inputManager.ReadString("\nEnter item name: ");
-        string description = _inputManager.ReadString("Enter item description: ");
-        int durability = _inputManager.ReadInt("Enter item durability: ");
-        decimal weight = _inputManager.ReadDecimal("Enter item weight: ");
-        int level = _inputManager.ReadInt("Enter item required level: ");
-
-        var item = itemType switch
-        {
-            ItemType.Weapon => new Weapon
-            {
-                Name = name,
-                Description = description,
-                Durability = durability,
-                Weight = weight,
-                RequiredLevel = level,
-                DamageType = _inputManager.GetEnumChoice<DamageType>("\nSelect item damage type")
-            } as Item,
-            ItemType.Armor => new Armor
-            {
-                Name = name,
-                Description = description,
-                Durability = durability,
-                Weight = weight,
-                RequiredLevel = level,
-                ArmorType = _inputManager.GetEnumChoice<ArmorType>("\nSelect item armor type")
-            } as Item,
-            ItemType.Valuable => new Valuable
-            {
-                Name = name,
-                Description = description,
-                Durability = durability,
-                Weight = weight,
-                RequiredLevel = level
-            } as Item,
-            ItemType.Consumable => new Consumable
-            {
-                Name = name,
-                Description = description,
-                Durability = durability,
-                Weight = weight,
-                RequiredLevel = level,
-                ConsumableType = _inputManager.GetEnumChoice<ConsumableType>("\nSelect item consumable type")
-            } as Item,
-            _ => throw new ArgumentException("Invalid item type")
-        };
-
+        item.RequiredLevel = level.Value;
         item.CalculateStatsByLevel();
         item.CalculateValue();
-        
-        _outputManager.WriteLine($"\nBased on the level provided, stats have been automatically generated.", ConsoleColor.Green);
-        _outputManager.WriteLine(ColorfulToStringHelper.ItemToString(item), ColorfulToStringHelper.GetItemColor(item));
+        item.Value = RoundStoredDecimal(item.Value);
 
+        _outputManager.WriteLine("Stats generated from the selected level.");
         return item;
     }
-    private Item CreateItemByStats(ItemType itemType)
+
+    private Item? CreateItemByStats(ItemType type)
     {
-        string name = _inputManager.ReadString("\nEnter item name: ");
-        string description = _inputManager.ReadString("Enter item description: ");
-        decimal weight = _inputManager.ReadDecimal("Enter item weight: ");
+        var item = ReadCommonFields(type);
+        if (item == null || !SelectSubtype(item))
+            return null;
 
-        var item = itemType switch
+        switch (item)
         {
-            ItemType.Weapon => new Weapon
-            {
-                Name = name,
-                Description = description,
-                Weight = weight,
-                AttackPower = _inputManager.ReadInt("Enter item attack power: "),
-                DamageType = _inputManager.GetEnumChoice<DamageType>("Select item damage type")
-            } as Item,
-            ItemType.Armor => new Armor
-            {
-                Name = name,
-                Description = description,
-                Weight = weight,
-                DefensePower = _inputManager.ReadInt("Enter item defense power: "),
-                Resistance = _inputManager.ReadInt("Enter item resistance: "),
-                ArmorType = _inputManager.GetEnumChoice<ArmorType>("Select item armor type")
-            } as Item,
-            ItemType.Valuable => new Valuable
-            {
-                Name = name,
-                Description = description,
-                Weight = weight,
-                Value = _inputManager.ReadDecimal("Enter item value: ")
-            } as Item,
-            ItemType.Consumable => new Consumable
-            {
-                Name = name,
-                Description = description,
-                Weight = weight,
-                Power = _inputManager.ReadInt("Enter item power: "),
-                ConsumableType = _inputManager.GetEnumChoice<ConsumableType>("Select item consumable type")
-            } as Item,
-            _ => throw new ArgumentException("Invalid item type")
-        };
+            case Weapon weapon:
+                var attack = ReadOptionalInt("Enter item attack power", 0);
+                if (attack == null)
+                    return null;
 
+                weapon.AttackPower = attack.Value;
+                break;
+
+            case Armor armor:
+                var defense = ReadOptionalInt("Enter item defense power", 0, int.MaxValue - 1);
+                if (defense == null)
+                    return null;
+
+                var resistance = ReadOptionalInt("Enter item resistance", 0, int.MaxValue - 1 - defense.Value);
+                if (resistance == null)
+                    return null;
+
+                armor.DefensePower = defense.Value;
+                armor.Resistance = resistance.Value;
+                break;
+
+            case Consumable consumable:
+                var power = ReadOptionalInt("Enter item power", 0);
+                if (power == null)
+                    return null;
+
+                consumable.Power = power.Value;
+                break;
+
+            case Valuable:
+                var value = ReadOptionalDecimal("Enter item value", GetMaximumValuableValueForLevelInference());
+                if (value == null)
+                    return null;
+
+                item.Value = value.Value;
+                break;
+        }
+
+        // Level inference for these concrete types does not depend on durability.
+        item.CalculateLevelByStats();
+
+        // Initial condition belongs to the model, not to administrative input.
+        // Valuable generation only assigns its level-dependent durability; it
+        // does not change the manually supplied value.
+        if (item is Valuable)
+            item.CalculateStatsByLevel();
+        else
+            item.Durability = item is Consumable ? Consumable.MAX_USES : Item.MAX_DURABILITY;
+
+        // Pricing must see both the final level and the initial durability.
         if (item is not Valuable)
             item.CalculateValue();
 
-        item.CalculateLevelByStats();
+        item.Value = RoundStoredDecimal(item.Value);
 
-        _outputManager.WriteLine($"\nBased on the stats provided, a level has been automatically generated.", ConsoleColor.Green);
-        _outputManager.WriteLine(ColorfulToStringHelper.ItemToString(item), ColorfulToStringHelper.GetItemColor(item));
+        _outputManager.WriteLine("Required level inferred from the entered stats.");
+        return item;
+    }
+
+    private Item? ReadCommonFields(ItemType type)
+    {
+        // The shared factory supplies the concrete type, discriminator and custom flag.
+        Item item = ItemDefinitionRules.Create(type);
+
+        var name = _inputManager.ReadOptionalString("Enter item name");
+        if (name == null)
+            return null;
+
+        var description = _inputManager.ReadOptionalString("Enter item description");
+        if (description == null)
+            return null;
+
+        var weight = ReadOptionalDecimal("Enter item weight");
+        if (weight == null)
+            return null;
+
+        item.Name = name;
+        item.Description = description;
+        item.Weight = weight.Value;
 
         return item;
     }
-    private void EditItem()
+
+    private bool SelectSubtype(Item item)
+    {
+        switch (item)
+        {
+            case Weapon weapon:
+                var damage = _inputManager.GetOptionalEnumChoice<DamageType>("Select item damage type");
+                if (damage == null)
+                    return false;
+
+                weapon.DamageType = damage.Value;
+                break;
+
+            case Armor armor:
+                var armorType = _inputManager.GetOptionalEnumChoice<ArmorType>("Select item armor type");
+                if (armorType == null)
+                    return false;
+
+                armor.ArmorType = armorType.Value;
+                break;
+
+            case Consumable consumable:
+                var consumableType = _inputManager.GetOptionalEnumChoice<ConsumableType>("Select item consumable type");
+                if (consumableType == null)
+                    return false;
+
+                consumable.ConsumableType = consumableType.Value;
+                break;
+        }
+
+        return true;
+    }
+
+    public void EditItem()
+    {
+        var item = SelectItem("edit");
+        if (item == null)
+            return;
+
+        // Clone is for staging only. It is never attached or passed to the DAO.
+        var draft = item.Clone();
+        var original = EditableValues.From(item);
+        var fields = BuildEditFields(item, draft);
+
+        while (true)
+        {
+            _outputManager.WriteLine($"\n=== Editing item [{original.Name}] (ID: {item.Id}) ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine("Staged values (not saved):");
+            DisplayDraft(draft, item.Durability);
+
+            for (int i = 0; i < fields.Count; i++)
+                _outputManager.WriteLine($"{i + 1}. {fields[i].Label}");
+
+            int saveChoice = fields.Count + 1;
+            _outputManager.WriteLine($"{saveChoice}. Save Changes\n0. Back");
+
+            int choice = _inputManager.ReadMenuChoice(saveChoice, allowBack: true);
+            var staged = EditableValues.From(draft);
+
+            if (choice == 0)
+            {
+                if (staged == original || _inputManager.ConfirmAction($"discarding unsaved changes to [{original.Name}]"))
+                    return;
+
+                continue;
+            }
+
+            if (choice == saveChoice)
+            {
+                if (staged == original)
+                {
+                    _outputManager.WriteLine("No changes to save.");
+                    continue;
+                }
+
+                if (!ValidateItem(draft, isNew: false))
+                    continue;
+
+                if (!_inputManager.ConfirmAction($"saving changes to item [{original.Name}] (ID: {item.Id})"))
+                    continue;
+
+                SaveChanges(item, original, staged);
+                return;
+            }
+
+            fields[choice - 1].Edit();
+        }
+    }
+
+    private List<(string Label, Action Edit)> BuildEditFields(Item original, Item draft)
+    {
+        var fields = new List<(string Label, Action Edit)>
+        {
+            ("Name", () => EditText("Enter new name", value => draft.Name = value)),
+            ("Description", () => EditText("Enter new description", value => draft.Description = value)),
+            ("Level", () => EditField(() => ReadOptionalInt("Enter new level", 1), value => draft.RequiredLevel = value)),
+            ("Value", () => EditField(() => ReadOptionalDecimal("Enter new value"), value => draft.Value = value)),
+            ("Weight", () => EditField(() => ReadOptionalDecimal("Enter new weight"), value => draft.Weight = value))
+        };
+
+        switch (draft)
+        {
+            case Armor armor:
+                fields.Add(("Armor type", () =>
+                {
+                    if (((Armor)original).IsEquipped())
+                    {
+                        _outputManager.WriteLine("Unequip this armor before changing its armor type.", ConsoleColor.Yellow);
+                        return;
+                    }
+
+                    EditField(() => _inputManager.GetOptionalEnumChoice<ArmorType>("Select new armor type"), value => armor.ArmorType = value);
+                }));
+                fields.Add(("Defense power", () => EditField(() => ReadOptionalInt("Enter new defense power", 0,
+                    int.MaxValue - 1 - Math.Max(0, armor.Resistance)), value => armor.DefensePower = value)));
+                fields.Add(("Resistance", () => EditField(() => ReadOptionalInt("Enter new resistance", 0,
+                    int.MaxValue - 1 - Math.Max(0, armor.DefensePower)), value => armor.Resistance = value)));
+                break;
+
+            case Weapon weapon:
+                fields.Add(("Damage type", () => EditField(() => _inputManager.GetOptionalEnumChoice<DamageType>("Select new damage type"),
+                    value => weapon.DamageType = value)));
+                fields.Add(("Attack power", () => EditField(() => ReadOptionalInt("Enter new attack power", 0),
+                    value => weapon.AttackPower = value)));
+                break;
+
+            case Consumable consumable:
+                fields.Add(("Power", () => EditField(() => ReadOptionalInt("Enter new power", 0), value => consumable.Power = value)));
+                break;
+        }
+
+        return fields;
+    }
+
+    private void SaveChanges(Item item, EditableValues original, EditableValues staged)
+    {
+        try
+        {
+            staged.ApplyTo(item);
+            _itemDao.UpdateItem(item);
+        }
+        catch (Exception ex)
+        {
+            // Restore definition values only. Do not restore or overwrite runtime state.
+            original.ApplyTo(item);
+
+            if (ex is ArgumentException or InvalidOperationException or OverflowException or InventoryException)
+            {
+                _outputManager.WriteLine($"Item update failed: {ex.Message}", ConsoleColor.Red);
+                return;
+            }
+
+            throw;
+        }
+
+        _outputManager.WriteLine($"Item [{item.Name}] updated successfully.", ConsoleColor.Green);
+    }
+
+    public void DeleteItem()
+    {
+        var item = SelectItem("delete");
+        if (item == null)
+            return;
+
+        DisplayItem(item);
+
+        if (HasOwner(item))
+            _outputManager.WriteLine("Warning: This item belongs to a player or monster.", ConsoleColor.Yellow);
+
+        if (item is Weapon or Armor)
+            _outputManager.WriteLine("Deleting equipment also destroys any attached rune.", ConsoleColor.Yellow);
+
+        if (!_inputManager.ConfirmAction($"deletion of item [{item.Name}] (ID: {item.Id})"))
+        {
+            _outputManager.WriteLine("Item deletion cancelled. No item was deleted.");
+            return;
+        }
+
+        try
+        {
+            _itemDao.DeleteItem(item);
+            _outputManager.WriteLine($"Item [{item.Name}] deleted successfully.", ConsoleColor.Green);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InventoryException)
+        {
+            _outputManager.WriteLine($"Item deletion failed: {ex.Message}", ConsoleColor.Red);
+        }
+    }
+
+    private Item? SelectItem(string action)
     {
         var items = _itemDao.GetAllNonCoreItems();
 
         if (items.Count == 0)
         {
-            _outputManager.WriteLine("\nNo items available to edit.\n", ConsoleColor.Red);
-            return;
+            _outputManager.WriteLine($"No items available to {action}.", ConsoleColor.Yellow);
+            return null;
         }
 
-        Item? item = 
-            _inputManager.Selector(
-                items,
-                i => ColorfulToStringHelper.ItemStatsString(i),
-                "Select item to edit",
-                ColorfulToStringHelper.GetItemColor);
+        var item = _inputManager.Selector(items, i => ColorfulToStringHelper.ItemToString(i),
+            $"Select item to {action}", ColorfulToStringHelper.GetItemColor);
 
         if (item == null)
         {
-            _outputManager.WriteLine($"\nItem Editing Cancelled.\n", ConsoleColor.Red);
-            return;
+            _outputManager.WriteLine("Item selection cancelled.");
+            return null;
         }
 
-        var propertyActions = new Dictionary<string, Action>
+        if (item.IsCore)
         {
-            { "Name", () => item.Name = _inputManager.ReadString("\nEnter new name: ") },
-            { "Description", () => item.Description = _inputManager.ReadString("\nEnter new description: ") },
-            { "Level", () => item.RequiredLevel = _inputManager.ReadInt("\nEnter new level: ") },
-            { "Value", () => item.Value = _inputManager.ReadDecimal("\nEnter new value: ") },
-            { "Durability", () => item.Durability = _inputManager.ReadInt("\nEnter new durability: ") },
-            { "Weight", () => item.Weight = _inputManager.ReadDecimal("\nEnter new weight: ") }
-        };
-
-        if (item is Armor a)
-        {
-            propertyActions["Armor type"] = () => a.ArmorType = _inputManager.GetEnumChoice<ArmorType>("Select new armor type");
-            propertyActions["Defense power"] = () => a.DefensePower = _inputManager.ReadInt("\nEnter new defense power: ");
-            propertyActions["Resistance"] = () => a.Resistance = _inputManager.ReadInt("\nEnter new resistance: ");
+            _outputManager.WriteLine("Core game items cannot be modified.", ConsoleColor.Yellow);
+            return null;
         }
 
-        if (item is Weapon w)
-        {
-            propertyActions["Damage type"] = () => w.DamageType = _inputManager.GetEnumChoice<DamageType>("Select new damage type");
-            propertyActions["Attack power"] = () => w.AttackPower = _inputManager.ReadInt("\nEnter new attack power: ");
-        }
+        return item;
+    }
 
-        if (item is Consumable c)
-            propertyActions["power"] = () => c.Power = _inputManager.ReadInt("\nEnter new power: ");
+    private void DisplayItem(Item item) =>
+        _outputManager.WriteLine(ColorfulToStringHelper.ItemToString(item), ColorfulToStringHelper.GetItemColor(item));
+
+    private void DisplayDraft(Item draft, int currentDurability)
+    {
+        _outputManager.WriteLine($"[{draft.Name}] : {draft.Description}");
+        _outputManager.WriteLine($"Level: {draft.RequiredLevel}, Value: {draft.Value:0.00}, Weight: {draft.Weight:0.00}");
+
+        switch (draft)
+        {
+            case Weapon weapon:
+                _outputManager.WriteLine($"Durability: {currentDurability}/{Item.MAX_DURABILITY} (read-only)");
+                _outputManager.WriteLine($"Attack power: {weapon.AttackPower}, Damage type: {weapon.DamageType}");
+                break;
+            case Armor armor:
+                _outputManager.WriteLine($"Durability: {currentDurability}/{Item.MAX_DURABILITY} (read-only)");
+                _outputManager.WriteLine($"Armor type: {armor.ArmorType}, Defense: {armor.DefensePower}, Resistance: {armor.Resistance}");
+                break;
+            case Consumable consumable:
+                _outputManager.WriteLine($"Remaining uses: {currentDurability}/{Consumable.MAX_USES} (read-only)");
+                _outputManager.WriteLine($"Power: {consumable.Power}, Consumable type: {consumable.ConsumableType}");
+                break;
+        }
+    }
+
+    private void CreationCancelled() =>
+        _outputManager.WriteLine("Item creation cancelled. No item was created.");
+
+    private void EditText(string prompt, Action<string> apply)
+    {
+        var value = _inputManager.ReadOptionalString(prompt);
+        if (value == null)
+            _outputManager.WriteLine("Field edit cancelled. Previous value retained.");
+        else
+            apply(value);
+    }
+
+    private void EditField<T>(Func<T?> read, Action<T> apply) where T : struct
+    {
+        var value = read();
+        if (value.HasValue)
+            apply(value.Value);
+        else
+            _outputManager.WriteLine("Field edit cancelled. Previous value retained.");
+    }
+
+    private int? ReadOptionalInt(string prompt, int min, int max = int.MaxValue)
+    {
+        if (max < min)
+        {
+            _outputManager.WriteLine("Other staged statistics must be corrected before editing this field.", ConsoleColor.Yellow);
+            return null;
+        }
 
         while (true)
         {
-            _outputManager.Clear();
-            _outputManager.WriteLine($"Editing item {item.Name}.", ConsoleColor.Cyan);
-            _outputManager.WriteLine(ColorfulToStringHelper.ItemToString(item), ColorfulToStringHelper.GetItemColor(item));
-            _outputManager.WriteLine();
+            var text = _inputManager.ReadOptionalString(prompt);
+            if (text == null)
+                return null;
 
-            int option = _inputManager.DisplayEditMenu([.. propertyActions.Keys]);
+            if (int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var value) && value >= min && value <= max)
+                return value;
 
-            if (option == propertyActions.Count + 1)
-            {
-                _itemDao.UpdateItem(item);
-                _outputManager.WriteLine($"\nExiting. Any changes made have been successfully applied to {item.Name}\n", ConsoleColor.Green);
-                return;
-            }
-
-            string selectedProperty = propertyActions.Keys.ElementAt(option - 1);
-            propertyActions[selectedProperty].Invoke();
+            _outputManager.WriteLine($"Invalid input. Enter an integer between {min} and {max}.", ConsoleColor.Yellow);
         }
     }
-    private void DeleteItem()
+
+    private decimal? ReadOptionalDecimal(string prompt, decimal max = MaximumStoredDecimal)
     {
-        do
+        while (true)
         {
-            var items = _itemDao.GetAllNonCoreItems();
+            var text = _inputManager.ReadOptionalString(prompt);
+            if (text == null)
+                return null;
 
-            if (items.Count == 0)
+            if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out var value) &&
+                value <= max && IsValidStoredDecimal(value))
+                return value;
+
+            _outputManager.WriteLine($"Invalid input. Enter a value between 0 and {max} with at most two decimal places.", ConsoleColor.Yellow);
+        }
+    }
+
+    private bool ValidateItem(Item item, bool isNew)
+    {
+        var error = isNew
+            ? GetCreationError(item, requireUsable: true)
+            : GetDefinitionError(item);
+
+        if (error == null)
+            return true;
+
+        _outputManager.WriteLine(error, ConsoleColor.Yellow);
+        return false;
+    }
+
+    // Only editable scalar values cross the staging boundary. Durability is not
+    // part of the record, equality comparison, save, or rollback.
+    private sealed record EditableValues(string Name, string Description, int Level, decimal Value,
+        decimal Weight, DamageType? DamageType, int? AttackPower, ArmorType? ArmorType, int? DefensePower,
+        int? Resistance, int? Power)
+    {
+        public static EditableValues From(Item item) => new(
+            item.Name, item.Description, item.RequiredLevel, item.Value, item.Weight,
+            (item as Weapon)?.DamageType, (item as Weapon)?.AttackPower,
+            (item as Armor)?.ArmorType, (item as Armor)?.DefensePower,
+            (item as Armor)?.Resistance, (item as Consumable)?.Power);
+
+        public void ApplyTo(Item item)
+        {
+            item.Name = Name;
+            item.Description = Description;
+            item.RequiredLevel = Level;
+            item.Value = Value;
+            item.Weight = Weight;
+
+            switch (item)
             {
-                _outputManager.WriteLine("\nNo items available to delete.\n", ConsoleColor.Red);
-                break;
-            } 
-
-            Item? itemToDelete =
-                _inputManager.Selector(
-                    items,
-                    i => ColorfulToStringHelper.ItemStatsString(i),
-                    "Select item to delete",
-                    ColorfulToStringHelper.GetItemColor);
-
-            if (itemToDelete == null)
-            {
-                _outputManager.WriteLine($"\nItem Deletion Cancelled: No Items found or action cancelled.\n", ConsoleColor.Red);
-                break;
+                case Weapon weapon:
+                    weapon.DamageType = DamageType!.Value;
+                    weapon.AttackPower = AttackPower!.Value;
+                    break;
+                case Armor armor:
+                    armor.ArmorType = ArmorType!.Value;
+                    armor.DefensePower = DefensePower!.Value;
+                    armor.Resistance = Resistance!.Value;
+                    break;
+                case Consumable consumable:
+                    consumable.Power = Power!.Value;
+                    break;
             }
-
-            string confirm = _inputManager.ReadString($"\nPlease confirm deletion of {itemToDelete.Name} (y/n): ", ["y", "n"]).ToLower();
-
-            if (confirm == "n")
-            {
-                _outputManager.WriteLine($"\nDeletion cancelled. Item [{itemToDelete.Name}] has not been deleted.", ConsoleColor.Red);
-                break;
-            }
-
-            _itemDao.DeleteItem(itemToDelete);
-
-            _outputManager.WriteLine("\nItem has been deleted successfully!\n", ConsoleColor.Green);
-
-        } while (_inputManager.LoopAgain("delete"));
-        _outputManager.WriteLine();
+        }
     }
 }

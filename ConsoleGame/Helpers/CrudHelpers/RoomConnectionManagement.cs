@@ -1,285 +1,163 @@
-﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.Interfaces;
-using ConsoleGameEntities.Models.Entities;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Models.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace ConsoleGame.Helpers.CrudHelpers;
 
-public class RoomConnectionManagement(IInputManager inputManager, IOutputManager outputManager, 
-            IRoomDao roomDao, IMapHelper mapHelper)
+public class RoomConnectionManagement(IInputManager inputManager, IOutputManager outputManager, IRoomDao roomDao, IMapHelper mapHelper)
 {
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly IRoomDao _roomDao = roomDao;
-    private readonly IMapHelper _mapHelper = mapHelper;
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly IRoomDao _roomDao = roomDao ?? throw new ArgumentNullException(nameof(roomDao));
+    private readonly IMapHelper _mapHelper = mapHelper ?? throw new ArgumentNullException(nameof(mapHelper));
 
     public void Menu()
     {
         _outputManager.Clear();
+
         while (true)
         {
-            _outputManager.WriteLine("Room Connection Management Menu", ConsoleColor.Cyan);
-            _outputManager.WriteLine("1. Change Room Location"
-                + "\n2. Connect Room to Entrance"
-                + "\n3. Add Connection Between Unlinked Neighbors"
-                + "\n4. Remove Connections"
-                + "\n5. Return to Room Menu");
+            _outputManager.WriteLine("\n=== Room Connection Management ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine("1. Move Room\n2. Reconnect Unreachable Room\n3. Link Adjacent Rooms\n4. Remove Connection\n0. Back");
 
-            var choice = _inputManager.ReadMenuKey(5);
-
-            switch (choice)
+            switch (_inputManager.ReadMenuChoice(4, allowBack: true))
             {
-                case 1:
-                    ChangeRoomPlacement();
-                    break;
-                case 2:
-                    ChangeRoomPlacement(true);
-                    break;
-                case 3:
-                    LinkNeighbors();
-                    break;
-                case 4:
-                    RemoveConnections();
-                    break;
-                case 5:
-                    _outputManager.Clear();
-                    return;
-                default:
-                    _outputManager.WriteLine("\nInvalid choice. Please try again.\n");
-                    break;
+                case 1: Run("Room movement", () => MoveRoom(false)); break;
+                case 2: Run("Room reconnection", () => MoveRoom(true)); break;
+                case 3: Run("Room linking", LinkNeighbors); break;
+                case 4: Run("Connection removal", RemoveConnection); break;
+                case 0: _outputManager.Clear(); return;
             }
         }
     }
-    private void ChangeRoomPlacement(bool disconnect = false)
+
+    private void MoveRoom(bool unreachableOnly)
     {
-        int connections = disconnect ? 0 : 4;
-        do
+        _outputManager.WriteLine("The Entrance (ID: 1) cannot be moved.", ConsoleColor.Yellow);
+        var rooms = _roomDao.GetRoomsForAdministration();
+        var entrance = RoomAdministrationRules.Entrance(rooms);
+        RoomAdministrationRules.ValidateReciprocalGraph(_mapHelper, rooms);
+
+        var unreachable = _mapHelper.FindUnconnectedRooms(entrance, rooms).ToHashSet();
+        var candidates = rooms.Where(r => !RoomAdministrationRules.IsEntrance(r) &&
+            (unreachableOnly ? unreachable.Contains(r) : !unreachable.Contains(r))).ToList();
+
+        if (candidates.Count == 0)
         {
-            List<Room> rooms = _roomDao.GetAllRoomsMaxConnections(connections);
+            _outputManager.WriteLine("No eligible rooms to move.", ConsoleColor.Yellow);
+            return;
+        }
 
-            if (rooms.Count == 0)
-            {
-                _outputManager.WriteLine("\nNo rooms available!\n", ConsoleColor.Red);
-                return;
-            }
-            
-            var room = _inputManager.Selector(
-                rooms,
-                r => r.Name,
-                "Select the room you wish to change the placement of: ",
-                colorSelector: r => r.Id == 1 ? ConsoleColor.Red : ConsoleColor.White);
+        var room = _inputManager.Selector(candidates, RoomAdministrationRules.Label, "Select room to move");
+        if (room == null) { Cancel(); return; }
+        if (RoomAdministrationRules.IsEntrance(room))
+            throw new InvalidOperationException("The entrance cannot be moved.");
 
-            if (room == null)
-            {
-                _outputManager.WriteLine("\nRoom placement cancelled. Returning to menu.", ConsoleColor.Red);
-                break;
-            }
+        var placements = RoomAdministrationRules.Placements(_mapHelper, rooms, room);
+        if (placements.Count == 0)
+        {
+            _outputManager.WriteLine("No valid room placements are available.", ConsoleColor.Yellow);
+            return;
+        }
 
-            MoveRoom(room);
-        } while (_inputManager.LoopAgain("move"));
-        _outputManager.WriteLine();
+        var parent = _inputManager.Selector(placements.Keys.ToList(),
+            r => $"{RoomAdministrationRules.Label(r)} [{string.Join(", ", placements[r])}]",
+            "Select the new parent room");
+        if (parent == null) { Cancel(); return; }
+
+        var directions = placements[parent];
+        var direction = directions.Count == 1 ? directions[0] :
+            _inputManager.Selector(directions, d => d, "Select the new direction");
+        if (direction == null) { Cancel(); return; }
+
+        _outputManager.WriteLine("Moving the selected room replaces all of its current connections with the selected connection.", ConsoleColor.Yellow);
+        WarnDisconnected(_mapHelper.FindRoomsDisconnectedByMove(entrance, room, parent, direction, rooms));
+
+        if (!_inputManager.ConfirmAction($"moving [{room.Name}] (ID: {room.Id}) to the {direction} of [{parent.Name}] (ID: {parent.Id})"))
+        {
+            Cancel();
+            return;
+        }
+
+        _roomDao.MoveRoom(room.Id, parent.Id, direction, RoomMapState.Capture(rooms));
+        _outputManager.WriteLine($"Room [{room.Name}] moved successfully.", ConsoleColor.Green);
     }
-    private void MoveRoom(Room roomToMove)
-    {
-        //Dictionary<string, string[]> availableRooms = _mapHelper.GetAvailableDirections(_roomDao.GetAllRooms(), roomToMove);
 
-        var availableRooms = _mapHelper.GetAvailableDirections2(_roomDao.GetAllRooms(), roomToMove);
-
-        if (availableRooms.Count == 0)
-        {
-            _outputManager.WriteLine("\nNo valid rooms to place this room next to.\n", ConsoleColor.Red);
-            return;
-        }
-
-        //for (int i = 0; i < availableRooms.Count; i++)
-        //{
-        //    var entry = availableRooms.ElementAt(i);
-        //    _outputManager.WriteLine($"{i + 1}. {entry.Key} ({string.Join(", ", entry.Value)})");
-        //}
-
-        var roomToAddOnto = _inputManager.Selector(
-            availableRooms.Keys.ToList(),
-            r => $"{r.Name} [{string.Join(", ", availableRooms[r])}]",
-            "Select the room you wish to add this room to: ",
-            colorSelector: r => ConsoleColor.White);
-
-        if (roomToAddOnto == null)
-        {
-            _outputManager.WriteLine("\nRoom placement cancelled. Returning to menu.", ConsoleColor.Red);
-            return;
-        }
-
-        var directions = availableRooms[roomToAddOnto];
-
-        _outputManager.WriteLine($"\nYou selected {roomToAddOnto.Name}. Available directions: {string.Join(", ", directions)}", ConsoleColor.Green);
-
-        var directionToAddOnto = directions.Count == 1
-            ? directions[0]
-            : _inputManager.Selector(directions, d => d, "Select the direction to add onto");
-
-        if (directionToAddOnto == null)
-        {
-            _outputManager.WriteLine("\nRoom placement cancelled. Returning to menu.", ConsoleColor.Red);
-            return;
-        }
-
-        string confirm = _inputManager.ReadString($"\nAre you sure you want to move {roomToMove.Name} to the {directionToAddOnto} of {roomToAddOnto.Name}? (y/n): ", new[] { "y", "n" });
-
-        if (confirm == "n")
-        {
-            _outputManager.WriteLine("\nRoom change placement cancelled.\n", ConsoleColor.Red);
-            return;
-        }
-
-        _mapHelper.UnlinkRoom(roomToMove);
-        _mapHelper.LinkRooms(roomToAddOnto, roomToMove, directionToAddOnto);
-
-        _roomDao.UpdateRoom(roomToMove);
-        _roomDao.UpdateRoom(roomToAddOnto);
-
-        var disconnectedRooms = _mapHelper.CheckForDisconnectedRooms(_roomDao.GetAllRooms());
-        if (disconnectedRooms.Count > 0)
-        {
-            _outputManager.WriteLine($"\nThe following rooms are now disconnected from the map: {string.Join(", ", disconnectedRooms.Select(r => r.Name))}", ConsoleColor.Yellow);
-            _roomDao.UpdateAllRooms(disconnectedRooms);
-        }
-
-        _outputManager.WriteLine($"\n{roomToMove.Name} successfully moved!\n", ConsoleColor.Green);
-    }
     private void LinkNeighbors()
     {
-        do
+        var rooms = _roomDao.GetRoomsForAdministration();
+        var choices = RoomAdministrationRules.UnlinkedNeighbors(_mapHelper, rooms);
+        if (choices.Count == 0)
         {
-            var unlinkedNeighbors = _mapHelper.FindUnlinkedNeighbors(_roomDao.GetAllRooms());
-            _outputManager.WriteLine();
+            _outputManager.WriteLine("No unlinked neighboring rooms are available.", ConsoleColor.Yellow);
+            return;
+        }
 
-            if (unlinkedNeighbors.Count == 0)
-            {
-                _outputManager.WriteLine("\nNo unlinked neighbors found.", ConsoleColor.Yellow);
-                break;
-            }
+        var choice = _inputManager.Selector(choices,
+            c => $"{RoomAdministrationRules.Label(c.To)} is {c.Direction} of {RoomAdministrationRules.Label(c.From)}",
+            "Select rooms to link");
+        if (choice == null) { Cancel(); return; }
 
-            var entry = _inputManager.Selector(
-                unlinkedNeighbors.Keys.ToList(),
-                r => {
-                    var parts = r.Split("-");
-                    var (name1, direction) = _mapHelper.ParseKey(r);
-                    return $"{name1} is {direction} of {unlinkedNeighbors[r]}";
-                },
-                "Select the room you wish to link");
+        if (!_inputManager.ConfirmAction($"linking [{choice.From.Name}] (ID: {choice.From.Id}) to [{choice.To.Name}] (ID: {choice.To.Id})"))
+        {
+            Cancel();
+            return;
+        }
 
-            if (entry == null)
-            {
-                _outputManager.WriteLine("\nLinking cancelled.", ConsoleColor.Red);
-                break;
-            }
-
-            var (roomName1, directionToLink) = _mapHelper.ParseKey(entry);
-            var roomName2 = unlinkedNeighbors[entry];
-
-            var confirm = _inputManager.ReadString($"\nConfirm linking {roomName2} to the {directionToLink} of {roomName1} (y/n): ", ["y", "n"]).ToLower();
-
-            if (confirm == "n")
-            {
-                _outputManager.WriteLine("\nLinking cancelled.", ConsoleColor.Red);
-                break;
-            }
-
-            var roomA = _roomDao.FindRoomByName(roomName1);
-            var roomB = _roomDao.FindRoomByName(roomName2);
-
-            if (roomA == null || roomB == null)
-            {
-                _outputManager.WriteLine("\nInvalid room selection. Please try again.\n", ConsoleColor.Red);
-                //this really shouldn't happen, but just in case
-                break;
-            }
-
-            _mapHelper.LinkRooms(roomA, roomB, directionToLink);
-
-            _roomDao.UpdateRoom(roomA);
-            _roomDao.UpdateRoom(roomB);
-
-            _outputManager.WriteLine($"\n{roomName1} and {roomName2} have been successfully linked!\n", ConsoleColor.Green);
-
-        } while (_inputManager.LoopAgain("link"));
-        _outputManager.WriteLine();
+        _roomDao.LinkRooms(choice.From.Id, choice.To.Id, choice.Direction, RoomMapState.Capture(rooms));
+        _outputManager.WriteLine("Rooms linked successfully.", ConsoleColor.Green);
     }
-    private void RemoveConnections()
+
+    private void RemoveConnection()
     {
-        do
+        var rooms = _roomDao.GetRoomsForAdministration();
+        RoomAdministrationRules.Entrance(rooms);
+
+        var candidates = rooms.Where(r => r.GetConnections().Count > 0).ToList();
+        if (candidates.Count == 0)
         {
-            var rooms = _roomDao.GetAllRoomsMaxConnections(0);
-            if (rooms.Count == 0)
-            {
-                _outputManager.WriteLine("\nNo rooms available with all connections intact.", ConsoleColor.Yellow);
-                break;
-            }
+            _outputManager.WriteLine("No room connections are available to remove.", ConsoleColor.Yellow);
+            return;
+        }
 
-            var baseRoom = _inputManager.Selector(
-                rooms,
-                r => r.Name,
-                "Select the room you wish to remove a connection from: ",
-                colorSelector: r => ConsoleColor.White);
+        var room = _inputManager.Selector(candidates, RoomAdministrationRules.Label, "Select room to remove a connection from");
+        if (room == null) { Cancel(); return; }
 
-            if (baseRoom == null)
-            {
-                _outputManager.WriteLine("\nConnection Removal Cancelled.", ConsoleColor.Red);
-                continue;
-            }
+        var connections = room.GetConnections();
+        var direction = _inputManager.Selector(connections.Keys.ToList(),
+            d => $"{d}: {RoomAdministrationRules.Label(connections[d])}", "Select connection to remove");
+        if (direction == null) { Cancel(); return; }
 
-            var directions = new Dictionary<string, Room>();
-            if (baseRoom.North != null) directions.Add("North", baseRoom.North);
-            if (baseRoom.South != null) directions.Add("South", baseRoom.South);
-            if (baseRoom.East != null) directions.Add("East", baseRoom.East);
-            if (baseRoom.West != null) directions.Add("West", baseRoom.West);
+        var neighbor = connections[direction];
+        if (_mapHelper.GetNeighbor(neighbor, _mapHelper.GetReverseDirection(direction)) != room)
+            throw new InvalidOperationException("The connection is not reciprocal.");
 
-            if (directions.Count == 0)
-            {
-                _outputManager.WriteLine($"\n{baseRoom.Name} has no connections to remove.", ConsoleColor.Yellow);
-                continue;
-            }
+        WarnDisconnected(RoomAdministrationRules.DisconnectedByRemoval(rooms, from: room, to: neighbor));
 
-            var direction = _inputManager.Selector(
-                directions.Keys.ToList(),
-                r => $"{r} - {directions[r].Name}",
-                "Select the room you wish to remove a connection to: ",
-                colorSelector: r => ConsoleColor.White);
+        if (!_inputManager.ConfirmAction($"removing the connection between [{room.Name}] (ID: {room.Id}) and [{neighbor.Name}] (ID: {neighbor.Id})"))
+        {
+            Cancel();
+            return;
+        }
 
-            if (direction == null)
-            {
-                _outputManager.WriteLine("\nConnection Removal Cancelled.", ConsoleColor.Red);
-                continue;
-            }
-
-            var connectionToRemove = directions[direction];
-
-            var confirm = _inputManager.ReadString(
-                $"\nConfirm removal of link between {baseRoom.Name} and {connectionToRemove.Name} (y/n): ", ["y", "n"]).ToLower();
-
-            if (confirm == "n")
-            {
-                _outputManager.WriteLine("\nConnection Removal Cancelled.", ConsoleColor.Red);
-                continue;
-            }
-
-            _mapHelper.UnlinkDirection(baseRoom, connectionToRemove, direction);
-            _roomDao.UpdateRoom(baseRoom);
-            _roomDao.UpdateRoom(connectionToRemove);
-
-            _outputManager.Clear();
-
-            var disconnectedRooms = _mapHelper.CheckForDisconnectedRooms(_roomDao.GetAllRooms());
-            if (disconnectedRooms.Count > 0)
-            {
-                _outputManager.WriteLine($"{disconnectedRooms.Count} do not have a path to the entrance.", ConsoleColor.DarkYellow);
-                _roomDao.UpdateAllRooms(disconnectedRooms);
-            }
-
-            _outputManager.WriteLine($"\n{baseRoom.Name} and {connectionToRemove.Name} have been successfully disconnected!\n", ConsoleColor.Green);
-
-        } while (_inputManager.LoopAgain("disconnect"));
-
-        _outputManager.WriteLine();
+        _roomDao.UnlinkRooms(room.Id, neighbor.Id, direction, RoomMapState.Capture(rooms));
+        _outputManager.WriteLine("Room connection removed successfully.", ConsoleColor.Green);
     }
+
+    private void WarnDisconnected(List<Room> rooms)
+    {
+        if (rooms.Count > 0)
+            _outputManager.WriteLine($"Rooms that will lose their path to the entrance: {string.Join(", ", rooms.Select(RoomAdministrationRules.Label))}. Their surviving connections will be preserved.", ConsoleColor.Yellow);
+    }
+
+    private void Run(string action, Action operation)
+    {
+        try { operation(); }
+        catch (InvalidOperationException ex) { _outputManager.WriteLine($"{action} failed: {ex.Message}", ConsoleColor.Red); }
+        catch (DbUpdateException ex) { _outputManager.WriteLine($"{action} failed: {ex.Message}", ConsoleColor.Red); }
+    }
+
+    private void Cancel() => _outputManager.WriteLine("Room connection operation cancelled.", ConsoleColor.Yellow);
 }

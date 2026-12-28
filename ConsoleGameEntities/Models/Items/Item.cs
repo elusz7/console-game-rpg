@@ -1,16 +1,20 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
-using System.Text;
-using ConsoleGameEntities.Interfaces;
+﻿using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
-using ConsoleGameEntities.Exceptions;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Interfaces.Attributes;
 
 namespace ConsoleGameEntities.Models.Items;
 
-public class Item : IItem
+public class Item(IRandomProvider random) : IItem
 {
-    private static readonly Random _rng = Random.Shared;
+    protected readonly IRandomProvider Random = random ?? throw new ArgumentNullException(nameof(random));
+
+    public Item() : this(new RandomProvider())
+    {
+    }
+
     public int Id { get; set; }
     public string Name { get; set; }
     public decimal Value { get; set; }
@@ -19,24 +23,35 @@ public class Item : IItem
     public decimal Weight { get; set; }
     public int RequiredLevel { get; set; }
     public string ItemType { get; set; }
+    public bool IsCore { get; set; }
 
     public int? InventoryId { get; set; }
     public virtual Inventory? Inventory { get; set; }
     public int? MonsterId { get; set; }
     public virtual Monster? Monster { get; set; }
 
+    public const int MAX_DURABILITY = 50;
+
     public virtual void Use()
     {
+        if (Durability <= 0)
+            throw new ItemDurabilityException("This item is broken and can't be used");
+
         Durability--;
-        if (Durability < 1)
+
+        if (Durability == 0)
             throw new ItemDurabilityException("This item is broken and can't be used");
     }
+
     public virtual void RecoverDurability(int power)
     {
-        if (Durability + power > 100)
-            Durability = 100;
-        else
-            Durability += power;
+        if (power < 0)
+            throw new ArgumentOutOfRangeException(nameof(power));
+
+        if (Durability <= 0)
+            throw new ItemDurabilityException("This item is broken and cannot be repaired.");
+
+        Durability = (int)Math.Min(MAX_DURABILITY, (long)Durability + power);
     }
 
     public virtual void CalculateValue()
@@ -44,16 +59,18 @@ public class Item : IItem
         var baseValue = (decimal)Math.Pow(RequiredLevel, 1.15) * 1.5M;
         var durabilityValue = Durability * 1.5M;
 
-        var variance = (decimal)(_rng.NextDouble() * 0.2) + 0.9M;
+        var variance = (decimal)(Random.NextDouble() * 0.2) + 0.9M;
 
         var calculation = (baseValue + durabilityValue) * variance;
 
         Value = Math.Round(calculation, 2);
     }
+
     public virtual void CalculateStatsByLevel()
     {
-        Durability = _rng.Next(3, 9);
+        Durability = MAX_DURABILITY;
     }
+
     public virtual void CalculateLevelByStats()
     {
         var durabilityValue = Durability * 1.5M;
@@ -70,6 +87,25 @@ public class Item : IItem
         RequiredLevel = Math.Max(1, (int)Math.Round(rawLevelEstimate));
     }
 
-    public virtual decimal GetBuyPrice() => Value; // Merchant sells at full price
-    public virtual decimal GetSellPrice() => Math.Round(Value * 0.75M, 2); // Player sells for 75%
+    public virtual decimal GetBuyPrice() => GoldCalculator.Round(Value);
+    public virtual decimal GetSellPrice() => GoldCalculator.Round(Value * 0.60M);
+
+    public virtual Item Clone()
+    {
+        var clone = new Item(Random);
+        CopyTo(clone);
+        return clone;
+    }
+
+    protected void CopyTo(Item clone)
+    {
+        clone.Name = Name;
+        clone.Value = Value;
+        clone.Description = Description;
+        clone.Durability = Durability;
+        clone.Weight = Weight;
+        clone.RequiredLevel = RequiredLevel;
+        clone.ItemType = ItemType;
+        clone.IsCore = IsCore;
+    }
 }

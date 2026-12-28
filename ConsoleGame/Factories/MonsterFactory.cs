@@ -1,150 +1,371 @@
 ﻿using System.Text;
+using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Services.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Factories;
 
-public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skilldao, IMonsterSkillSelector skillSelector) : IMonsterFactory
+public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonsterSkillAssignmentService skillAssignmentService, IMonsterSkillSelector skillSelector,
+    IRandomProvider randomProvider, ILogger<MonsterFactory> logger) : IMonsterFactory
 {
-    private static readonly Random _rng = Random.Shared;
-    private readonly IMonsterDao _monsterDao = monsterDao;
-    private readonly ISkillDao _skillDao = skilldao;
-    private readonly IMonsterSkillSelector _skillSelector = skillSelector;
+    private readonly IMonsterDao _monsterDao = monsterDao ?? throw new ArgumentNullException(nameof(monsterDao));
+    private readonly ISkillDao _skillDao = skillDao ?? throw new ArgumentNullException(nameof(skillDao));
 
-    private static readonly Dictionary<ThreatLevel, double> _monsterThreatWeights = new()
-        {
-            { ThreatLevel.Low, 0.5 },
-            { ThreatLevel.Medium, 1.0 },
-            { ThreatLevel.High, 1.5 },
-            { ThreatLevel.Elite, 2.5 }
-        };
+    private readonly IMonsterSkillAssignmentService _skillAssignmentService =
+        skillAssignmentService ?? throw new ArgumentNullException(nameof(skillAssignmentService));
 
-    // Dictionary to hold the number of monsters for each threat level in each campaign level
-    private readonly Dictionary<int, Dictionary<ThreatLevel, int>> _campaignMonsters = Enumerable.Range(1, 20)
-        .ToDictionary(level => level, level => GenerateMonstersForLevel(level));
+    private readonly IMonsterSkillSelector _skillSelector =
+        skillSelector ?? throw new ArgumentNullException(nameof(skillSelector));
 
-    private static readonly Dictionary<string, int> NameCounts = [];
+    private readonly IRandomProvider _randomProvider =
+        randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
-    public List<Monster> GenerateMonsters(int level, bool campaign)
+    private readonly ILogger<MonsterFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+    private static readonly MonsterBehaviorType[] MonsterBehaviors =
+    [
+        .. Enum.GetValues<MonsterBehaviorType>()
+            .Where(behavior => behavior != MonsterBehaviorType.Boss)
+    ];
+    private static readonly ElementType[] ElementTypes = Enum.GetValues<ElementType>();
+
+    private const decimal ElementalPowerMultiplier = 0.15M;
+    private const int MinimumElementalPower = 1;
+
+
+    public List<Monster> GenerateMonsters(int level, bool campaign, int roomCount, MonsterScalingProfile profile)
     {
-        NameCounts.Clear();
-        var selectedMonsters = new List<Monster>();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        ArgumentNullException.ThrowIfNull(profile);
 
-        if (campaign)
+        switch (campaign)
         {
-            if (_campaignMonsters.TryGetValue(level, out var monstersForLevel))
-            {
-                foreach (var kv in monstersForLevel)
-                {
-                    var threatLevel = kv.Key;
-                    var monsterCount = kv.Value;
-                    for (int i = 0; i < monsterCount; i++)
-                    {
-                        // Select a random monster and create a fresh instance
-                        var availableMonsters = _monsterDao.GetMonstersByMaxLevelAndThreatLevel(level, (int)threatLevel);
-
-                        if (availableMonsters.Count == 0)
-                            throw new InvalidOperationException("No available monsters found for the given level and threat.");
-
-                        var randomMonsterBase = availableMonsters[_rng.Next(availableMonsters.Count)];
-                        var randomMonster = CreateMonster(randomMonsterBase, level);
-
-                        selectedMonsters.Add(randomMonster);
-                    }
-                }
-            }
+            case true when level > 20:
+                throw new ArgumentOutOfRangeException(nameof(level), "Campaign levels cannot exceed 20.");
+            case false:
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(roomCount);
+                break;
         }
-        else
-        {
-            var availableMonsters = _monsterDao.GetNonBossMonstersByMaxLevel(level);
 
-            if (availableMonsters.Count == 0)
-                throw new InvalidOperationException("No available monsters found for the given level.");
+        profile.Validate();
 
-            int targetMonsterCount = (int)Math.Round(level * 3.5);
-            int currentCount = 0;
+        _logger.LogDebug("Generating monsters for floor {FloorLevel}. Campaign: {Campaign}, Room count: {RoomCount}",
+            level, campaign, roomCount);
 
-            while (currentCount < targetMonsterCount)
-            {
-                // Select a random monster and create a fresh instance
-                var randomMonsterBase = availableMonsters[_rng.Next(availableMonsters.Count)];
-                var randomMonster = CreateMonster(randomMonsterBase, level);                
+        var nameCounts = new Dictionary<string, int>();
 
-                // Calculate weight based on monster threat level and relative level to player
-                var weight = CalculateMonsterWeight(randomMonster, level);
+        var selectedMonsters = campaign
+            ? GenerateCampaignMonsters(level, nameCounts, profile)
+            : GenerateRandomMonsters(level, nameCounts, roomCount, profile);
 
-                // Add the monster and increase the monster count by the calculated weight
-                selectedMonsters.Add(randomMonster);
-                currentCount += (int)Math.Round(weight);
-            }
-        }
-        
+        if (selectedMonsters.Count == 0)
+            throw new InvalidOperationException("No monsters selected for combat");
+
         SetMonsterSkills(level, selectedMonsters);
 
-        if (selectedMonsters.Count == 0) throw new InvalidOperationException("No monsters selected for combat");
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            var threatCounts = selectedMonsters.GroupBy(m => m.ThreatLevel).ToDictionary(g => g.Key, g => g.Count());
+
+            _logger.LogDebug(
+                "Generated {MonsterCount} monsters for floor {FloorLevel}. Low: {LowCount}, Medium: {MediumCount}, High: {HighCount}, Elite: {EliteCount}, Boss: {BossCount}",
+                selectedMonsters.Count, level,
+                threatCounts.GetValueOrDefault(ThreatLevel.Low),
+                threatCounts.GetValueOrDefault(ThreatLevel.Medium),
+                threatCounts.GetValueOrDefault(ThreatLevel.High),
+                threatCounts.GetValueOrDefault(ThreatLevel.Elite),
+                threatCounts.GetValueOrDefault(ThreatLevel.Boss));
+        }
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            foreach (var monster in selectedMonsters)
+            {
+                _logger.LogTrace(
+                    "Generated monster {MonsterName}. Level: {MonsterLevel}, Threat: {ThreatLevel}, Behavior: {BehaviorType}, Health: {MaxHealth}, Attack: {AttackPower}, Defense: {DefensePower}, Resistance: {Resistance}, Damage type: {DamageType}",
+                    monster.Name, monster.Level, monster.ThreatLevel, monster.BehaviorType, monster.MaxHealth, monster.AttackPower,
+                    monster.DefensePower, monster.Resistance, monster.DamageType);
+
+                _logger.LogTrace(
+                    "Monster {MonsterName} elemental properties. Attack element: {AttackElement}, Elemental power: {ElementalPower}, Vulnerability: {Vulnerability}, Resilience: {Resilience}",
+                    monster.Name, monster.AttackElement, monster.ElementalPower, monster.Vulnerability,
+                    monster.Resilience);
+            }
+        }
 
         return selectedMonsters;
     }
 
-    private Monster CreateMonster(Monster monsterBase, int level)
+    private List<Monster> GenerateCampaignMonsters(int level, Dictionary<string, int> nameCounts, MonsterScalingProfile profile)
     {
+        var monsters = new List<Monster>();
+
+        var monstersForLevel = GenerateMonstersForLevel(level);
+
+        _logger.LogDebug(
+            "Generating campaign monsters for floor {FloorLevel}. Requested monster count: {RequestedMonsterCount}",
+            level, monstersForLevel.Values.Sum());
+
+        foreach (var (threatLevel, monsterCount) in monstersForLevel)
+        {
+            List<Monster> availableMonsters;
+
+            using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateLookup))
+                availableMonsters = _monsterDao.GetMonstersByMaxLevelAndThreatLevel(level, threatLevel);
+
+            _logger.LogDebug(
+                "Campaign floor {FloorLevel}, threat {ThreatLevel}: Requested {RequestedMonsterCount} monsters from {AvailableTemplateCount} available templates.",
+                level, threatLevel, monsterCount, availableMonsters.Count);
+
+            if (availableMonsters.Count == 0)
+                throw new InvalidOperationException(
+                    $"No monsters available for campaign level {level} with threat level {threatLevel}.");
+
+            for (int i = 0; i < monsterCount; i++)
+            {
+                Monster randomMonsterBase;
+
+                using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateSelection))
+                    randomMonsterBase = availableMonsters[_randomProvider.Next(availableMonsters.Count)];
+
+                monsters.Add(CreateMonster(randomMonsterBase, level, nameCounts, profile));
+            }
+        }
+
+        return monsters;
+    }
+
+    private List<Monster> GenerateRandomMonsters(int level, Dictionary<string, int> nameCounts, int roomCount, MonsterScalingProfile profile)
+    {
+        List<Monster> allAvailableMonsters;
+
+        using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateLookup))
+            allAvailableMonsters = _monsterDao.GetNonBossMonstersByMaxLevel(level);
+
+        List<Monster> availableMonsters;
+
+        using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateSelection))
+        {
+            availableMonsters = allAvailableMonsters.Where(m => m.ThreatLevel == ThreatLevel.Low).ToList();
+
+            if (level > 2)
+                availableMonsters.AddRange(allAvailableMonsters.Where(m => m.ThreatLevel == ThreatLevel.Medium));
+            if (level > 4)
+                availableMonsters.AddRange(allAvailableMonsters.Where(m => m.ThreatLevel == ThreatLevel.High));
+            if (level > 6)
+                availableMonsters.AddRange(allAvailableMonsters.Where(m => m.ThreatLevel == ThreatLevel.Elite));
+        }
+
+        _logger.LogDebug("Retrieved {AvailableTemplateCount} non-boss monster templates for floor {FloorLevel}.",
+            availableMonsters.Count, level);
+
+        if (availableMonsters.Count == 0)
+            throw new InvalidOperationException($"No non-boss monsters available for level {level}.");
+
+        var targetWeight = level * (decimal)roomCount * 3.5M;
+        var maxMonsterCount = checked(roomCount * 2);
+        var maxEliteCount = level < 7 ? 0 : Math.Max(1, roomCount / 7);
+        _logger.LogDebug(
+            "Random monster generation budget for floor {FloorLevel}. Target weight: {TargetWeight}, Maximum monsters: {MaxMonsterCount}, Maximum elites: {MaxEliteCount}",
+            level, targetWeight, maxMonsterCount, maxEliteCount);
+
+        var monsters = new List<Monster>();
+        var currentWeight = 0.0M;
+        var eliteCount = 0;
+
+        while (currentWeight < targetWeight && monsters.Count < maxMonsterCount)
+        {
+            var remainingWeight = targetWeight - currentWeight;
+
+            // Once the Elite limit is reached, exclude Elite monsters.
+            var eligibleBases = availableMonsters
+                .Where(m => m is not EliteMonster || eliteCount < maxEliteCount)
+                .ToList();
+
+            if (eligibleBases.Count == 0)
+            {
+                _logger.LogDebug(
+                    "Random monster generation stopped for floor {FloorLevel}: No eligible monster templates remain.",
+                    level);
+
+                break;
+            }
+
+            // Create leveled candidates so their actual generated stats
+            // are used when calculating weight.
+            var candidates = eligibleBases.Select(monsterBase =>
+                {
+                    var candidateNameCounts = new Dictionary<string, int>(nameCounts);
+
+                    var monster = CreateMonster(monsterBase, level, candidateNameCounts, profile);
+
+                    return (Monster: monster, NameCounts: candidateNameCounts);
+                })
+                .Select(candidate => (
+                    candidate.Monster,
+                    candidate.NameCounts,
+                    Weight: CalculateMonsterWeight(candidate.Monster)))
+                .Where(candidate => candidate.Weight <= remainingWeight)
+                .ToList();
+
+            if (candidates.Count == 0)
+            {
+                _logger.LogDebug(
+                    "Random monster generation stopped for floor {FloorLevel}: No candidates fit the remaining weight budget of {RemainingWeight:F2}.",
+                    level, remainingWeight);
+
+                break;
+            }
+
+            var selected = candidates[_randomProvider.Next(candidates.Count)];
+
+            monsters.Add(selected.Monster);
+            currentWeight += selected.Weight;
+
+            if (selected.Monster is EliteMonster)
+                eliteCount++;
+
+            if (_logger.IsEnabled(LogLevel.Trace))
+            {
+                _logger.LogTrace("Selected monster {MonsterName} for floor {FloorLevel}. Weight: {MonsterWeight:F2}, Current weight: {CurrentWeight:F2}, Remaining weight: {RemainingWeight:F2}, Elite count: {EliteCount}",
+                    selected.Monster.Name, level, selected.Weight, currentWeight, targetWeight - currentWeight, eliteCount);
+            }
+            // Only retain the naming changes for the selected monster.
+            nameCounts.Clear();
+
+            foreach (var (name, count) in selected.NameCounts)
+                nameCounts[name] = count;
+        }
+
+        var utilization = targetWeight > 0M ? currentWeight / targetWeight * 100M : 0M;
+
+        _logger.LogDebug(
+            "Completed random monster selection for floor {FloorLevel}. Monsters: {MonsterCount}/{MaxMonsterCount}, Elites: {EliteCount}/{MaxEliteCount}, Weight: {CurrentWeight:F2}/{TargetWeight:F2}, Utilization: {WeightUtilization:F2}%",
+            level, monsters.Count, maxMonsterCount, eliteCount, maxEliteCount, currentWeight, targetWeight,
+            utilization);
+
+        return monsters;
+    }
+
+
+    private Monster CreateMonster(Monster monsterBase, int level, Dictionary<string, int> nameCounts, MonsterScalingProfile profile)
+    {
+        using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterRuntimeConstruction);
+
         var newMonster = monsterBase switch
         {
-            BossMonster => SetBaseProperties(new BossMonster(_skillSelector), monsterBase),
-
-            EliteMonster => SetBaseProperties(new EliteMonster(_skillSelector, (MonsterBehaviorType)_rng.Next(1, 6)), monsterBase),
-
-            _ => SetBaseProperties(new Monster
-            {
-                Strategy = Monster.GetStrategyFor((MonsterBehaviorType)_rng.Next(1, 6), _skillSelector)
-            }, monsterBase)
+            BossMonster => SetBaseProperties(new BossMonster(_randomProvider), monsterBase, nameCounts),
+            EliteMonster => SetBaseProperties(new EliteMonster(_randomProvider), monsterBase, nameCounts),
+            _ => SetBaseProperties(new Monster(_randomProvider), monsterBase, nameCounts)
         };
 
-        newMonster.SetLevel(level);
+        using (DiagnosticProfiler.Measure(ProfileArea.MonsterStatGeneration))
+            newMonster.SetLevel(level, profile);
+
+        var behavior = newMonster is BossMonster ? MonsterBehaviorType.Boss : GetRandomBehavior();
+
+        newMonster.SetStrategy(behavior, _skillSelector);
+
+        SetElementalProperties(newMonster);
 
         return newMonster;
     }
 
-    private static T SetBaseProperties<T>(T monster, Monster monsterBase) where T : Monster
+    private T SetBaseProperties<T>(T monster, Monster monsterBase, Dictionary<string, int> nameCounts) where T : Monster
     {
-        monster.Name = GetMonsterName(monsterBase.Name);
+        monster.Name = GetMonsterName(monsterBase.Name, nameCounts);
         monster.Level = monsterBase.Level;
         monster.ThreatLevel = monsterBase.ThreatLevel;
         monster.MonsterType = monsterBase.MonsterType;
+        monster.Mythos = monsterBase.Mythos;
+        monster.CreatureFamily = monsterBase.CreatureFamily;
         monster.Description = monsterBase.Description;
-        monster.Skills = [.. monsterBase.Skills.Select(skill => skill.Clone())];
-        monster.AttackPower = monsterBase.AttackPower;
-        monster.DefensePower = monsterBase.DefensePower;
-        monster.Resistance = monsterBase.Resistance;
-        monster.AggressionLevel = monsterBase.AggressionLevel;
-        monster.MaxHealth = monsterBase.MaxHealth;
+        monster.Skills = [];
+        monster.DamageType = monsterBase.DamageType;
+        monster.IsCore = monsterBase.IsCore;
 
         return monster;
     }
 
-    private static string GetMonsterName(string baseName)
+
+    private void SetElementalProperties(Monster monster)
+    {
+        using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterElementAssignment);
+
+        ArgumentNullException.ThrowIfNull(monster);
+
+        // Every monster receives an elemental affinity for ingredient drops.
+        var affinity = GetRandomElement();
+        monster.Affinity = affinity;
+
+        // Low-threat monsters do not deal elemental damage.
+        if (monster.ThreatLevel == ThreatLevel.Low)
+            return;
+
+        var elementalPower = Math.Max(MinimumElementalPower,
+            (int)Math.Round(monster.AttackPower * ElementalPowerMultiplier, MidpointRounding.AwayFromZero));
+
+        monster.AttackElement = affinity;
+        monster.ElementalPower = elementalPower;
+
+        // Medium-threat monsters do not have vulnerabilities.
+        if (monster.ThreatLevel == ThreatLevel.Medium)
+            return;
+
+        monster.Vulnerability = GetRandomElement(affinity);
+
+        // High-threat monsters do not have elemental resilience.
+        if (monster.ThreatLevel == ThreatLevel.High)
+            return;
+
+        monster.Resilience = GetRandomElement(monster.Vulnerability.Value);
+    }
+
+    private MonsterBehaviorType GetRandomBehavior()
+    {
+        return MonsterBehaviors[_randomProvider.Next(MonsterBehaviors.Length)];
+    }
+
+    private ElementType GetRandomElement()
+    {
+        return ElementTypes[_randomProvider.Next(ElementTypes.Length)];
+    }
+
+    private ElementType GetRandomElement(ElementType excludedElement)
+    {
+        var eligibleElements = ElementTypes.Where(element => element != excludedElement).ToArray();
+
+        if (eligibleElements.Length == 0)
+            throw new InvalidOperationException("No eligible elements remain.");
+
+        return eligibleElements[_randomProvider.Next(eligibleElements.Length)];
+    }
+
+    private string GetMonsterName(string baseName, Dictionary<string, int> nameCounts)
     {
         string[] modifiers =
         [
             "Fierce", "Arcane", "Twisted", "Burning", "Rotting",
-        "Grizzled", "Cackling", "Frostbitten", "Shadowed", "Lucky",
-        "Silent", "Enraged", "Giggling", "Eldritch", "Cracked",
-        "Slippery", "Vicious", "Bloody", "Ancient", "Frantic"
+            "Grizzled", "Cackling", "Frostbitten", "Shadowed", "Lucky",
+            "Silent", "Enraged", "Giggling", "Eldritch", "Cracked",
+            "Slippery", "Vicious", "Bloody", "Ancient", "Frantic"
         ];
 
         // Ensure we always start at 1
-        if (!NameCounts.TryGetValue(baseName, out int count))
-            count = 0;
+        int count = nameCounts.GetValueOrDefault(baseName, 0);
 
         count++; // increment before using
-        NameCounts[baseName] = count;
+        nameCounts[baseName] = count;
 
         var numeral = count <= 3999 ? ToRoman(count) : count.ToString();
-        var modifier = modifiers[_rng.Next(modifiers.Length)];
+        var modifier = modifiers[_randomProvider.Next(modifiers.Length)];
 
         return $"{baseName} {numeral} the {modifier}";
     }
@@ -156,20 +377,20 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skilldao, IMonster
 
         var romanNumerals = new[]
         {
-        (1000, "M"),
-        (900, "CM"),
-        (500, "D"),
-        (400, "CD"),
-        (100, "C"),
-        (90, "XC"),
-        (50, "L"),
-        (40, "XL"),
-        (10, "X"),
-        (9, "IX"),
-        (5, "V"),
-        (4, "IV"),
-        (1, "I")
-    };
+            (1000, "M"),
+            (900, "CM"),
+            (500, "D"),
+            (400, "CD"),
+            (100, "C"),
+            (90, "XC"),
+            (50, "L"),
+            (40, "XL"),
+            (10, "X"),
+            (9, "IX"),
+            (5, "V"),
+            (4, "IV"),
+            (1, "I")
+        };
 
         var result = new StringBuilder();
 
@@ -184,127 +405,108 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skilldao, IMonster
 
         return result.ToString();
     }
-    private void SetMonsterSkills(int level, List<Monster> monsters)
+
+    internal static int GetCampaignMonsterCount(int level)
     {
-        var allSkills = _skillDao.GetUnassignedSkillsByMaxLevel(level);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
-        if (allSkills.Count == 0)
-            return;
+        if (level > 20)
+            throw new ArgumentOutOfRangeException(nameof(level), "Campaign levels cannot exceed 20.");
 
-        foreach (var monster in monsters)
-        {
-            var selectedSkills = new List<Skill>();
-
-            var currentAttackSkillCount = monster.Skills.Count(s => s is MartialSkill || s is MagicSkill);
-            var currentSupportSkillCount = monster.Skills.Count(s => s is SupportSkill);
-            var currentUltimateSkillCount = monster.Skills.Count(s => s is UltimateSkill);
-            var currentBossSkillCount = monster.Skills.Count(s => s is BossSkill);
-
-            int attackSkillCount = monster.Level + (monster.Level / 2);
-            int supportSkillCount = monster.Level / 2;
-            int attackSkillDeficit = attackSkillCount - currentAttackSkillCount;
-            int supportSkillDeficit = supportSkillCount - currentSupportSkillCount;
-
-            // Filter skills not already assigned to this monster
-            var martialSkills = allSkills.Where(s => s is MartialSkill && s.RequiredLevel <= monster.Level && !monster.Skills.Any(ms => ms.Name == s.Name)).ToList();
-            var magicSkills = allSkills.Where(s => s is MagicSkill && s.RequiredLevel <= monster.Level && !monster.Skills.Any(ms => ms.Name == s.Name)).ToList();
-            var supportSkills = allSkills.OfType<SupportSkill>().Where(s => s.RequiredLevel <= monster.Level && !monster.Skills.Any(ms => ms.Name == s.Name)).ToList();
-            var ultimateSkills = allSkills.OfType<UltimateSkill>().Where(s => s.RequiredLevel <= monster.Level && !monster.Skills.Any(ms => ms.Name == s.Name)).ToList();
-            var bossSkills = allSkills.OfType<BossSkill>().Where(s => s.RequiredLevel <= monster.Level && !monster.Skills.Any(ms => ms.Name == s.Name)).ToList();
-
-            if (monster is BossMonster)
-            {
-                int bossSkillDeficit = 3 - currentBossSkillCount;
-
-                for (int i = 0; i < bossSkillDeficit && bossSkills.Count > 0; i++)
-                {
-                    var selected = bossSkills[_rng.Next(bossSkills.Count)];
-                    var clone = selected.Clone();
-                    clone.InitializeSkill(monster.Level);
-                    selectedSkills.Add(clone);
-                    bossSkills.Remove(selected);
-                }
-            }
-
-            if (monster is EliteMonster && currentUltimateSkillCount <= 1 && ultimateSkills.Count > 0)
-            {
-                var selected = ultimateSkills[_rng.Next(ultimateSkills.Count)];
-                var clone = selected.Clone();
-                clone.InitializeSkill(monster.Level);
-                selectedSkills.Add(clone);
-            }
-
-            if (attackSkillDeficit > 0)
-            {
-                var usableAttackSkills = monster.DamageType switch
-                {
-                    DamageType.Martial => martialSkills,
-                    DamageType.Magical => magicSkills,
-                    DamageType.Hybrid => [.. martialSkills, .. magicSkills],
-                    _ => []
-                };
-
-                for (int i = 0; i < attackSkillDeficit && usableAttackSkills.Count > 0; i++)
-                {
-                    var selected = usableAttackSkills[_rng.Next(usableAttackSkills.Count)];
-                    var clone = selected.Clone();
-                    clone.InitializeSkill(monster.Level);
-                    selectedSkills.Add(clone);
-                    usableAttackSkills.Remove(selected);
-                }
-            }
-
-            if (supportSkillDeficit > 0)
-            {
-                for (int i = 0; i < supportSkillDeficit && supportSkills.Count > 0; i++)
-                {
-                    var selected = supportSkills[_rng.Next(supportSkills.Count)];
-                    var clone = selected.Clone();
-                    clone.InitializeSkill(monster.Level);
-                    selectedSkills.Add(clone);
-                    supportSkills.Remove(selected);
-                }
-            }
-
-            monster.Skills.AddRange(selectedSkills);
-        }
+        return GenerateMonstersForLevel(level).Values.Sum();
     }
 
     private static Dictionary<ThreatLevel, int> GenerateMonstersForLevel(int level)
     {
-        var result = new Dictionary<ThreatLevel, int>();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
 
-        // Base values with level-based scaling logic
-        if (level < 10)
-        {
-            result[ThreatLevel.Low] = Math.Min(10, 2 + (level / 2));
-            result[ThreatLevel.Medium] = level >= 2 ? 1 + (level / 4) : 0;
-            result[ThreatLevel.High] = level >= 3 ? 1 + (level - 3) / 4 : 0;
-            result[ThreatLevel.Elite] = level >= 6 ? (level - 5) / 5 : 0;
-        }
-        else if (level == 10)
-        {
-            result[ThreatLevel.Boss] = 1;
-        }
-        else
-        {
-            result[ThreatLevel.Low] = 10 - Math.Min(5, (level - 10) / 2);  // taper off
-            result[ThreatLevel.Medium] = 2 + (level - 10) / 3;
-            result[ThreatLevel.High] = 1 + (level - 10) / 3;
-            result[ThreatLevel.Elite] = 1 + (level - 10) / 4;
-            result[ThreatLevel.Boss] = (level % 5 == 0) ? 1 : 0;  // Boss every 5 levels
-        }
+        if (level > 20)
+            throw new ArgumentOutOfRangeException(nameof(level), "Campaign levels cannot exceed 20.");
 
-        // Remove zero entries for cleanliness
-        return result.Where(kv => kv.Value > 0)
-                     .ToDictionary(kv => kv.Key, kv => kv.Value);
+        // The first boss occupies its own dedicated floor.
+        if (level == 10)
+            return new Dictionary<ThreatLevel, int> { [ThreatLevel.Boss] = 1 };
+
+        var result = new Dictionary<ThreatLevel, int>
+        {
+            [ThreatLevel.Low] = 2 + Math.Min(level, 26 - level) / 2,
+            [ThreatLevel.Medium] = level >= 2 ? 1 + level / 4 : 0,
+            [ThreatLevel.High] = level >= 3 ? 1 + (level - 3) / 5 : 0,
+            [ThreatLevel.Elite] = level >= 11 ? 1 + (level - 11) / 4 : 0,
+            [ThreatLevel.Boss] = level >= 10 && level % 5 == 0 ? 1 : 0
+        };
+
+        return result.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value);
     }
-    private static double CalculateMonsterWeight(Monster monster, int level)
+
+    private static decimal CalculateMonsterWeight(Monster monster)
     {
-        double threatWeight = _monsterThreatWeights[monster.ThreatLevel];
-        double levelRatio = Math.Clamp(level / (double)monster.Level, 0.5, 2.0);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monster.Level);
 
-        return threatWeight * levelRatio;
+        var threatMultiplier = monster.ThreatLevel switch
+        {
+            ThreatLevel.Low => 1.00M,
+            ThreatLevel.Medium => 1.50M,
+            ThreatLevel.High => 2.00M,
+            ThreatLevel.Elite => 2.65M,
+            _ => throw new ArgumentOutOfRangeException(nameof(monster), $"Invalid {monster.ThreatLevel}")
+        };
+
+        var baseWeight = 1.50M + monster.Level * 1.40M;
+
+        return baseWeight * threatMultiplier;
     }
-}
 
+
+    private void SetMonsterSkills(int level, List<Monster> selectedMonsters)
+    {
+        List<Skill> skills;
+
+        using (DiagnosticProfiler.Measure(ProfileArea.MonsterSkillTemplateLookup))
+            skills = _skillDao.GetUnassignedSkillsByMaxLevel(level);
+
+        foreach (var monster in selectedMonsters)
+        {
+            using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterSkillAssignment);
+
+            _skillAssignmentService.AssignSkills(monster, skills);
+        }
+    }
+
+
+    public Monster GenerateMonsterByThreat(int level, ThreatLevel threat, MonsterScalingProfile profile)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        ArgumentNullException.ThrowIfNull(profile);
+
+        if (!Enum.IsDefined(threat))
+            throw new ArgumentOutOfRangeException(nameof(threat));
+
+        profile.Validate();
+
+        List<Monster> templates;
+
+        using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateLookup))
+            templates = _monsterDao.GetMonstersByMaxLevelAndThreatLevel(level, threat);
+
+        Monster selectedTemplate;
+
+        using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateSelection))
+        {
+            templates = [.. templates.OrderBy(m => m.Id)];
+
+            if (templates.Count == 0)
+                throw new InvalidOperationException($"No eligible {threat} monster at level {level}.");
+
+            selectedTemplate = templates[_randomProvider.Next(templates.Count)];
+        }
+
+        var monster = CreateMonster(selectedTemplate, level, new Dictionary<string, int>(), profile);
+
+        SetMonsterSkills(level, [monster]);
+
+        return monster;
+    }
+
+}

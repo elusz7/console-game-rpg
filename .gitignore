@@ -361,3 +361,17 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# JetBrains Rider
+.idea/
+**/.idea/
+
+# Local AI tooling configuration
+.ai/
+.junie/
+
+# Local environment configuration
+**/appsettings.Development.json
+
+# Temporary implementation directory
+elemental-damage-implementation-TOBEDELETED/

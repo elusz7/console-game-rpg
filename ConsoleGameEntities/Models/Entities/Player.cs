@@ -1,355 +1,133 @@
-﻿using System.Text;
-using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Interfaces.Attributes;
+﻿using System.ComponentModel.DataAnnotations.Schema;
+using ConsoleGameEntities.Exceptions.Inventory;
+using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.Skills;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
-using System.ComponentModel.DataAnnotations.Schema;
-using ConsoleGameEntities.Models.Items;
-using System.Numerics;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
+using ConsoleGameEntities.Models.Combat;
+using ConsoleGameEntities.Models.Combat.ActiveEffects;
+using ConsoleGameEntities.Models.Combat.Messages;
+using ConsoleGameEntities.Models.Entities.Behaviors;
+using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Runes;
+using ConsoleGameEntities.Models.Runes.Recipes;
+using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Entities;
 
-public class Player : IPlayer
+public class Player(IRandomProvider randomProvider) : IPlayer, IDamageResolverConfigurable
 {
-    [NotMapped]
-    public Dictionary<long, string> ActionItems { get; } = new();
-    [NotMapped]
+    private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+    private readonly PlayerCombatBehavior _combat = new(randomProvider);
+    private readonly ActionLogger _actionLogger = new();
 
-    private static readonly Random _rng = Random.Shared;
-    public int Level { get; set; }
+    public Player() : this(new RandomProvider())
+    {
+    }
+
+    #region Persisted Properties
+
     public int Id { get; set; }
+    public int Level { get; set; }
     public string Name { get; set; }
-    [NotMapped]
-    public int CurrentHealth { get; set; }
-    private double DodgeChance { get; set; } = 0.01;
     public int MaxHealth { get; set; }
+
     public int ArchetypeId { get; set; }
-    public virtual Archetype Archetype { get; set; }
-    public virtual Inventory Inventory { get; set; }
+    public virtual Archetype Archetype { get; set; } = null!;
+
+    public virtual Inventory Inventory { get; set; } = null!;
+
     public int? RoomId { get; set; }
     public virtual Room? CurrentRoom { get; set; }
-    [NotMapped]
-    public List<IEquippable> Equipment { get; set; } = new();
-    [NotMapped]
-    private readonly Dictionary<StatType, int> ActiveEffects = new()
-    {
-        { StatType.Defense, 0 },
-        { StatType.Resistance, 0 },
-        { StatType.Speed, 0 },
-        { StatType.Attack, 0 },
-        { StatType.Magic, 0 },
-    };
-    public void Attack(ITargetable target)
-    {
-        var weapon = EquippedWeapon() ?? throw new EquipmentException("You need to equip a weapon before attacking.");
 
-        var damage = Archetype.ArchetypeType == ArchetypeType.Martial ?
-            GetStat(StatType.Attack) :
-            GetStat(StatType.Magic);
-        
-        AddActionItem($"You attack with {weapon.Name} for {damage} damage!");
-        target.TakeDamage(damage, DamageType.Martial);
-        
-        CheckWeaponDurability();
-    }
-    public virtual void TakeDamage(int damage, DamageType? damageType)
-    {
-        var chance = Math.Min(33, DodgeChance + (GetStat(StatType.Speed) * 0.01)); //cap of 33% dodge chance
-        bool dodged = _rng.Next(0, 100) < chance;
+    #endregion
 
-        if (dodged)
+    #region Runtime Properties
+
+    [NotMapped] public int CurrentHealth { get; set; }
+    [NotMapped] public decimal DodgeChance { get; set; } = 0.01M;
+
+    [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
+    [NotMapped] public IReadOnlyDictionary<long, string> ActionItems => _actionLogger.ActionItems;
+    [NotMapped] public List<IEquippable> Equipment { get; set; } = [];
+
+    public event Action<Player, ITargetable, AttackResolutionResult, int>? BasicAttackResolved;
+
+    #endregion
+
+    #region Statistics
+
+    public decimal GetBaseStat(StatType stat) => PlayerStatCalculator.GetBaseStat(this, stat);
+
+    public decimal GetStat(StatType stat) => PlayerStatCalculator.GetStat(this, stat);
+
+    public decimal GetEffectiveDodgeChance() => PlayerStatCalculator.GetEffectiveDodgeChance(this);
+
+    public PlayerDamageModifiers GetDamageModifiers(ElementType? element) => PlayerStatCalculator.GetDamageModifiers(this, element);
+
+    #endregion
+
+    #region Combat
+
+    public void ConfigureDamageResolver(ILogger<DamageResolver> logger) => _combat.ConfigureDamageResolver(logger);
+
+    public AttackResolutionResult Attack(ITargetable target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        var targetHealthBefore = target switch
         {
-            AddActionItem($"You dodged the attack and took no damage!");
-            return;
-        }
-
-        int damageTaken = damageType switch
-        {
-            DamageType.Martial => Math.Max(1, damage - GetStat(StatType.Defense)),
-            DamageType.Magical => Math.Max(1, damage - GetStat(StatType.Resistance)),
-            DamageType.Hybrid => Math.Max(1, damage - (Math.Max(GetStat(StatType.Defense), GetStat(StatType.Resistance)) / 2)),
-            _ => damage
+            Player playerTarget => playerTarget.CurrentHealth,
+            Monsters.Monster monsterTarget => monsterTarget.CurrentHealth,
+            _ => 0
         };
 
-        
-        CurrentHealth -= damageTaken;
-        AddActionItem($"You've taken {damageTaken} damage! [{CurrentHealth} / {MaxHealth}]");
+        var result = _combat.Attack(this, target);
 
-        if (CurrentHealth <= 0)
-            throw new PlayerDeathException();
+        BasicAttackResolved?.Invoke(this, target, result, targetHealthBefore);
 
-        CheckArmorDurability(damageType);
+        return result;
     }
-    public virtual void Heal(int regainedHealth)
-    {
-        int healedAmount;
-        if (CurrentHealth + regainedHealth > MaxHealth)
-        {
-            healedAmount = MaxHealth - CurrentHealth;
-            CurrentHealth = MaxHealth;
-        }
-        else
-        {
-            healedAmount = regainedHealth;
-            CurrentHealth += regainedHealth;
-        }
-        AddActionItem($"You healed for {healedAmount} health! [{CurrentHealth} / {MaxHealth}]");
-    }
-    public void LevelUp()
-    {
-        Level++;
 
-        var boost = Archetype.LevelUp(Level);
-        MaxHealth += boost;
-        CurrentHealth = MaxHealth;
+    public virtual AttackResolutionResult TakeDamage(AttackDamage attack) => _combat.TakeDamage(this, attack);
 
-        Inventory.Gold += (Level * _rng.Next(8,13));
-        Inventory.Capacity += Math.Round(boost * 0.8M, 2);
-        DodgeChance += 0.003;
+    public DoTEffectResult ApplyElementalDamage(decimal damage, ElementType element) => PlayerCombatBehavior.ApplyElementalDamage(this, damage, element);
 
-        foreach (var kvp in ActiveEffects)
-        {
-            var key = kvp.Key;
-            ActiveEffects[key] = 0;
-        }
-    }
-    public int GetStat(StatType stat)
-    {
-        return stat switch
-        {
-            StatType.Defense => Math.Max(0, EquippedDefense() + Archetype.DefenseBonus + ActiveEffects[StatType.Defense]),
-            StatType.Speed => Math.Max(0, Archetype.Speed + ActiveEffects[StatType.Speed]),
-            StatType.Attack => Math.Max(0, EquippedAttack() + Archetype.AttackBonus + ActiveEffects[StatType.Attack]),
-            StatType.Resistance => Math.Max(0, EquippedResistance() + Archetype.ResistanceBonus + ActiveEffects[StatType.Resistance]),
-            StatType.Health => CurrentHealth,
-            StatType.Magic => Math.Max(0, EquippedAttack() + Archetype.MagicBonus + ActiveEffects[StatType.Magic]),
-            _ => throw new StatTypeException("Monster Get Stat")
-        };
-    }
-    public void Equip(Item item)
-    {
-        if (item.Inventory?.Player != this)
-            throw new ItemNotFoundException("This item is not in your inventory.");
+    public virtual void Heal(decimal regainedHealth) => PlayerCombatBehavior.Heal(this, regainedHealth);
 
-        if (item.RequiredLevel > Level)
-            throw new EquipmentException("Your level is too low to equip this item");
+    #endregion
 
-        if (item.Durability < 1)
-            throw new EquipmentException("This item is broken and cannot be equipped");
+    #region Equipment
 
-        if (item is Weapon newWeapon)
-        {
-            if ((newWeapon.DamageType == DamageType.Martial && Archetype.ArchetypeType == ArchetypeType.Magical)
-                || (newWeapon.DamageType == DamageType.Magical && Archetype.ArchetypeType == ArchetypeType.Martial))
-                throw new EquipmentException($"You cannot equip weapons that deal {newWeapon.DamageType} damage");
+    public void Equip(Item item) => PlayerEquipmentManager.Equip(this, item);
 
-            //can only have 1 weapon equipped
-            var weapon = Equipment.OfType<Weapon>().FirstOrDefault();
+    public void Unequip(Item item) => PlayerEquipmentManager.Unequip(this, item);
 
-            if (weapon != null)
-            {
-                weapon.Unequip();
-                Equipment.Remove(weapon);
-                AddActionItem($"You unequipped {weapon.Name}.");
-            }
+    public void RebuildEquipment() => PlayerEquipmentManager.RebuildEquipment(this);
 
-            newWeapon.Equip();
-            Equipment.Add(newWeapon);
-            AddActionItem($"You equipped {newWeapon.Name}.");
-        }
-        else if (item is Armor newArmor)
-        {
-            var armorPiece = Equipment.OfType<Armor>().Where(a => a.ArmorType == newArmor.ArmorType).FirstOrDefault();
+    public void EquipRune(IEquippable item, InventoryRune rune) => PlayerEquipmentManager.EquipRune(this, item, rune);
 
-            if (armorPiece != null)
-            {
-                armorPiece.Unequip();
-                Equipment.Remove(armorPiece);
-                AddActionItem($"You unequipped {armorPiece.Name}.");
-            }
+    #endregion
 
-            newArmor.Equip();
-            Equipment.Add(newArmor);
-            AddActionItem($"You equipped {newArmor.Name}.");
-        }
-        else
-        {
-            throw new EquipmentException($"Cannot equip {item.Name}");
-        }
+    #region Initialization and Progression
 
-        if (item is ICursable c && c.IsCursed())
-            EnactCursedEffect(c);
-    }
-    private void EnactCursedEffect(ICursable cursedItem)
-    {
-        var cursedDeduction = Math.Max(1, (int)Math.Floor(MaxHealth * 0.1));
-
-        CurrentHealth -= cursedDeduction;
-        MaxHealth -= cursedDeduction;
-
-        AddActionItem($"You have been cursed! Your max health has been lowered by {cursedDeduction}!");
-
-        cursedItem.TargetCursed();
-    }
-    public void ModifyStat(StatType stat, int amount)
-    {
-        if (stat == StatType.Health)
-            Heal(amount);
-        else if (ActiveEffects.ContainsKey(stat))
-        {
-            ActiveEffects[stat] += amount;
-            AddActionItem($"Your {stat} has been modified by {amount}.");
-        }
-        else
-            throw new StatTypeException("Invalid stat to modify");
-    }
-    private int EquippedDefense()
-    {
-        var equippedArmor = EquippedArmor();
-
-        if (equippedArmor.Count == 0)
-            return 0;
-
-        var totalDefense = equippedArmor.Sum(a => a.DefensePower);
-        var averageDefense = totalDefense / equippedArmor.Count;
-
-        return averageDefense;
-    }
-    private int EquippedResistance()
-    {
-        var equippedArmor = EquippedArmor();
-
-        if (equippedArmor.Count == 0)
-            return 0;
-
-        var totalResistance = equippedArmor.Sum(a => a.Resistance);
-        var averageResistance = totalResistance / equippedArmor.Count;
-
-        return averageResistance;
-    }
-    private List<Armor> EquippedArmor()
-    {
-        return Equipment.OfType<Armor>().ToList() ?? new List<Armor>();
-    }
-    private int EquippedAttack()
-    {
-        return EquippedWeapon()?.AttackPower ?? 0;
-    }
-    private Weapon? EquippedWeapon()
-    {
-        return Equipment.OfType<Weapon>().FirstOrDefault();
-    }
-    public void Loot(IMonster monster)
-    {
-        
-        if (monster.CurrentHealth >= 1)
-        {
-            throw new TreasureException($"You think it might be better to defeat {monster.Name} before trying to take its treasure.");
-        }
-
-        Item loot = monster.Loot() ?? throw new TreasureException($"{monster.Name} has no treasure to loot.");
-        
-        try
-        {
-            Inventory.AddItem(loot);
-            
-        }
-        catch (Exception ex)
-        {
-            monster.SetLoot(loot); //return loot to monster
-            throw new TreasureException(ex.Message);
-        }
-
-        AddActionItem($"You found {loot.Name} on {monster.Name}!");
-    }
-    public void Unequip(Item item)
-    {
-        if (item is IEquippable equippableItem && Equipment.Contains(equippableItem))
-        {
-            Equipment.Remove(equippableItem);
-            equippableItem.Unequip();
-            AddActionItem($"You unequipped {item.Name}.");
-        }
-    }
-    private void CheckArmorDurability(DamageType? damageType)
-    {
-        //randomly select an armor piece to use durability
-        var damagedArmor = damageType == DamageType.Martial ? 
-            Equipment.OfType<Armor>().Where(a => a.DefensePower > 0).OrderBy(_ => _rng.Next()).FirstOrDefault()
-            : Equipment.OfType<Armor>().Where(a => a.Resistance > 0).OrderBy(_ => _rng.Next()).FirstOrDefault();
-
-        if (damagedArmor != null)
-        {
-            try
-            {
-                damagedArmor.Use();
-            }
-            catch (ItemDurabilityException)
-            {
-                Equipment.Remove(damagedArmor);
-                damagedArmor.Unequip();
-                AddActionItem($"Your {damagedArmor.Name} broke and can't be used anymore.");
-            }
-        }
-    }
-    private void CheckWeaponDurability()
-    {
-        var weapon = Equipment.OfType<Weapon>().FirstOrDefault();
-        if (weapon != null)
-        {
-            try
-            {
-                weapon.Use();
-            }
-            catch (ItemDurabilityException)
-            {
-                Equipment.Remove(weapon);
-                weapon.Unequip();
-                AddActionItem($"Your {weapon.Name} broke and can't be used anymore.");
-            }
-        }
-    }
-    public void ClearActionItems()
-    {
-        ActionItems.Clear();
-    }
-    public virtual void AddActionItem(string action)
-    {
-        long key = DateTime.Now.Ticks;
-        while (ActionItems.ContainsKey(key)) key++;
-
-        ActionItems.Add(key, action);
-    }
-    public void AddActionItem(Skill skill)
-    {
-        long key = DateTime.Now.Ticks;
-        while (ActionItems.ContainsKey(key)) key++;
-
-        ActionItems.Add(key, $"You use {skill.Name}!");
-    }
-    public virtual void Sell(Item item)
-    {
-        if (item is IEquippable e && e.IsEquipped())
-            throw new InvalidOperationException("Cannot sell an equipped item.");
-
-        Inventory.Sell(item);
-    }
-    public virtual void Buy(Item item)
-    {
-        Inventory.Buy(item);
-    }
-    public virtual void Initialize()
+    public void Initialize()
     {
         Level = 1;
-        MaxHealth = (int)Math.Round(Archetype.HealthBase * 1.5);
+        DodgeChance = 0.01M;
+        MaxHealth = HealthProgressionCalculator.CalculateInitialHealth(Archetype.HealthBase);
 
         Inventory = new Inventory
         {
-            Gold = _rng.Next(15, 24),
-            Capacity = (decimal)Math.Round((_rng.NextDouble() * 10 + 15), 2),
-            Items = new List<Item>(),
+            Gold = _random.Next(15, 24),
+            Capacity = (decimal)Math.Round((_random.NextDouble() * 10 + 15), 2),
+            Items = [],
+            Runes = [],
+            Ingredients = [],
             Player = this
         };
 
@@ -359,10 +137,213 @@ public class Player : IPlayer
         }
 
         CurrentHealth = MaxHealth;
-        Archetype.CurrentResource = Archetype.MaxResource;
+        Archetype.InitializeResource();
     }
-    public virtual void RecoverResource(int recoveryPower)
+
+    public void LevelUp()
     {
-        Archetype.RecoverResource(recoveryPower);
+        var newLevel = checked(Level + 1);
+        var goldReward = _random.Next(8, 13);
+
+        var newGold = checked(Inventory.Gold + newLevel * (decimal)goldReward);
+
+        // Maximum possible health increase.
+        var maxPossibleBoost = Archetype.HealthBase;
+
+        // Validate health and capacity before leveling the archetype.
+        _ = checked(MaxHealth + maxPossibleBoost);
+
+        var maxCapacityIncrease = Math.Round(maxPossibleBoost * 0.8M, 2);
+
+        _ = checked(Inventory.Capacity + maxCapacityIncrease);
+
+        // Calculate archetype progression and randomized health growth.
+        var boost = Archetype.LevelUpWithHealthIncrease(newLevel);
+
+        // Apply the level-up.
+        Level = newLevel;
+
+        MaxHealth = checked(MaxHealth + boost);
+        CurrentHealth = MaxHealth;
+
+        Inventory.Gold = newGold;
+        Inventory.Capacity = checked(Inventory.Capacity + Math.Round(boost * 0.8M, 2));
+
+        ActiveEffectManager.ClearAll();
     }
+
+    #endregion
+
+    #region Resource Management
+
+    public void UseResource(int cost) => Archetype.UseResource(cost);
+
+    public void RefundResource(int cost) => Archetype.RefundResource(cost);
+
+    public virtual void RecoverResource(int recoveryPower) => Archetype.RecoverResource(recoveryPower);
+
+    public void RecoverAllResourcePower() => Archetype.InitializeResource();
+
+    #endregion
+
+    #region Inventory Management
+
+    public void Loot(IMonster monster)
+    {
+        ArgumentNullException.ThrowIfNull(monster);
+
+        if (monster.CurrentHealth >= 1)
+        {
+            throw new TreasureException(
+                $"You think it might be better to defeat {monster.Name} before trying to take its treasure.");
+        }
+
+        var loot = monster.Loot() ?? throw new TreasureException($"{monster.Name} has no treasure to loot.");
+
+        try
+        {
+            Inventory.AddItem(loot);
+        }
+        catch (Exception ex) when (ex is ItemException or InventoryException or OverflowException)
+        {
+            monster.SetLoot(loot);
+            throw new TreasureException(ex.Message, ex);
+        }
+
+        AddActionItem(InventoryActionMessages.PlayerLootsItem(loot.Name, monster.Name));
+    }
+
+    public void Sell(Item item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (item is IEquippable e && e.IsEquipped())
+            throw new InvalidOperationException("Cannot sell an equipped item.");
+
+        Inventory.Sell(item);
+    }
+
+    public void Buy(Item item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        Inventory.Buy(item);
+    }
+
+    #endregion
+
+    #region Gold Management
+
+    public decimal AvailableGold() => Inventory.Gold;
+
+    public void ConsumeGold(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+
+        var price = GoldCalculator.Round(value);
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price);
+
+        if (price > Inventory.Gold)
+            throw new InventoryException("You don't have enough gold!");
+
+        var newAmount = checked(Inventory.Gold - price);
+
+        Inventory.Gold = newAmount;
+    }
+
+    public void RefundGold(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+
+        var refund = GoldCalculator.Round(value);
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(refund);
+
+        var newAmount = checked(Inventory.Gold + refund);
+
+        Inventory.Gold = newAmount;
+    }
+
+    #endregion
+
+    #region Rune and Ingredient Management
+
+    public InventoryRune? GetRune(int runeId, int tier)
+    {
+        return Inventory.Runes.SingleOrDefault(r => r.RuneId == runeId && r.Tier == tier);
+    }
+
+    public InventoryIngredient? GetEssence(int essenceId)
+    {
+        return Inventory.Ingredients.SingleOrDefault(ii => ii.IngredientId == essenceId);
+    }
+
+    public void RemoveRune(int runeId, int tier, int quantity) => Inventory.RemoveRune(runeId, tier, quantity);
+
+    public void RemoveIngredient(InventoryIngredient ingredient, int quantity) => Inventory.RemoveIngredient(ingredient, quantity);
+
+    public void AddIngredient(Ingredient ingredient, int quantity) => Inventory.AddIngredient(ingredient, quantity);
+
+    public void AddRune(Rune rune, int tier) => Inventory.AddRune(rune, tier);
+
+    #endregion
+
+    #region Crafting Queries
+
+    public List<Recipe> GetCraftableRecipes(List<Recipe> allRecipes)
+    {
+        return
+        [
+            .. allRecipes
+                .Where(r => r.Ingredients.Any())
+                .Where(r => r.Ingredients.All(ri =>
+                    Inventory.Ingredients.Any(ii =>
+                        ii.IngredientId == ri.IngredientId &&
+                        ii.Quantity >= ri.Quantity)))
+        ];
+    }
+
+    public List<InventoryRune> GetDestroyableRunes()
+    {
+        return [.. Inventory.Runes.Where(ir => ir.GetNumberOfUnequippedCopies() >= 1)];
+    }
+
+    public List<InventoryRune> GetFuseableRunes()
+    {
+        return
+        [
+            .. Inventory.Runes.Where(ir =>
+                ir.GetNumberOfUnequippedCopies() >= 3 &&
+                (ir.Rune.Rarity != RarityLevel.Mythic || ir.Tier != 3))
+        ];
+    }
+
+    public List<InventoryIngredient> GetTransmutableEssence()
+    {
+        return
+        [
+            .. Inventory.Ingredients.Where(ii =>
+                ii.Ingredient.ComponentType == ComponentType.Essence &&
+                ii is { Quantity: >= 5, Ingredient.EssenceRarity: not null } &&
+                ii.Ingredient.EssenceRarity != RarityLevel.Mythic)
+        ];
+    }
+
+    #endregion
+
+    #region Action Logging
+
+    public void ClearActionItems() => _actionLogger.Clear();
+
+    public virtual void AddActionItem(string action) => _actionLogger.Log(action);
+
+    public void AddActionItem(Skill skill)
+    {
+        ArgumentNullException.ThrowIfNull(skill);
+
+        _actionLogger.Log(CombatActionMessages.PlayerUsesSkill(skill.Name));
+    }
+
+    #endregion
 }

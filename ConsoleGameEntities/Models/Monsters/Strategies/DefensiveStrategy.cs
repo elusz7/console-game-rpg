@@ -1,58 +1,28 @@
-﻿using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class DefensiveStrategy : DefaultStrategy
+public class DefensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector;
+    protected override decimal BasicAttackMultiplier => 0.8M;
 
-    public DefensiveStrategy(IMonsterSkillSelector skillSelector)
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
     {
-        _skillSelector = skillSelector;
-    }
+        ArgumentNullException.ThrowIfNull(context);
 
-    /*
-     * 1. Try To Heal
-     * 2. If not heal, try to use an damage skill or debuff skill
-     * 3. slightly weaker basic attack as last resort or followup
-     */
-    public override void ExecuteAttack(IMonster monster, IPlayer target)
-    {
+        var monster = context.Caster;
+        var target = context.Target;
 
-        // 1. Prioritize healing if below max HP
-        if (monster.CurrentHealth < monster.MaxHealth)
-        {
-            var healthLost = monster.MaxHealth - monster.CurrentHealth;
-            var healingSkill = _skillSelector.GetHealingSkill(monster, healthLost);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
 
-            if (healingSkill != null)
-            {
-                healingSkill.Activate(monster);
-                MakeAttack(monster, target);
-                return;
-            }
-        }
-
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
-        if (damageSkill != null)
-        {
-            damageSkill.Activate(monster, target);
-            return;
-        }
-
-        // 3. If no damage skill, try debuffing the player
-        _skillSelector.GetDebuffSkill(monster)?.Activate(monster, target);
-
-        MakeAttack(monster, target);
-    }
-
-    private static void MakeAttack(IMonster monster, IPlayer target)
-    {
-        var decreasedDamage = (int)Math.Round(monster.GetStat(StatType.Attack) * .8);
-        monster.AddActionItem($"{monster.Name} attacks for {decreasedDamage} damage!");
-        target.TakeDamage(decreasedDamage, monster.DamageType);
+        return TryHeal(monster, target, 0.35M)
+               ?? TryDefensiveBuff(monster, target)
+               ?? TryOffensiveStatReduction(monster, target)
+               ?? TryHeal(monster, target, 0.80M)
+               ?? TryAllyHeal(context, 0.60M)
+               ?? TryDefensiveAllyBuff(context)
+               ?? FinishAttack(monster, target);
     }
 }
-

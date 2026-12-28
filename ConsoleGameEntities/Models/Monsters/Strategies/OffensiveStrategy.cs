@@ -1,57 +1,30 @@
-﻿using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Monsters.Strategies;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class OffensiveStrategy : DefaultStrategy
+public class OffensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector;
+    protected override decimal BasicAttackMultiplier => 1.2M;
 
-    public OffensiveStrategy(IMonsterSkillSelector skillSelector)
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
     {
-        _skillSelector = skillSelector;
-    }
+        ArgumentNullException.ThrowIfNull(context);
 
-    /*
-     *  Use damage skill if can
-     *  use buff or healing skill if can
-     *  basic attack with a slightly higher power
-    */
-    public override void ExecuteAttack(IMonster monster, IPlayer target)
-    {
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
-        if (damageSkill != null)
-        {
-            damageSkill.Activate(monster, target);
-            return;
-        }
+        var monster = context.Caster;
+        var target = context.Target;
 
-        var buffSkill = _skillSelector.GetBuffSkill(monster);
-        if (buffSkill != null)
-        { 
-            buffSkill.Activate(monster);
-            MakeAttack(monster, target);
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
 
-        var healingThreshold = monster.MaxHealth * 0.67;
-
-        if (monster.CurrentHealth < healingThreshold)
-        {
-            var healthLost = monster.MaxHealth - monster.CurrentHealth;
-            _skillSelector.GetHealingSkill(monster, healthLost)?.Activate(monster);
-        }
-
-        MakeAttack(monster, target);        
-    }
-
-    private static void MakeAttack(IMonster monster, IPlayer target)
-    {
-        var increasedDamage = (int)Math.Ceiling(monster.GetStat(StatType.Attack) * 1.2);
-        monster.AddActionItem($"{monster.Name} attacks for {increasedDamage} damage!");
-        target.TakeDamage(increasedDamage, monster.DamageType);
+        return TryOffensiveBuff(monster, target)
+               ?? TryOffensiveAllyBuff(context)
+               ?? TryDamageAmplifyingDebuff(monster, target)
+               ?? TryDamageSkill(monster, target)
+               ?? TryHeal(monster, target, 0.50M)
+               ?? TryAllyBuff(context, StatType.Speed)
+               ?? TryAllyHeal(context, 0.30M)
+               ?? monster.MakeBasicAttack(target, GetBasicAttackMultiplier(monster));
     }
 }

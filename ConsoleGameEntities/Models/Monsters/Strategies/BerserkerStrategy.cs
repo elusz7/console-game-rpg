@@ -1,42 +1,37 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces;
+﻿using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class BerserkerStrategy : DefaultStrategy
+public class BerserkerStrategy(IMonsterSkillSelector skillSelector) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector;
-
-    public BerserkerStrategy(IMonsterSkillSelector skillSelector)
+    protected override decimal GetBasicAttackMultiplier(IMonster monster)
     {
-        _skillSelector = skillSelector;
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monster.MaxHealth);
+
+        var healthRatio = Math.Clamp((decimal)monster.CurrentHealth / monster.MaxHealth, 0.0M, 1.0M);
+
+        return healthRatio switch
+        {
+            <= 0.20M => 1.50M,
+            <= 0.40M => 1.35M,
+            <= 0.70M => 1.20M,
+            _ => 1.00M
+        };
     }
 
-    /*
-     *  Use a damage skill if available; otherwise, strike once with 1.5× base attack
-    */
-    public override void ExecuteAttack(IMonster monster, IPlayer target)
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
     {
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        ArgumentNullException.ThrowIfNull(context);
 
-        if (damageSkill != null)
-        {
-            damageSkill.Activate(monster, target);
-            return;
-        }
-        
-        int boostedDamage = (int)Math.Ceiling(monster.GetStat(StatType.Attack) * 1.5);
-        monster.AddActionItem($"{monster.Name} attacks for {boostedDamage} damage!");
-        target.TakeDamage(boostedDamage, monster.DamageType);
-        
+        var monster = context.Caster;
+        var target = context.Target;
+
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+
+        return FinishAttack(monster, target);
     }
 }
-

@@ -1,65 +1,168 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
-using ConsoleGameEntities.Exceptions;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Skills;
+using ConsoleGameEntities.Models.Combat;
+using ConsoleGameEntities.Models.Combat.ActiveEffects;
+using ConsoleGameEntities.Models.Combat.Messages;
 using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Monsters.Strategies;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Items;
-using System.Text;
+using ConsoleGameEntities.Models.Monsters.Behaviors;
+using ConsoleGameEntities.Models.Monsters.Strategies;
+using ConsoleGameEntities.Models.Skills;
+using Microsoft.Extensions.Logging;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters;
-public class Monster : IMonster
-{    
-    private static readonly Random _rng = Random.Shared;
-    [NotMapped]
-    public Dictionary<long, string> ActionItems { get; } = new();
+
+public class Monster(IRandomProvider randomProvider) : IMonster, IDamageResolverConfigurable
+{
+    protected readonly IRandomProvider Random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+
+    private readonly MonsterCombatBehavior _combat = new(randomProvider);
+    private MonsterStatGenerator? _statGenerator;
+    private readonly ActionLogger _actionLogger = new();
+
+    public Monster() : this(new RandomProvider())
+    {
+    }
+
+    #region Persisted Properties
+
     public int Id { get; set; }
     public string Name { get; set; }
     public string Description { get; set; }
     public int Level { get; set; }
-    [NotMapped]
-    public int CurrentHealth { get; set; }
-    [NotMapped]
-    private readonly Dictionary<StatType, int> ActiveEffects = new()
-    {
-        { StatType.Defense, 0 },
-        { StatType.Resistance, 0 },
-        { StatType.Speed, 0 },
-        { StatType.Attack, 0 },
-        { StatType.Magic, 0 },
-    };
-    public int MaxHealth { get; set; }
     public ThreatLevel ThreatLevel { get; set; }
-    public int AggressionLevel { get; set; }
-    private double DodgeChance { get; set; } = 0.01;
     public string MonsterType { get; set; }
-    public virtual List<Skill> Skills { get; set; } = new List<Skill>();
+    public MythosType Mythos { get; set; }
+    public CreatureFamily CreatureFamily { get; set; }
+    public DamageType DamageType { get; set; }
+    public bool IsCore { get; set; }
+
+    #endregion
+
+    #region Persisted Relationships
+
+    public virtual List<Skill> Skills { get; set; } = [];
+
     public int? RoomId { get; set; }
     public virtual Room? Room { get; set; }
-    public int? ItemId { get; set; }
-    public virtual Item? Treasure { get; set; }
-    public int DefensePower { get; set; }
-    public int AttackPower { get; set; } //base damage for all types
-    public DamageType DamageType { get; set; }
-    public int Resistance { get; set; }
-    [NotMapped]
-    public virtual IMonsterStrategy Strategy { get; set; }
-    [NotMapped]
-    private Dictionary<DamageType, int> DamageRecord = new()
-    {
-        { DamageType.Martial, 0 },
-        { DamageType.Magical, 0 }
-    };
-    public virtual bool MoreMartialDamageTaken() => DamageRecord[DamageType.Martial] > DamageRecord[DamageType.Magical];
 
-    public virtual void Attack(IPlayer target)
+    public virtual Item? Treasure { get; set; }
+
+    #endregion
+
+    #region Runtime Combat Properties
+
+    [NotMapped] public int CurrentHealth { get; set; }
+    [NotMapped] public int MaxHealth { get; set; }
+
+    [NotMapped] public decimal AttackPower { get; set; }
+    [NotMapped] public decimal DefensePower { get; set; }
+    [NotMapped] public decimal Resistance { get; set; }
+    [NotMapped] public decimal AggressionLevel { get; set; }
+
+    [NotMapped] public virtual decimal DodgeChance { get; set; } = 0.01M;
+
+    [NotMapped] public ActiveEffectManager ActiveEffectManager { get; } = new();
+    [NotMapped] public IReadOnlyDictionary<long, string> ActionItems => _actionLogger.ActionItems;
+
+    #endregion
+
+    #region Runtime Elemental Properties
+
+    [NotMapped] public ElementType Affinity { get; set; }
+    [NotMapped] public ElementType? AttackElement { get; set; }
+    [NotMapped] public int? ElementalPower { get; set; }
+    [NotMapped] public ElementType? Vulnerability { get; set; }
+    [NotMapped] public ElementType? Resilience { get; set; }
+
+    #endregion
+
+    #region Runtime Encounter Properties
+
+    [NotMapped] public bool TreasureLooted { get; set; }
+    [NotMapped] public bool IngredientsLooted { get; set; }
+
+    [NotMapped] public MonsterBehaviorType BehaviorType { get; set; }
+    [NotMapped] public IMonsterStrategy Strategy { get; set; }
+
+    #endregion
+
+    #region Statistics
+
+    public decimal GetBaseStat(StatType stat) => MonsterStatCalculator.GetBaseStat(this, stat);
+
+    public virtual decimal GetStat(StatType stat) => MonsterStatCalculator.GetStat(this, stat);
+
+    public decimal GetEffectiveOffensiveStat(DamageType damageType) => MonsterStatCalculator.GetEffectiveOffensiveStat(this, damageType);
+
+    public decimal GetEffectiveDodgeChance() => MonsterStatCalculator.GetEffectiveDodgeChance(this);
+
+    public MonsterDamageModifiers GetDamageModifiers() => MonsterStatCalculator.GetDamageModifiers(this);
+
+    #endregion
+
+    #region Combat
+
+    public void ConfigureDamageResolver(ILogger<DamageResolver> logger) => _combat.ConfigureDamageResolver(logger);
+
+    public virtual AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
     {
-        Strategy.ExecuteAttack(this, target);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(allies);
+
+        var context = new MonsterCombatContext(this, target, allies);
+
+        return Strategy.ExecuteAttack(context);
     }
+
+    public AttackResolutionResult MakeBasicAttack(IPlayer target, decimal multiplier = 1.0M)
+        => MonsterCombatBehavior.MakeBasicAttack(this, target, ApplyStatusEffect, multiplier);
+
+    public AttackDamage CreateBasicAttackDamage(decimal multiplier = 1.0M)
+        => MonsterCombatBehavior.CreateBasicAttackDamage(this, multiplier);
+
+    public virtual AttackResolutionResult TakeDamage(AttackDamage attack)
+    {
+        var result = _combat.TakeDamage(this, attack);
+
+        if (result.TargetDied)
+            HandleDeath();
+
+        return result;
+    }
+
+    protected virtual void HandleDeath()
+    {
+        AddActionItem(CombatActionMessages.MonsterDies(Name));
+    }
+
+    public virtual DoTEffectResult ApplyElementalDamage(decimal damage, ElementType element)
+        => MonsterCombatBehavior.ApplyElementalDamage(this, damage, element);
+
+    public virtual void Heal(decimal  regainedHealth) => MonsterCombatBehavior.Heal(this, regainedHealth);
+
+    public virtual bool MoreMartialDamageTaken() => _combat.MoreMartialDamageTaken();
+
+    #endregion
+
+    #region Elemental Effects
+
+    protected virtual bool ApplyStatusEffect() => _combat.ApplyStatusEffect(this);
+
+    internal bool ApplyElementalStatusEffect(double roll)
+        => MonsterCombatBehavior.ApplyElementalStatusEffect(this, roll);
+
+    #endregion
+
+    #region Strategy Management
+
     public static IMonsterStrategy GetStrategyFor(MonsterBehaviorType behavior, IMonsterSkillSelector skillSelector)
     {
+        ArgumentNullException.ThrowIfNull(skillSelector);
+
         return behavior switch
         {
             MonsterBehaviorType.Berserker => new BerserkerStrategy(skillSelector),
@@ -67,198 +170,71 @@ public class Monster : IMonster
             MonsterBehaviorType.Defensive => new DefensiveStrategy(skillSelector),
             MonsterBehaviorType.Offensive => new OffensiveStrategy(skillSelector),
             MonsterBehaviorType.Cunning => new CunningStrategy(skillSelector),
+            MonsterBehaviorType.Guardian => new GuardianStrategy(skillSelector),
+            MonsterBehaviorType.Assassin => new AssassinStrategy(skillSelector),
+            MonsterBehaviorType.Disruptor => new DisruptorStrategy(skillSelector),
+            MonsterBehaviorType.Commander => new CommanderStrategy(skillSelector),
+            MonsterBehaviorType.Tactician => new TacticianStrategy(skillSelector),
             _ => new DefaultStrategy(skillSelector)
         };
     }
-    public virtual void SetLevel(int newLevel)
+
+    public virtual void SetStrategy(MonsterBehaviorType behavior, IMonsterSkillSelector skillSelector)
     {
-        if (Level != newLevel)
-        {
-            Level = newLevel;
+        var strategy = GetStrategyFor(behavior, skillSelector);
 
-            int attackMin, attackMax;
-            int defenseMin, defenseMax;
-            int resistMin, resistMax;
-            int healthMin, healthMax;
-            int speedMin, speedMax;
-
-            switch (ThreatLevel)
-            {
-                case ThreatLevel.Medium:
-                    attackMin = newLevel * 3; attackMax = newLevel * 6;
-                    defenseMin = newLevel * 2; defenseMax = newLevel * 4;
-                    resistMin = newLevel * 2; resistMax = newLevel * 4;
-                    healthMin = newLevel * 8; healthMax = newLevel * 12;
-                    speedMin = 2; speedMax = 4;
-                    break;
-                case ThreatLevel.High:
-                    attackMin = newLevel * 5; attackMax = newLevel * 8;
-                    defenseMin = newLevel * 3; defenseMax = newLevel * 6;
-                    resistMin = newLevel * 3; resistMax = newLevel * 6;
-                    healthMin = newLevel * 12; healthMax = newLevel * 18;
-                    speedMin = 3; speedMax = 6;
-                    break;
-                case ThreatLevel.Elite:
-                    attackMin = newLevel * 6; attackMax = newLevel * 10;
-                    defenseMin = newLevel * 4; defenseMax = newLevel * 7;
-                    resistMin = newLevel * 4; resistMax = newLevel * 7;
-                    healthMin = newLevel * 18; healthMax = newLevel * 25;
-                    speedMin = 4; speedMax = 7;
-                    break;
-                case ThreatLevel.Boss:
-                    attackMin = newLevel * 8; attackMax = newLevel * 12;
-                    defenseMin = newLevel * 5; defenseMax = newLevel * 9;
-                    resistMin = newLevel * 5; resistMax = newLevel * 9;
-                    healthMin = newLevel * 25; healthMax = newLevel * 35;
-                    speedMin = 5; speedMax = 9;
-                    break;
-                default:
-                    attackMin = newLevel * 2; attackMax = newLevel * 4;
-                    defenseMin = newLevel * 1; defenseMax = newLevel * 2;
-                    resistMin = newLevel * 1; resistMax = newLevel * 2;
-                    healthMin = newLevel * 5; healthMax = newLevel * 8;
-                    speedMin = 1; speedMax = 3;
-                    break;
-            }
-
-            AttackPower = _rng.Next(attackMin, attackMax + 1);
-            DefensePower = _rng.Next(defenseMin, defenseMax + 1);
-            Resistance = _rng.Next(resistMin, resistMax + 1);
-            AggressionLevel = _rng.Next(speedMin, speedMax + 1);
-            MaxHealth = _rng.Next(healthMin, healthMax + 1);
-        }
-
-        //set these regardless of level being different
-        CurrentHealth = MaxHealth;
-        DodgeChance = 0.002 * newLevel;
+        BehaviorType = behavior;
+        Strategy = strategy;
     }
 
-    public virtual void TakeDamage(int damage, DamageType? damageType)
-    {
-        var chance = Math.Min(33, DodgeChance + (GetStat(StatType.Speed) * 0.01)); //cap of 33% dodge chance
-        bool dodged = _rng.Next(0, 100) < chance;
+    #endregion
 
-        if (dodged)
-        {
-            AddActionItem($"{Name} dodged the attack and took no damage!");
-            return;
-        }
+    #region Stat Generation
 
-        int damageTaken = 0;
-        switch (damageType)
-        {
-            case DamageType.Martial:
-                damageTaken = Math.Max(1, damage - GetStat(StatType.Defense));
-                DamageRecord[DamageType.Martial] += 1;
-                break;
-            case DamageType.Magical:
-                damageTaken = Math.Max(1, damage - GetStat(StatType.Resistance));
-                DamageRecord[DamageType.Magical] += 1;
-                break;
-            case DamageType.Hybrid:
-                damageTaken = Math.Max(1, damage - (Math.Max(GetStat(StatType.Defense), GetStat(StatType.Resistance)) / 2));
-                break;
-        }
+    public virtual void SetLevel(int newLevel, MonsterScalingProfile profile)
+        => (_statGenerator ??= new MonsterStatGenerator(Random)).SetLevel(this, newLevel, profile);
 
-        AddActionItem($"{Name} takes {damageTaken} damage!");
-        CurrentHealth -= damageTaken;
+    #endregion
 
-        if (CurrentHealth <= 0)
-        {
-            AddActionItem($"{Name} is now dead.");
-            throw new MonsterDeathException();
-        }
-    }
-    public virtual void Heal(int regainedHealth)
-    {
-        if (CurrentHealth + regainedHealth > MaxHealth)
-        {
-            AddActionItem($"{Name} heals for {MaxHealth - CurrentHealth} health!");
-            CurrentHealth = MaxHealth;
-        }
-        else
-        {
-            AddActionItem($"{Name} heals for {regainedHealth} health!");
-            CurrentHealth += regainedHealth;
-        }
-    }
-    public virtual int GetStat(StatType stat)
-    {
-        var damageBoost = DamageType switch
-        {
-            DamageType.Martial => ActiveEffects[StatType.Attack],
-            DamageType.Magical => ActiveEffects[StatType.Magic],
-            DamageType.Hybrid => (int)Math.Round((ActiveEffects[StatType.Attack] + ActiveEffects[StatType.Magic]) / 2.0),
-            _ => throw new InvalidDataException("Damage Type not properly mapped to a enum")
-        };
-
-        return stat switch
-        {
-            StatType.Defense => Math.Max(0, DefensePower + ActiveEffects[StatType.Defense]),
-            StatType.Speed => Math.Max(0, AggressionLevel + ActiveEffects[StatType.Speed]),
-            StatType.Attack or StatType.Magic => Math.Max(0, AttackPower + damageBoost),
-            StatType.Resistance => Math.Max(0, Resistance + ActiveEffects[StatType.Resistance]),
-            StatType.Health => CurrentHealth,
-            _ => throw new StatTypeException("Monster Get Stat")
-        };
-    }
-    public virtual void ModifyStat(StatType stat, int amount)
-    {
-        if (stat == StatType.Health)
-            Heal(amount);
-        else if (ActiveEffects.ContainsKey(stat))
-        {
-            AddActionItem($"{Name}'s {stat} is changed by {amount}!");
-            ActiveEffects[stat] += amount;
-        }
-        else
-            throw new StatTypeException("Invalid stat to modify");
-    }
-
-    public void ClearActionItems()
-    {
-        ActionItems.Clear();
-    }
-
-    public void AddActionItem(string action)
-    {
-        if (CurrentHealth <= 0) return;
-
-        long key = DateTime.Now.Ticks;
-        while (ActionItems.ContainsKey(key)) key++;
-
-        ActionItems.Add(key, action);
-    }
-    public void AddActionItem(Skill skill)
-    {
-        if (CurrentHealth <= 0) return;
-
-        long key = DateTime.Now.Ticks;
-        while (ActionItems.ContainsKey(key)) key++;
-
-        ActionItems.Add(key, $"{Name} uses {skill.Name}!");
-    }
+    #region Loot Management
 
     public Item? Loot()
     {
         if (Treasure == null)
             return null;
 
-        Item loot = Treasure;
+        var loot = Treasure;
 
-        loot.MonsterId = null; // Remove the item from the monster
-        loot.Monster = null; 
-        ItemId = null;
-        Treasure = null; 
+        loot.MonsterId = null;
+        loot.Monster = null;
+        Treasure = null;
 
         return loot;
     }
 
     public void SetLoot(Item item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+
         item.MonsterId = Id;
         item.Monster = this;
-        ItemId = item.Id;
         Treasure = item;
     }
+
+    #endregion
+
+    #region Action Logging
+
+    public void ClearActionItems() => _actionLogger.Clear();
+
+    public void AddActionItem(string action) => _actionLogger.Log(action);
+
+    public void AddActionItem(Skill skill)
+    {
+        ArgumentNullException.ThrowIfNull(skill);
+
+        _actionLogger.Log(CombatActionMessages.MonsterUsesSkill(Name, skill.Name));
+    }
+
+    #endregion
 }

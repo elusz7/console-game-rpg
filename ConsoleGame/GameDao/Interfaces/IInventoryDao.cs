@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -12,9 +12,9 @@ namespace ConsoleGame.GameDao.Interfaces;
 
 public interface IInventoryDao
 {
-    List<Player> GetAllPlayers();
-
     void UpdateInventory(Inventory inventory);
+    void AddItemToInventory(int playerId, int itemId);
+    void RemoveItemFromInventory(int playerId, int itemId);
 
-    List<Item> GetEquippableItems(Player player);
+    List<Item> GetAvailableItems(Player player);
 }

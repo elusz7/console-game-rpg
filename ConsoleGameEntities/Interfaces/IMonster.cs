@@ -1,4 +1,5 @@
 ﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Skills;
@@ -6,7 +7,7 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Interfaces;
 
-public interface IMonster : ITargetable
+public interface IMonster : ITargetable, ILootable, IElemental
 {
     int Id { get; set; }
     string Name { get; set; }
@@ -15,23 +16,27 @@ public interface IMonster : ITargetable
     int CurrentHealth { get; set; }
     int MaxHealth { get; set; }
     string MonsterType { get; set; }
+    bool IsCore {get; set;}
 
-    int AggressionLevel { get; set; } //same as speed for player
-    int DefensePower { get; set; } //defense power of monster
-    int AttackPower { get; set; } //attack power of monster
-    int Resistance { get; set; } //resistance to damage
-
+    decimal AggressionLevel { get; set; } //same as speed for player
+    decimal DefensePower { get; set; } //defense power of monster
+    decimal AttackPower { get; set; } //attack power of monster
+    decimal Resistance { get; set; } //resistance to damage
 
     DamageType DamageType { get; set; }
     ThreatLevel ThreatLevel { get; set; }
+    MonsterBehaviorType BehaviorType { get; }
 
     List<Skill> Skills { get; set; }
     Item? Treasure { get; set; }
     Room? Room { get; set; }
 
-    void Attack(IPlayer target);
+    AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies);
+
     Item? Loot();
     void SetLoot(Item item);
 
+    AttackDamage CreateBasicAttackDamage(decimal multiplier = 1.0M);
+    AttackResolutionResult MakeBasicAttack(IPlayer target, decimal multiplier = 1.0M);
     bool MoreMartialDamageTaken();
 }

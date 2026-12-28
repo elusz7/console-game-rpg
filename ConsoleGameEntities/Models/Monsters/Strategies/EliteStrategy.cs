@@ -1,34 +1,31 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class EliteStrategy : DefaultStrategy
+public class EliteStrategy(IMonsterSkillSelector skillSelector, IMonsterStrategy strategy) : DefaultStrategy(skillSelector)
 {
-    private readonly IMonsterSkillSelector _skillSelector;
-    private readonly IMonsterStrategy _strategy;
+    private readonly IMonsterStrategy _strategy = strategy ?? throw new ArgumentNullException(nameof(strategy));
 
-    public EliteStrategy(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior)
+    public EliteStrategy(IMonsterSkillSelector skillSelector, MonsterBehaviorType behavior) : this(skillSelector, Monster.GetStrategyFor(behavior, skillSelector))
     {
-        _skillSelector = skillSelector;
-        _strategy = Monster.GetStrategyFor(behavior, skillSelector);
     }
 
-    public override void ExecuteAttack(IMonster monster, IPlayer target)
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
     {
-        var ultimateSkill = _skillSelector.GetUltimateSkill(monster);
-        if (ultimateSkill != null)
-        {
-            ultimateSkill.Activate(monster, target);
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(context);
 
-        _strategy.ExecuteAttack(monster, target);
+        var monster = context.Caster;
+        var target = context.Target;
+
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
+
+        var ultimateSkill = SkillSelector.GetUltimateSkill(monster, target);
+
+        return ultimateSkill is { IsReady: true } ?
+            ExecuteDamageSkill(ultimateSkill, monster, target) :
+            _strategy.ExecuteAttack(context);
     }
 }

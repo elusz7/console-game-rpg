@@ -8,32 +8,37 @@ public interface IArchetype
     int Id { get; set; }
     string Name { get; set; }
     string Description { get; set; }
-    
+    bool IsCore { get; set; }
+
     int HealthBase { get; set; }
-    int AttackBonus { get; set; }
+    decimal AttackBonus { get; set; }
+    decimal MagicBonus { get; set; }
+    decimal DefenseBonus { get; set; }
+    decimal ResistanceBonus { get; set; }
+    decimal Speed { get; set; }
+
     decimal AttackMultiplier { get; set; }
-    int MagicBonus { get; set; }
     decimal MagicMultiplier { get; set; }
-    int DefenseBonus { get; set; }
     decimal DefenseMultiplier { get; set; }
-    int ResistanceBonus { get; set; }
     decimal ResistanceMultiplier { get; set; }
-    int Speed { get; set; }
     decimal SpeedMultiplier { get; set; }
 
     ArchetypeType ArchetypeType { get; set; }
 
     string ResourceName { get; set; }
-    int CurrentResource { get; set; }
-    int MaxResource { get; set; }
+    int CurrentResource { get; }
+    int MaxResource { get; }
     decimal ResourceMultiplier { get; set; }
-    int RecoveryRate { get; set; }
-    int RecoveryGrowth { get; set; }
+    int RecoveryRate { get; }
+    decimal RecoveryGrowth { get; set; }
 
     ICollection<Skill> Skills { get; set; }
 
+    void InitializeResource();
+    void SetMaxResource(int maxResource);
+    void SetRecoveryRate(int recoveryRate);
     void UseResource(int cost);
     void RecoverResource();
-    int LevelUp(int newLevel);
+    int LevelUpWithHealthIncrease(int newLevel);
+    void LevelUp(int newLevel);
 }
-

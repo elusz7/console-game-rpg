@@ -1,13 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using ConsoleGame.Models;
+﻿using ConsoleGame.Models;
+using ConsoleGameEntities.Helpers;
 
 namespace ConsoleGame.Factories.Interfaces;
 
 public interface IFloorFactory
 {
-    Floor CreateFloor(int level, bool campaign, bool randomMap);
+    Floor CreateFloor(int level, bool campaign, bool randomMap, MonsterScalingProfile profile);
 }

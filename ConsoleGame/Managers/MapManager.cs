@@ -1,191 +1,251 @@
-﻿using ConsoleGameEntities.Models.Entities;
-using ConsoleGame.Managers.Interfaces;
+﻿using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Models.Entities;
 
 namespace ConsoleGame.Managers;
 
 public class MapManager(IOutputManager outputManager, IInputManager inputManager) : IMapManager
 {
     private const int RoomNameLength = 5;
-    private const int gridRows = 8;
-    private const int gridCols = 8;
+    private const int CellWidth = 8;
 
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
+    // An odd-sized grid provides equal visibility in every direction.
+    private const int GridRows = 9;
+    private const int GridCols = 9;
 
-    private readonly string[,] mapGrid = new string[gridRows, gridCols];
-    private Room _currentRoom;
+    private const int CenterRow = GridRows / 2;
+    private const int CenterCol = GridCols / 2;
+
+    private const string NavigationControls = "Arrow keys to browse. Press 0 or Esc to return.";
+
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+
+    private Room? _currentRoom;
+
+    public void UpdateCurrentRoom(Room currentRoom)
+    {
+        ArgumentNullException.ThrowIfNull(currentRoom);
+
+        _currentRoom = currentRoom;
+    }
 
     public void DisplayMap()
     {
-        for (var i = 0; i < gridRows; i++)
+        if (_currentRoom == null)
         {
-            for (var j = 0; j < gridCols; j++)
-            {
-                mapGrid[i, j] = "       ";
-            }
+            _outputManager.WriteLine("No current room is available to display.", ConsoleColor.Yellow);
+            _outputManager.Display();
+            return;
         }
 
-        if (_currentRoom != null)
-        {
-            var startRow = gridRows / 2;
-            var startCol = gridCols / 2;
-            PlaceRoom(_currentRoom, startRow, startCol, []);
-        }
+        RenderMap(_currentRoom);
+        _outputManager.Display();
+    }
 
-        for (var i = 0; i < gridRows; i++)
+    private void RenderMap(Room focusRoom, bool browsing = false)
+    {
+        var roomGrid = new Room?[GridRows, GridCols];
+        var connectionGrid = new string?[GridRows, GridCols];
+
+        var positions = PlaceRooms(focusRoom, roomGrid);
+
+        PlaceConnections(positions, connectionGrid);
+
+        // Determine the smallest display area containing all visible rooms.
+        var minRow = positions.Values.Min(position => position.Row);
+        var maxRow = positions.Values.Max(position => position.Row);
+        var minCol = positions.Values.Min(position => position.Col);
+        var maxCol = positions.Values.Max(position => position.Col);
+
+        _outputManager.WriteLine();
+
+        for (var row = minRow; row <= maxRow; row++)
         {
-            for (var j = 0; j < gridCols; j++)
+            for (var col = minCol; col <= maxCol; col++)
             {
-                if (mapGrid[i, j].Contains('[') && mapGrid[i, j].Contains(']'))
+                var room = roomGrid[row, col];
+
+                if (room != null)
                 {
-                    if (mapGrid[i, j] == $"[{_currentRoom?.Name[..RoomNameLength]}]")
-                    {
-                        _outputManager.Write($"{mapGrid[i, j],-7}", ConsoleColor.Green);
-                    }
-                    else
-                    {
-                        _outputManager.Write($"{mapGrid[i, j],-7}");
-                    }
+                    // Room identity, not its displayed name, determines highlighting.
+                    var isCurrentRoom = ReferenceEquals(room, focusRoom);
+                    var label = FormatRoom(room, isCurrentRoom);
+
+                    _outputManager.Write(label, isCurrentRoom ? ConsoleColor.Green : ConsoleColor.White);
                 }
                 else
                 {
-                    _outputManager.Write($"{mapGrid[i, j],-7}");
+                    var connection = connectionGrid[row, col] ?? string.Empty;
+
+                    _outputManager.Write(connection.PadRight(CellWidth));
                 }
             }
 
-            _outputManager.WriteLine("");
+            _outputManager.WriteLine();
         }
-        _outputManager.Display();
+
+        _outputManager.WriteLine();
+
+        var legend = browsing ? "Viewed room" : "Current room";
+
+        _outputManager.WriteLine($"* {legend}: {GetRoomName(focusRoom)}", ConsoleColor.Green);
     }
-    public void UpdateCurrentRoom(Room currentRoom)
+
+    private static Dictionary<Room, (int Row, int Col)> PlaceRooms(Room focusRoom, Room?[,] roomGrid)
     {
-        _currentRoom = currentRoom;
+        var positions = new Dictionary<Room, (int Row, int Col)>(ReferenceEqualityComparer.Instance);
+        var pending = new Queue<Room>();
+
+        positions.Add(focusRoom, (CenterRow, CenterCol));
+        roomGrid[CenterRow, CenterCol] = focusRoom;
+
+        pending.Enqueue(focusRoom);
+
+        while (pending.TryDequeue(out var room))
+        {
+            var position = positions[room];
+
+            foreach (var (neighbor, rowOffset, colOffset) in GetNeighbors(room))
+            {
+                if (neighbor == null || positions.ContainsKey(neighbor))
+                    continue;
+
+                var row = position.Row + rowOffset;
+                var col = position.Col + colOffset;
+
+                if (!IsInsideGrid(row, col))
+                    continue;
+
+                // Do not overwrite a room occupying the same display position.
+                if (roomGrid[row, col] != null)
+                    continue;
+
+                roomGrid[row, col] = neighbor;
+                positions.Add(neighbor, (row, col));
+
+                pending.Enqueue(neighbor);
+            }
+        }
+
+        return positions;
     }
-    private void PlaceRoom(Room room, int row, int col, HashSet<Room> visitedRooms)
+
+    private static void PlaceConnections(
+        Dictionary<Room, (int Row, int Col)> positions, string?[,] connectionGrid)
     {
-        if (visitedRooms.Contains(room))
-            return; // Already placed and processed, don't do it again!
-
-        visitedRooms.Add(room); // Mark this room as visited
-
-        var roomName = room.Name.Length > RoomNameLength
-            ? room.Name[..RoomNameLength]
-            : room.Name.PadRight(RoomNameLength);
-
-        mapGrid[row, col] = $"[{roomName}]";
-
-        if (room.North != null && row > 1)
+        foreach (var (room, position) in positions)
         {
-            mapGrid[row - 1, col] = "   |   ";
-            PlaceRoom(room.North, row - 2, col, visitedRooms);
-        }
+            foreach (var (neighbor, rowOffset, colOffset) in GetNeighbors(room))
+            {
+                if (neighbor == null || !positions.TryGetValue(neighbor, out var neighborPosition))
+                    continue;
 
-        if (room.South != null && row < gridRows - 2)
-        {
-            mapGrid[row + 1, col] = "   |   ";
-            PlaceRoom(room.South, row + 2, col, visitedRooms);
-        }
+                var expectedPosition = (
+                    Row: position.Row + rowOffset,
+                    Col: position.Col + colOffset);
 
-        if (room.East != null && col < gridCols - 2)
-        {
-            mapGrid[row, col + 1] = "  ---  ";
-            PlaceRoom(room.East, row, col + 2, visitedRooms);
-        }
+                // Draw only connections between rooms displayed at compatible positions.
+                if (neighborPosition != expectedPosition)
+                    continue;
 
-        if (room.West != null && col > 1)
-        {
-            mapGrid[row, col - 1] = "  ---  ";
-            PlaceRoom(room.West, row, col - 2, visitedRooms);
+                var connectionRow = position.Row + rowOffset / 2;
+                var connectionCol = position.Col + colOffset / 2;
+
+                connectionGrid[connectionRow, connectionCol] = rowOffset != 0
+                    ? "   |    "
+                    : "  ----  ";
+            }
         }
     }
+
+    private static IEnumerable<(Room? Neighbor, int RowOffset, int ColOffset)> GetNeighbors(Room room)
+    {
+        yield return (room.North, -2, 0);
+        yield return (room.South, 2, 0);
+        yield return (room.East, 0, 2);
+        yield return (room.West, 0, -2);
+    }
+
+    private static bool IsInsideGrid(int row, int col)
+    {
+        return row >= 0 && row < GridRows &&
+               col >= 0 && col < GridCols;
+    }
+
+    private static string GetRoomName(Room room)
+    {
+        return string.IsNullOrWhiteSpace(room.Name)
+            ? "(unnamed room)"
+            : room.Name;
+    }
+
+    private static string FormatRoom(Room room, bool isCurrentRoom)
+    {
+        var name = GetRoomName(room);
+
+        var abbreviatedName = name.Length > RoomNameLength
+            ? name[..RoomNameLength]
+            : name.PadRight(RoomNameLength);
+
+        return $"[{abbreviatedName}]{(isCurrentRoom ? "*" : " ")}";
+    }
+
     public void TraverseMap(Room currentRoom)
     {
-        _outputManager.Clear();
-        _currentRoom = currentRoom;
-        DisplayMap();
+        ArgumentNullException.ThrowIfNull(currentRoom);
 
-        _outputManager.WriteLine("\nPress direction keys to traverse map. Any other key returns to the menu.");
-        _outputManager.Display();
+        // Map browsing uses an independent cursor.
+        // It must not modify the gameplay map's current room.
+        var viewedRoom = currentRoom;
+
+        DisplayBrowseMap(viewedRoom);
 
         while (true)
         {
+            var key = _inputManager.ReadKey();
 
-            ConsoleKeyInfo key = _inputManager.ReadKey();
+            if (key.Key == ConsoleKey.Escape || key.KeyChar == '0')
+            {
+                _outputManager.Clear();
+                return;
+            }
 
-            if (key.Key == ConsoleKey.UpArrow)
+            (Room? Destination, string? Direction) movement = key.Key switch
             {
-                if (_currentRoom.North != null)
-                {
-                    _currentRoom = _currentRoom.North;
-                    _outputManager.Clear();
-                    UpdateCurrentRoom(_currentRoom);
-                    DisplayMap();
-                    _outputManager.WriteLine("\nPress direction keys to change room or any other key to return to the menu.");
-                    _outputManager.Display();
-                }
-                else
-                {
-                    _outputManager.WriteLine("No room to the North.", ConsoleColor.Red);
-                    _outputManager.Display();
-                }
-            }
-            else if (key.Key == ConsoleKey.DownArrow)
+                ConsoleKey.UpArrow => (viewedRoom.North, "North"),
+                ConsoleKey.DownArrow => (viewedRoom.South, "South"),
+                ConsoleKey.LeftArrow => (viewedRoom.West, "West"),
+                ConsoleKey.RightArrow => (viewedRoom.East, "East"),
+                _ => (null, null)
+            };
+
+            if (movement.Direction == null)
             {
-                if (_currentRoom.South != null)
-                {
-                    _currentRoom = _currentRoom.South;
-                    _outputManager.Clear();
-                    UpdateCurrentRoom(_currentRoom);
-                    DisplayMap();
-                    _outputManager.WriteLine("\nPress direction keys to change room or any other key to return to the menu.");
-                    _outputManager.Display();
-                }
-                else
-                {
-                    _outputManager.WriteLine("No room to the South.", ConsoleColor.Red);
-                    _outputManager.Display();
-                }
+                _outputManager.WriteLine($"Invalid map navigation input. {NavigationControls}", ConsoleColor.Yellow);
+                _outputManager.Display();
+                continue;
             }
-            else if (key.Key == ConsoleKey.LeftArrow)
+
+            if (movement.Destination == null)
             {
-                if (_currentRoom.West != null)
-                {
-                    _currentRoom = _currentRoom.West;
-                    _outputManager.Clear();
-                    UpdateCurrentRoom(_currentRoom);
-                    DisplayMap();
-                    _outputManager.WriteLine("\nPress direction keys to change room or any other key to return to the menu.");
-                    _outputManager.Display();
-                }
-                else
-                {
-                    _outputManager.WriteLine("No room to the West.", ConsoleColor.Red);
-                    _outputManager.Display();
-                }
+                _outputManager.WriteLine($"No room to the {movement.Direction}.", ConsoleColor.Yellow);
+                _outputManager.Display();
+                continue;
             }
-            else if (key.Key == ConsoleKey.RightArrow)
-            {
-                if (_currentRoom.East != null)
-                {
-                    _currentRoom = _currentRoom.East;
-                    _outputManager.Clear();
-                    UpdateCurrentRoom(_currentRoom);
-                    DisplayMap();
-                    _outputManager.WriteLine("\nPress direction keys to change room or any other key to return to the menu.");
-                    _outputManager.Display();
-                }
-                else
-                {
-                    _outputManager.WriteLine("No room to the East.", ConsoleColor.Red);
-                    _outputManager.Display();
-                }
-            }
-            else
-            {
-                break; // any other key exits the map view
-            }
+
+            viewedRoom = movement.Destination;
+
+            DisplayBrowseMap(viewedRoom);
         }
+    }
 
+    private void DisplayBrowseMap(Room viewedRoom)
+    {
         _outputManager.Clear();
+
+        RenderMap(viewedRoom, browsing: true);
+
+        _outputManager.WriteLine($"\n{NavigationControls}", ConsoleColor.Cyan);
+        _outputManager.Display();
     }
 }

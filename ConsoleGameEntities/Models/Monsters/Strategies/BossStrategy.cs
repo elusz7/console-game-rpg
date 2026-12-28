@@ -1,60 +1,91 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Skills;
+﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
+using ConsoleGameEntities.Models.Entities;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 
-public class BossStrategy : DefaultStrategy
+public class BossStrategy(IMonsterSkillSelector skillSelector, IRandomProvider randomProvider) : DefaultStrategy(skillSelector)
 {
-    private readonly static Random _rng = Random.Shared;
-    private readonly IMonsterSkillSelector _skillSelector;
+    private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
-    public BossStrategy(IMonsterSkillSelector skillSelector)
+    protected override decimal BasicAttackMultiplier => 1.0M;
+
+    private static readonly StatType[] SupportStats =
+    [
+        .. Enum.GetValues<StatType>()
+            .Where(stat => stat != StatType.Health)
+    ];
+
+    public BossStrategy(IMonsterSkillSelector skillSelector) : this(skillSelector, new RandomProvider())
     {
-        _skillSelector = skillSelector;
     }
 
-    public override void ExecuteAttack(IMonster monster, IPlayer target)
+    public override AttackResolutionResult ExecuteAttack(MonsterCombatContext context)
     {
-        var strongestBossSkill = _skillSelector.GetStrongestBossSkill(monster);
+        ArgumentNullException.ThrowIfNull(context);
 
-        if (strongestBossSkill != null)
-        {
-            strongestBossSkill.Activate(monster, target);
-            return;
-        }
+        var monster = context.Caster;
+        var target = context.Target;
 
-        var supportSkills = _skillSelector.GetSupportSkills(monster);
+        ArgumentNullException.ThrowIfNull(monster);
+        ArgumentNullException.ThrowIfNull(target);
 
-        if (supportSkills.Count > 0)
-        {
-            var randomSkill = supportSkills[_rng.Next(supportSkills.Count)];
-            randomSkill.Activate(monster, target);
-            MakeAttack(monster, target);
-            return;
-        }
+        var bossSkill = SkillSelector.GetStrongestBossSkill(monster, target);
 
-        var damageSkill = _skillSelector.GetHighestDamageSkill(monster);
+        if (bossSkill is { IsReady: true })
+            return ExecuteDamageSkill(bossSkill, monster, target);
 
-        if (damageSkill != null)
-        {
-            damageSkill.Activate(monster, target);
-            return;
-        }
+        var ultimateSkill = SkillSelector.GetUltimateSkill(monster, target);
 
-        MakeAttack(monster, target);
+        if (ultimateSkill is { IsReady: true })
+            return ExecuteDamageSkill(ultimateSkill, monster, target);
+
+        return TryHeal(monster, target, 0.30M)
+               ?? TryAllyHeal(context, 0.60M)
+               ?? TryRandomSupport(context)
+               ?? TryDamageSkill(monster, target)
+               ?? TryHeal(monster, target, 0.65M)
+               ?? monster.MakeBasicAttack(target, GetBasicAttackMultiplier(monster));
     }
 
-    private static void MakeAttack(IMonster monster, IPlayer target)
+    private AttackResolutionResult? TryRandomSupport(MonsterCombatContext context)
     {
-        monster.AddActionItem($"{monster.Name} attacks for {monster.GetStat(StatType.Attack)} damage!");
-        target.TakeDamage(monster.GetStat(StatType.Attack), monster.DamageType);
+        var monster = context.Caster;
+        var target = context.Target;
+
+        var candidates = new List<SupportSkillSelection>();
+
+        foreach (var stat in SupportStats)
+        {
+            var buff = SkillSelector.GetBuffSkill(monster, stat);
+
+            if (buff != null)
+                candidates.Add(new SupportSkillSelection(buff, [monster], 0));
+
+            var debuff = SkillSelector.GetDebuffSkill(monster, target, stat);
+
+            if (debuff != null)
+                candidates.Add(new SupportSkillSelection(debuff, [target], 0));
+
+            var allyBuff = SkillSelector.GetAllyBuffSkill(context, stat);
+
+            if (allyBuff != null)
+                candidates.Add(allyBuff);
+        }
+
+        if (candidates.Count == 0)
+            return null;
+
+        var selection = candidates[_random.Next(candidates.Count)];
+
+        return selection.Skill.TargetType switch
+        {
+            TargetType.Self or TargetType.SingleEnemy => ExecuteSupportSkill(selection.Skill, monster, target),
+
+            TargetType.SingleAlly or TargetType.AllAllies => ExecuteAllySupportSkill(selection, context),
+
+            _ => throw new InvalidOperationException("Unsupported boss support target.")
+        };
     }
 }

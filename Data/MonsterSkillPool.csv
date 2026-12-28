@@ -1,0 +1,251 @@
+﻿id,name,kind,damage,level,threat,power,cd,target,stat,duration,effect,desc
+283,Flame Dart,MagicSkill,Magical,1,Low,105,2,SingleEnemy,,,,Release concentrated magic against the enemy.
+284,Runed Claw,MartialSkill,Hybrid,1,Low,105,2,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+285,Swift Strike,MartialSkill,Martial,1,Low,105,2,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+286,Sharpen Claws,SupportSkill,,1,Low,10,5,Self,Attack,3,Boost,Increase your attack temporarily.
+287,Stone Skin,SupportSkill,,1,Low,10,5,Self,Defense,3,Boost,Increase your defense temporarily.
+288,Lifebloom,SupportSkill,,1,Low,5,4,Self,Health,0,Boost,Restore a portion of your maximum health.
+289,Gather Mana,SupportSkill,,1,Low,10,5,Self,Magic,3,Boost,Increase your magic temporarily.
+290,Vigor Ward,SupportSkill,,1,Low,10,5,Self,Resistance,3,Boost,Increase your resistance temporarily.
+291,Fleet Instinct,SupportSkill,,1,Low,10,5,Self,Speed,3,Boost,Increase your speed temporarily.
+292,Pack Instinct,SupportSkill,,1,Medium,10,5,SingleAlly,Attack,3,Boost,Increase an ally's attack temporarily.
+293,Hide Ward,SupportSkill,,1,Medium,10,5,SingleAlly,Defense,3,Boost,Increase an ally's defense temporarily.
+294,Kindred Renewal,SupportSkill,,1,Medium,5,5,SingleAlly,Health,0,Boost,Restore a portion of an ally's maximum health.
+295,Mana Thread,SupportSkill,,1,Medium,10,5,SingleAlly,Magic,3,Boost,Increase an ally's magic temporarily.
+296,Spirit Cover,SupportSkill,,1,Medium,10,5,SingleAlly,Resistance,3,Boost,Increase an ally's resistance temporarily.
+297,Hunting Signal,SupportSkill,,1,Medium,10,5,SingleAlly,Speed,3,Boost,Increase an ally's speed temporarily.
+298,Feeble Grip,SupportSkill,,1,Low,10,5,SingleEnemy,Attack,3,Reduce,Reduce the enemy's attack temporarily.
+299,Armor Melt,SupportSkill,,1,Low,10,5,SingleEnemy,Defense,3,Reduce,Reduce the enemy's defense temporarily.
+300,Mana Dampen,SupportSkill,,1,Low,10,5,SingleEnemy,Magic,3,Reduce,Reduce the enemy's magic temporarily.
+301,Ward Erosion,SupportSkill,,1,Low,10,5,SingleEnemy,Resistance,3,Reduce,Reduce the enemy's resistance temporarily.
+302,Sluggish Hex,SupportSkill,,1,Low,10,5,SingleEnemy,Speed,3,Reduce,Reduce the enemy's speed temporarily.
+303,Frostbite,MagicSkill,Magical,2,Low,110,2,SingleEnemy,,,,Release concentrated magic against the enemy.
+304,Arcane Bolt,MagicSkill,Magical,2,Low,110,2,SingleEnemy,,,,Release concentrated magic against the enemy.
+305,Hexed Fang,MartialSkill,Hybrid,2,Low,105,2,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+306,Gut Rake,MartialSkill,Martial,2,Low,110,2,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+307,Shield Bash,MartialSkill,Martial,2,Low,110,2,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+308,Predatory Resolve,SupportSkill,,2,Low,15,5,Self,Attack,3,Boost,Increase your attack temporarily.
+309,Hardened Hide,SupportSkill,,2,Low,15,5,Self,Defense,3,Boost,Increase your defense temporarily.
+310,Renewed Vigor,SupportSkill,,2,Low,8,5,Self,Health,0,Boost,Restore a portion of your maximum health.
+311,Mystic Attunement,SupportSkill,,2,Low,15,5,Self,Magic,3,Boost,Increase your magic temporarily.
+312,Spirit Mantle,SupportSkill,,2,Low,15,5,Self,Resistance,3,Boost,Increase your resistance temporarily.
+313,Nimble Paws,SupportSkill,,2,Low,15,5,Self,Speed,3,Boost,Increase your speed temporarily.
+314,Withering Hex,SupportSkill,,2,Low,15,5,SingleEnemy,Attack,3,Reduce,Reduce the enemy's attack temporarily.
+315,Fractured Hide,SupportSkill,,2,Low,15,5,SingleEnemy,Defense,3,Reduce,Reduce the enemy's defense temporarily.
+316,Dulling Hex,SupportSkill,,2,Low,15,5,SingleEnemy,Magic,3,Reduce,Reduce the enemy's magic temporarily.
+317,Veil Rend,SupportSkill,,2,Low,15,5,SingleEnemy,Resistance,3,Reduce,Reduce the enemy's resistance temporarily.
+318,Tangle Curse,SupportSkill,,2,Low,15,5,SingleEnemy,Speed,3,Reduce,Reduce the enemy's speed temporarily.
+319,Fireball,MagicSkill,Magical,3,Low,115,2,SingleEnemy,,,,Release concentrated magic against the enemy.
+320,Ash Spark,MagicSkill,Magical,3,Low,115,2,SingleEnemy,,,,Release concentrated magic against the enemy.
+321,Spirit Lash,MartialSkill,Hybrid,3,Low,105,2,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+322,Claw Swipe,MartialSkill,Martial,3,Low,115,2,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+323,Skull Tap,MartialSkill,Martial,3,Low,115,2,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+324,Pack Rally,SupportSkill,,3,High,10,6,AllAllies,Attack,3,Boost,Increase each allied monster's attack temporarily.
+325,Shared Carapace,SupportSkill,,3,High,10,6,AllAllies,Defense,3,Boost,Increase each allied monster's defense temporarily.
+326,Pack Renewal,SupportSkill,,3,High,5,6,AllAllies,Health,0,Boost,Restore a portion of each allied monster's maximum health.
+327,Mana Chorus,SupportSkill,,3,High,10,6,AllAllies,Magic,3,Boost,Increase each allied monster's magic temporarily.
+328,Spirit Circle,SupportSkill,,3,High,10,6,AllAllies,Resistance,3,Boost,Increase each allied monster's resistance temporarily.
+329,Hunting Rhythm,SupportSkill,,3,High,10,6,AllAllies,Speed,3,Boost,Increase each allied monster's speed temporarily.
+330,Regenerate,SupportSkill,,3,Medium,10,5,Self,Health,0,Boost,Restore a portion of your maximum health.
+331,Hex Needle,MagicSkill,Magical,4,Low,120,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+332,Wind Burst,MagicSkill,Magical,4,Low,120,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+333,Witchblade,MartialSkill,Hybrid,4,Low,110,2,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+334,Tail Lash,MartialSkill,Martial,4,Low,120,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+335,Power Strike,MartialSkill,Martial,4,Low,120,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+336,Thunder Coil,MagicSkill,Magical,5,Medium,125,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+337,Shadow Lance,MagicSkill,Magical,5,Medium,125,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+338,Ember Talon,MartialSkill,Hybrid,5,Medium,115,2,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+339,Rending Bite,MartialSkill,Martial,5,Medium,125,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+340,Brutal Uppercut,MartialSkill,Martial,5,Medium,125,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+341,Vengeful Spirit,SupportSkill,,5,Medium,20,6,Self,Attack,3,Boost,Increase your attack temporarily.
+342,Bone Plating,SupportSkill,,5,Medium,20,6,Self,Defense,3,Boost,Increase your defense temporarily.
+343,Energized Vitality,SupportSkill,,5,Medium,12,6,Self,Health,0,Boost,Restore a portion of your maximum health.
+344,Hex Amplification,SupportSkill,,5,Medium,20,6,Self,Magic,3,Boost,Increase your magic temporarily.
+345,Runic Shroud,SupportSkill,,5,Medium,20,6,Self,Resistance,3,Boost,Increase your resistance temporarily.
+346,Hunting Pace,SupportSkill,,5,Medium,20,6,Self,Speed,3,Boost,Increase your speed temporarily.
+347,Predator's Call,SupportSkill,,5,Medium,15,6,SingleAlly,Attack,3,Boost,Increase an ally's attack temporarily.
+348,Shield of Kin,SupportSkill,,5,Medium,15,6,SingleAlly,Defense,3,Boost,Increase an ally's defense temporarily.
+349,Healing Thread,SupportSkill,,5,Medium,10,6,SingleAlly,Health,0,Boost,Restore a portion of an ally's maximum health.
+350,Mystic Link,SupportSkill,,5,Medium,15,6,SingleAlly,Magic,3,Boost,Increase an ally's magic temporarily.
+351,Rune Shelter,SupportSkill,,5,Medium,15,6,SingleAlly,Resistance,3,Boost,Increase an ally's resistance temporarily.
+352,Swiftwind Gift,SupportSkill,,5,Medium,15,6,SingleAlly,Speed,3,Boost,Increase an ally's speed temporarily.
+353,Illusionary Mist,SupportSkill,,5,Medium,20,6,SingleEnemy,Attack,3,Reduce,Reduce the enemy's attack temporarily.
+354,Eternal Trickery,SupportSkill,,5,Medium,20,6,SingleEnemy,Defense,3,Reduce,Reduce the enemy's defense temporarily.
+355,Spell Suppression,SupportSkill,,5,Medium,20,6,SingleEnemy,Magic,3,Reduce,Reduce the enemy's magic temporarily.
+356,Arcane Attrition,SupportSkill,,5,Medium,20,6,SingleEnemy,Resistance,3,Reduce,Reduce the enemy's resistance temporarily.
+357,Chill Veil,SupportSkill,,5,Medium,20,6,SingleEnemy,Speed,3,Reduce,Reduce the enemy's speed temporarily.
+358,Void Pulse,MagicSkill,Magical,6,Medium,130,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+359,Storm Fang,MartialSkill,Hybrid,6,Medium,120,3,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+360,Horn Jab,MartialSkill,Martial,6,Medium,130,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+361,Cinder Shot,MagicSkill,Magical,7,Medium,130,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+362,Spirit Needle,MagicSkill,Magical,7,Medium,135,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+363,Shadow Mirage,MartialSkill,Hybrid,7,Medium,125,3,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+364,Bone Crack,MartialSkill,Martial,7,Medium,130,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+365,Hooked Talon,MartialSkill,Martial,7,Medium,135,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+366,Shared Vitality,SupportSkill,,7,High,8,7,AllAllies,Health,0,Boost,Restore a portion of each allied monster's maximum health.
+367,Flesh Renewal,SupportSkill,,7,Medium,15,6,Self,Health,0,Boost,Restore a portion of your maximum health.
+368,Runebreaker,UltimateSkill,Hybrid,7,Elite,190,7,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+369,Astral Rupture,UltimateSkill,Magical,7,Elite,200,7,SingleEnemy,,,,Release concentrated magic against the enemy.
+370,Titan's Wrath,UltimateSkill,Martial,7,Elite,200,7,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+371,Glacial Shard,MagicSkill,Magical,8,Medium,135,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+372,Witchfire,MagicSkill,Magical,8,Medium,140,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+373,Frost Maul,MartialSkill,Hybrid,8,Medium,130,3,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+374,Feral Lunge,MartialSkill,Martial,8,Medium,135,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+375,Iron Maul,MartialSkill,Martial,8,Medium,140,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+376,Lightning Surge,MagicSkill,Magical,9,High,140,3,SingleEnemy,,,,Release concentrated magic against the enemy.
+377,Arcane Fury,MagicSkill,Magical,9,High,145,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+378,Runic Impalement,MartialSkill,Hybrid,9,High,135,3,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+379,Razor Snap,MartialSkill,Martial,9,High,140,3,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+380,Spine Ripper,MartialSkill,Martial,9,High,145,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+381,Warborn Might,SupportSkill,,9,High,25,6,Self,Attack,2,Boost,Increase your attack temporarily.
+382,Blood Shield,SupportSkill,,9,High,25,6,Self,Defense,2,Boost,Increase your defense temporarily.
+383,Soul Empowerment,SupportSkill,,9,High,18,7,Self,Health,0,Boost,Restore a portion of your maximum health.
+384,Witchlight Focus,SupportSkill,,9,High,25,6,Self,Magic,2,Boost,Increase your magic temporarily.
+385,Necrotic Surge,SupportSkill,,9,High,25,6,Self,Resistance,2,Boost,Increase your resistance temporarily.
+386,Quickened Pulse,SupportSkill,,9,High,25,6,Self,Speed,2,Boost,Increase your speed temporarily.
+387,Vital Bond,SupportSkill,,9,High,15,7,SingleAlly,Health,0,Boost,Restore a portion of an ally's maximum health.
+388,Crippling Dread,SupportSkill,,9,High,25,6,SingleEnemy,Attack,2,Reduce,Reduce the enemy's attack temporarily.
+389,Brittle Guard,SupportSkill,,9,High,25,6,SingleEnemy,Defense,2,Reduce,Reduce the enemy's defense temporarily.
+390,Mystic Blight,SupportSkill,,9,High,25,6,SingleEnemy,Magic,2,Reduce,Reduce the enemy's magic temporarily.
+391,Spirit Fracture,SupportSkill,,9,High,25,6,SingleEnemy,Resistance,2,Reduce,Reduce the enemy's resistance temporarily.
+392,Curse of Decay,SupportSkill,,9,High,25,6,SingleEnemy,Speed,2,Reduce,Reduce the enemy's speed temporarily.
+393,Thousand Masks,BossSkill,Hybrid,10,Boss,215,7,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+394,Doomfang,BossSkill,Hybrid,10,Boss,220,7,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+395,Soul Cataclysm,BossSkill,Magical,10,Boss,225,7,SingleEnemy,,,,Release concentrated magic against the enemy.
+396,Crimson Requiem,BossSkill,Magical,10,Boss,230,7,SingleEnemy,,,,Release concentrated magic against the enemy.
+397,Crimson Fury,BossSkill,Martial,10,Boss,225,7,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+398,Bonebreaker's Wrath,BossSkill,Martial,10,Boss,230,7,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+399,Grave Bolt,MagicSkill,Magical,10,High,145,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+400,Phantom Rend,MartialSkill,Hybrid,10,High,140,3,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+401,Hammer Fist,MartialSkill,Martial,10,High,145,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+402,Feral Chorus,SupportSkill,,10,High,15,7,AllAllies,Attack,2,Boost,Increase each allied monster's attack temporarily.
+403,Ironhide Formation,SupportSkill,,10,High,15,7,AllAllies,Defense,2,Boost,Increase each allied monster's defense temporarily.
+404,Mystic Covenant,SupportSkill,,10,High,15,7,AllAllies,Magic,2,Boost,Increase each allied monster's magic temporarily.
+405,Runic Covenant,SupportSkill,,10,High,15,7,AllAllies,Resistance,2,Boost,Increase each allied monster's resistance temporarily.
+406,Windpack Chant,SupportSkill,,10,High,15,7,AllAllies,Speed,2,Boost,Increase each allied monster's speed temporarily.
+407,Warcry of Might,SupportSkill,,10,High,25,7,SingleAlly,Attack,2,Boost,Increase an ally's attack temporarily.
+408,Carapace Gift,SupportSkill,,10,High,25,7,SingleAlly,Defense,2,Boost,Increase an ally's defense temporarily.
+409,Hexweaver's Gift,SupportSkill,,10,High,25,7,SingleAlly,Magic,2,Boost,Increase an ally's magic temporarily.
+410,Spectral Guard,SupportSkill,,10,High,25,7,SingleAlly,Resistance,2,Boost,Increase an ally's resistance temporarily.
+411,Quickened Kin,SupportSkill,,10,High,25,7,SingleAlly,Speed,2,Boost,Increase an ally's speed temporarily.
+412,Spirit Cataclysm,UltimateSkill,Hybrid,10,Elite,205,8,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+413,Nether Cataclysm,UltimateSkill,Magical,10,Elite,215,8,SingleEnemy,,,,Release concentrated magic against the enemy.
+414,Savage Onslaught,UltimateSkill,Martial,10,Elite,215,8,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+415,Blood Feast,BossSkill,Hybrid,11,Boss,230,8,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+416,Death's Embrace,BossSkill,Magical,11,Boss,240,8,SingleEnemy,,,,Release concentrated magic against the enemy.
+417,Ravenous Assault,BossSkill,Martial,11,Boss,240,8,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+418,Storm Orb,MagicSkill,Magical,11,High,150,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+419,Foxfire Burst,MagicSkill,Magical,11,High,155,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+420,Astral Claw,MartialSkill,Hybrid,11,High,140,3,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+421,Vicious Pounce,MartialSkill,Martial,11,High,150,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+422,Tusk Thrust,MartialSkill,Martial,11,High,155,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+423,Restorative Chorus,SupportSkill,,11,High,12,8,AllAllies,Health,0,Boost,Restore a portion of each allied monster's maximum health.
+424,Spectral Carnage,BossSkill,Hybrid,12,Boss,235,8,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+425,Vampiric Eclipse,BossSkill,Magical,12,Boss,245,8,SingleEnemy,,,,Release concentrated magic against the enemy.
+426,Dreadful Impact,BossSkill,Martial,12,Boss,245,8,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+427,Howl of Dread,MagicSkill,Magical,12,High,155,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+428,Necrotic Blast,MagicSkill,Magical,12,High,160,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+429,Blazing Tusk,MartialSkill,Hybrid,12,High,145,4,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+430,Jagged Rend,MartialSkill,Martial,12,High,155,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+431,Crusher Kick,MartialSkill,Martial,12,High,160,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+432,Rapid Recovery,SupportSkill,,12,High,20,7,Self,Health,0,Boost,Restore a portion of your maximum health.
+433,Chaos Requiem,BossSkill,Hybrid,13,Boss,240,8,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+434,Night's Kiss,BossSkill,Magical,13,Boss,250,8,SingleEnemy,,,,Release concentrated magic against the enemy.
+435,Titan's Grasp,BossSkill,Martial,13,Boss,250,8,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+436,Moonfire,MagicSkill,Magical,13,High,160,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+437,Abyssal Ray,MagicSkill,Magical,13,High,165,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+438,Void Cleaver,MartialSkill,Hybrid,13,High,150,4,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+439,Bloodied Claw,MartialSkill,Martial,13,High,160,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+440,Ruthless Hack,MartialSkill,Martial,13,High,165,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+441,Chaos Impalement,UltimateSkill,Hybrid,13,Elite,220,9,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+442,Witchfire Deluge,UltimateSkill,Magical,13,Elite,230,9,SingleEnemy,,,,Release concentrated magic against the enemy.
+443,Colossal Impact,UltimateSkill,Martial,13,Elite,230,9,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+444,Soul Rend,BossSkill,Hybrid,14,Boss,250,9,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+445,Abyssal Conflagration,BossSkill,Magical,14,Boss,260,9,SingleEnemy,,,,Release concentrated magic against the enemy.
+446,Gore Tempest,BossSkill,Martial,14,Boss,260,9,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+447,Spectral Spear,MagicSkill,Magical,14,High,165,4,SingleEnemy,,,,Release concentrated magic against the enemy.
+448,Void Blast,MagicSkill,Magical,14,High,170,5,SingleEnemy,,,,Release concentrated magic against the enemy.
+449,Soulpiercer,MartialSkill,Hybrid,14,High,155,4,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+450,Fang Barrage,MartialSkill,Martial,14,High,165,4,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+451,Siege Blow,MartialSkill,Martial,14,High,170,5,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+452,Feral Ascendance,SupportSkill,,14,High,35,7,Self,Attack,2,Boost,Increase your attack temporarily.
+453,Obsidian Carapace,SupportSkill,,14,High,35,7,Self,Defense,2,Boost,Increase your defense temporarily.
+454,Abyssal Channel,SupportSkill,,14,High,35,7,Self,Magic,2,Boost,Increase your magic temporarily.
+455,Null Veil,SupportSkill,,14,High,35,7,Self,Resistance,2,Boost,Increase your resistance temporarily.
+456,Windborne Agility,SupportSkill,,14,High,35,7,Self,Speed,2,Boost,Increase your speed temporarily.
+457,Spirit Mending,SupportSkill,,14,High,20,8,SingleAlly,Health,0,Boost,Restore a portion of an ally's maximum health.
+458,Wasting Curse,SupportSkill,,14,High,30,7,SingleEnemy,Attack,2,Reduce,Reduce the enemy's attack temporarily.
+459,Ruin Mark,SupportSkill,,14,High,30,7,SingleEnemy,Defense,2,Reduce,Reduce the enemy's defense temporarily.
+460,Nullifying Gaze,SupportSkill,,14,High,30,7,SingleEnemy,Magic,2,Reduce,Reduce the enemy's magic temporarily.
+461,Null Brand,SupportSkill,,14,High,30,7,SingleEnemy,Resistance,2,Reduce,Reduce the enemy's resistance temporarily.
+462,Gravity Snare,SupportSkill,,14,High,30,7,SingleEnemy,Speed,2,Reduce,Reduce the enemy's speed temporarily.
+463,Rift Maelstrom,BossSkill,Hybrid,15,Boss,260,9,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+464,Grave Star,BossSkill,Magical,15,Boss,270,9,SingleEnemy,,,,Release concentrated magic against the enemy.
+465,Ruinous Fang,BossSkill,Martial,15,Boss,270,9,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+466,Meteor Storm,MagicSkill,Magical,15,High,170,5,SingleEnemy,,,,Release concentrated magic against the enemy.
+467,Thunder Maul,MartialSkill,Hybrid,15,High,160,4,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+468,Wrecking Charge,MartialSkill,Martial,15,High,170,5,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+469,Primal Renewal,SupportSkill,,15,High,23,8,Self,Health,0,Boost,Restore a portion of your maximum health.
+470,Eldritch Rupture,BossSkill,Hybrid,16,Boss,270,9,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+471,Moonless Judgment,BossSkill,Magical,16,Boss,280,9,SingleEnemy,,,,Release concentrated magic against the enemy.
+472,Colossus Break,BossSkill,Martial,16,Boss,280,9,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+473,Dark Convergence,MagicSkill,Magical,16,Elite,175,5,SingleEnemy,,,,Release concentrated magic against the enemy.
+474,Eclipse Beam,MagicSkill,Magical,16,Elite,175,5,SingleEnemy,,,,Release concentrated magic against the enemy.
+475,Nightfall Fang,MartialSkill,Hybrid,16,Elite,165,4,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+476,Shattering Grip,MartialSkill,Martial,16,Elite,175,5,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+477,Void Fang,MartialSkill,Martial,16,Elite,175,5,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+478,Soulweave Circle,SupportSkill,,16,Elite,16,9,AllAllies,Health,0,Boost,Restore a portion of each allied monster's maximum health.
+479,Phantom Obliteration,UltimateSkill,Hybrid,16,Elite,240,10,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+480,Void Collapse,UltimateSkill,Magical,16,Elite,250,10,SingleEnemy,,,,Release concentrated magic against the enemy.
+481,Dread Execution,UltimateSkill,Martial,16,Elite,250,10,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+482,Sanguine Vortex,MagicSkill,Magical,17,Elite,180,5,SingleEnemy,,,,Release concentrated magic against the enemy.
+483,Frozen Comet,MagicSkill,Magical,17,Elite,180,5,SingleEnemy,,,,Release concentrated magic against the enemy.
+484,Gravefire Slash,MartialSkill,Hybrid,17,High,170,5,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+485,Gore Hammer,MartialSkill,Martial,17,Elite,180,5,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+486,Titanic Slam,MartialSkill,Martial,17,Elite,180,5,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+487,Fanglord's Favor,SupportSkill,,17,Elite,35,8,SingleAlly,Attack,2,Boost,Increase an ally's attack temporarily.
+488,Ironhide Pact,SupportSkill,,17,Elite,35,8,SingleAlly,Defense,2,Boost,Increase an ally's defense temporarily.
+489,Witchfire Infusion,SupportSkill,,17,Elite,35,8,SingleAlly,Magic,2,Boost,Increase an ally's magic temporarily.
+490,Soulward Pact,SupportSkill,,17,Elite,35,8,SingleAlly,Resistance,2,Boost,Increase an ally's resistance temporarily.
+491,Phantom Trail,SupportSkill,,17,Elite,35,8,SingleAlly,Speed,2,Boost,Increase an ally's speed temporarily.
+492,Twilight Devastation,BossSkill,Hybrid,18,Boss,280,10,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+493,Nether Apocalypse,BossSkill,Magical,18,Boss,290,10,SingleEnemy,,,,Release concentrated magic against the enemy.
+494,Worldsplitter,BossSkill,Martial,18,Boss,290,10,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+495,Astral Ruin,MagicSkill,Magical,18,Elite,185,6,SingleEnemy,,,,Release concentrated magic against the enemy.
+496,Black Star,MagicSkill,Magical,18,Elite,185,6,SingleEnemy,,,,Release concentrated magic against the enemy.
+497,Chaos Talon,MartialSkill,Hybrid,18,Elite,175,5,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+498,Ruinous Cleaver,MartialSkill,Martial,18,Elite,185,6,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+499,Dread Talon,MartialSkill,Martial,18,Elite,185,6,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+500,Warlord's Command,SupportSkill,,18,Elite,25,8,AllAllies,Attack,2,Boost,Increase each allied monster's attack temporarily.
+501,Obsidian Phalanx,SupportSkill,,18,Elite,25,8,AllAllies,Defense,2,Boost,Increase each allied monster's defense temporarily.
+502,Arcane Conclave,SupportSkill,,18,Elite,25,8,AllAllies,Magic,2,Boost,Increase each allied monster's magic temporarily.
+503,Veil of Kin,SupportSkill,,18,Elite,25,8,AllAllies,Resistance,2,Boost,Increase each allied monster's resistance temporarily.
+504,Tempest March,SupportSkill,,18,Elite,25,8,AllAllies,Speed,2,Boost,Increase each allied monster's speed temporarily.
+505,Undying Vigor,SupportSkill,,18,Elite,25,8,Self,Health,0,Boost,Restore a portion of your maximum health.
+506,Nether Flare,MagicSkill,Magical,19,Elite,190,6,SingleEnemy,,,,Release concentrated magic against the enemy.
+507,Soul Tempest,MagicSkill,Magical,19,Elite,190,6,SingleEnemy,,,,Release concentrated magic against the enemy.
+508,Starforged Rend,MartialSkill,Hybrid,19,Elite,180,5,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+509,Mountain Breaker,MartialSkill,Martial,19,Elite,190,6,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+510,Savage Rupture,MartialSkill,Martial,19,Elite,190,6,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+511,World's End,BossSkill,Hybrid,20,Boss,290,10,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+512,Endless Night,BossSkill,Magical,20,Boss,300,10,SingleEnemy,,,,Release concentrated magic against the enemy.
+513,Final Ravage,BossSkill,Martial,20,Boss,300,10,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+514,Doom Nova,MagicSkill,Magical,20,Elite,195,6,SingleEnemy,,,,Release concentrated magic against the enemy.
+515,Riftbreaker,MartialSkill,Hybrid,20,Elite,185,6,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+516,Worldrend,MartialSkill,Martial,20,Elite,195,6,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.
+517,Ancestral Wellspring,SupportSkill,,20,Elite,20,9,AllAllies,Health,0,Boost,Restore a portion of each allied monster's maximum health.
+518,Unbound Ferocity,SupportSkill,,20,Elite,40,8,Self,Attack,2,Boost,Increase your attack temporarily.
+519,Adamant Shell,SupportSkill,,20,Elite,40,8,Self,Defense,2,Boost,Increase your defense temporarily.
+520,Ancient Regrowth,SupportSkill,,20,Elite,30,9,Self,Health,0,Boost,Restore a portion of your maximum health.
+521,Sorcerous Dominion,SupportSkill,,20,Elite,40,8,Self,Magic,2,Boost,Increase your magic temporarily.
+522,Ethereal Bastion,SupportSkill,,20,Elite,40,8,Self,Resistance,2,Boost,Increase your resistance temporarily.
+523,Phantom Haste,SupportSkill,,20,Elite,40,8,Self,Speed,2,Boost,Increase your speed temporarily.
+524,Ancestral Aid,SupportSkill,,20,Elite,25,9,SingleAlly,Health,0,Boost,Restore a portion of an ally's maximum health.
+525,Strength Eclipse,SupportSkill,,20,Elite,40,8,SingleEnemy,Attack,2,Reduce,Reduce the enemy's attack temporarily.
+526,Shattered Bastion,SupportSkill,,20,Elite,40,8,SingleEnemy,Defense,2,Reduce,Reduce the enemy's defense temporarily.
+527,Soul Silence,SupportSkill,,20,Elite,40,8,SingleEnemy,Magic,2,Reduce,Reduce the enemy's magic temporarily.
+528,Resistance Eclipse,SupportSkill,,20,Elite,40,8,SingleEnemy,Resistance,2,Reduce,Reduce the enemy's resistance temporarily.
+529,Leadbound Doom,SupportSkill,,20,Elite,40,8,SingleEnemy,Speed,2,Reduce,Reduce the enemy's speed temporarily.
+530,Rift Annihilation,UltimateSkill,Hybrid,20,Elite,265,12,SingleEnemy,,,,Combine physical force and magic in an attack against the enemy.
+531,Black Sun,UltimateSkill,Magical,20,Elite,275,12,SingleEnemy,,,,Release concentrated magic against the enemy.
+532,Mountain Sundering,UltimateSkill,Martial,20,Elite,275,12,SingleEnemy,,,,Deliver a forceful physical attack against the enemy.

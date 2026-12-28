@@ -1,4 +1,5 @@
 ﻿using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
@@ -12,14 +13,16 @@ public interface ISkill
     int Id { get; set; }
     string Name { get; set; }
     string Description { get; set; }
-    
+    bool IsCore { get; set; }
+
 
     int RequiredLevel { get; set; }
+    ThreatLevel? MinimumThreatLevel { get; set; }
     int Cost { get; set; }
     int Power { get; set; }
     int ElapsedTime { get; set; }
     int Cooldown { get; set; }
-    
+
     TargetType TargetType { get; set; }
     SkillCategory SkillCategory { get; set; }
 
@@ -28,7 +31,7 @@ public interface ISkill
     Monster? Monster { get; set; }
 
     void InitializeSkill(int level);
-    void Activate(ITargetable caster, ITargetable? singleEnemy = null, List<ITargetable>? multipleEnemies = null);
+    SkillResolutionResult Activate(ITargetable caster, ITargetable? singleEnemy = null, List<ITargetable>? multipleEnemies = null);
     void UpdateElapsedTime();
     void Reset();
     Skill Clone();

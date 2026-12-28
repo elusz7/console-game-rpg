@@ -1,18 +1,17 @@
-﻿using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Helpers.Interfaces;
+using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace ConsoleGame.Helpers.CrudHelpers;
 
-public class RoomManagement(IInputManager inputManager, IOutputManager outputManager, 
-            IRoomDao roomDao, IMapHelper mapHelper)
+public class RoomManagement(IInputManager inputManager, IOutputManager outputManager, IRoomDao roomDao, IMapHelper mapHelper)
 {
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly IRoomDao _roomDao = roomDao;
-    private readonly IMapHelper _mapHelper = mapHelper;
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly IRoomDao _roomDao = roomDao ?? throw new ArgumentNullException(nameof(roomDao));
+    private readonly IMapHelper _mapHelper = mapHelper ?? throw new ArgumentNullException(nameof(mapHelper));
 
     public void Menu()
     {
@@ -20,176 +19,170 @@ public class RoomManagement(IInputManager inputManager, IOutputManager outputMan
 
         while (true)
         {
-            _outputManager.WriteLine("Room Management Menu", ConsoleColor.Cyan);
-            _outputManager.WriteLine("1. Add Room"
-                + "\n2. Edit Room Description"
-                + "\n3. Delete Room"
-                + "\n4. Return to Admin Menu");
+            _outputManager.WriteLine("\n=== Room Management ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine("1. Create Room\n2. Edit Room Description\n3. Delete Room\n0. Back");
 
-            var choice = _inputManager.ReadMenuKey(4);
-
-            switch (choice)
+            switch (_inputManager.ReadMenuChoice(3, allowBack: true))
             {
-                case 1:
-                    AddRoom();
-                    break;
-                case 2:
-                    EditRoomDescription();
-                    break;
-                case 3:
-                    DeleteRoom();
-                    break;
-                case 4:
-                    _outputManager.Clear();
-                    return;
+                case 1: CreateRoom(); break;
+                case 2: EditRoomDescription(); break;
+                case 3: DeleteRoom(); break;
+                case 0: _outputManager.Clear(); return;
             }
         }
     }
-    private void AddRoom()
+
+    private void CreateRoom()
     {
-        var availableRooms = _mapHelper.GetAvailableDirections2(_roomDao.GetAllRooms());
-
-        if (availableRooms.Count == 0)
+        try
         {
-            _outputManager.WriteLine("No available rooms to add onto. Please create a room first.\n", ConsoleColor.Red);
-            return;
-        }
-
-        _outputManager.WriteLine("\n=== Adding New Room ===\n", ConsoleColor.Green);
-
-        var roomToAddOnto = _inputManager.Selector(
-            availableRooms.Keys.ToList(),
-            r => $"{r.Name} [{string.Join(", ", availableRooms[r])}]",
-            "Select the room you wish to add this room to",
-            colorSelector: r => ConsoleColor.White);
-
-        if (roomToAddOnto == null)
-        {
-            _outputManager.WriteLine("\nRoom placement cancelled. Returning to menu.\n", ConsoleColor.Red);
-            return;
-        }
-
-        var directions = availableRooms[roomToAddOnto];
-
-        _outputManager.WriteLine($"\nYou selected {roomToAddOnto.Name}. Available directions: {string.Join(", ", directions)}\n", ConsoleColor.Green);
-
-        var directionToAddOnto = directions.Count == 1
-            ? directions[0]
-            : _inputManager.Selector(directions, d => d, "Select the direction to add onto");
-
-        if (directionToAddOnto == null)
-        {
-            _outputManager.WriteLine("\nRoom placement cancelled. Returning to menu.\n", ConsoleColor.Red);
-            return;
-        }
-
-        _outputManager.WriteLine($"\nAdding new room to the {directionToAddOnto} of {roomToAddOnto.Name}", ConsoleColor.Green);
-
-        Room newRoom = CreateRoom();
-
-        _mapHelper.LinkRooms(roomToAddOnto, newRoom, directionToAddOnto);
-
-        _roomDao.AddRoom(newRoom);
-        _roomDao.UpdateRoom(roomToAddOnto);
-
-        _outputManager.Clear();
-        _outputManager.WriteLine($"Room [{newRoom.Name}] succesfully created!\n", ConsoleColor.Green);
-    }
-    private Room CreateRoom()
-    {
-        // Create the new room
-        string name;
-        while (true)
-        {
-            _outputManager.WriteLine("\nnote: Room Name Cannot Be Changed After Creation", ConsoleColor.Yellow);
-            name = _inputManager.ReadString("Enter name for the new room: ");
-            if (_roomDao.RoomExists(name))
+            var rooms = _roomDao.GetRoomsForAdministration();
+            var placements = RoomAdministrationRules.Placements(_mapHelper, rooms);
+            if (placements.Count == 0)
             {
-                _outputManager.WriteLine("\nRoom name already exists. Please choose a different name.\n", ConsoleColor.Red);
+                _outputManager.WriteLine("No available room placements.", ConsoleColor.Yellow);
+                return;
             }
-            else break;
-        }
 
-        string description = _inputManager.ReadString("Enter description: ");
-        return new Room(name, description);
+            var parent = _inputManager.Selector(placements.Keys.ToList(),
+                r => $"{RoomAdministrationRules.Label(r)} [{string.Join(", ", placements[r])}]",
+                "Select the room to add onto");
+            if (parent == null) { Cancel("Room creation"); return; }
+
+            var directions = placements[parent];
+            var direction = directions.Count == 1 ? directions[0] :
+                _inputManager.Selector(directions, d => d, "Select the direction for the new room");
+            if (direction == null) { Cancel("Room creation"); return; }
+
+            _outputManager.WriteLine("Room names cannot be changed after creation.", ConsoleColor.Yellow);
+            string name;
+            while (true)
+            {
+                var input = _inputManager.ReadOptionalString("Enter room name", null);
+                if (input == null) { Cancel("Room creation"); return; }
+                name = input.Trim();
+
+                if (name.Length == 0 || name.Length > Room.MaxNameLength)
+                {
+                    _outputManager.WriteLine($"Room name must contain 1 to {Room.MaxNameLength} characters.", ConsoleColor.Red);
+                    continue;
+                }
+                if (_roomDao.RoomExists(name))
+                {
+                    _outputManager.WriteLine("A room with that name already exists.", ConsoleColor.Red);
+                    continue;
+                }
+                break;
+            }
+
+            var description = ReadDescription("Enter room description");
+            if (description == null) { Cancel("Room creation"); return; }
+
+            _outputManager.WriteLine($"{name} - {description}");
+            _outputManager.WriteLine($"Location: {direction} of {RoomAdministrationRules.Label(parent)}");
+
+            if (!_inputManager.ConfirmAction($"creation of room [{name}]"))
+            {
+                Cancel("Room creation");
+                return;
+            }
+
+            _roomDao.CreateConnectedRoom(name, description, parent.Id, direction, RoomMapState.Capture(rooms));
+            _outputManager.WriteLine($"Room [{name}] created successfully.", ConsoleColor.Green);
+        }
+        catch (InvalidOperationException ex) { Failed("Room creation", ex); }
+        catch (DbUpdateException ex) { Failed("Room creation", ex); }
     }
+
     private void EditRoomDescription()
     {
-        var rooms = _roomDao.GetAllEditableRooms();
-
-        if (rooms.Count == 0)
+        try
         {
-            _outputManager.WriteLine("\nNo rooms available for editing.\n", ConsoleColor.Red);
-            return;
+            _outputManager.WriteLine("The Entrance (ID: 1) cannot be edited.", ConsoleColor.Yellow);
+            var rooms = _roomDao.GetRoomsForAdministration().Where(r => !RoomAdministrationRules.IsEntrance(r)).ToList();
+            if (rooms.Count == 0)
+            {
+                _outputManager.WriteLine("No rooms available to edit.", ConsoleColor.Yellow);
+                return;
+            }
+
+            var room = _inputManager.Selector(rooms, RoomAdministrationRules.Label, "Select room to edit");
+            if (room == null) { Cancel("Room editing"); return; }
+            if (RoomAdministrationRules.IsEntrance(room))
+                throw new InvalidOperationException("The entrance cannot be edited.");
+
+            _outputManager.WriteLine($"Current description: {room.Description}");
+            var description = ReadDescription("Enter new room description");
+            if (description == null) { Cancel("Room editing"); return; }
+            if (description == room.Description)
+            {
+                _outputManager.WriteLine("No changes to save.", ConsoleColor.Yellow);
+                return;
+            }
+
+            _outputManager.WriteLine($"New description: {description}");
+            if (!_inputManager.ConfirmAction($"saving changes to room [{room.Name}] (ID: {room.Id})"))
+            {
+                Cancel("Room editing");
+                return;
+            }
+
+            _roomDao.UpdateRoomDescription(room.Id, room.Description, description);
+            _outputManager.WriteLine($"Room [{room.Name}] updated successfully.", ConsoleColor.Green);
         }
-
-        _outputManager.Write("\nnote: Entrance cannot be edited", ConsoleColor.Yellow);
-
-        var roomToEdit = 
-            _inputManager.Selector(
-                rooms,
-                r => ColorfulToStringHelper.RoomToString(r),
-                "Select the room you wish to edit");
-
-        if (roomToEdit == null)
-        {
-            _outputManager.WriteLine("\nRoom editing cancelled.\n", ConsoleColor.Red);
-            return;
-        }
-
-        _outputManager.WriteLine($"\nOld Description: {roomToEdit.Description}");
-        string newDescription = _inputManager.ReadString($"Enter new description for {roomToEdit.Name}: ");
-
-        string confirm = _inputManager.ReadString($"\nPlease confirm new description of {roomToEdit.Name} (y/n): ", ["y", "n"]);
-        if (confirm == "n")
-        {
-            _outputManager.WriteLine($"\nEditing cancelled. Room [{roomToEdit.Name}] has not been edited.\n", ConsoleColor.Red);
-            return;
-        }
-
-        roomToEdit.Description = newDescription;
-        _roomDao.UpdateRoom(roomToEdit);
-
-        _outputManager.Clear();
-        _outputManager.WriteLine($"{roomToEdit.Name}'s description updated successfully!\n", ConsoleColor.Green);
+        catch (InvalidOperationException ex) { Failed("Room update", ex); }
+        catch (DbUpdateException ex) { Failed("Room update", ex); }
     }
+
     private void DeleteRoom()
     {
-        var rooms = _roomDao.GetAllDeletableRooms();
-
-        if (rooms.Count == 0)
+        try
         {
-            _outputManager.WriteLine("\nNo rooms available for deletion.\n", ConsoleColor.Red);
-            return;
+            _outputManager.WriteLine("Core rooms and the Entrance (ID: 1) cannot be deleted.", ConsoleColor.Yellow);
+            var rooms = _roomDao.GetRoomsForAdministration();
+            var eligible = rooms.Where(r => !r.IsCore && !RoomAdministrationRules.IsEntrance(r)).ToList();
+            if (eligible.Count == 0)
+            {
+                _outputManager.WriteLine("No rooms available to delete.", ConsoleColor.Yellow);
+                return;
+            }
+
+            var room = _inputManager.Selector(eligible, RoomAdministrationRules.Label, "Select room to delete");
+            if (room == null) { Cancel("Room deletion"); return; }
+            if (room.IsCore || RoomAdministrationRules.IsEntrance(room))
+                throw new InvalidOperationException("Core rooms and the entrance cannot be deleted.");
+
+            var disconnected = RoomAdministrationRules.DisconnectedByRemoval(rooms, removedRoom: room);
+            _outputManager.WriteLine("Deleting this room removes its connections and clears player and monster room assignments. Players and monsters are not deleted.", ConsoleColor.Yellow);
+            if (disconnected.Count > 0)
+                _outputManager.WriteLine($"Rooms that will lose their path to the entrance: {string.Join(", ", disconnected.Select(RoomAdministrationRules.Label))}. Their surviving connections will be preserved.", ConsoleColor.Yellow);
+
+            if (!_inputManager.ConfirmAction($"deletion of room [{room.Name}] (ID: {room.Id})"))
+            {
+                Cancel("Room deletion");
+                return;
+            }
+
+            _roomDao.DeleteRoomForAdministration(room.Id, RoomMapState.Capture(rooms));
+            _outputManager.WriteLine($"Room [{room.Name}] deleted successfully.", ConsoleColor.Green);
         }
+        catch (InvalidOperationException ex) { Failed("Room deletion", ex); }
+        catch (DbUpdateException ex) { Failed("Room deletion", ex); }
+    }
 
-        _outputManager.WriteLine("\nnote: Entrance cannot be removed\n", ConsoleColor.Yellow);
-
-        var roomToRemove = _inputManager.Selector(rooms, r => r.Name, "Select the room you wish to delete");
-
-        if (roomToRemove == null)
+    private string? ReadDescription(string prompt)
+    {
+        while (true)
         {
-            _outputManager.WriteLine("Room deletion cancelled.\n", ConsoleColor.Red);
-            return;
-        }
-
-        if (!_inputManager.ConfirmAction("deletion"))
-        {
-            _outputManager.WriteLine($"\nDeletion cancelled. Room [{roomToRemove.Name}] has not been removed.\n", ConsoleColor.Red);
-            return;
-        }
-
-        _roomDao.DeleteRoom(roomToRemove);
-
-        _outputManager.Clear();
-        _outputManager.WriteLine("\nRoom has been successfully deleted!\n", ConsoleColor.Green);
-
-        var disconnectedRooms = _mapHelper.CheckForDisconnectedRooms(_roomDao.GetAllRooms());
-        if (disconnectedRooms.Count > 0)
-        {
-            _outputManager.WriteLine($"Warning: The following rooms are now disconnected: {string.Join(", ", disconnectedRooms.Select(r => r.Name))}", ConsoleColor.Yellow);
-            _outputManager.WriteLine("Please check the map for any issues.\n", ConsoleColor.DarkYellow);
-            _roomDao.UpdateAllRooms(disconnectedRooms);
+            var description = _inputManager.ReadOptionalString(prompt, null);
+            if (description == null)
+                return null;
+            if (!string.IsNullOrWhiteSpace(description))
+                return description.Trim();
+            _outputManager.WriteLine("Room description cannot be empty.", ConsoleColor.Red);
         }
     }
+
+    private void Cancel(string action) => _outputManager.WriteLine($"{action} cancelled.", ConsoleColor.Yellow);
+    private void Failed(string action, Exception exception) => _outputManager.WriteLine($"{action} failed: {exception.Message}", ConsoleColor.Red);
 }

@@ -17,6 +17,7 @@ public interface IItem
     int Durability { get; set; }
     decimal Weight { get; set; }
     int RequiredLevel { get; set; }
+    bool IsCore { get; set; }
 
     Inventory? Inventory { get; set; }
     Monster? Monster { get; set; }
@@ -29,5 +30,5 @@ public interface IItem
     void CalculateValue();
 
     decimal GetBuyPrice();
-    decimal GetSellPrice();    
+    decimal GetSellPrice();
 }
