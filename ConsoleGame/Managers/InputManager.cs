@@ -61,21 +61,10 @@ public class InputManager(IOutputManager outputManager, IConsoleTerminal termina
     public int ReadMenuChoice(int maxValue, bool allowBack = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxValue, 1);
-        int min = allowBack ? 0 : 1;
-        _outputManager.Display();
-        if (maxValue > 9 || _terminal.IsInputRedirected)
-            return ReadBoundedInt($"Select an option ({min}-{maxValue}): ", min, maxValue);
 
-        while (true)
-        {
-            var key = ReadKey();
-            if (key.KeyChar is >= '0' and <= '9')
-            {
-                int choice = key.KeyChar - '0';
-                if (choice >= min && choice <= maxValue) return choice;
-            }
-            Error($"\nInvalid selection. Please enter a number between {min} and {maxValue}.");
-        }
+        int min = allowBack ? 0 : 1;
+
+        return ReadBoundedInt($"Select an option ({min}-{maxValue}): ", min, maxValue);
     }
 
     public int ReadBoundedInt(string prompt, int min, int max = int.MaxValue)
@@ -185,10 +174,26 @@ public class InputManager(IOutputManager outputManager, IConsoleTerminal termina
             var pageItems = items.Skip(page * pageSize).Take(pageSize).ToList();
             _outputManager.WriteLine("=== List ===", ConsoleColor.Cyan);
             RenderItems(pageItems, displayTextSelector, colorSelector);
-            _outputManager.WriteLine($"\nPage {page + 1} of {pages}", ConsoleColor.DarkGreen);
-            _outputManager.WriteLine("Use left/right arrows (or type left/right when redirected) to navigate.");
-            if (selection) _outputManager.WriteLine($"Enter 1-{pageItems.Count} to select: {prompt}");
-            _outputManager.WriteLine("0 or Q to exit.");
+            _outputManager.WriteLine($"\nPage {page + 1} of {pages}", ConsoleColor.Green);
+
+            if (_terminal.IsInputRedirected)
+            {
+                _outputManager.WriteLine("Type left/right to navigate.");
+
+                if (selection)
+                    _outputManager.WriteLine($"Enter 1-{pageItems.Count} to select: {prompt}");
+
+                _outputManager.WriteLine("Enter 0 or Q to exit.");
+            }
+            else
+            {
+                _outputManager.WriteLine("Use left/right arrows to navigate.");
+
+                if (selection)
+                    _outputManager.WriteLine($"Press 1-{pageItems.Count} to select: {prompt}");
+
+                _outputManager.WriteLine("Press 0 or Q to exit.");
+            }
             _outputManager.Display();
             while (true)
             {

@@ -2014,5 +2014,80 @@ public void RecipeToString_DoesNotConsumeIngredients()
 
 #endregion
 
+[TestMethod]
+public void RuneTableRow_ColumnsAlignWithHeader()
+{
+    var rune = CreateInventoryRune();
 
+    var header = ColorfulToStringHelper.RuneTableHeader();
+    var row = ColorfulToStringHelper.RuneTableRow(rune);
+
+    CollectionAssert.AreEqual(
+        GetSeparatorPositions(header),
+        GetSeparatorPositions(row));
+
+    Assert.AreEqual(header.Length, row.Length);
+
+    static int[] GetSeparatorPositions(string value) =>
+        Enumerable.Range(0, value.Length)
+            .Where(index => value[index] == '|')
+            .ToArray();
+}
+
+[TestMethod]
+public void RuneTableRow_DisplaysCorrectRuneInformation()
+{
+    var rune = CreateInventoryRune();
+
+    var result = ColorfulToStringHelper.RuneTableRow(rune);
+
+    var columns = result.Split('|')
+        .Select(column => column.Trim())
+        .ToArray();
+
+    CollectionAssert.AreEqual(
+        new[]
+        {
+            "Test Fire Rune",
+            "Rare",
+            "2",
+            "Weapon",
+            "Fire",
+            "8",
+            "1"
+        },
+        columns);
+}
+
+[TestMethod]
+public void RuneToString_DisplaysLabeledAvailableQuantity()
+{
+    var rune = CreateInventoryRune();
+
+    var result = ColorfulToStringHelper.RuneToString(rune, 3);
+
+    StringAssert.Contains(result, "Available: 3");
+    StringAssert.Contains(result, "Effective Power: 8");
+}
+
+[TestMethod]
+public void RuneToString_DoesNotEndWithNewline()
+{
+    var rune = CreateInventoryRune();
+
+    var result = ColorfulToStringHelper.RuneToString(rune, 1);
+
+    Assert.IsFalse(result.EndsWith('\n'));
+    Assert.IsFalse(result.EndsWith('\r'));
+}
+
+[TestMethod]
+public void RuneToString_NoAvailableQuantitySpecified_OmitsQuantityLabel()
+{
+    var rune = CreateInventoryRune();
+
+    var result = ColorfulToStringHelper.RuneToString(rune);
+
+    Assert.IsFalse(result.Contains("Available:"));
+}
 }

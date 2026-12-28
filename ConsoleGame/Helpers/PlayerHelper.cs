@@ -58,7 +58,7 @@ public class PlayerHelper(IInputManager inputManager, IOutputManager outputManag
 
         _logger.LogTrace("Entered name {PlayerName} for new campaign character.", name);
 
-        _outputManager.WriteLine();
+        _outputManager.WriteLine("\n");
 
         var archetype = _inputManager.Selector(
             archetypes,

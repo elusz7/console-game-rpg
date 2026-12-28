@@ -222,8 +222,10 @@ public static class ColorfulToStringHelper
         var sb = new StringBuilder();
 
         sb.Append($"{player.Name} [Level {player.Level} {player.Archetype.Name}] (ID: {player.Id})");
-        sb.Append(CultureInfo.InvariantCulture, $"\n\t[Health: {player.MaxHealth}, Gold: {player.Inventory.Gold:0.00}, " +
-                                                $"Equipment Weight: {player.Inventory.GetCarryingWeight():0.00}/{player.Inventory.Capacity:0.00}]");
+
+        sb.Append(CultureInfo.InvariantCulture,
+            $"\n\t[Health: {player.MaxHealth}, Gold: {player.Inventory.Gold:0.00}, " +
+            $"Carrying Weight: {player.Inventory.GetCarryingWeight():0.00}/{player.Inventory.Capacity:0.00}]");
 
         return sb.ToString();
     }
@@ -386,8 +388,24 @@ public static class ColorfulToStringHelper
 
     public static string RuneTableRow(InventoryRune ir)
     {
-        var availableQty = ir.GetNumberOfUnequippedCopies();
-        return $"{ir.Rune.Name,-24} | {ir.Rune.Rarity,-10} | {ir.Tier,4} | {RuneTypeString(ir.Rune),-6} | {ir.Rune.Element,-9} | {RuneEffectivePower(ir.Rune, ir.Tier),15} | {availableQty,18}";
+        return FormatRuneTableRow(
+            ir.Rune.Name,
+            ir.Rune.Rarity.ToString(),
+            ir.Tier.ToString(),
+            RuneTypeString(ir.Rune),
+            ir.Rune.Element.ToString(),
+            RuneEffectivePower(ir.Rune, ir.Tier).ToString(),
+            ir.GetNumberOfUnequippedCopies().ToString());
+    }
+
+    public static string RuneTableHeader()
+    {
+        return FormatRuneTableRow("Rune Name", "Rarity", "Tier", "Type", "Element", "Eff. Power", "Available");
+    }
+
+    private static string FormatRuneTableRow(string name, string rarity, string tier, string type, string element, string power, string quantity)
+    {
+        return $"{name,-24} | {rarity,-10} | {tier,4} | {type,-6} | {element,-9} | {power,10} | {quantity,9}";
     }
 
     private static int RuneEffectivePower(Rune rune, int tier) => rune.Use(tier);
@@ -399,15 +417,12 @@ public static class ColorfulToStringHelper
         _ => rune.RuneType.Split("Rune")[0]
     };
 
-    private static string RuneToString(Rune rune, int tier, int power, int availableQty = 0,
-        string powerLabel = "Effective Power")
+    private static string RuneToString(Rune rune, int tier, int power, int availableQty = 0, string powerLabel = "Effective Power")
     {
-        var sb = new StringBuilder();
-        sb.AppendLine($"[{rune.Name}] - {RuneTypeString(rune)}");
-        if (availableQty > 0)
-            sb.AppendLine($"({availableQty})");
-        sb.AppendLine($"\tRarity: {rune.Rarity} | Element: {rune.Element} | Tier: {tier} | {powerLabel}: {power}");
-        return sb.ToString();
+        var quantity = availableQty > 0 ? $" | Available: {availableQty}" : "";
+
+        return $"[{rune.Name}] - {RuneTypeString(rune)}{quantity}\n" +
+               $"\tRarity: {rune.Rarity} | Element: {rune.Element} | Tier: {tier} | {powerLabel}: {power}";
     }
     
     public static string RecipeToString(Recipe recipe, List<InventoryIngredient> availableIngredients)

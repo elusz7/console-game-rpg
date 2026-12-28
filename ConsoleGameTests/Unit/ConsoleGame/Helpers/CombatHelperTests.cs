@@ -795,7 +795,7 @@ public class CombatHelperTests
 
         _outputManagerMock.Verify(x => x.WriteLine(
             It.Is<string>(s => s.Contains("Skipping Turn")),
-            ConsoleColor.DarkRed), Times.Once);
+            ConsoleColor.Cyan), Times.Once);
     }
 
     [TestMethod]
@@ -1382,7 +1382,43 @@ public class CombatHelperTests
 
         _outputManagerMock.Verify(x => x.WriteLine(
             It.Is<string>(s => s.Contains("Skipping Turn")),
-            ConsoleColor.DarkRed), Times.Once);
+            ConsoleColor.Cyan), Times.Once);
+    }
+    
+    [TestMethod]
+    public void CombatRunner_SkipTurn_DisplaysFeedbackAfterMenuIsCleared()
+    {
+        // Arrange
+        var player = CreateTestPlayer();
+        var monster = CreateTestMonster();
+
+        Choose(3);
+
+        // Act
+        _combatHelper.CombatRunner(player, [monster]);
+
+        // Assert
+        var invocations = _outputManagerMock.Invocations.ToList();
+
+        var clearIndex = invocations.FindIndex(invocation =>
+            invocation.Method.Name == nameof(IOutputManager.Clear));
+
+        var skipMessageIndex = invocations.FindIndex(invocation =>
+            invocation.Method.Name == nameof(IOutputManager.WriteLine) &&
+            invocation.Arguments.Count > 0 &&
+            Equals(invocation.Arguments[0], "Skipping Turn..."));
+
+        Assert.IsTrue(clearIndex >= 0,
+            "The combat menu should be cleared.");
+
+        Assert.IsTrue(skipMessageIndex > clearIndex,
+            "Skip-turn feedback should be written after clearing the combat menu.");
+
+        _outputManagerMock.Verify(x => x.WriteLine(
+            "Skipping Turn...", ConsoleColor.Cyan), Times.Once);
+
+        Assert.AreEqual(0, player.ActionItems.Count,
+            "Displayed combat action messages should be cleared.");
     }
 
     [TestMethod]
@@ -1584,11 +1620,12 @@ public class CombatHelperTests
     }
 
     [TestMethod]
-    public void CombatRunner_LockedSkill_DisplaysRequiredLevel()
+    public void CombatRunner_LockedSkill_IsNotDisplayedOrSelectable()
     {
         var player = CreateTestPlayer();
 
         var skill = CreateTestMagicSkill();
+        skill.Name = "Locked Skill";
         skill.RequiredLevel = 5;
 
         player.Archetype.Skills.Add(skill);
@@ -1598,8 +1635,19 @@ public class CombatHelperTests
         _combatHelper.CombatRunner(player, [CreateTestMonster()]);
 
         _outputManagerMock.Verify(x => x.WriteLine(
-            $"{skill.Name} [Unavailable: Requires level 5 (current level: 1).]",
-            ConsoleColor.DarkRed), Times.Once);
+            It.Is<string>(s => s.Contains(skill.Name)),
+            It.IsAny<ConsoleColor>()), Times.Never);
+
+        _outputManagerMock.Verify(x => x.WriteLine(
+            "\nUnavailable Skills",
+            ConsoleColor.Yellow), Times.Never);
+
+        _outputManagerMock.Verify(x => x.WriteLine(
+            "No skills available to use currently.",
+            ConsoleColor.Red), Times.Once);
+
+        _inputManagerMock.Verify(x => x.ReadMenuChoice(
+            It.IsAny<int>(), true), Times.Never);
     }
 
     [TestMethod]
@@ -1635,7 +1683,7 @@ public class CombatHelperTests
     }
 
     [TestMethod]
-    public void CombatRunner_MixedSkillAvailability_OnlyUsableSkillsAreSelectable()
+    public void CombatRunner_MixedSkillAvailability_OnlyUnlockedSkillsAreDisplayedAndUsableSkillsAreSelectable()
     {
         var player = CreateTestPlayer();
 
@@ -1667,7 +1715,7 @@ public class CombatHelperTests
             It.Is<string>(s => s.StartsWith("1. Ready Skill")),
             It.IsAny<ConsoleColor>()), Times.Once);
 
-        foreach (var unavailable in new[] { waiting, locked, excluded })
+        foreach (var unavailable in new[] { waiting, excluded })
         {
             _outputManagerMock.Verify(x => x.WriteLine(
                 It.Is<string>(s => s.StartsWith($"{unavailable.Name} [Unavailable:")),
@@ -1677,6 +1725,10 @@ public class CombatHelperTests
                 It.Is<string>(s => s.StartsWith($"2. {unavailable.Name}")),
                 It.IsAny<ConsoleColor>()), Times.Never);
         }
+
+        _outputManagerMock.Verify(x => x.WriteLine(
+            It.Is<string>(s => s.Contains(locked.Name)),
+            It.IsAny<ConsoleColor>()), Times.Never);
     }
 
     #endregion

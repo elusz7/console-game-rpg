@@ -1,4 +1,5 @@
-﻿using ConsoleGame.Models;
+﻿using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Models;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
@@ -952,9 +953,91 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(AdventureStatus.Quit, session.Status);
         _output.Verify(o => o.WriteLine("\nYou have defeated all the monsters in the room!", ConsoleColor.Green),
             Times.Once());
+        _output.Verify(o => o.WriteLine(
+            "\nPress any key to continue...",
+            ConsoleColor.DarkCyan), Times.Once());
+
+        _input.Verify(i => i.ReadKey(), Times.Once());
         _lootService.VerifyNoOtherCalls();
         _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
     }
+    
+    [TestMethod]
+public void Adventure_CombatVictory_DisplaysResultsBeforeClearingAndReturningToRoom()
+{
+    // Arrange
+    var floor = CreateFloor(1);
+    var room = floor.GetEntrance();
+
+    var monster = new OutcomeMonster
+    {
+        Name = "Living Monster",
+        CurrentHealth = 10,
+        MaxHealth = 10,
+        Room = room,
+        DamageType = DamageType.Martial,
+        CompleteLoot = false
+    };
+
+    room.Monsters.Add(monster);
+    floor.Monsters.Add(monster);
+
+    var session = StartCampaign(floor);
+    session.Player.Archetype.Speed = 100M;
+
+    QueueMenuActions("Fight Monsters", "Skip Turn", ReturnToMainMenu);
+
+    var pauseObserved = false;
+
+    _input.Setup(i => i.ReadKey())
+        .Returns(() =>
+        {
+            var calls = _output.Invocations.ToList();
+
+            var victoryIndex = calls.FindLastIndex(call =>
+                call.Method.Name == nameof(IOutputManager.WriteLine) &&
+                call.Arguments.Count > 0 &&
+                Equals(call.Arguments[0],
+                    "\nYou have defeated all the monsters in the room!"));
+
+            var pauseIndex = calls.FindLastIndex(call =>
+                call.Method.Name == nameof(IOutputManager.WriteLine) &&
+                call.Arguments.Count > 0 &&
+                Equals(call.Arguments[0],
+                    "\nPress any key to continue..."));
+
+            var displayIndex = calls.FindLastIndex(call =>
+                call.Method.Name == nameof(IOutputManager.Display));
+
+            Assert.IsTrue(victoryIndex >= 0,
+                "Victory feedback should be written before pausing.");
+
+            Assert.IsTrue(pauseIndex > victoryIndex,
+                "The continuation prompt should follow the victory feedback.");
+
+            Assert.IsTrue(displayIndex > pauseIndex,
+                "Pending combat output should be displayed before requesting input.");
+
+            Assert.IsFalse(calls.Skip(victoryIndex + 1).Any(call =>
+                call.Method.Name == nameof(IOutputManager.Clear)),
+                "Victory feedback must not be cleared before the player acknowledges it.");
+
+            pauseObserved = true;
+
+            return default(ConsoleKeyInfo);
+        });
+
+    // Act
+    _service.Adventure();
+
+    // Assert
+    Assert.IsTrue(pauseObserved);
+    Assert.AreEqual(0, monster.CurrentHealth);
+    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+
+    _input.Verify(i => i.ReadKey(), Times.Once());
+    _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
+}
 
     [TestMethod]
     public void Adventure_CombatDefeat_EndsSessionWithoutVictoryOutputOrAnotherMenu()

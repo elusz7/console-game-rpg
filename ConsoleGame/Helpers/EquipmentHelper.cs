@@ -66,11 +66,13 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
     private void DisplayEquipment(Player player)
     {
-        var equipment = player.Equipment.OfType<Item>().ToList();
+        var equipment = OrderEquipment(player.Equipment.OfType<Item>());
 
         _outputManager.WriteLine(
-            $"\nCurrent Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]",
-            ConsoleColor.Yellow);
+            $"\nCarrying Weight: {player.Inventory.GetCarryingWeight():0.00}/{player.Inventory.Capacity:0.00}",
+            ConsoleColor.Cyan);
+
+        _outputManager.WriteLine("\nCurrent Equipment", ConsoleColor.Yellow);
 
         if (equipment.Count == 0)
         {
@@ -84,20 +86,11 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
                     ColorfulToStringHelper.ItemStatsString(item),
                     ColorfulToStringHelper.GetItemColor(item));
 
-                if (item is not IEquippable equippable)
-                    continue;
-
-                if (equippable.EquippedRune is { } rune)
+                if (item is IEquippable { EquippedRune: { } rune })
                 {
-                    var runeDisplay = ColorfulToStringHelper.RuneToString(rune).TrimEnd();
-
                     _outputManager.WriteLine(
-                        $"\tRune: {runeDisplay}",
+                        $"\tEffective Rune Power: {rune.GetElementalPower()}",
                         ColorfulToStringHelper.GetRarityColor(rune.InventoryRune.Rune.Rarity));
-                }
-                else
-                {
-                    _outputManager.WriteLine("\tRune: None");
                 }
             }
         }
@@ -119,8 +112,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
             return;
         }
 
-        _outputManager.WriteLine(
-            "Rune Name | Rarity | Tier | Type | Element | Effective Power | Available Quantity");
+        _outputManager.WriteLine(ColorfulToStringHelper.RuneTableHeader());
 
         foreach (var rune in availableRunes)
         {
@@ -143,7 +135,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
     private void UnequipItem(Player player)
     {
-        var equippedItems = player.Equipment.OfType<Item>().ToList();
+        var equippedItems = OrderEquipment(player.Equipment.OfType<Item>());
 
         if (equippedItems.Count == 0)
         {
@@ -180,10 +172,9 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
     {
         ArgumentNullException.ThrowIfNull(player);
 
-        var availableItems = player.Inventory.Items
+        var availableItems = OrderEquipment(player.Inventory.Items
             .Where(i => i is IEquippable e && !e.IsEquipped() && i.Durability > 0)
-            .Where(i => !weaponsOnly || i is Weapon)
-            .ToList();
+            .Where(i => !weaponsOnly || i is Weapon));
 
         _logger.LogTrace("Evaluated items available for equipping for player {PlayerName}. Weapons only: {WeaponsOnly}, Available items: {AvailableItemCount}",
             player.Name, weaponsOnly, availableItems.Count);
@@ -240,7 +231,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
                 player.Name, replacedItem.Name, selectedItem.Name, replacedItem.Id, selectedItem.Id);
         }
 
-        OutputActionItems(player);
+        OutputActionItems(player, replacedItem, selectedItem);
 
         return true;
     }
@@ -250,11 +241,16 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         ArgumentNullException.ThrowIfNull(player);
 
         var equippableItems = player.Inventory.Items
-            .Where(i => i is IEquippable)
+            .Where(item => item is Weapon or Armor)
             .ToList();
 
+        var availableRunes = GetAvailableRunes(player);
+
+        var compatibleItems = OrderEquipment(equippableItems
+            .Where(item => availableRunes.Any(rune => IsRuneCompatible(item, rune))));
+
         _logger.LogTrace("Evaluated equipment available for rune application for player {PlayerName}. Available items: {AvailableItemCount}",
-            player.Name, equippableItems.Count);
+            player.Name, compatibleItems.Count);
 
         if (equippableItems.Count == 0)
         {
@@ -265,7 +261,23 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
             return;
         }
 
-        var target = _inputManager.SelectItem("Select an item to equip a rune on", equippableItems);
+        if (availableRunes.Count == 0)
+        {
+            _logger.LogDebug("No unequipped runes available for player {PlayerName}.", player.Name);
+
+            _outputManager.WriteLine("\nNo unequipped runes available.", ConsoleColor.Yellow);
+            return;
+        }
+
+        if (compatibleItems.Count == 0)
+        {
+            _logger.LogDebug("No equipment compatible with available runes for player {PlayerName}.", player.Name);
+
+            _outputManager.WriteLine("\nNone of your equipment is compatible with your available runes.", ConsoleColor.Yellow);
+            return;
+        }
+
+        var target = _inputManager.SelectItem("Select an item to equip a rune on", compatibleItems);
 
         if (target == null)
         {
@@ -277,12 +289,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         }
 
         var compatibleRunes = GetAvailableRunes(player)
-            .Where(ir => target switch
-            {
-                Weapon => ir.Rune is WeaponRune,
-                Armor => ir.Rune is ArmorRune,
-                _ => false
-            })
+            .Where(rune => IsRuneCompatible(target, rune))
             .ToList();
 
         _logger.LogTrace("Evaluated compatible runes for player {PlayerName} and item {ItemName}. Compatible runes: {CompatibleRuneCount}",
@@ -380,13 +387,25 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
             ConsoleColor.Green);
     }
 
-    private void OutputActionItems(Player player)
+    private void OutputActionItems(Player player, Item? previousItem = null, Item? newItem = null)
     {
         _outputManager.WriteLine();
 
         foreach (var action in player.ActionItems.OrderBy(action => action.Key))
         {
             _outputManager.WriteLine(action.Value, ConsoleColor.Cyan);
+        }
+
+        if (previousItem != null && newItem != null &&
+            string.Equals(previousItem.Name, newItem.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            _outputManager.WriteLine(
+                $"Previous: {ColorfulToStringHelper.ItemStatsString(previousItem)}",
+                ConsoleColor.Gray);
+
+            _outputManager.WriteLine(
+                $"Current:  {ColorfulToStringHelper.ItemStatsString(newItem)}",
+                ConsoleColor.Green);
         }
 
         _outputManager.Display();
@@ -405,5 +424,32 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
             _ => null
         };
+    }
+    
+    private static bool IsRuneCompatible(Item item, InventoryRune rune)
+    {
+        return item switch
+        {
+            Weapon => rune.Rune is WeaponRune,
+            Armor => rune.Rune is ArmorRune,
+            _ => false
+        };
+    }
+    
+    private static List<Item> OrderEquipment(IEnumerable<Item> items)
+    {
+        return
+        [
+            .. items
+                .OrderBy(item => item switch
+                {
+                    Weapon => 0,
+                    Armor => 1,
+                    _ => 2
+                })
+                .ThenBy(item => item is Armor armor ? (int)armor.ArmorType : 0)
+                .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(item => item.Id)
+        ];
     }
 }

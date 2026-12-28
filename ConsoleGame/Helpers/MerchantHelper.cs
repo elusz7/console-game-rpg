@@ -75,9 +75,10 @@ public class MerchantHelper(
     private void FirstMerchantMeeting()
     {
         _outputManager.WriteLine("\nYou approach the stranger and she greets you with a smile.");
-        _outputManager.WriteLine($"Hello, {_player.Name}. I am {_floor.GetMerchantName()}.");
+        _outputManager.WriteLine($"Hello, {_player.Name}. I am {Floor.MerchantName}.");
 
         Gift();
+
         _floor.HasMetMerchant = true;
 
         _logger.LogInformation(

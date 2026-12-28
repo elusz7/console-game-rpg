@@ -188,13 +188,14 @@ public class AdventureService(
             advancing ? "\n=== Next Floor Map ===" : "\n=== Adventure Map ===",
             ConsoleColor.Cyan);
 
-        _outputManager.WriteLine("1. Use Configured Map");
-        _outputManager.WriteLine("2. Generate Random Map");
+        _outputManager.WriteLine("1. Use Configured Map", ConsoleColor.Yellow);
+        _outputManager.WriteLine("2. Generate Random Map", ConsoleColor.Yellow);
 
         _outputManager.WriteLine(
             advancing
                 ? "0. Stay on Current Floor"
-                : "0. Return to Main Menu");
+                : "0. Return to Main Menu",
+            ConsoleColor.Yellow);
 
         return _inputManager.ReadMenuChoice(2, allowBack: true);
     }
@@ -262,6 +263,7 @@ public class AdventureService(
                     switch (choice)
                     {
                         case AdventureOptions.Attack:
+                        {
                             _outputManager.Clear();
 
                             var monsters = Session.Player.CurrentRoom?.Monsters
@@ -274,13 +276,10 @@ public class AdventureService(
                             // rewards have all been processed.
                             _roomNavigationService.CleanUpDeadMonsters(Session);
 
+                            // The existing death handler displays the remaining
+                            // combat results and handles the terminal pause.
                             if (Session.Player.CurrentHealth <= 0)
                                 break;
-
-                            _outputManager.Clear();
-                            _outputManager.WriteLine();
-
-                            _mapManager.DisplayMap();
 
                             var livingMonstersRemain = Session.Player.CurrentRoom?.Monsters
                                 .Any(monster => monster.CurrentHealth > 0) ?? false;
@@ -298,7 +297,21 @@ public class AdventureService(
                                 CheckFloorCompletion();
                             }
 
+                            // Flush the final combat results before clearing the screen.
+                            _outputManager.WriteLine(
+                                "\nPress any key to continue...",
+                                ConsoleColor.DarkCyan);
+
+                            _outputManager.Display();
+                            _inputManager.ReadKey();
+
+                            _outputManager.Clear();
+                            _outputManager.WriteLine();
+
+                            _mapManager.DisplayMap();
+
                             break;
+                        }
 
                         case AdventureOptions.Examine:
                             Examine();

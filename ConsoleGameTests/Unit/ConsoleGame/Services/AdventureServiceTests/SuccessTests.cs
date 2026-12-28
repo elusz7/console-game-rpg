@@ -787,8 +787,8 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
 
         _output.Verify(o => o.WriteLine(
-            "0. Return to Main Menu",
-            ConsoleColor.Yellow), Times.Once());
+                "0. Return to Main Menu", ConsoleColor.Yellow),
+            Times.Exactly(isCampaign ? 1 : 2));
 
         _input.Verify(i => i.ConfirmAction(expectedPrompt), Times.Once());
         _input.Verify(i => i.ConfirmAction(unexpectedPrompt), Times.Never());

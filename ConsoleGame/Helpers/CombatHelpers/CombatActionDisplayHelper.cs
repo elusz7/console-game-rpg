@@ -14,8 +14,9 @@ public class CombatActionDisplayHelper(IOutputManager outputManager)
     /// <summary>
     /// Displays pending action messages from the player and monsters
     /// in their original sequence order, then clears their message collections.
+    /// Returns true when action messages were displayed.
     /// </summary>
-    public void DisplayActionItems(Player player, List<Monster> monsters)
+    public bool DisplayActionItems(Player player, List<Monster> monsters, bool includeHeading = true)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -28,9 +29,10 @@ public class CombatActionDisplayHelper(IOutputManager outputManager)
         }
 
         if (actions.Count == 0)
-            return;
+            return false;
 
-        _outputManager.WriteLine("\n=== Combat Results ===", ConsoleColor.Cyan);
+        if (includeHeading)
+            _outputManager.WriteLine("\n=== Combat Results ===", ConsoleColor.Cyan);
 
         foreach (var action in actions.OrderBy(a => a.Key))
         {
@@ -44,5 +46,7 @@ public class CombatActionDisplayHelper(IOutputManager outputManager)
         {
             monster.ClearActionItems();
         }
+
+        return true;
     }
 }

@@ -47,6 +47,14 @@ public class CombatHelper(
         ArgumentNullException.ThrowIfNull(monsters);
 
         var roundNumber = 0;
+        
+        var hasDisplayedResultsHeading = false;
+
+        void DisplayPendingActions(List<Monster> participants)
+        {
+            if (_displayHelper.DisplayActionItems(player, participants, includeHeading: !hasDisplayedResultsHeading))
+                hasDisplayedResultsHeading = true;
+        }
 
         try
         {
@@ -90,14 +98,15 @@ public class CombatHelper(
                         finally
                         {
                             _outputManager.Clear();
+                            hasDisplayedResultsHeading = false;
                         }
                     },
                     LogMonsterTurnStats,
-                    () => _displayHelper.DisplayActionItems(player, aliveMonsters)
+                    () => DisplayPendingActions(aliveMonsters)
                 );
             }
 
-            _displayHelper.DisplayActionItems(player, monsters);
+            DisplayPendingActions(monsters);
 
             if (player.CurrentHealth <= 0)
             {
@@ -289,7 +298,9 @@ public class CombatHelper(
 
         var usableSkills = availability.UsableSkills;
         var waitingSkills = availability.WaitingSkills;
-        var unavailableSkills = _skillHelper.GetUnavailableSkills(player);
+        var unavailableSkills = _skillHelper.GetUnavailableSkills(player)
+            .Where(skill => skill.RequiredLevel <= player.Level)
+            .ToList();
 
         _logger.LogTrace("Evaluated skill availability for player {PlayerName}. Usable skills: {UsableSkillCount}, Waiting skills: {WaitingSkillCount}, Current resource: {CurrentResource}",
             player.Name, usableSkills.Count, waitingSkills.Count, player.Archetype.CurrentResource);
@@ -372,7 +383,7 @@ public class CombatHelper(
             case SkipTurnAction:
                 _logger.LogDebug("Player {PlayerName} skipped their combat turn.", player.Name);
 
-                _outputManager.WriteLine("\nSkipping Turn...", ConsoleColor.DarkRed);
+                player.AddActionItem("Skipping Turn...");
 
                 return CombatActionResult.Skipped();
 

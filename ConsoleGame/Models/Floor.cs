@@ -28,6 +28,8 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
     private const int MaximumStockRefreshPrice = 1000;
     private int? _stockRefreshPrice;
     public int StockRefreshPrice => _stockRefreshPrice ?? (int)Math.Min(5L + Level * 2L, MaximumStockRefreshPrice);
+    
+    public const string MerchantName = "Senmothis";
 
     public void AssignMonstersToRooms()
     {
@@ -128,10 +130,7 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
 
     public string GetMerchantName()
     {
-        if (HasMetMerchant)
-            return "Senmothis";
-        
-        return "A Mysterious Stranger";
+        return HasMetMerchant ? MerchantName : "A Mysterious Stranger";
     }
 
     public IReadOnlyList<Item> GetMerchantItems()

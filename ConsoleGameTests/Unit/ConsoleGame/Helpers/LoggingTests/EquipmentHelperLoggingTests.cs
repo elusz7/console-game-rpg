@@ -173,7 +173,8 @@ public class EquipmentHelperLoggingTests
     private const string RuneReplace = "Player {PlayerName} replaced rune {PreviousRuneName} with {NewRuneName} on item {ItemName}. Previous rune ID: {PreviousRuneId}, Previous tier: {PreviousRuneTier}, New rune ID: {NewRuneId}, New tier: {NewRuneTier}";
     private const string RuneFail = "Failed to equip rune {RuneName} on item {ItemName} for player {PlayerName}. Exception type: {ExceptionType}, Reason: {Reason}";
     private const string RuneMissing = "Rune equipment failed because of an invalid rune relationship for player {PlayerName}. Rune: {RuneName}, Item: {ItemName}";
-
+    private const string NoUnequippedRunes = "No unequipped runes available for player {PlayerName}.";
+    private const string NoCompatibleEquipment = "No equipment compatible with available runes for player {PlayerName}.";
     [TestMethod]
     public void Constructor_NullInputManager_ThrowsArgumentNullException()
     {
@@ -429,10 +430,20 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void EquipRune_AvailableEquipment_LogsEvaluation()
     {
+        // Arrange
         Sword();
         Helmet();
+
+        GiveRune();
+        GiveRune(102, "Ward", armor: true);
+
+        // Act
         _helper.EquipRune(_player);
-        Check(RuneEval, LogLevel.Trace, ("PlayerName", "Hero"), ("AvailableItemCount", 2));
+
+        // Assert
+        Check(RuneEval, LogLevel.Trace,
+            ("PlayerName", "Hero"),
+            ("AvailableItemCount", 2));
     }
 
     [TestMethod]
@@ -445,10 +456,26 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void EquipRune_EquipmentSelectionCancelled_LogsCancellation()
     {
+        // Arrange
         Sword();
+        GiveRune();
+
         SelectItem(null);
+
+        // Act
         _helper.EquipRune(_player);
-        Check(RuneItemCancel, LogLevel.Trace, ("PlayerName", "Hero"));
+
+        // Assert
+        Check(RuneItemCancel, LogLevel.Trace,
+            ("PlayerName", "Hero"));
+
+        Absent(RuneSelected);
+        Absent(RuneSuccess);
+
+        _input.Verify(x => x.SelectItem(
+            "Select an item to equip a rune on",
+            It.IsAny<List<Item>>(),
+            null), Times.Once());
     }
 
     [TestMethod]
@@ -474,26 +501,74 @@ public class EquipmentHelperLoggingTests
     }
 
     [TestMethod]
-    public void EquipRune_NoUnequippedCopies_LogsNoCompatibleRunes()
+    public void EquipRune_NoUnequippedCopies_LogsUnavailableRunes()
     {
+        // Arrange
         var first = Sword();
         var second = Sword("Other", 12);
+
         var rune = GiveRune();
+
         _player.EquipRune(first, rune);
-        SelectItem(second);
+
+        var originalAttachment = first.EquippedRune;
+
+        // Act
         _helper.EquipRune(_player);
-        Check(Compatible, LogLevel.Trace, ("PlayerName", "Hero"), ("ItemName", second.Name), ("CompatibleRuneCount", 0));
+
+        // Assert
+        Check(RuneEval, LogLevel.Trace,
+            ("PlayerName", "Hero"),
+            ("AvailableItemCount", 0));
+
+        Check("No unequipped runes available for player {PlayerName}.",
+            LogLevel.Debug,
+            ("PlayerName", "Hero"));
+
+        Absent(Compatible);
+        Absent(RuneSelected);
         Absent(RuneSuccess);
+
+        _input.Verify(x => x.SelectItem(
+            It.IsAny<string>(),
+            It.IsAny<List<Item>>(),
+            It.IsAny<string?>()), Times.Never());
+
+        Assert.AreEqual(0, rune.GetNumberOfUnequippedCopies());
+        Assert.AreSame(originalAttachment, first.EquippedRune);
+        Assert.IsNull(second.EquippedRune);
     }
 
     [TestMethod]
     public void EquipRune_NoCompatibleRunes_LogsUnavailableRunes()
     {
+        // Arrange
         var item = Sword();
+
         GiveRune(102, "Ward", armor: true);
-        SelectItem(item);
+
+        // Act
         _helper.EquipRune(_player);
-        Check(NoRunes, LogLevel.Debug, ("PlayerName", "Hero"), ("ItemName", item.Name));
+
+        // Assert
+        Check(RuneEval, LogLevel.Trace,
+            ("PlayerName", "Hero"),
+            ("AvailableItemCount", 0));
+
+        Check("No equipment compatible with available runes for player {PlayerName}.",
+            LogLevel.Debug,
+            ("PlayerName", "Hero"));
+
+        Absent(Compatible);
+        Absent(RuneSelected);
+        Absent(RuneSuccess);
+
+        Assert.IsNull(item.EquippedRune);
+
+        _input.Verify(x => x.SelectItem(
+            It.IsAny<string>(),
+            It.IsAny<List<Item>>(),
+            It.IsAny<string?>()), Times.Never());
     }
 
     [TestMethod]

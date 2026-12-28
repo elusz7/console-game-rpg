@@ -89,8 +89,88 @@ public class InputManagerTests
     [TestMethod]
     public void ReadMenuChoice_OptInBack()
     {
-        Keys(Key('0', ConsoleKey.D0));
+        Lines("0");
+
         Assert.AreEqual(0, _manager.ReadMenuChoice(3, true));
+
+        _terminal.Verify(t => t.ReadLine(), Times.Once);
+        _terminal.Verify(t => t.ReadKey(It.IsAny<bool>()), Times.Never);
+    }
+    
+    [TestMethod]
+    public void ReadMenuChoice_SingleDigitMenu_UsesLineInput()
+    {
+        Lines("3");
+
+        Assert.AreEqual(3, _manager.ReadMenuChoice(5));
+
+        _terminal.Verify(t => t.ReadLine(), Times.Once);
+        _terminal.Verify(t => t.ReadKey(It.IsAny<bool>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void ReadMenuChoice_MultipleDigitMenu_UsesLineInput()
+    {
+        Lines("12");
+
+        Assert.AreEqual(12, _manager.ReadMenuChoice(15));
+
+        _terminal.Verify(t => t.ReadLine(), Times.Once);
+        _terminal.Verify(t => t.ReadKey(It.IsAny<bool>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void ReadMenuChoice_BackNotAllowed_RejectsZero()
+    {
+        Lines("0", "2");
+
+        Assert.AreEqual(2, _manager.ReadMenuChoice(3));
+
+        _terminal.Verify(t => t.ReadLine(), Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public void ReadMenuChoice_InvalidInputs_RetriesUntilValid()
+    {
+        Lines("", "abc", "-1", "6", "2");
+
+        Assert.AreEqual(2, _manager.ReadMenuChoice(5));
+
+        _terminal.Verify(t => t.ReadLine(), Times.Exactly(5));
+    }
+
+    [TestMethod]
+    public void ReadMenuChoice_RedirectedInput_UsesSameBehavior()
+    {
+        _terminal.SetupGet(t => t.IsInputRedirected).Returns(true);
+
+        Lines("4");
+
+        Assert.AreEqual(4, _manager.ReadMenuChoice(5));
+
+        _terminal.Verify(t => t.ReadLine(), Times.Once);
+        _terminal.Verify(t => t.ReadKey(It.IsAny<bool>()), Times.Never);
+    }
+
+    [TestMethod]
+    public void ReadMenuChoice_ClosedInput_ThrowsInputClosedException()
+    {
+        Lines((string?)null);
+
+        Assert.ThrowsException<InputClosedException>(() =>
+            _manager.ReadMenuChoice(5));
+    }
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void ReadMenuChoice_InvalidMaximum_ThrowsArgumentOutOfRangeException(int maximum)
+    {
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            _manager.ReadMenuChoice(maximum));
+
+        _terminal.Verify(t => t.ReadLine(), Times.Never);
+        _terminal.Verify(t => t.ReadKey(It.IsAny<bool>()), Times.Never);
     }
 
     [TestMethod]

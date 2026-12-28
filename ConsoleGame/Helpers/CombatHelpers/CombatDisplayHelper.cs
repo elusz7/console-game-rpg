@@ -13,14 +13,15 @@ public class CombatDisplayHelper(CombatActionDisplayHelper actionDisplayHelper, 
     private readonly CombatMenuDisplayHelper _menuDisplayHelper = menuDisplayHelper ?? throw new ArgumentNullException(nameof(menuDisplayHelper));
 
     /// <summary>
-    /// Displays the player, participating monsters, and pending combat actions.
+    /// Displays pending combat actions, optionally including
+    /// the combat results heading.
     /// </summary>
-    public void DisplayActionItems(Player player, List<Monster> monsters)
+    public bool DisplayActionItems(Player player, List<Monster> monsters, bool includeHeading = true)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(monsters);
 
-        _actionDisplayHelper.DisplayActionItems(player, monsters);
+        return _actionDisplayHelper.DisplayActionItems(player, monsters, includeHeading);
     }
 
     /// <summary>

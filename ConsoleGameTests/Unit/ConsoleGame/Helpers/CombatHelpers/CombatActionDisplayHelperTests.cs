@@ -823,4 +823,69 @@ public class CombatActionDisplayHelperTests
     }
 
     #endregion
+    
+    [TestMethod]
+    public void DisplayActionItems_HeadingSuppressed_DisplaysOnlyActionMessages()
+    {
+        var monster = AddMonster();
+
+        _player.AddActionItem("Player action.");
+        monster.AddActionItem("Monster action.");
+
+        var displayed = _helper.DisplayActionItems(_player, _monsters, includeHeading: false);
+
+        Assert.IsTrue(displayed);
+
+        AssertMessages(
+            "Player action.",
+            "Monster action.");
+
+        _output.Verify(o => o.WriteLine(Heading, ConsoleColor.Cyan), Times.Never());
+
+        Assert.AreEqual(0, _player.ActionItems.Count);
+        Assert.AreEqual(0, monster.ActionItems.Count);
+    }
+
+    [TestMethod]
+    public void DisplayActionItems_NoPendingActions_ReturnsFalse()
+    {
+        var displayed = _helper.DisplayActionItems(_player, _monsters);
+
+        Assert.IsFalse(displayed);
+        Assert.AreEqual(0, _messages.Count);
+
+        _output.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void DisplayActionItems_PendingActions_ReturnsTrue()
+    {
+        _player.AddActionItem("Player action.");
+
+        var displayed = _helper.DisplayActionItems(_player, _monsters);
+
+        Assert.IsTrue(displayed);
+        AssertMessages(Heading, "Player action.");
+    }
+
+    [TestMethod]
+    public void DisplayActionItems_ConsecutiveBatches_CanShareSingleHeading()
+    {
+        var monster = AddMonster();
+
+        _player.AddActionItem("Player attacks.");
+
+        Assert.IsTrue(_helper.DisplayActionItems(_player, _monsters));
+
+        monster.AddActionItem("Monster attacks.");
+
+        Assert.IsTrue(_helper.DisplayActionItems(_player, _monsters, includeHeading: false));
+
+        AssertMessages(
+            Heading,
+            "Player attacks.",
+            "Monster attacks.");
+
+        _output.Verify(o => o.WriteLine(Heading, ConsoleColor.Cyan), Times.Once());
+    }
 }

@@ -15,8 +15,6 @@ public class MapManagerTests
     private const int GridRows = 9;
     private const int GridCols = 9;
     private const int CellWidth = 8;
-    private const int CenterRow = 4;
-    private const int CenterCol = 4;
 
     private const string Controls = "Arrow keys to browse. Press 0 or Esc to return.";
     private const string NoCurrentRoom = "No current room is available to display.";
@@ -25,14 +23,19 @@ public class MapManagerTests
     private readonly List<RenderedText> _pendingMessages = [];
     private readonly List<RenderedFrame> _frames = [];
 
-    private int _pendingRowCount;
+    private readonly List<int> _pendingRowWidths = [];
+    private int _pendingRowCellCount;
 
     private sealed record RenderedText(string Text, ConsoleColor Color);
 
     private sealed record RenderedFrame(
         RenderedText[] Cells,
         RenderedText[] Messages,
-        int RowCount);
+        int[] RowWidths)
+    {
+        public int RowCount => RowWidths.Count(width => width > 0);
+        public int ColumnCount => RowWidths.FirstOrDefault(width => width > 0);
+    }
 
     [TestInitialize]
     public void Initialize()
@@ -43,18 +46,26 @@ public class MapManagerTests
         _pendingCells.Clear();
         _pendingMessages.Clear();
         _frames.Clear();
-        _pendingRowCount = 0;
+        _pendingRowWidths.Clear();
+        _pendingRowCellCount = 0;
 
         _output.Setup(o => o.Write(It.IsAny<string>(), It.IsAny<ConsoleColor>()))
             .Callback<string, ConsoleColor>((text, color) =>
-                _pendingCells.Add(new RenderedText(text, color)));
+            {
+                _pendingCells.Add(new RenderedText(text, color));
+                _pendingRowCellCount++;
+            });
 
         _output.Setup(o => o.WriteLine(It.IsAny<string>(), It.IsAny<ConsoleColor>()))
             .Callback<string, ConsoleColor>((text, color) =>
                 _pendingMessages.Add(new RenderedText(text, color)));
 
         _output.Setup(o => o.WriteLine())
-            .Callback(() => _pendingRowCount++);
+            .Callback(() =>
+            {
+                _pendingRowWidths.Add(_pendingRowCellCount);
+                _pendingRowCellCount = 0;
+            });
 
         _output.Setup(o => o.Display())
             .Callback(CaptureFrame);
@@ -153,8 +164,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, CenterRow, CenterCol, "[Entra]*", ConsoleColor.Green);
-        AssertMessage(frame, "\nCurrent room: Entrance", ConsoleColor.Cyan);
+        AssertCell(frame, 0, 0, "[Entra]*", ConsoleColor.Green);
+        AssertMessage(frame, "* Current room: Entrance", ConsoleColor.Green);
 
         _input.VerifyNoOtherCalls();
     }
@@ -181,8 +192,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, CenterRow, CenterCol, expected, ConsoleColor.Green);
-        AssertMessage(frame, $"\nCurrent room: {name}", ConsoleColor.Cyan);
+        AssertCell(frame, 0, 0, expected, ConsoleColor.Green);
+        AssertMessage(frame, $"* Current room: {name}", ConsoleColor.Green);
 
         AssertSingleCurrentRoomMarker(frame);
 
@@ -208,8 +219,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, CenterRow, CenterCol, "[(unna]*", ConsoleColor.Green);
-        AssertMessage(frame, "\nCurrent room: (unnamed room)", ConsoleColor.Cyan);
+        AssertCell(frame, 0, 0, "[(unna]*", ConsoleColor.Green);
+        AssertMessage(frame, "* Current room: (unnamed room)", ConsoleColor.Green);
 
         AssertSingleCurrentRoomMarker(frame);
     }
@@ -233,11 +244,11 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frame, 2, 4, "[A    ] ");
-        AssertCell(frame, 6, 4, "[Den  ] ");
-        AssertCell(frame, 4, 6, "[Vault] ");
-        AssertCell(frame, 4, 2, "[Treas] ");
+        AssertCell(frame, 2, 2, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 2, "[A    ] ");
+        AssertCell(frame, 4, 2, "[Den  ] ");
+        AssertCell(frame, 2, 4, "[Vault] ");
+        AssertCell(frame, 2, 0, "[Treas] ");
 
         Assert.AreEqual(5, RoomCells(frame).Length);
 
@@ -247,7 +258,7 @@ public class MapManagerTests
     }
 
     [TestMethod]
-    public void DisplayMap_LongRoomName_AbbreviatesCellButDisplaysCompleteHeading()
+    public void DisplayMap_LongRoomName_AbbreviatesCellButDisplaysCompleteLegend()
     {
         // Arrange
         var name = "The Forgotten Chamber Beneath the Ancient Temple";
@@ -260,8 +271,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, CenterRow, CenterCol, "[The F]*", ConsoleColor.Green);
-        AssertMessage(frame, $"\nCurrent room: {name}", ConsoleColor.Cyan);
+        AssertCell(frame, 0, 0, "[The F]*", ConsoleColor.Green);
+        AssertMessage(frame, $"* Current room: {name}", ConsoleColor.Green);
     }
 
     #endregion
@@ -285,8 +296,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, 4, 4, "[North]*", ConsoleColor.Green);
-        AssertCell(frame, 2, 4, "[North] ", ConsoleColor.White);
+        AssertCell(frame, 2, 0, "[North]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 0, "[North] ", ConsoleColor.White);
 
         AssertSingleCurrentRoomMarker(frame);
     }
@@ -310,8 +321,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frame, 4, 6, "[Hall ] ", ConsoleColor.White);
+        AssertCell(frame, 0, 0, "[Hall ]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 2, "[Hall ] ", ConsoleColor.White);
 
         Assert.AreEqual(2, RoomCells(frame).Length);
         AssertSingleCurrentRoomMarker(frame);
@@ -339,9 +350,9 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, 4, 4, "[Cente]*", ConsoleColor.Green);
-        AssertCell(frame, 2, 4, "[North] ");
-        AssertCell(frame, 6, 4, "[South] ");
+        AssertCell(frame, 2, 0, "[Cente]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 0, "[North] ");
+        AssertCell(frame, 4, 0, "[South] ");
 
         Assert.AreEqual(3, RoomCells(frame).Length);
         AssertSingleCurrentRoomMarker(frame);
@@ -359,8 +370,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        Assert.AreEqual("[Entra]*", CellAt(frame, 4, 4).Text);
-        AssertMessage(frame, "* Current room", ConsoleColor.White);
+        Assert.AreEqual("[Entra]*", CellAt(frame, 0, 0).Text);
+        AssertMessage(frame, "* Current room: Entrance", ConsoleColor.Green);
 
         AssertSingleCurrentRoomMarker(frame);
     }
@@ -386,11 +397,11 @@ public class MapManagerTests
 
         Assert.AreEqual(2, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[0], 2, 4, "[Hall ] ");
+        AssertCell(frames[0], 2, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frames[0], 0, 0, "[Hall ] ");
 
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frames[1], 6, 4, "[Entra] ");
+        AssertCell(frames[1], 0, 0, "[Hall ]*", ConsoleColor.Green);
+        AssertCell(frames[1], 2, 0, "[Entra] ");
 
         AssertSingleCurrentRoomMarker(frames[0]);
         AssertSingleCurrentRoomMarker(frames[1]);
@@ -401,7 +412,7 @@ public class MapManagerTests
     #region Map Layout and Connections
 
     [TestMethod]
-    public void DisplayMap_IsolatedRoom_RendersCenteredRoomAndEmptySurroundings()
+    public void DisplayMap_IsolatedRoom_RendersOnlyOccupiedCell()
     {
         // Arrange
         _manager.UpdateCurrentRoom(CreateRoom("Entrance"));
@@ -412,15 +423,59 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        Assert.AreEqual(GridRows * GridCols, frame.Cells.Length);
-        Assert.AreEqual(GridRows, frame.RowCount);
+        Assert.AreEqual(1, frame.Cells.Length);
+        Assert.AreEqual(1, frame.RowCount);
+        Assert.AreEqual(1, frame.ColumnCount);
 
-        AssertCell(frame, CenterRow, CenterCol, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 0, "[Entra]*", ConsoleColor.Green);
 
         Assert.AreEqual(1, RoomCells(frame).Length);
-        Assert.AreEqual(80, frame.Cells.Count(cell => string.IsNullOrWhiteSpace(cell.Text)));
+        Assert.AreEqual(0, frame.Cells.Count(cell => string.IsNullOrWhiteSpace(cell.Text)));
 
         AssertSingleCurrentRoomMarker(frame);
+        _output.Verify(o => o.Display(), Times.Once());
+    }
+
+    [TestMethod]
+    public void DisplayMap_HorizontalConnection_RendersCompactMap()
+    {
+        var entrance = CreateRoom("Entrance");
+        var kitchen = CreateRoom("Kitchen");
+        Connect(entrance, kitchen, "East");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        var frame = SingleMapFrame();
+
+        Assert.AreEqual(1, frame.RowCount);
+        Assert.AreEqual(3, frame.ColumnCount);
+        Assert.AreEqual(3, frame.Cells.Length);
+        AssertCell(frame, 0, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 1, "  ----  ");
+        AssertCell(frame, 0, 2, "[Kitch] ");
+        _output.Verify(x => x.Display(), Times.Once());
+    }
+
+    [TestMethod]
+    public void DisplayMap_VerticalConnection_RendersCompactMap()
+    {
+        var entrance = CreateRoom("Entrance");
+        var tower = CreateRoom("Watchtower");
+        Connect(entrance, tower, "North");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        var frame = SingleMapFrame();
+
+        Assert.AreEqual(3, frame.RowCount);
+        Assert.AreEqual(1, frame.ColumnCount);
+        Assert.AreEqual(3, frame.Cells.Length);
+        AssertCell(frame, 0, 0, "[Watch] ");
+        AssertCell(frame, 1, 0, "   |    ");
+        AssertCell(frame, 2, 0, "[Entra]*", ConsoleColor.Green);
+        _output.Verify(x => x.Display(), Times.Once());
     }
 
     [TestMethod]
@@ -442,26 +497,29 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, 4, 4, "[Cente]*", ConsoleColor.Green);
-        AssertCell(frame, 2, 4, "[North] ");
-        AssertCell(frame, 6, 4, "[South] ");
-        AssertCell(frame, 4, 6, "[East ] ");
-        AssertCell(frame, 4, 2, "[West ] ");
+        Assert.AreEqual(5, frame.RowCount);
+        Assert.AreEqual(5, frame.ColumnCount);
 
-        AssertCell(frame, 3, 4, "   |    ");
-        AssertCell(frame, 5, 4, "   |    ");
-        AssertCell(frame, 4, 5, "  ----  ");
-        AssertCell(frame, 4, 3, "  ----  ");
+        AssertCell(frame, 2, 2, "[Cente]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 2, "[North] ");
+        AssertCell(frame, 4, 2, "[South] ");
+        AssertCell(frame, 2, 4, "[East ] ");
+        AssertCell(frame, 2, 0, "[West ] ");
+
+        AssertCell(frame, 1, 2, "   |    ");
+        AssertCell(frame, 3, 2, "   |    ");
+        AssertCell(frame, 2, 3, "  ----  ");
+        AssertCell(frame, 2, 1, "  ----  ");
 
         Assert.AreEqual(5, RoomCells(frame).Length);
         AssertSingleCurrentRoomMarker(frame);
     }
 
     [DataTestMethod]
-    [DataRow("North", 0, 4, 1, 4)]
-    [DataRow("South", 8, 4, 7, 4)]
-    [DataRow("East", 4, 8, 4, 7)]
-    [DataRow("West", 4, 0, 4, 1)]
+    [DataRow("North", 0, 0, 1, 0)]
+    [DataRow("South", 4, 0, 3, 0)]
+    [DataRow("East", 0, 4, 0, 3)]
+    [DataRow("West", 0, 0, 0, 1)]
     public void DisplayMap_ViewportBoundary_DisplaysTwoRoomsInEveryDirection(
         string direction, int boundaryRow, int boundaryCol, int connectorRow, int connectorCol)
     {
@@ -482,6 +540,10 @@ public class MapManagerTests
 
         // Assert
         var frame = SingleMapFrame();
+
+        var vertical = direction is "North" or "South";
+        Assert.AreEqual(vertical ? 5 : 1, frame.RowCount);
+        Assert.AreEqual(vertical ? 1 : 5, frame.ColumnCount);
 
         AssertCell(frame, boundaryRow, boundaryCol, "[Outer] ");
 
@@ -527,15 +589,15 @@ public class MapManagerTests
 
         Assert.AreEqual(4, RoomCells(frame).Length);
 
-        AssertCell(frame, 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frame, 2, 4, "[North] ");
-        AssertCell(frame, 4, 6, "[East ] ");
-        AssertCell(frame, 2, 6, "[Corne] ");
+        AssertCell(frame, 2, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 0, "[North] ");
+        AssertCell(frame, 2, 2, "[East ] ");
+        AssertCell(frame, 0, 2, "[Corne] ");
 
-        AssertCell(frame, 3, 4, "   |    ");
-        AssertCell(frame, 4, 5, "  ----  ");
-        AssertCell(frame, 2, 5, "  ----  ");
-        AssertCell(frame, 3, 6, "   |    ");
+        AssertCell(frame, 1, 0, "   |    ");
+        AssertCell(frame, 2, 1, "  ----  ");
+        AssertCell(frame, 0, 1, "  ----  ");
+        AssertCell(frame, 1, 2, "   |    ");
 
         AssertSingleCurrentRoomMarker(frame);
     }
@@ -565,7 +627,7 @@ public class MapManagerTests
         Assert.AreEqual(1, RoomCells(frame).Count(cell => cell.Text == "[Share] "));
         Assert.AreEqual(4, RoomCells(frame).Length);
 
-        AssertCell(frame, 2, 6, "[Share] ");
+        AssertCell(frame, 0, 2, "[Share] ");
     }
 
     [TestMethod]
@@ -593,11 +655,11 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, 2, 6, "[First] ");
+        AssertCell(frame, 0, 2, "[First] ");
         Assert.IsFalse(RoomCells(frame).Any(cell => cell.Text == "[Confl] "));
 
         // Do not draw a connection to the skipped conflicting room.
-        AssertCell(frame, 3, 6, new string(' ', CellWidth));
+        AssertCell(frame, 1, 2, new string(' ', CellWidth));
 
         Assert.AreEqual(4, RoomCells(frame).Length);
         AssertSingleCurrentRoomMarker(frame);
@@ -625,8 +687,8 @@ public class MapManagerTests
         var frame = SingleMapFrame();
 
         Assert.AreEqual(1, RoomCells(frame).Length);
-        AssertCell(frame, 4, 4, "[Cente]*", ConsoleColor.Green);
-        AssertCell(frame, 3, 4, new string(' ', CellWidth));
+        AssertCell(frame, 0, 0, "[Cente]*", ConsoleColor.Green);
+        Assert.AreEqual(1, frame.Cells.Length, "No invalid connector or empty perimeter should be rendered.");
 
         Assert.AreSame(room, room.North);
         AssertSingleCurrentRoomMarker(frame);
@@ -657,9 +719,8 @@ public class MapManagerTests
         Assert.AreEqual(2, RoomCells(frames[0]).Length);
         Assert.AreEqual(1, RoomCells(frames[1]).Length);
 
-        AssertCell(frames[1], 4, 4, "[Vault]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 5, new string(' ', CellWidth));
-        AssertCell(frames[1], 4, 6, new string(' ', CellWidth));
+        AssertCell(frames[1], 0, 0, "[Vault]*", ConsoleColor.Green);
+        Assert.AreEqual(1, frames[1].Cells.Length);
 
         AssertSingleCurrentRoomMarker(frames[1]);
     }
@@ -687,7 +748,7 @@ public class MapManagerTests
         CollectionAssert.AreEqual(frames[0].Cells, frames[1].Cells);
         CollectionAssert.AreEqual(frames[0].Messages, frames[1].Messages);
 
-        Assert.AreEqual(frames[0].RowCount, frames[1].RowCount);
+        CollectionAssert.AreEqual(frames[0].RowWidths, frames[1].RowWidths);
 
         _output.Verify(o => o.Display(), Times.Exactly(2));
         _input.VerifyNoOtherCalls();
@@ -714,9 +775,8 @@ public class MapManagerTests
         // Assert
         var frame = SingleMapFrame();
 
-        AssertCell(frame, 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertMessage(frame, "\nViewing room: Entrance", ConsoleColor.Cyan);
-        AssertMessage(frame, "* Viewed room", ConsoleColor.White);
+        AssertFocusedRoom(frame, "[Entra]*");
+        AssertMessage(frame, "* Viewed room: Entrance", ConsoleColor.Green);
         AssertMessage(frame, $"\n{Controls}", ConsoleColor.Cyan);
 
         _output.Verify(o => o.Clear(), Times.Exactly(2));
@@ -730,7 +790,7 @@ public class MapManagerTests
     [DataRow(ConsoleKey.DownArrow, "South")]
     [DataRow(ConsoleKey.LeftArrow, "West")]
     [DataRow(ConsoleKey.RightArrow, "East")]
-    public void TraverseMap_AvailableDirection_CentersMapOnDestination(
+    public void TraverseMap_AvailableDirection_HighlightsDestination(
         ConsoleKey key, string direction)
     {
         // Arrange
@@ -749,11 +809,23 @@ public class MapManagerTests
 
         Assert.AreEqual(2, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Vault]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Vault]*");
 
-        AssertMessage(frames[0], "\nViewing room: Entrance", ConsoleColor.Cyan);
-        AssertMessage(frames[1], "\nViewing room: Vault", ConsoleColor.Cyan);
+        // The topology stays the same, but the marker moves to the destination.
+        var vertical = direction is "North" or "South";
+        var destinationRow = direction == "South" ? 2 : 0;
+        var destinationCol = direction == "East" ? 2 : 0;
+        var startRow = direction == "North" ? 2 : 0;
+        var startCol = direction == "West" ? 2 : 0;
+
+        Assert.AreEqual(vertical ? 3 : 1, frames[1].RowCount);
+        Assert.AreEqual(vertical ? 1 : 3, frames[1].ColumnCount);
+        AssertCell(frames[0], startRow, startCol, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frames[1], destinationRow, destinationCol, "[Vault]*", ConsoleColor.Green);
+
+        AssertMessage(frames[0], "* Viewed room: Entrance", ConsoleColor.Green);
+        AssertMessage(frames[1], "* Viewed room: Vault", ConsoleColor.Green);
 
         AssertSingleCurrentRoomMarker(frames[0]);
         AssertSingleCurrentRoomMarker(frames[1]);
@@ -783,7 +855,7 @@ public class MapManagerTests
         // Assert
         Assert.AreEqual(1, MapFrames().Length);
 
-        AssertCell(SingleMapFrame(), 4, 4, "[Entra]*", ConsoleColor.Green);
+        AssertFocusedRoom(SingleMapFrame(), "[Entra]*");
 
         VerifyMessage($"No room to the {direction}.", ConsoleColor.Yellow);
 
@@ -815,18 +887,18 @@ public class MapManagerTests
 
         Assert.AreEqual(3, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frames[2], 4, 4, "[Vault]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
+        AssertFocusedRoom(frames[2], "[Vault]*");
 
         CollectionAssert.AreEqual(
             new[]
             {
-                "\nViewing room: Entrance",
-                "\nViewing room: Hall",
-                "\nViewing room: Vault"
+                "* Viewed room: Entrance",
+                "* Viewed room: Hall",
+                "* Viewed room: Vault"
             },
-            ViewingRoomHeadings());
+            ViewedRoomLegends());
 
         VerifyKeyReads(3);
     }
@@ -850,9 +922,9 @@ public class MapManagerTests
 
         Assert.AreEqual(3, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frames[2], 4, 4, "[Entra]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
+        AssertFocusedRoom(frames[2], "[Entra]*");
 
         CollectionAssert.AreEqual(frames[0].Cells, frames[2].Cells);
 
@@ -878,8 +950,8 @@ public class MapManagerTests
 
         Assert.AreEqual(2, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
 
         VerifyMessage("No room to the North.", ConsoleColor.Yellow);
 
@@ -911,9 +983,9 @@ public class MapManagerTests
 
         Assert.AreEqual(3, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frames[2], 4, 4, "[Vault]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
+        AssertFocusedRoom(frames[2], "[Vault]*");
 
         VerifyMessage("No room to the North.", ConsoleColor.Yellow);
 
@@ -948,8 +1020,8 @@ public class MapManagerTests
 
         Assert.AreEqual(2, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
 
         VerifyMessage($"Invalid map navigation input. {Controls}", ConsoleColor.Yellow);
 
@@ -1002,7 +1074,8 @@ public class MapManagerTests
         foreach (var frame in frames)
         {
             AssertMessage(frame, $"\n{Controls}", ConsoleColor.Cyan);
-            AssertMessage(frame, "* Viewed room", ConsoleColor.White);
+            Assert.IsTrue(frame.Messages.Any(message =>
+                message.Text.StartsWith("* Viewed room: ", StringComparison.Ordinal) && message.Color == ConsoleColor.Green));
             AssertSingleCurrentRoomMarker(frame);
         }
 
@@ -1041,7 +1114,7 @@ public class MapManagerTests
         Assert.IsFalse(RoomCells(frames[0]).Any(cell =>
             cell.Text.StartsWith("[Third]", StringComparison.Ordinal)));
 
-        AssertCell(frames[3], 4, 4, "[Third]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[3], "[Third]*");
 
         VerifyKeyReads(4);
     }
@@ -1079,14 +1152,13 @@ public class MapManagerTests
 
         Assert.AreEqual(3, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Vault]*", ConsoleColor.Green);
-        AssertCell(frames[2], 4, 4, "[Entra]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Vault]*");
+        AssertFocusedRoom(frames[2], "[Entra]*");
 
-        AssertMessage(frames[1], "\nViewing room: Vault", ConsoleColor.Cyan);
-        AssertMessage(frames[2], "\nCurrent room: Entrance", ConsoleColor.Cyan);
+        AssertMessage(frames[1], "* Viewed room: Vault", ConsoleColor.Green);
+        AssertMessage(frames[2], "* Current room: Entrance", ConsoleColor.Green);
 
-        AssertMessage(frames[2], "* Current room", ConsoleColor.White);
 
         VerifyKeyReads(2);
     }
@@ -1114,11 +1186,11 @@ public class MapManagerTests
 
         Assert.AreEqual(3, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frames[2], 4, 4, "[Dunge]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
+        AssertFocusedRoom(frames[2], "[Dunge]*");
 
-        AssertMessage(frames[2], "\nCurrent room: Dungeon", ConsoleColor.Cyan);
+        AssertMessage(frames[2], "* Current room: Dungeon", ConsoleColor.Green);
 
         VerifyKeyReads(2);
     }
@@ -1165,9 +1237,9 @@ public class MapManagerTests
 
         Assert.AreEqual(3, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frames[2], 4, 4, "[Entra]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
+        AssertFocusedRoom(frames[2], "[Entra]*");
 
         VerifyKeyReads(3);
     }
@@ -1282,9 +1354,9 @@ public class MapManagerTests
 
         Assert.AreEqual(3, frames.Length);
 
-        AssertCell(frames[0], 4, 4, "[Entra]*", ConsoleColor.Green);
-        AssertCell(frames[1], 4, 4, "[Hall ]*", ConsoleColor.Green);
-        AssertCell(frames[2], 4, 4, "[Entra]*", ConsoleColor.Green);
+        AssertFocusedRoom(frames[0], "[Entra]*");
+        AssertFocusedRoom(frames[1], "[Hall ]*");
+        AssertFocusedRoom(frames[2], "[Entra]*");
 
         VerifyKeyReads(2);
     }
@@ -1298,7 +1370,7 @@ public class MapManagerTests
         _frames.Add(new RenderedFrame(
             _pendingCells.ToArray(),
             _pendingMessages.ToArray(),
-            _pendingRowCount));
+            _pendingRowWidths.ToArray()));
 
         ClearPendingOutput();
     }
@@ -1307,7 +1379,8 @@ public class MapManagerTests
     {
         _pendingCells.Clear();
         _pendingMessages.Clear();
-        _pendingRowCount = 0;
+        _pendingRowWidths.Clear();
+        _pendingRowCellCount = 0;
     }
 
     private RenderedFrame[] MapFrames()
@@ -1316,11 +1389,42 @@ public class MapManagerTests
 
         foreach (var frame in frames)
         {
-            Assert.AreEqual(GridRows * GridCols, frame.Cells.Length);
-            Assert.AreEqual(GridRows, frame.RowCount);
+            Assert.IsTrue(frame.RowCount is >= 1 and <= GridRows);
+            Assert.IsTrue(frame.ColumnCount is >= 1 and <= GridCols);
+            Assert.AreEqual(frame.RowCount * frame.ColumnCount, frame.Cells.Length);
+
+            // The map includes one blank line before and after the visible grid.
+            Assert.AreEqual(frame.RowCount + 2, frame.RowWidths.Length);
+            Assert.AreEqual(0, frame.RowWidths[0]);
+            Assert.AreEqual(0, frame.RowWidths[^1]);
+            Assert.IsTrue(frame.RowWidths.Skip(1).Take(frame.RowCount)
+                .All(width => width == frame.ColumnCount), "Map rows must have equal widths.");
 
             Assert.IsTrue(frame.Cells.All(cell => cell.Text.Length == CellWidth),
                 "Every map cell must use a consistent display width.");
+
+            // Every edge of the cropped rectangle must contain a room.
+            bool IsRoom(int row, int col) =>
+                CellAt(frame, row, col).Text.StartsWith("[", StringComparison.Ordinal);
+
+            Assert.IsTrue(Enumerable.Range(0, frame.ColumnCount).Any(col => IsRoom(0, col)));
+            Assert.IsTrue(Enumerable.Range(0, frame.ColumnCount).Any(col => IsRoom(frame.RowCount - 1, col)));
+            Assert.IsTrue(Enumerable.Range(0, frame.RowCount).Any(row => IsRoom(row, 0)));
+            Assert.IsTrue(Enumerable.Range(0, frame.RowCount).Any(row => IsRoom(row, frame.ColumnCount - 1)));
+
+            var legends = frame.Messages.Where(message =>
+                message.Text.StartsWith("* Current room: ", StringComparison.Ordinal) ||
+                message.Text.StartsWith("* Viewed room: ", StringComparison.Ordinal)).ToArray();
+
+            Assert.AreEqual(1, legends.Length, "Each map must render exactly one full-name legend.");
+            Assert.AreEqual(ConsoleColor.Green, legends[0].Color);
+            Assert.IsFalse(frame.Messages.Any(message =>
+                message.Text.StartsWith("\nCurrent room:", StringComparison.Ordinal) ||
+                message.Text.StartsWith("\nViewing room:", StringComparison.Ordinal) ||
+                message.Text is "* Current room" or "* Viewed room"),
+                "The obsolete separate heading and legend must not be rendered.");
+
+            AssertSingleCurrentRoomMarker(frame);
         }
 
         return frames;
@@ -1337,10 +1441,10 @@ public class MapManagerTests
 
     private static RenderedText CellAt(RenderedFrame frame, int row, int col)
     {
-        Assert.IsTrue(row >= 0 && row < GridRows);
-        Assert.IsTrue(col >= 0 && col < GridCols);
+        Assert.IsTrue(row >= 0 && row < frame.RowCount);
+        Assert.IsTrue(col >= 0 && col < frame.ColumnCount);
 
-        return frame.Cells[row * GridCols + col];
+        return frame.Cells[row * frame.ColumnCount + col];
     }
 
     private static RenderedText[] RoomCells(RenderedFrame frame) =>
@@ -1353,6 +1457,14 @@ public class MapManagerTests
 
         Assert.AreEqual(expected, cell.Text, $"Incorrect cell content at ({row}, {col}).");
         Assert.AreEqual(color, cell.Color, $"Incorrect cell color at ({row}, {col}).");
+    }
+
+    private static void AssertFocusedRoom(RenderedFrame frame, string expected)
+    {
+        AssertSingleCurrentRoomMarker(frame);
+        var marked = RoomCells(frame).Single(cell => cell.Text.EndsWith('*'));
+        Assert.AreEqual(expected, marked.Text);
+        Assert.AreEqual(ConsoleColor.Green, marked.Color);
     }
 
     private static void AssertSingleCurrentRoomMarker(RenderedFrame frame)
@@ -1370,8 +1482,6 @@ public class MapManagerTests
         Assert.AreEqual(1, marked.Length, "Exactly one room must have the current-room marker.");
         Assert.AreEqual(1, highlighted.Length, "Exactly one room must be highlighted.");
         Assert.AreEqual(marked.Single(), highlighted.Single());
-
-        Assert.AreEqual(marked.Single(), CellAt(frame, CenterRow, CenterCol));
     }
 
     private static void AssertMessage(RenderedFrame frame, string message, ConsoleColor color)
@@ -1387,9 +1497,9 @@ public class MapManagerTests
         _output.Verify(o => o.WriteLine(message, color), Times.Exactly(count));
     }
 
-    private string[] ViewingRoomHeadings() =>
+    private string[] ViewedRoomLegends() =>
         _frames.SelectMany(frame => frame.Messages)
-            .Where(message => message.Text.StartsWith("\nViewing room:", StringComparison.Ordinal))
+            .Where(message => message.Text.StartsWith("* Viewed room:", StringComparison.Ordinal))
             .Select(message => message.Text)
             .ToArray();
 

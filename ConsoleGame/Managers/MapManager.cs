@@ -51,13 +51,17 @@ public class MapManager(IOutputManager outputManager, IInputManager inputManager
 
         PlaceConnections(positions, connectionGrid);
 
-        var heading = browsing ? "Viewing room" : "Current room";
+        // Determine the smallest display area containing all visible rooms.
+        var minRow = positions.Values.Min(position => position.Row);
+        var maxRow = positions.Values.Max(position => position.Row);
+        var minCol = positions.Values.Min(position => position.Col);
+        var maxCol = positions.Values.Max(position => position.Col);
 
-        _outputManager.WriteLine($"\n{heading}: {GetRoomName(focusRoom)}", ConsoleColor.Cyan);
+        _outputManager.WriteLine();
 
-        for (var row = 0; row < GridRows; row++)
+        for (var row = minRow; row <= maxRow; row++)
         {
-            for (var col = 0; col < GridCols; col++)
+            for (var col = minCol; col <= maxCol; col++)
             {
                 var room = roomGrid[row, col];
 
@@ -80,7 +84,11 @@ public class MapManager(IOutputManager outputManager, IInputManager inputManager
             _outputManager.WriteLine();
         }
 
-        _outputManager.WriteLine(browsing ? "* Viewed room" : "* Current room");
+        _outputManager.WriteLine();
+
+        var legend = browsing ? "Viewed room" : "Current room";
+
+        _outputManager.WriteLine($"* {legend}: {GetRoomName(focusRoom)}", ConsoleColor.Green);
     }
 
     private static Dictionary<Room, (int Row, int Col)> PlaceRooms(Room focusRoom, Room?[,] roomGrid)
