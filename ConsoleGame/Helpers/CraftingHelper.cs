@@ -6,54 +6,63 @@ using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Entities;
-using static ConsoleGame.Helpers.AdventureEnums;
 using static ConsoleGame.Models.Results.Crafting.CraftingResults;
 
 namespace ConsoleGame.Helpers;
 
-public class CraftMenu(IOutputManager outputManager, IInputManager inputManager, IRecipeDao recipeDao, 
-    ICraftingService craftingService, RecipeMenu recipeMenu)
+public class CraftingHelper(
+    IOutputManager outputManager,
+    IInputManager inputManager,
+    IRecipeDao recipeDao,
+    ICraftingService craftingService,
+    RecipeMenu recipeMenu)
 {
-    private readonly IOutputManager _outputManager = outputManager;
-    private readonly IInputManager _inputManager = inputManager;
-    private readonly IRecipeDao _recipeDao = recipeDao;
-    private readonly ICraftingService _craftingService = craftingService;
-    private readonly RecipeMenu _recipeMenu = recipeMenu;
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
+    private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
+    private readonly IRecipeDao _recipeDao = recipeDao ?? throw new ArgumentNullException(nameof(recipeDao));
+    private readonly ICraftingService _craftingService = craftingService ?? throw new ArgumentNullException(nameof(craftingService));
+    private readonly RecipeMenu _recipeMenu = recipeMenu ?? throw new ArgumentNullException(nameof(recipeMenu));
 
     public void CraftingTable(Player player)
     {
+        ArgumentNullException.ThrowIfNull(player);
+
         while (true)
         {
-            var options = GetCraftingOptions();
+            _outputManager.WriteLine("\n=== Crafting Table ===", ConsoleColor.Cyan);
 
-            var index = 1;
-            foreach (var option in options)
+            _outputManager.WriteLine("1. Craft Rune", ConsoleColor.Yellow);
+            _outputManager.WriteLine("2. Fuse Runes", ConsoleColor.Yellow);
+            _outputManager.WriteLine("3. Destroy Rune", ConsoleColor.Yellow);
+            _outputManager.WriteLine("4. Transmute Essence", ConsoleColor.Yellow);
+            _outputManager.WriteLine("5. View Recipes", ConsoleColor.Yellow);
+            _outputManager.WriteLine("0. Back", ConsoleColor.Yellow);
+
+            var choice = _inputManager.ReadMenuChoice(5, allowBack: true);
+
+            switch (choice)
             {
-                _outputManager.WriteLine($"{index}. {option.Key}", ConsoleColor.Yellow);
-                index++;
-            }
-
-            var choice = options.ElementAt(_inputManager.ReadInt("\tSelect an option: ", options.Count) - 1);
-
-            switch (choice.Value)
-            {
-                case CraftingOptions.CraftRune:
+                case 1:
                     CraftRune(player);
                     break;
-                case CraftingOptions.FuseRunes:
+
+                case 2:
                     FuseRunes(player);
                     break;
-                case CraftingOptions.DestroyRune:
+
+                case 3:
                     DestroyRune(player);
                     break;
-                case CraftingOptions.TransmuteEssence:
+
+                case 4:
                     TransmuteEssence(player);
                     break;
-                case CraftingOptions.ViewRecipes:
+
+                case 5:
                     _recipeMenu.RecipeMainMenu(player);
                     break;
-                case CraftingOptions.Exit:
-                    _outputManager.WriteLine("Leaving the crafting table.", ConsoleColor.Green);
+
+                case 0:
                     return;
             }
         }
@@ -61,231 +70,301 @@ public class CraftMenu(IOutputManager outputManager, IInputManager inputManager,
 
     private void CraftRune(Player player)
     {
-        //var craftableRecipes = _recipeDao.GetCraftableRecipesByPlayerId(playerId);
         var allRecipes = _recipeDao.GetAllRecipes();
         var craftableRecipes = player.GetCraftableRecipes(allRecipes);
 
         if (craftableRecipes.Count == 0)
         {
-            _outputManager.WriteLine("\nYou have no recipes available to craft.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no recipes available to craft.", ConsoleColor.Yellow);
             return;
         }
 
-        var recipe = _inputManager.Selector(craftableRecipes, r => r.Name,
-            "Select a rune to craft:", r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
+        var recipe = _inputManager.Selector(
+            craftableRecipes,
+            r => ColorfulToStringHelper.RecipeToString(r, player.Inventory.Ingredients),
+            "Select a rune to craft",
+            r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
 
         if (recipe == null)
         {
-            _outputManager.WriteLine("\nNo rune selected.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nRune crafting cancelled.", ConsoleColor.Yellow);
             return;
         }
 
+        if (!ConfirmCraftingAction(
+                recipe,
+                craftableRecipes,
+                () => player.GetCraftableRecipes(allRecipes),
+                $"crafting {recipe.Rune.Name} (Tier 1)",
+                "Rune crafting cancelled.",
+                $"Ingredients required: {string.Join(", ", recipe.Ingredients.Select(i => $"{i.Ingredient.Name} x{i.Quantity}"))}"))
+        {
+            return;
+        }
+
+        CraftRuneResult result;
+
         try
         {
-            var result = _craftingService.CraftRune(player, recipe.Id);
-            DisplayCraftRuneResult(result);
+            result = _craftingService.CraftRune(player, recipe.Id);
         }
         catch (Exception ex) when (ex is RecipeException or IngredientException)
         {
-            _outputManager.WriteLine($"\nError crafting rune: {ex.Message}\n", ConsoleColor.Red);
+            _outputManager.WriteLine($"\nUnable to craft rune: {ex.Message}", ConsoleColor.Red);
+            return;
         }
+
+        DisplayCraftRuneResult(result);
     }
 
     private void FuseRunes(Player player)
     {
-        //var fuseableRunes = _runeDao.GetFuseableRunesByPlayerId(playerId);
         var fuseableRunes = player.GetFuseableRunes();
 
         if (fuseableRunes.Count == 0)
         {
-            _outputManager.WriteLine("\nYou have no runes available to fuse.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no runes available to fuse.", ConsoleColor.Yellow);
             return;
         }
 
-        var rune = _inputManager.Selector(fuseableRunes, r => ColorfulToStringHelper.RuneToString(r),
-            "Select a rune to fuse:", r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
+        var rune = _inputManager.Selector(
+            fuseableRunes,
+            r => ColorfulToStringHelper.RuneToString(r, r.GetNumberOfUnequippedCopies()),
+            "Select a rune to fuse",
+            r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
 
         if (rune == null)
         {
-            _outputManager.WriteLine("\nNo rune selected for fusion.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nRune fusion cancelled.", ConsoleColor.Yellow);
             return;
         }
 
+        if (!ConfirmCraftingAction(
+                rune,
+                fuseableRunes,
+                player.GetFuseableRunes,
+                $"fusing 3 unequipped copies of {rune.Rune.Name} (Tier {rune.Tier})",
+                "Rune fusion cancelled.",
+                "Fusion consumes three rune copies to create one upgraded rune."))
+        {
+            return;
+        }
+
+        FuseRuneResult result;
+
         try
         {
-            var result = _craftingService.FuseRune(player, rune.RuneId, rune.Tier);
-            DisplayFuseRuneResult(result);
+            result = _craftingService.FuseRune(player, rune.RuneId, rune.Tier);
         }
         catch (RuneException ex)
         {
-            _outputManager.WriteLine($"\nError fusing rune: {ex.Message}\n", ConsoleColor.Red);
+            _outputManager.WriteLine($"\nUnable to fuse rune: {ex.Message}", ConsoleColor.Red);
+            return;
         }
+
+        DisplayFuseRuneResult(result);
     }
 
     private void DestroyRune(Player player)
     {
-        //var destroyableRunes = _runeDao.GetDestroyableRunesByPlayerId(playerId);
         var destroyableRunes = player.GetDestroyableRunes();
 
         if (destroyableRunes.Count == 0)
         {
-            _outputManager.WriteLine("\nYou have no runes available to destroy.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no runes available to destroy.", ConsoleColor.Yellow);
             return;
         }
 
         var rune = _inputManager.Selector(
             destroyableRunes,
-            r => ColorfulToStringHelper.RuneToString(r),
-            "Select a rune to destroy:",
+            r => ColorfulToStringHelper.RuneToString(r, r.GetNumberOfUnequippedCopies()),
+            "Select a rune to destroy",
             r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
 
         if (rune == null)
         {
-            _outputManager.WriteLine("\nNo rune selected for destruction.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nRune destruction cancelled.", ConsoleColor.Yellow);
             return;
         }
 
-        var confirm = _inputManager.ReadString(
-            $"\nAre you sure you want to destroy {rune.Rune.Name} (Tier {rune.Tier})? This action cannot be undone. (y/n): ",
-            ["y", "n"]);
-
-        if (!confirm.Equals("y", StringComparison.OrdinalIgnoreCase))
+        if (!ConfirmCraftingAction(
+                rune,
+                destroyableRunes,
+                player.GetDestroyableRunes,
+                $"destroying 1 unequipped copy of {rune.Rune.Name} (Tier {rune.Tier})",
+                "Rune destruction cancelled.",
+                "The rune will be permanently destroyed in exchange for recovered ingredients. This action cannot be undone."))
         {
-            _outputManager.WriteLine("\nRune destruction cancelled.\n", ConsoleColor.Red);
             return;
         }
+
+        DestroyRuneResult result;
 
         try
         {
-            var result = _craftingService.DestroyRune(player, rune.RuneId, rune.Tier);
-            DisplayDestroyRuneResult(result);
+            result = _craftingService.DestroyRune(player, rune.RuneId, rune.Tier);
         }
-        catch (RuneException ex)
+        catch (Exception ex) when (ex is RuneException or RecipeException)
         {
-            _outputManager.WriteLine($"\nError destroying rune: {ex.Message}\n", ConsoleColor.Red);
+            _outputManager.WriteLine($"\nUnable to destroy rune: {ex.Message}", ConsoleColor.Red);
+            return;
         }
-        catch (RecipeException ex)
-        {
-            _outputManager.WriteLine($"\nError destroying rune: {ex.Message}\n", ConsoleColor.Red);
-        }
+
+        DisplayDestroyRuneResult(result);
     }
 
     private void TransmuteEssence(Player player)
     {
-        //var transmutableEssence = _ingredientDao.GetTransmutableEssencesByPlayerId(playerId);
         var transmutableEssence = player.GetTransmutableEssence();
 
         if (transmutableEssence.Count == 0)
         {
-            _outputManager.WriteLine("\nYou have no essence available to transmute.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no essence available to transmute.", ConsoleColor.Yellow);
             return;
         }
 
-        var oldEssence = _inputManager.Selector(
+        var essence = _inputManager.Selector(
             transmutableEssence,
-            e => e.Ingredient.Name,
-            "Select an essence to transmute:");
+            e => $"{e.Ingredient.Name} | Rarity: {e.Ingredient.EssenceRarity} | Available Quantity: {e.Quantity}",
+            "Select an essence to transmute",
+            e => ColorfulToStringHelper.GetRarityColor(e.Ingredient.EssenceRarity!.Value));
 
-        if (oldEssence == null)
+        if (essence == null)
         {
-            _outputManager.WriteLine("\nNo essence selected for transmutation.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("\nEssence transmutation cancelled.", ConsoleColor.Yellow);
             return;
         }
+
+        if (!ConfirmCraftingAction(
+                essence,
+                transmutableEssence,
+                player.GetTransmutableEssence,
+                $"transmuting 5 copies of {essence.Ingredient.Name}",
+                "Essence transmutation cancelled.",
+                "Transmutation consumes five essences to create one essence of the next rarity."))
+        {
+            return;
+        }
+
+        TransmuteEssenceResult result;
 
         try
         {
-            var result = _craftingService.TransmuteEssence(player, oldEssence.IngredientId);
-            DisplayTransmuteEssenceResult(result);
+            result = _craftingService.TransmuteEssence(player, essence.IngredientId);
         }
         catch (IngredientException ex)
         {
-            _outputManager.WriteLine(
-                $"\nError transmuting essence: {ex.Message}\n",
-                ConsoleColor.Red);
+            _outputManager.WriteLine($"\nUnable to transmute essence: {ex.Message}", ConsoleColor.Red);
+            return;
         }
+
+        DisplayTransmuteEssenceResult(result);
     }
-    
-    private static Dictionary<string, CraftingOptions> GetCraftingOptions()
+
+    private bool ConfirmCraftingAction<T>(
+        T selection,
+        IReadOnlyList<T> offeredItems,
+        Func<IEnumerable<T>> getAvailableItems,
+        string action,
+        string cancellationMessage,
+        string? details = null) where T : class
     {
-        var options = new Dictionary<string, CraftingOptions>();
+        if (!ContainsSelection(offeredItems, selection) ||
+            !ContainsSelection(getAvailableItems(), selection))
+        {
+            _outputManager.WriteLine(
+                "\nThe selected resource is no longer available for this operation.",
+                ConsoleColor.Yellow);
 
-        AddMenuOption(options, "Craft Runes", CraftingOptions.CraftRune);
-        AddMenuOption(options, "Fuse Runes", CraftingOptions.FuseRunes);
-        AddMenuOption(options, "Destroy Rune", CraftingOptions.DestroyRune);
-        AddMenuOption(options, "Transmute Essence", CraftingOptions.TransmuteEssence);
-        AddMenuOption(options, "View Recipes", CraftingOptions.ViewRecipes);
+            return false;
+        }
 
-        AddMenuOption(options, "Exit", CraftingOptions.Exit);
+        if (!string.IsNullOrWhiteSpace(details))
+        {
+            _outputManager.WriteLine($"\n{details}", ConsoleColor.Yellow);
+        }
 
-        return options;
+        if (!_inputManager.ConfirmAction(action))
+        {
+            _outputManager.WriteLine($"\n{cancellationMessage}", ConsoleColor.Yellow);
+            return false;
+        }
+
+        // Resource availability may have changed since the selection
+        // was originally offered.
+        if (!ContainsSelection(getAvailableItems(), selection))
+        {
+            _outputManager.WriteLine(
+                "\nThe selected resource is no longer available for this operation.",
+                ConsoleColor.Yellow);
+
+            return false;
+        }
+
+        return true;
     }
-    
-    private static void AddMenuOption<T>(Dictionary<string, T> options, string label, T option) where T : Enum
+
+    private static bool ContainsSelection<T>(IEnumerable<T> availableItems, T selection) where T : class
     {
-        options.TryAdd(label, option);
+        return availableItems.Any(item => ReferenceEquals(item, selection));
     }
-    
+
     private void DisplayCraftRuneResult(CraftRuneResult result)
     {
         _outputManager.WriteLine(
             $"\nSuccessfully crafted {result.CraftedRune.Name} (Tier 1)!",
             ConsoleColor.Green);
 
-        _outputManager.WriteLine("\nIngredients consumed:", ConsoleColor.Yellow);
-
-        foreach (var ingredient in result.IngredientsConsumed)
-        {
-            _outputManager.WriteLine(
-                $"\t{ingredient.Ingredient.Name} x{ingredient.Quantity}");
-        }
-
-        _outputManager.WriteLine("");
+        DisplayIngredientChanges("Ingredients consumed:", result.IngredientsConsumed);
     }
-    
+
     private void DisplayFuseRuneResult(FuseRuneResult result)
     {
         _outputManager.WriteLine(
-            $"\nConsumed: {result.ConsumedRune.Name} (Tier {result.ConsumedTier}) x3",
+            "\nRune fusion successful!",
+            ConsoleColor.Green);
+
+        _outputManager.WriteLine(
+            $"Consumed: {result.ConsumedRune.Name} (Tier {result.ConsumedTier}) x3",
             ConsoleColor.Yellow);
 
         _outputManager.WriteLine(
             $"Created: {result.ResultRune.Name} (Tier {result.ResultTier})",
             ColorfulToStringHelper.GetRarityColor(result.ResultRune.Rarity));
-
-        _outputManager.WriteLine("");
     }
-    
+
     private void DisplayDestroyRuneResult(DestroyRuneResult result)
     {
         _outputManager.WriteLine(
             $"\nSuccessfully destroyed {result.DestroyedRune.Name} (Tier {result.DestroyedTier})!",
             ConsoleColor.Green);
 
-        _outputManager.WriteLine("\nIngredients recovered:", ConsoleColor.Yellow);
-
-        foreach (var ingredient in result.IngredientsReturned)
-        {
-            _outputManager.WriteLine(
-                $"\t{ingredient.Ingredient.Name} x{ingredient.Quantity}");
-        }
-
-        _outputManager.WriteLine("");
+        DisplayIngredientChanges("Ingredients recovered:", result.IngredientsReturned);
     }
-    
+
     private void DisplayTransmuteEssenceResult(TransmuteEssenceResult result)
     {
         _outputManager.WriteLine(
             $"\nSuccessfully transmuted {result.ConsumedEssence.Name}!",
             ConsoleColor.Green);
-    
+
         _outputManager.WriteLine(
-            $"\nConsumed: {result.ConsumedEssence.Name} x5",
+            $"Consumed: {result.ConsumedEssence.Name} x5",
             ConsoleColor.Yellow);
-    
+
         _outputManager.WriteLine(
             $"Produced: {result.ProducedEssence.Name} x1",
             ConsoleColor.Green);
-    
-        _outputManager.WriteLine("");
+    }
+
+    private void DisplayIngredientChanges(string heading, IReadOnlyList<IngredientChange> ingredients)
+    {
+        _outputManager.WriteLine($"\n{heading}", ConsoleColor.Yellow);
+
+        foreach (var ingredient in ingredients)
+        {
+            _outputManager.WriteLine(
+                $"\t{ingredient.Ingredient.Name} x{ingredient.Quantity}");
+        }
     }
 }

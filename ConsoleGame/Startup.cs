@@ -111,7 +111,7 @@ public static class Startup
         services.AddTransient<ArchetypeMenu>();
         services.AddTransient<ArchetypeManagement>();
         
-        services.AddTransient<CraftMenu>();
+        services.AddTransient<CraftingHelper>();
         services.AddTransient<RecipeMenu>();
 
         services.AddTransient<IFloorFactory, FloorFactory>();

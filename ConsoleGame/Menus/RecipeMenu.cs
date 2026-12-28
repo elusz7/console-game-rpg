@@ -3,7 +3,6 @@ using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Runes.Recipes;
-using static ConsoleGame.Helpers.AdventureEnums;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Menus;
@@ -16,143 +15,174 @@ public class RecipeMenu(IRecipeDao recipeDao, IInputManager inputManager, IOutpu
 
     public void RecipeMainMenu(Player player)
     {
-        var options = GetRecipeOptions();
+        ArgumentNullException.ThrowIfNull(player);
 
         while (true)
         {
-            var index = 1;
-            _outputManager.WriteLine();
-            foreach (var option in options)
-            {
-                _outputManager.WriteLine($"{index}. {option.Key}", ConsoleColor.Yellow);
-                index++;
-            }
+            _outputManager.WriteLine("\n=== Rune Recipes ===", ConsoleColor.Cyan);
 
-            var choice = options.ElementAt(_inputManager.ReadInt("\tSelect an option: ", options.Count) - 1);
+            _outputManager.WriteLine("1. Browse Recipes", ConsoleColor.Yellow);
+            _outputManager.WriteLine("2. Craftable Recipes", ConsoleColor.Yellow);
+            _outputManager.WriteLine("3. Find Recipes", ConsoleColor.Yellow);
+            _outputManager.WriteLine("0. Back", ConsoleColor.Yellow);
 
-            switch (choice.Value)
+            var choice = _inputManager.ReadMenuChoice(3, allowBack: true);
+
+            switch (choice)
             {
-                case RecipeOptions.ViewAll:
-                    ViewRecipes(player,"All");
+                case 1:
+                    BrowseRecipes(player);
                     break;
-                case RecipeOptions.ViewCraftable:
-                    ViewRecipes(player,"Craftable");
+
+                case 2:
+                    BrowseCraftableRecipes(player);
                     break;
-                case RecipeOptions.SearchByName:
-                    SearchRecipes(player,"Name");
+
+                case 3:
+                    FindRecipes(player);
                     break;
-                case RecipeOptions.SearchByElement:
-                    SearchRecipes(player,"Element");
-                    break;
-                case RecipeOptions.SearchByRarity:
-                    SearchRecipes(player,"Rarity");
-                    break;
-                case RecipeOptions.Exit:
-                    _outputManager.WriteLine();
+
+                case 0:
                     return;
             }
         }
     }
-    
-    private void ViewRecipes(Player player, string type)
+
+    private void BrowseRecipes(Player player)
     {
-        var allRecipes = _recipeDao.GetAllRecipes();
-        var recipes = type switch
-        {
-            "All" => allRecipes,
-            "Craftable" => player.GetCraftableRecipes(allRecipes),
-            _ => throw new ArgumentException("Invalid recipe type.")
-        };
+        var recipes = _recipeDao.GetAllRecipes();
 
-        if (recipes.Count == 0)
-        {
-            _outputManager.WriteLine($"\nNo recipes found.\n", ConsoleColor.Red);
-            return;
-        }
-
-        var availableIngredients = player.Inventory.Ingredients;
-
-        _inputManager.Viewer(
-            recipes, r => ColorfulToStringHelper.RecipeToString(r, availableIngredients),
-            $"Viewing {type} Recipes", r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
+        DisplayRecipes(
+            player,
+            recipes,
+            "Browse Recipes",
+            "No recipes are available.");
     }
-    
-    private void SearchRecipes(Player player, string criteria)
+
+    private void BrowseCraftableRecipes(Player player)
     {
         var allRecipes = _recipeDao.GetAllRecipes();
+        var craftableRecipes = player.GetCraftableRecipes(allRecipes);
 
-        var recipes = criteria switch
-        {
-            "Name" => SearchByName(allRecipes),
-            "Element" => SearchByElement(allRecipes),
-            "Rarity" => SearchByRarity(allRecipes),
-            _ => throw new ArgumentException("Invalid search criteria.")
-        };
+        DisplayRecipes(
+            player,
+            craftableRecipes,
+            "Craftable Recipes",
+            "You do not currently have enough ingredients to craft any available recipe.");
+    }
 
-        if (recipes.Count == 0)
+    private void FindRecipes(Player player)
+    {
+        while (true)
         {
-            _outputManager.WriteLine(
-                $"\nNo recipes found for {criteria.ToLowerInvariant()}.\n",
-                ConsoleColor.Red);
+            _outputManager.WriteLine("\n=== Find Recipes ===", ConsoleColor.Cyan);
+
+            _outputManager.WriteLine("1. Search by Name", ConsoleColor.Yellow);
+            _outputManager.WriteLine("2. Filter by Element", ConsoleColor.Yellow);
+            _outputManager.WriteLine("3. Filter by Rarity", ConsoleColor.Yellow);
+            _outputManager.WriteLine("0. Back", ConsoleColor.Yellow);
+
+            var choice = _inputManager.ReadMenuChoice(3, allowBack: true);
+
+            switch (choice)
+            {
+                case 1:
+                    SearchByName(player);
+                    break;
+
+                case 2:
+                    FilterByElement(player);
+                    break;
+
+                case 3:
+                    FilterByRarity(player);
+                    break;
+
+                case 0:
+                    return;
+            }
+        }
+    }
+
+    private void SearchByName(Player player)
+    {
+        var searchTerm = _inputManager.ReadOptionalString("\nEnter recipe name: ");
+
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            _outputManager.WriteLine("\nRecipe search cancelled.", ConsoleColor.Yellow);
             return;
         }
 
-        _outputManager.WriteLine();
+        searchTerm = searchTerm.Trim();
+
+        var recipes = _recipeDao.GetAllRecipes()
+            .Where(r => r.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        DisplayRecipes(
+            player,
+            recipes,
+            $"Recipes Matching [{searchTerm}]",
+            $"No recipes found matching [{searchTerm}].");
+    }
+
+    private void FilterByElement(Player player)
+    {
+        var element = _inputManager.GetOptionalEnumChoice<ElementType>("Select an element");
+
+        if (element == null)
+        {
+            _outputManager.WriteLine("\nElement filtering cancelled.", ConsoleColor.Yellow);
+            return;
+        }
+
+        var recipes = _recipeDao.GetAllRecipes()
+            .Where(r => r.Rune.Element == element.Value)
+            .ToList();
+
+        DisplayRecipes(
+            player,
+            recipes,
+            $"{element.Value} Recipes",
+            $"No recipes found for element [{element.Value}].");
+    }
+
+    private void FilterByRarity(Player player)
+    {
+        var rarity = _inputManager.GetOptionalEnumChoice<RarityLevel>("Select a rarity");
+
+        if (rarity == null)
+        {
+            _outputManager.WriteLine("\nRarity filtering cancelled.", ConsoleColor.Yellow);
+            return;
+        }
+
+        var recipes = _recipeDao.GetAllRecipes()
+            .Where(r => r.Rune.Rarity == rarity.Value)
+            .ToList();
+
+        DisplayRecipes(
+            player,
+            recipes,
+            $"{rarity.Value} Recipes",
+            $"No recipes found for rarity [{rarity.Value}].");
+    }
+
+    private void DisplayRecipes(Player player, List<Recipe> recipes, string heading, string emptyMessage)
+    {
+        if (recipes.Count == 0)
+        {
+            _outputManager.WriteLine($"\n{emptyMessage}", ConsoleColor.Yellow);
+            return;
+        }
 
         var availableIngredients = player.Inventory.Ingredients;
 
         _inputManager.Viewer(
             recipes,
             r => ColorfulToStringHelper.RecipeToString(r, availableIngredients),
-            $"Viewing {criteria} Recipes",
+            heading,
             r => ColorfulToStringHelper.GetRarityColor(r.Rune.Rarity));
-    }
-
-    private List<Recipe> SearchByName(List<Recipe> recipes)
-    {
-        var searchTerm = _inputManager.ReadString("\nEnter recipe name: ");
-
-        return recipes
-            .Where(r => r.Name.Contains(
-                searchTerm,
-                StringComparison.OrdinalIgnoreCase))
-            .ToList();
-    }
-    
-    private List<Recipe> SearchByElement(List<Recipe> recipes)
-    {
-        var element = _inputManager.GetEnumChoice<ElementType>("\nSelect Element");
-
-        return recipes
-            .Where(r => r.Rune.Element == element)
-            .ToList();
-    }
-
-    private List<Recipe> SearchByRarity(List<Recipe> recipes)
-    {
-        var rarity = _inputManager.GetEnumChoice<RarityLevel>("\nSelect Rarity");
-
-        return recipes
-            .Where(r => r.Rune.Rarity == rarity)
-            .ToList();
-    }
-    
-    private static Dictionary<string, RecipeOptions> GetRecipeOptions()
-    {
-        var options = new Dictionary<string, RecipeOptions>();
-
-        AddMenuOption(options, "View All Recipes", RecipeOptions.ViewAll);
-        AddMenuOption(options, "View Craftable Recipes", RecipeOptions.ViewCraftable);
-        AddMenuOption(options, "Find A Recipe By Name", RecipeOptions.SearchByName);
-        AddMenuOption(options, "Find Recipes With Element", RecipeOptions.SearchByElement);
-        AddMenuOption(options, "Find Recipes With Rarity", RecipeOptions.SearchByRarity);
-
-        AddMenuOption(options, "Exit", RecipeOptions.Exit);
-
-        return options;
-    }
-    private static void AddMenuOption<T>(Dictionary<string, T> options, string label, T option) where T : Enum
-    {
-        options.TryAdd(label, option);
     }
 }

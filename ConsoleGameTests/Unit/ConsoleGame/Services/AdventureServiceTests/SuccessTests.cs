@@ -40,7 +40,7 @@ public partial class AdventureServiceSuccessTests
     private EquipmentHelper _equipmentHelper = null!;
     private CombatConsumableHelper _consumableHelper = null!;
     private CombatItemHelper _itemHelper = null!;
-    private CraftMenu _craftMenu = null!;
+    private CraftingHelper _craftingHelper = null!;
 
     private AdventureService _service = null!;
     private Player? _createdPlayer;
@@ -175,7 +175,7 @@ public partial class AdventureServiceSuccessTests
             _input.Object,
             _output.Object);
 
-        _craftMenu = new CraftMenu(
+        _craftingHelper = new CraftingHelper(
             _output.Object,
             _input.Object,
             recipeDao,
@@ -195,7 +195,7 @@ public partial class AdventureServiceSuccessTests
             progressionService,
             lootService,
             campaignService,
-            _craftMenu,
+            _craftingHelper,
             _scalingService.Object,
             NullLogger<AdventureService>.Instance);
     }

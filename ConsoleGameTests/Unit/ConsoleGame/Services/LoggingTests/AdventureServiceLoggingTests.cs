@@ -436,7 +436,7 @@ public class AdventureServiceLoggingTests
             combatSkillHelper, NullLogger<CombatHelper>.Instance);
         var merchantHelper = new MerchantHelper(input, output, random, recipeDao, NullLogger<MerchantHelper>.Instance);
         var recipeMenu = new RecipeMenu(recipeDao, input, output);
-        var craftMenu = new CraftMenu(output, input, recipeDao, new Mock<ICraftingService>().Object, recipeMenu);
+        var craftMenu = new CraftingHelper(output, input, recipeDao, new Mock<ICraftingService>().Object, recipeMenu);
         var campaignService = new CampaignService(playerHelper, NullLogger<CampaignService>.Instance);
         var floorProgressionService = new FloorProgressionService(_floorFactoryMock.Object, _lootServiceMock.Object,
             NullLogger<FloorProgressionService>.Instance, _scalingProfileMock.Object);

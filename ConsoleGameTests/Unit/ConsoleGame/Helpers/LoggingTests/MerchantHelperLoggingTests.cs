@@ -4,7 +4,6 @@ using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Exceptions.Inventory;
-using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
@@ -13,7 +12,6 @@ using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Extensions.Logging;
 using Moq;
-using static ConsoleGame.Helpers.AdventureEnums;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.LoggingTests;
@@ -51,6 +49,14 @@ public class MerchantHelperLoggingTests
         _player.Inventory.Player = _player;
         _floor = new Floor(_factory.Object, _random.Object) { Level = 5, HasMetMerchant = true };
         _helper = new MerchantHelper(_input.Object, _output.Object, _random.Object, _recipes.Object, _logger.Object);
+        
+        _input.Setup(i => i.ConfirmAction(It.IsAny<string>()))
+            .Returns(true);
+
+        _input.Setup(i => i.ReadInt(
+                It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Throws(new AssertFailedException("Unexpected legacy merchant menu prompt."));
+        
         Menu();
     }
 
@@ -101,25 +107,60 @@ public class MerchantHelperLoggingTests
     {
         var logs = Logs();
         var previous = -1;
+
         foreach (var prefix in prefixes)
         {
-            var index = logs.FindIndex(e => string.Equals(e.Template, prefix, StringComparison.Ordinal));
-            Assert.IsTrue(index > previous, $"Missing or out-of-order event: {prefix}");
+            var index = logs.FindIndex(previous + 1,
+                e => string.Equals(e.Template, prefix, StringComparison.Ordinal));
+
+            Assert.IsTrue(index > previous,
+                $"Missing or out-of-order event: {prefix}");
+
             previous = index;
         }
     }
 
-    // Exit is always the last option; -1 selects refresh (the penultimate option).
+    // Option 0 leaves the merchant.
+// Option -1 selects Refresh Stock, the final positive option.
     private void Menu(params int[] options)
     {
         var queue = new Queue<int>(options);
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
-            .Returns((string _, int? max, bool _) =>
+        var hasLeftMerchant = false;
+
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int maximum, bool allowBack) =>
             {
-                if (queue.Count == 0) return max!.Value;
-                var choice = queue.Dequeue();
-                return choice == -1 ? max!.Value - 1 : choice;
+                Assert.IsTrue(allowBack);
+
+                Assert.IsFalse(hasLeftMerchant,
+                    "Merchant requested another menu selection after leaving.");
+
+                var choice = queue.Count > 0 ? queue.Dequeue() : 0;
+
+                if (choice == -1)
+                    choice = maximum;
+
+                Assert.IsTrue(choice >= 0 && choice <= maximum,
+                    $"Invalid scripted merchant selection {choice}. Maximum: {maximum}.");
+
+                if (choice == 0)
+                    hasLeftMerchant = true;
+
+                return choice;
             });
+    }
+    
+    private static void AssertMerchantOption(Entry entry, string expectedOption)
+    {
+        Assert.IsTrue(entry.State.TryGetValue("MerchantOption", out var option),
+            "Missing structured MerchantOption property.");
+
+        Assert.IsNotNull(option);
+
+        Assert.IsInstanceOfType(option, typeof(Enum),
+            "MerchantOption should be logged as a structured enum value.");
+
+        Assert.AreEqual(expectedOption, option.ToString());
     }
 
     private void Select(Item? item) => _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(item);
@@ -208,15 +249,29 @@ public class MerchantHelperLoggingTests
         return item;
     }
 
-    // Simulate a stale menu: the item disappears after options are calculated.
+    // Simulate a stale menu: available items disappear after the menu is generated.
     private void StaleServiceMenu()
     {
         var calls = 0;
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
-            .Returns((string _, int? max, bool _) =>
+
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int maximum, bool allowBack) =>
             {
-                if (++calls != 1) return max!.Value;
-                foreach (var item in _player.Inventory.Items.ToList()) _player.Inventory.RemoveItem(item);
+                Assert.IsTrue(allowBack);
+
+                calls++;
+
+                if (calls == 2)
+                    return 0;
+
+                Assert.AreEqual(1, calls,
+                    "Unexpected additional merchant menu.");
+
+                foreach (var item in _player.Inventory.Items.ToList())
+                    _player.Inventory.RemoveItem(item);
+
+                Assert.IsTrue(maximum >= 3);
+
                 return 3;
             });
     }
@@ -289,7 +344,12 @@ public class MerchantHelperLoggingTests
     private const string Payment = "Collected merchant stock refresh payment from player {PlayerName}. Payment: {GoldPaid}, Remaining gold: {CurrentGold}";
     private const string Refund = "Refunded merchant stock refresh payment to player {PlayerName}. Refund: {GoldRefunded}, Current gold: {CurrentGold}";
     private const string RefreshSuccess = "Player {PlayerName} successfully refreshed merchant stock. Gold spent: {GoldSpent}, Gold before: {GoldBefore}, Gold after: {GoldAfter}, Next refresh price: {NextRefreshPrice}";
-
+    private const string TransactionConfirmation = "Player {PlayerName} responded to merchant transaction confirmation. Merchant option: {MerchantOption}, Item: {ItemName}, Item ID: {ItemId}, Price: {Price}, Confirmed: {IsConfirmed}";
+    private const string StaleItemSelection = "Merchant item selection is no longer available for player {PlayerName}. Merchant option: {MerchantOption}, Item: {ItemName}, Item ID: {ItemId}";
+    private const string TransactionPriceChanged = "Merchant transaction price changed before execution for player {PlayerName}. Merchant option: {MerchantOption}, Item: {ItemName}, Previous price: {PreviousPrice}, Current price: {CurrentPrice}";
+    private const string RefreshCancelled = "Player {PlayerName} cancelled merchant stock refresh. Refresh price: {RefreshPrice}";
+    private const string RefreshPriceChanged = "Merchant stock refresh price changed before confirmation for player {PlayerName}. Previous price: {PreviousPrice}, Current price: {CurrentPrice}";
+    
     [TestMethod]
     public void Constructor_NullInputManager_ThrowsArgumentNullException()
     {
@@ -366,8 +426,17 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_Exception_DoesNotLogEncounterCompletion()
     {
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Throws(new InvalidOperationException());
-        Assert.ThrowsException<InvalidOperationException>(Meet);
+        var error = new InvalidOperationException("Merchant menu input failed.");
+
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Throws(error);
+
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(Meet));
+
+        Check(Start, Debug, ("PlayerName", Hero));
+
+        Absent(MenuChoice);
         Absent(End);
     }
 
@@ -524,22 +593,48 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_MerchantMenu_LogsAvailableOptionCount()
     {
-        Meet(); Check(MenuEval, Trace, ("OptionCount", 4), ("CurrentGold", 100m));
+        Meet();
+
+        Check(MenuEval, Trace,
+            ("PlayerName", Hero),
+            ("OptionCount", 4),
+            ("CurrentGold", 100m));
+
+        _input.Verify(i => i.ReadMenuChoice(3, true), Times.Once());
     }
 
     [TestMethod]
     public void Meeting_MenuSelection_LogsSelectedOption()
     {
-        Meet(); Check(MenuChoice, Trace, ("MerchantOption", MerchantOptions.Exit));
+        Meet();
+
+        var entry = Check(MenuChoice, Trace,
+            ("PlayerName", Hero),
+            ("CurrentGold", 100m));
+
+        AssertMerchantOption(entry, "Exit");
     }
 
     [TestMethod]
     public void Meeting_MultipleMenuSelections_LogsEachSelection()
     {
-        Menu(1, 2); Meet();
-        var entries = Find(MenuChoice); Assert.AreEqual(3, entries.Count);
-        CollectionAssert.AreEqual(new[] { MerchantOptions.Buy, MerchantOptions.Sell, MerchantOptions.Exit }, entries.Select(e => (MerchantOptions)e.State["MerchantOption"]!).ToArray());
+        Menu(1, 2);
+
+        Meet();
+
+        var entries = Find(MenuChoice);
+
+        Assert.AreEqual(3, entries.Count);
+
+        AssertMerchantOption(entries[0], "Buy");
+        AssertMerchantOption(entries[1], "Sell");
+        AssertMerchantOption(entries[2], "Exit");
+
         Assert.IsTrue(entries.All(e => e.Level == Trace));
+
+        CollectionAssert.AreEqual(
+            new[] { 100m, 100m, 100m },
+            entries.Select(e => (decimal)e.State["CurrentGold"]!).ToArray());
     }
 
     [TestMethod]
@@ -653,7 +748,13 @@ public class MerchantHelperLoggingTests
         Assert.IsNull(item.EquippedRune);
         Assert.AreEqual(0, rune.Quantity);
         Assert.AreEqual(0, rune.EquippedRunes.Count);
-        Order(SellAttempt, SellSuccess, RuneSold, End);
+        Order(
+            SellEval,
+            TransactionConfirmation,
+            SellAttempt,
+            SellSuccess,
+            RuneSold,
+            End);
     }
 
     [TestMethod]
@@ -828,7 +929,34 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_RefreshStockInsufficientGold_LogsRejection()
     {
-        _player.Inventory.Gold = 14.99m; Menu(-1); Meet(); Check(RefreshReject, Debug, ("RefreshPrice", 15), ("AvailableGold", 14.99m)); Absent(Payment); Absent(RefreshSuccess);
+        _player.Inventory.Gold = 14.99m;
+        Menu(-1);
+
+        Meet();
+
+        Check(RefreshEval, Trace,
+            ("RefreshPrice", 15),
+            ("AvailableGold", 14.99m));
+
+        Check(RefreshReject, Debug,
+            ("RefreshPrice", 15m),
+            ("AvailableGold", 14.99m));
+
+        Check(End, Debug, ("CurrentGold", 14.99m));
+
+        Absent(Payment);
+        Absent(Refund);
+        Absent(RefreshSuccess);
+        Absent(RefreshCancelled);
+
+        Assert.AreEqual(14.99m, _player.AvailableGold());
+        Assert.AreEqual(15, _floor.StockRefreshPrice);
+
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never());
+
+        _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()), Times.Never());
+
+        Order(RefreshEval, RefreshReject, End);
     }
 
     [TestMethod]
@@ -864,7 +992,18 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_PurchaseSuccess_LogsEventsInExecutionOrder()
     {
-        Purchase(); Meet(); Order(BuyEval, BuyAttempt, BuySuccess, Removed, Restocked, End);
+        Purchase();
+
+        Meet();
+
+        Order(
+            BuyEval,
+            TransactionConfirmation,
+            BuyAttempt,
+            BuySuccess,
+            Removed,
+            Restocked,
+            End);
     }
 
     [TestMethod]
@@ -949,7 +1088,13 @@ public class MerchantHelperLoggingTests
         Absent(RestockFail);
         Assert.AreEqual(0, _floor.GetMerchantItems().Count);
         Assert.AreEqual(15, _floor.StockRefreshPrice);
-        Order(BuyAttempt, BuySuccess, Removed, Restocked, End);
+        Order(
+            TransactionConfirmation,
+            BuyAttempt,
+            BuySuccess,
+            Removed,
+            Restocked,
+            End);
     }
 
     [TestMethod]
@@ -968,7 +1113,11 @@ public class MerchantHelperLoggingTests
         Assert.AreEqual(4, item.RequiredLevel);
         Assert.AreEqual(10, item.AttackPower);
 
-        Order(EnchantAttempt, EnchantFail, End);
+        Order(
+            TransactionConfirmation,
+            EnchantAttempt,
+            EnchantFail,
+            End);
     }
 
     [TestMethod]
@@ -987,7 +1136,11 @@ public class MerchantHelperLoggingTests
         Assert.AreEqual(5, armor.DefensePower);
         Assert.AreEqual(3, armor.Resistance);
 
-        Order(ReforgeAttempt, ReforgeFail, End);
+        Order(
+            TransactionConfirmation,
+            ReforgeAttempt,
+            ReforgeFail,
+            End);
     }
 
     [TestMethod]
@@ -1011,5 +1164,879 @@ public class MerchantHelperLoggingTests
         Check(End, Debug, ("CurrentGold", 55.75m));
         Absent(Refund);
     }
+private (
+    Item Item,
+    decimal Price,
+    string Prompt,
+    string Attempt,
+    string Success,
+    string Failure) PrepareTransaction(string option)
+{
+    switch (option)
+    {
+        case "Buy":
+        {
+            var item = Purchase();
+            var price = item.GetBuyPrice();
 
+            return (item, price,
+                $"purchasing {item.Name} for {price:F2} gold",
+                BuyAttempt, BuySuccess, BuyFail);
+        }
+
+        case "Sell":
+        {
+            var item = Sale();
+            var price = item.GetSellPrice();
+
+            return (item, price,
+                $"selling {item.Name} for {price:F2} gold",
+                SellAttempt, SellSuccess, SellFail);
+        }
+
+        case "Purify":
+        {
+            var item = Purification();
+            var price = item.GetPurificationPrice();
+
+            return (item, price,
+                $"purifying {item.Name} for {price:F2} gold",
+                PurifyAttempt, PurifySuccess, PurifyFail);
+        }
+
+        case "Reforge":
+        {
+            var item = Reforge();
+            var price = item.GetReforgePrice();
+
+            return (item, price,
+                $"reforging {item.Name} for {price:F2} gold",
+                ReforgeAttempt, ReforgeSuccess, ReforgeFail);
+        }
+
+        case "Enchant":
+        {
+            var item = Enchant(Sword(level: 4), 3);
+            var price = item.GetEnchantmentPrice();
+
+            return (item, price,
+                $"enchanting {item.Name} for {price:F2} gold",
+                EnchantAttempt, WeaponEnchant, EnchantFail);
+        }
+
+        default:
+            throw new ArgumentOutOfRangeException(nameof(option));
+    }
+}
+
+private static decimal GetTransactionPrice(Item item, string option)
+{
+    return option switch
+    {
+        "Buy" => item.GetBuyPrice(),
+        "Sell" => item.GetSellPrice(),
+        "Purify" => ((Weapon)item).GetPurificationPrice(),
+        "Reforge" => ((Armor)item).GetReforgePrice(),
+        "Enchant" => ((Weapon)item).GetEnchantmentPrice(),
+        _ => throw new ArgumentOutOfRangeException(nameof(option))
+    };
+}
+
+private void AssertNoSuccessfulTransaction()
+{
+    Absent(BuySuccess);
+    Absent(SellSuccess);
+    Absent(PurifySuccess);
+    Absent(ReforgeSuccess);
+    Absent(WeaponEnchant);
+    Absent(ArmorEnchant);
+    Absent(Removed);
+    Absent(Restocked);
+    Absent(RuneSold);
+}
+
+#region Transaction Confirmation Logging
+
+[DataTestMethod]
+[DataRow("Buy")]
+[DataRow("Sell")]
+[DataRow("Purify")]
+[DataRow("Reforge")]
+[DataRow("Enchant")]
+public void Meeting_TransactionConfirmed_LogsConfirmationBeforeAttemptAndSuccess(
+    string option)
+{
+    var transaction = PrepareTransaction(option);
+
+    Meet();
+
+    var entry = Check(TransactionConfirmation, Trace,
+        ("PlayerName", Hero),
+        ("ItemName", transaction.Item.Name),
+        ("ItemId", transaction.Item.Id),
+        ("Price", transaction.Price),
+        ("IsConfirmed", true));
+
+    AssertMerchantOption(entry, option);
+    Assert.IsNull(entry.Exception);
+
+    Check(transaction.Attempt, Trace);
+    Check(transaction.Success, Debug);
+
+    Absent(transaction.Failure);
+
+    Order(
+        Start,
+        TransactionConfirmation,
+        transaction.Attempt,
+        transaction.Success,
+        End);
+
+    _input.Verify(i => i.ConfirmAction(transaction.Prompt),
+        Times.Once());
+}
+
+[DataTestMethod]
+[DataRow("Buy")]
+[DataRow("Sell")]
+[DataRow("Purify")]
+[DataRow("Reforge")]
+[DataRow("Enchant")]
+public void Meeting_TransactionDeclined_LogsConfirmationWithoutAttemptOrSuccess(
+    string option)
+{
+    var transaction = PrepareTransaction(option);
+
+    _input.Setup(i => i.ConfirmAction(transaction.Prompt))
+        .Returns(false);
+
+    Meet();
+
+    var entry = Check(TransactionConfirmation, Trace,
+        ("PlayerName", Hero),
+        ("ItemName", transaction.Item.Name),
+        ("ItemId", transaction.Item.Id),
+        ("Price", transaction.Price),
+        ("IsConfirmed", false));
+
+    AssertMerchantOption(entry, option);
+    Assert.IsNull(entry.Exception);
+
+    Absent(transaction.Attempt);
+    Absent(transaction.Success);
+    Absent(transaction.Failure);
+
+    AssertNoSuccessfulTransaction();
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+
+    Check(End, Debug, ("CurrentGold", 100m));
+
+    Assert.IsFalse(Logs().Any(e =>
+        e.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical));
+
+    Order(Start, TransactionConfirmation, End);
+
+    _input.Verify(i => i.ConfirmAction(transaction.Prompt),
+        Times.Once());
+}
+
+[DataTestMethod]
+[DataRow("Buy")]
+[DataRow("Sell")]
+[DataRow("Purify")]
+[DataRow("Reforge")]
+[DataRow("Enchant")]
+public void Meeting_TransactionSelectionCancelled_DoesNotLogConfirmationOrAttempt(
+    string option)
+{
+    var transaction = PrepareTransaction(option);
+
+    Select(null);
+
+    Meet();
+
+    var cancellation = option switch
+    {
+        "Buy" => BuyCancel,
+        "Sell" => SellCancel,
+        "Purify" => PurifyCancel,
+        "Reforge" => ReforgeCancel,
+        "Enchant" => EnchantCancel,
+        _ => throw new ArgumentOutOfRangeException(nameof(option))
+    };
+
+    Check(cancellation, Trace, ("PlayerName", Hero));
+
+    Absent(TransactionConfirmation);
+    Absent(transaction.Attempt);
+    Absent(transaction.Success);
+    Absent(transaction.Failure);
+
+    AssertNoSuccessfulTransaction();
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+
+    _input.Verify(i => i.ConfirmAction(It.IsAny<string>()),
+        Times.Never());
+
+    Order(Start, cancellation, End);
+}
+
+[DataTestMethod]
+[DataRow("Buy")]
+[DataRow("Sell")]
+[DataRow("Purify")]
+[DataRow("Reforge")]
+[DataRow("Enchant")]
+public void Meeting_TransactionConfirmationThrows_DoesNotLogConfirmationResultOrCompletion(
+    string option)
+{
+    var transaction = PrepareTransaction(option);
+
+    var error = new InvalidOperationException("Confirmation failed.");
+
+    _input.Setup(i => i.ConfirmAction(transaction.Prompt))
+        .Throws(error);
+
+    Assert.AreSame(error,
+        Assert.ThrowsException<InvalidOperationException>(Meet));
+
+    Check(Start, Debug);
+
+    Absent(TransactionConfirmation);
+    Absent(transaction.Attempt);
+    Absent(transaction.Success);
+    Absent(transaction.Failure);
+    Absent(End);
+
+    AssertNoSuccessfulTransaction();
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+}
+
+[TestMethod]
+public void Meeting_ArmorEnchantmentConfirmed_LogsActualPriceAndSuccessfulTransaction()
+{
+    var armor = Enchant(Shield(level: 4), 4);
+    var price = armor.GetEnchantmentPrice();
+
+    Meet();
+
+    var entry = Check(TransactionConfirmation, Trace,
+        ("PlayerName", Hero),
+        ("ItemName", armor.Name),
+        ("ItemId", armor.Id),
+        ("Price", price),
+        ("IsConfirmed", true));
+
+    AssertMerchantOption(entry, "Enchant");
+
+    Check(ArmorEnchant, Debug,
+        ("LevelBefore", 4),
+        ("LevelAfter", 5));
+
+    Absent(WeaponEnchant);
+
+    Order(
+        TransactionConfirmation,
+        EnchantAttempt,
+        ArmorEnchant,
+        End);
+}
+
+[TestMethod]
+public void Meeting_PurchaseConfirmationDeclinedThenRetried_LogsTwoConfirmationsAndOnePurchase()
+{
+    var item = Purchase();
+    var price = item.GetBuyPrice();
+
+    Menu(1, 1);
+
+    var confirmations = 0;
+
+    _input.Setup(i => i.ConfirmAction(
+            $"purchasing {item.Name} for {price:F2} gold"))
+        .Returns(() =>
+        {
+            Assert.AreEqual(100m, _player.AvailableGold());
+
+            Absent(BuySuccess);
+            Absent(Removed);
+            Absent(Restocked);
+
+            return ++confirmations == 2;
+        });
+
+    Meet();
+
+    Assert.AreEqual(2, confirmations);
+
+    var entries = Find(TransactionConfirmation);
+
+    Assert.AreEqual(2, entries.Count);
+
+    CollectionAssert.AreEqual(
+        new[] { false, true },
+        entries.Select(e => (bool)e.State["IsConfirmed"]!).ToArray());
+
+    foreach (var entry in entries)
+    {
+        Assert.AreEqual(Trace, entry.Level);
+
+        AssertMerchantOption(entry, "Buy");
+
+        Assert.AreEqual(item.Id, entry.State["ItemId"]);
+        Assert.AreEqual(price, entry.State["Price"]);
+
+        Assert.IsNull(entry.Exception);
+    }
+
+    Check(BuyAttempt, Trace);
+    Check(BuySuccess, Debug);
+    Check(Removed, Trace);
+    Check(Restocked, Debug);
+
+    Assert.AreEqual(100m - price, _player.AvailableGold());
+
+    _factory.Verify(f => f.TargetedStockRefresh(item, _floor.Level),
+        Times.Once());
+
+    Order(
+        TransactionConfirmation,
+        TransactionConfirmation,
+        BuyAttempt,
+        BuySuccess,
+        Removed,
+        Restocked,
+        End);
+}
+
+#endregion
+
+
+#region Stale Transaction Logging
+
+[DataTestMethod]
+[DataRow("Buy")]
+[DataRow("Purify")]
+[DataRow("Reforge")]
+[DataRow("Enchant")]
+public void Meeting_StaleItemSelection_LogsRejectionWithoutConfirmation(
+    string option)
+{
+    var transaction = PrepareTransaction(option);
+
+    Item staleItem = option == "Reforge"
+        ? Shield()
+        : Sword("Unavailable Item", level: 4);
+
+    if (option == "Purify")
+        ((Weapon)staleItem).Curse();
+
+    Select(staleItem);
+
+    Meet();
+
+    var entry = Check(StaleItemSelection, Debug,
+        ("PlayerName", Hero),
+        ("ItemName", staleItem.Name),
+        ("ItemId", staleItem.Id));
+
+    AssertMerchantOption(entry, option);
+    Assert.IsNull(entry.Exception);
+
+    Absent(TransactionConfirmation);
+    Absent(transaction.Attempt);
+    Absent(transaction.Success);
+    Absent(transaction.Failure);
+
+    AssertNoSuccessfulTransaction();
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+
+    _input.Verify(i => i.ConfirmAction(It.IsAny<string>()),
+        Times.Never());
+
+    Order(Start, StaleItemSelection, End);
+}
+
+[DataTestMethod]
+[DataRow("Buy")]
+[DataRow("Purify")]
+[DataRow("Reforge")]
+[DataRow("Enchant")]
+public void Meeting_ItemBecomesUnavailableDuringConfirmation_LogsStaleSelectionWithoutAttempt(
+    string option)
+{
+    var transaction = PrepareTransaction(option);
+
+    _input.Setup(i => i.ConfirmAction(transaction.Prompt))
+        .Returns(() =>
+        {
+            if (option == "Buy")
+                _floor.RemoveMerchantItem(transaction.Item);
+            else
+                _player.Inventory.RemoveItem(transaction.Item);
+
+            return true;
+        });
+
+    Meet();
+
+    var confirmation = Check(TransactionConfirmation, Trace,
+        ("PlayerName", Hero),
+        ("ItemName", transaction.Item.Name),
+        ("ItemId", transaction.Item.Id),
+        ("Price", transaction.Price),
+        ("IsConfirmed", true));
+
+    AssertMerchantOption(confirmation, option);
+
+    var stale = Check(StaleItemSelection, Debug,
+        ("PlayerName", Hero),
+        ("ItemName", transaction.Item.Name),
+        ("ItemId", transaction.Item.Id));
+
+    AssertMerchantOption(stale, option);
+    Assert.IsNull(stale.Exception);
+
+    Absent(transaction.Attempt);
+    Absent(transaction.Success);
+    Absent(transaction.Failure);
+
+    AssertNoSuccessfulTransaction();
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+
+    Order(
+        TransactionConfirmation,
+        StaleItemSelection,
+        End);
+}
+
+[TestMethod]
+public void Meeting_SaleStaleSelection_PreservesMissingItemWarningWithoutConfirmation()
+{
+    Own(Sword());
+
+    var missing = Sword("Missing Sword");
+
+    Select(missing);
+    Menu(2);
+
+    Meet();
+
+    Caught<ItemNotFoundException>(SellMissing, Warning,
+        ("PlayerName", Hero),
+        ("ItemName", missing.Name),
+        ("ItemId", missing.Id));
+
+    Absent(TransactionConfirmation);
+    Absent(SellAttempt);
+    Absent(SellSuccess);
+    Absent(RuneSold);
+
+    _input.Verify(i => i.ConfirmAction(It.IsAny<string>()),
+        Times.Never());
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+
+    Order(Start, SellMissing, End);
+}
+
+[TestMethod]
+public void Meeting_SaleItemRemovedDuringConfirmation_LogsMissingItemWarningWithoutSuccess()
+{
+    var item = Sale();
+
+    var price = item.GetSellPrice();
+
+    _input.Setup(i => i.ConfirmAction(
+            $"selling {item.Name} for {price:F2} gold"))
+        .Returns(() =>
+        {
+            _player.Inventory.RemoveItem(item);
+
+            return true;
+        });
+
+    Meet();
+
+    var confirmation = Check(TransactionConfirmation, Trace,
+        ("ItemName", item.Name),
+        ("ItemId", item.Id),
+        ("Price", price),
+        ("IsConfirmed", true));
+
+    AssertMerchantOption(confirmation, "Sell");
+
+    Caught<ItemNotFoundException>(SellMissing, Warning,
+        ("ItemName", item.Name),
+        ("ItemId", item.Id));
+
+    Absent(SellAttempt);
+    Absent(SellSuccess);
+    Absent(RuneSold);
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+
+    Order(
+        TransactionConfirmation,
+        SellMissing,
+        End);
+}
+
+[DataTestMethod]
+[DataRow("Buy")]
+[DataRow("Sell")]
+[DataRow("Purify")]
+[DataRow("Reforge")]
+[DataRow("Enchant")]
+public void Meeting_TransactionPriceChangesDuringConfirmation_LogsOriginalAndCurrentPrice(
+    string option)
+{
+    var transaction = PrepareTransaction(option);
+
+    _input.Setup(i => i.ConfirmAction(transaction.Prompt))
+        .Returns(() =>
+        {
+            transaction.Item.Value *= 2m;
+
+            return true;
+        });
+
+    Meet();
+
+    var currentPrice = GetTransactionPrice(transaction.Item, option);
+
+    Assert.AreNotEqual(transaction.Price, currentPrice);
+
+    var confirmation = Check(TransactionConfirmation, Trace,
+        ("PlayerName", Hero),
+        ("ItemName", transaction.Item.Name),
+        ("Price", transaction.Price),
+        ("IsConfirmed", true));
+
+    AssertMerchantOption(confirmation, option);
+
+    var changed = Check(TransactionPriceChanged, Debug,
+        ("PlayerName", Hero),
+        ("ItemName", transaction.Item.Name),
+        ("PreviousPrice", transaction.Price),
+        ("CurrentPrice", currentPrice));
+
+    AssertMerchantOption(changed, option);
+    Assert.IsNull(changed.Exception);
+
+    Absent(transaction.Attempt);
+    Absent(transaction.Success);
+    Absent(transaction.Failure);
+
+    AssertNoSuccessfulTransaction();
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+
+    Assert.IsFalse(Logs().Any(e =>
+        e.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical));
+
+    Order(
+        TransactionConfirmation,
+        TransactionPriceChanged,
+        End);
+}
+
+[TestMethod]
+public void Meeting_EnchantItemBecomesIneligibleDuringConfirmation_LogsStaleSelection()
+{
+    var item = Enchant(Sword(level: 4), 3);
+    var price = item.GetEnchantmentPrice();
+
+    _input.Setup(i => i.ConfirmAction(
+            $"enchanting {item.Name} for {price:F2} gold"))
+        .Returns(() =>
+        {
+            item.RequiredLevel = _player.Level;
+
+            return true;
+        });
+
+    Meet();
+
+    Check(TransactionConfirmation, Trace,
+        ("IsConfirmed", true));
+
+    var stale = Check(StaleItemSelection, Debug,
+        ("ItemName", item.Name),
+        ("ItemId", item.Id));
+
+    AssertMerchantOption(stale, "Enchant");
+
+    Absent(EnchantAttempt);
+    Absent(WeaponEnchant);
+    Absent(ArmorEnchant);
+    Absent(EnchantFail);
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+    Assert.AreEqual(10, item.AttackPower);
+
+    Order(
+        TransactionConfirmation,
+        StaleItemSelection,
+        End);
+}
+
+#endregion
+
+#region Refresh Confirmation Logging
+
+[TestMethod]
+public void Meeting_RefreshStockConfirmationDeclined_LogsCancellationWithoutPayment()
+{
+    Menu(-1);
+
+    _input.Setup(i => i.ConfirmAction(
+            $"refreshing merchant stock for {15m:F2} gold"))
+        .Returns(false);
+
+    Meet();
+
+    Check(RefreshEval, Trace,
+        ("PlayerName", Hero),
+        ("RefreshPrice", 15),
+        ("AvailableGold", 100m));
+
+    var entry = Check(RefreshCancelled, Trace,
+        ("PlayerName", Hero),
+        ("RefreshPrice", 15));
+
+    Assert.IsNull(entry.Exception);
+
+    Absent(Payment);
+    Absent(Refund);
+    Absent(RefreshSuccess);
+    Absent(RefreshReject);
+
+    Check(End, Debug, ("CurrentGold", 100m));
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+    Assert.AreEqual(15, _floor.StockRefreshPrice);
+
+    _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()),
+        Times.Never());
+
+    Order(RefreshEval, RefreshCancelled, End);
+}
+
+[TestMethod]
+public void Meeting_RefreshStockConfirmationRequested_LogsEvaluationBeforePayment()
+{
+    Menu(-1);
+
+    _input.Setup(i => i.ConfirmAction(
+            $"refreshing merchant stock for {15m:F2} gold"))
+        .Returns(() =>
+        {
+            Check(RefreshEval, Trace,
+                ("RefreshPrice", 15),
+                ("AvailableGold", 100m));
+
+            Absent(Payment);
+            Absent(Refund);
+            Absent(RefreshSuccess);
+
+            Assert.AreEqual(100m, _player.AvailableGold());
+
+            return true;
+        });
+
+    Meet();
+
+    Check(Payment, Trace,
+        ("GoldPaid", 15),
+        ("CurrentGold", 85m));
+
+    Check(RefreshSuccess, Debug,
+        ("GoldSpent", 15m),
+        ("NextRefreshPrice", 30));
+
+    Absent(RefreshCancelled);
+    Absent(Refund);
+
+    Order(RefreshEval, Payment, RefreshSuccess, End);
+}
+
+[TestMethod]
+public void Meeting_RefreshStockConfirmationDeclinedThenRetried_LogsOnePaymentAndSuccess()
+{
+    Menu(-1, -1);
+
+    _input.SetupSequence(i => i.ConfirmAction(
+            $"refreshing merchant stock for {15m:F2} gold"))
+        .Returns(false)
+        .Returns(true);
+
+    Meet();
+
+    var evaluations = Find(RefreshEval);
+
+    Assert.AreEqual(2, evaluations.Count);
+
+    foreach (var evaluation in evaluations)
+    {
+        Assert.AreEqual(Trace, evaluation.Level);
+        Assert.AreEqual(15, evaluation.State["RefreshPrice"]);
+        Assert.AreEqual(100m, evaluation.State["AvailableGold"]);
+    }
+
+    Check(RefreshCancelled, Trace, ("RefreshPrice", 15));
+
+    Check(Payment, Trace,
+        ("GoldPaid", 15),
+        ("CurrentGold", 85m));
+
+    Check(RefreshSuccess, Debug,
+        ("GoldSpent", 15m),
+        ("NextRefreshPrice", 30));
+
+    Absent(Refund);
+
+    Assert.AreEqual(85m, _player.AvailableGold());
+
+    _factory.Verify(f => f.CreateMerchantItems(_floor.Level),
+        Times.Once());
+
+    Order(
+        RefreshEval,
+        RefreshCancelled,
+        RefreshEval,
+        Payment,
+        RefreshSuccess,
+        End);
+}
+
+[TestMethod]
+public void Meeting_RefreshStockGoldBecomesInsufficient_LogsRejectionWithoutPayment()
+{
+    Menu(-1);
+
+    var prompt = $"refreshing merchant stock for {15m:F2} gold";
+
+    _input.Setup(i => i.ConfirmAction(prompt))
+        .Returns(() =>
+        {
+            Assert.AreEqual(100m, _player.AvailableGold());
+
+            Absent(Payment);
+            Absent(RefreshSuccess);
+
+            _player.Inventory.Gold = 14.99m;
+
+            return true;
+        });
+
+    Meet();
+
+    Check(RefreshEval, Trace,
+        ("RefreshPrice", 15),
+        ("AvailableGold", 100m));
+
+    Check(RefreshReject, Debug,
+        ("RefreshPrice", 15m),
+        ("AvailableGold", 14.99m));
+
+    Check(End, Debug, ("CurrentGold", 14.99m));
+
+    Absent(Payment);
+    Absent(Refund);
+    Absent(RefreshSuccess);
+    Absent(RefreshCancelled);
+
+    Assert.AreEqual(14.99m, _player.AvailableGold());
+    Assert.AreEqual(15, _floor.StockRefreshPrice);
+
+    _input.Verify(i => i.ConfirmAction(prompt), Times.Once());
+    _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Once());
+
+    _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()), Times.Never());
+
+    Order(RefreshEval, RefreshReject, End);
+}
+
+[TestMethod]
+public void Meeting_RefreshStockPriceChangesDuringConfirmation_LogsPriceChangeWithoutPayment()
+{
+    Menu(-1);
+
+    _input.Setup(i => i.ConfirmAction(
+            $"refreshing merchant stock for {15m:F2} gold"))
+        .Returns(() =>
+        {
+            // Simulate an external refresh changing the quoted price.
+            _floor.RefreshMerchantStock();
+
+            return true;
+        });
+
+    Meet();
+
+    Check(RefreshEval, Trace,
+        ("RefreshPrice", 15),
+        ("AvailableGold", 100m));
+
+    var entry = Check(RefreshPriceChanged, Debug,
+        ("PlayerName", Hero),
+        ("PreviousPrice", 15),
+        ("CurrentPrice", 30));
+
+    Assert.IsNull(entry.Exception);
+
+    Absent(Payment);
+    Absent(Refund);
+    Absent(RefreshSuccess);
+    Absent(RefreshReject);
+    Absent(RefreshCancelled);
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+    Assert.AreEqual(30, _floor.StockRefreshPrice);
+
+    // Only the simulated external refresh should generate stock.
+    _factory.Verify(f => f.CreateMerchantItems(_floor.Level),
+        Times.Once());
+
+    Check(End, Debug, ("CurrentGold", 100m));
+
+    Order(RefreshEval, RefreshPriceChanged, End);
+}
+
+[TestMethod]
+public void Meeting_RefreshStockConfirmationThrows_DoesNotLogPaymentOrEncounterCompletion()
+{
+    Menu(-1);
+
+    var error = new InvalidOperationException("Refresh confirmation failed.");
+
+    _input.Setup(i => i.ConfirmAction(
+            $"refreshing merchant stock for {15m:F2} gold"))
+        .Throws(error);
+
+    Assert.AreSame(error,
+        Assert.ThrowsException<InvalidOperationException>(Meet));
+
+    Check(RefreshEval, Trace);
+
+    Absent(RefreshCancelled);
+    Absent(Payment);
+    Absent(Refund);
+    Absent(RefreshSuccess);
+    Absent(End);
+
+    Assert.AreEqual(100m, _player.AvailableGold());
+    Assert.AreEqual(15, _floor.StockRefreshPrice);
+
+    _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()),
+        Times.Never());
+}
+
+#endregion
 }

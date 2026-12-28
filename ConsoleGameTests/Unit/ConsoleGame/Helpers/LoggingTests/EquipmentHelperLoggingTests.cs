@@ -27,11 +27,67 @@ public class EquipmentHelperLoggingTests
     [TestInitialize]
     public void Setup()
     {
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), 4, false)).Throws(new InvalidOperationException("Unexpected menu prompt."));
+        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+            .Throws(new AssertFailedException("Unexpected legacy menu prompt."));
+
+        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))
+            .Throws(new AssertFailedException("Unexpected legacy confirmation prompt."));
+
+        _input.Setup(x => x.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()))
+            .Throws(new AssertFailedException("Unexpected equipment menu prompt."));
+
+        _input.Setup(x => x.ConfirmAction(It.IsAny<string>()))
+            .Throws(new AssertFailedException("Unexpected rune replacement confirmation."));
+
         _helper = new EquipmentHelper(_input.Object, _output.Object, _logger.Object);
-        _player = new Player { Name = "Hero", Archetype = CreateArchetype("Martial Tester", ArchetypeType.Martial) };
+
+        _player = new Player
+        {
+            Name = "Hero",
+            Archetype = CreateArchetype("Martial Tester", ArchetypeType.Martial)
+        };
+
         _player.Initialize();
         _player.Inventory.Capacity = 1000m;
+    }
+
+    private void Confirm(bool confirmed)
+    {
+        _input.Setup(x => x.ConfirmAction(It.IsAny<string>()))
+            .Returns(confirmed);
+    }
+
+    private void Menu(params int[] options)
+    {
+        var queue = new Queue<int>(options);
+
+        _input.Setup(x => x.ReadMenuChoice(3, true))
+            .Returns(() =>
+            {
+                Assert.IsTrue(queue.Count > 0, "Unexpected additional equipment menu.");
+
+                var choice = queue.Dequeue();
+
+                Assert.IsTrue(choice is >= 0 and <= 3,
+                    $"Invalid scripted equipment menu choice: {choice}");
+
+                return choice;
+            });
+    }
+
+    private (Weapon Item, InventoryRune Old, InventoryRune New) Replacement(bool confirmed = true)
+    {
+        var item = Sword();
+        var oldRune = GiveRune();
+        var newRune = GiveRune(102, "Frost");
+
+        _player.EquipRune(item, oldRune);
+
+        SelectItem(item);
+        SelectRune(newRune);
+        Confirm(confirmed);
+
+        return (item, oldRune, newRune);
     }
 
     private sealed record Entry(LogLevel Level, Dictionary<string, object?> State, Exception? Exception);
@@ -90,25 +146,6 @@ public class EquipmentHelperLoggingTests
 
     private void SelectItem(Item? item) => _input.Setup(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(item);
     private void SelectRune(InventoryRune? rune) => _input.Setup(x => x.Selector(It.IsAny<List<InventoryRune>>(), It.IsAny<Func<InventoryRune, string>>(), It.IsAny<string>(), It.IsAny<Func<InventoryRune, ConsoleColor>>())).Returns(rune);
-    private void Confirm(string answer) => _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns(answer);
-
-    private void Menu(params int[] options)
-    {
-        var queue = new Queue<int>(options);
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), 4, false)).Returns(() => queue.Dequeue());
-    }
-
-    private (Weapon Item, InventoryRune Old, InventoryRune New) Replacement(string answer = "y")
-    {
-        var item = Sword();
-        var oldRune = GiveRune();
-        var newRune = GiveRune(102, "Frost");
-        _player.EquipRune(item, oldRune);
-        SelectItem(item);
-        SelectRune(newRune);
-        Confirm(answer);
-        return (item, oldRune, newRune);
-    }
 
     private const string Open = "Player {PlayerName} opened equipment management. Equipped items: {EquippedItemCount}";
     private const string Exit = "Player {PlayerName} exited equipment management. Equipped items: {EquippedItemCount}";
@@ -179,7 +216,7 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void ManageEquipment_Opened_LogsManagementStart()
     {
-        Menu(4);
+        Menu(0);
         _helper.ManageEquipment(_player);
         Check(Open, LogLevel.Debug, ("PlayerName", "Hero"), ("EquippedItemCount", 0));
     }
@@ -187,25 +224,45 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void ManageEquipment_Exited_LogsManagementCompletion()
     {
-        Menu(4);
+        // Arrange
+        Menu(0);
+
+        // Act
         _helper.ManageEquipment(_player);
-        Check(Exit, LogLevel.Debug, ("PlayerName", "Hero"), ("EquippedItemCount", 0));
+
+        // Assert
+        Check(Exit, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("EquippedItemCount", 0));
+
+        CheckOrder(Open, MenuLog, Exit);
+
+        _input.Verify(x => x.ReadMenuChoice(3, true), Times.Once());
     }
 
     [TestMethod]
     public void ManageEquipment_MenuOptionSelected_LogsSelection()
     {
-        Menu(4);
+        // Arrange
+        Menu(0);
+
+        // Act
         _helper.ManageEquipment(_player);
-        Check(MenuLog, LogLevel.Trace, ("PlayerName", "Hero"), ("MenuOption", 4));
+
+        // Assert
+        Check(MenuLog, LogLevel.Trace,
+            ("PlayerName", "Hero"),
+            ("MenuOption", 0));
+
+        CheckOrder(Open, MenuLog, Exit);
     }
 
     [TestMethod]
     public void ManageEquipment_MultipleOptions_LogsEachSelection()
     {
-        Menu(1, 2, 3, 4);
+        Menu(1, 2, 3, 0);
         _helper.ManageEquipment(_player);
-        CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, Find(MenuLog).Select(e => (int)e.State["MenuOption"]!).ToArray());
+        CollectionAssert.AreEqual(new[] { 1, 2, 3, 0 }, Find(MenuLog).Select(e => (int)e.State["MenuOption"]!).ToArray());
         Assert.IsTrue(Find(MenuLog).All(e => e.Level == LogLevel.Trace));
     }
 
@@ -214,7 +271,7 @@ public class EquipmentHelperLoggingTests
     {
         Sword();
         Helmet();
-        Assert.IsFalse(_helper.EquipItem(_player, false));
+        Assert.IsFalse(_helper.EquipItem(_player));
         Check(Eval, LogLevel.Trace, ("PlayerName", "Hero"), ("WeaponsOnly", false), ("AvailableItemCount", 2));
     }
 
@@ -232,7 +289,7 @@ public class EquipmentHelperLoggingTests
     {
         Sword(durability: 0);
         Helmet();
-        Assert.IsFalse(_helper.EquipItem(_player, false));
+        Assert.IsFalse(_helper.EquipItem(_player));
         Check(Eval, LogLevel.Trace, ("PlayerName", "Hero"), ("WeaponsOnly", false), ("AvailableItemCount", 1));
     }
 
@@ -241,7 +298,7 @@ public class EquipmentHelperLoggingTests
     {
         _player.Equip(Sword());
         Helmet();
-        Assert.IsFalse(_helper.EquipItem(_player, false));
+        Assert.IsFalse(_helper.EquipItem(_player));
         Check(Eval, LogLevel.Trace, ("PlayerName", "Hero"), ("WeaponsOnly", false), ("AvailableItemCount", 1));
     }
 
@@ -321,14 +378,14 @@ public class EquipmentHelperLoggingTests
         Assert.IsFalse(item.IsEquipped());
         var entry = Check(EquipFail, LogLevel.Debug, ("PlayerName", "Hero"), ("ItemName", item.Name), ("ItemId", item.Id));
         Assert.IsInstanceOfType(entry.Exception, typeof(EquipmentException));
-        Assert.AreEqual(entry.Exception!.Message, entry.State["Reason"]);
+        Assert.AreEqual(entry.Exception.Message, entry.State["Reason"]);
         Absent(Equipped);
     }
 
     [TestMethod]
     public void ManageEquipment_NoEquippedItems_LogsUnavailableEquipment()
     {
-        Menu(2, 4);
+        Menu(2, 0);
         _helper.ManageEquipment(_player);
         Check(UnequipEmpty, LogLevel.Debug, ("PlayerName", "Hero"));
     }
@@ -339,7 +396,7 @@ public class EquipmentHelperLoggingTests
         var item = Sword();
         _player.Equip(item);
         SelectItem(null);
-        Menu(2, 4);
+        Menu(2, 0);
         _helper.ManageEquipment(_player);
         Check(UnequipEval, LogLevel.Trace, ("PlayerName", "Hero"), ("AvailableItemCount", 1));
         Assert.IsTrue(item.IsEquipped());
@@ -351,7 +408,7 @@ public class EquipmentHelperLoggingTests
         var item = Sword();
         _player.Equip(item);
         SelectItem(null);
-        Menu(2, 4);
+        Menu(2, 0);
         _helper.ManageEquipment(_player);
         Check(UnequipCancel, LogLevel.Trace, ("PlayerName", "Hero"));
         Assert.IsTrue(item.IsEquipped());
@@ -363,7 +420,7 @@ public class EquipmentHelperLoggingTests
         var item = Sword();
         _player.Equip(item);
         SelectItem(item);
-        Menu(2, 4);
+        Menu(2, 0);
         _helper.ManageEquipment(_player);
         Check(Unequipped, LogLevel.Debug, ("PlayerName", "Hero"), ("ItemName", item.Name), ("ItemId", item.Id), ("EquippedItemCount", 0));
         Assert.IsFalse(item.IsEquipped());
@@ -465,20 +522,58 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void EquipRune_ReplacementDeclined_LogsConfirmation()
     {
-        var (item, oldRune, newRune) = Replacement("n");
+        // Arrange
+        var (item, oldRune, newRune) = Replacement(false);
+
+        // Act
         _helper.EquipRune(_player);
-        Check(Confirmation, LogLevel.Trace, ("PlayerName", "Hero"), ("ItemName", item.Name), ("PreviousRuneName", oldRune.Rune.Name), ("NewRuneName", newRune.Rune.Name), ("IsConfirmed", false));
+
+        // Assert
+        Check(Confirmation, LogLevel.Trace,
+            ("PlayerName", "Hero"),
+            ("ItemName", item.Name),
+            ("PreviousRuneName", oldRune.Rune.Name),
+            ("NewRuneName", newRune.Rune.Name),
+            ("IsConfirmed", false));
+
         Assert.AreSame(oldRune, item.EquippedRune!.InventoryRune);
+
+        _input.Verify(x => x.ConfirmAction(
+                $"replacing {oldRune.Rune.Name} with {newRune.Rune.Name} on {item.Name}"),
+            Times.Once());
+
+        Absent(RuneSuccess);
+        Absent(RuneReplace);
+        Absent(RuneFail);
+        Absent(RuneMissing);
+
         CheckOrder(RuneEval, Compatible, RuneSelected, Confirmation);
     }
 
     [TestMethod]
     public void EquipRune_ReplacementAccepted_LogsConfirmation()
     {
-        var (item, oldRune, newRune) = Replacement("Y");
+        // Arrange
+        var (item, oldRune, newRune) = Replacement();
+
+        // Act
         _helper.EquipRune(_player);
-        Check(Confirmation, LogLevel.Trace, ("PlayerName", "Hero"), ("ItemName", item.Name), ("PreviousRuneName", oldRune.Rune.Name), ("NewRuneName", newRune.Rune.Name), ("IsConfirmed", true));
+
+        // Assert
+        Check(Confirmation, LogLevel.Trace,
+            ("PlayerName", "Hero"),
+            ("ItemName", item.Name),
+            ("PreviousRuneName", oldRune.Rune.Name),
+            ("NewRuneName", newRune.Rune.Name),
+            ("IsConfirmed", true));
+
         Assert.AreSame(newRune, item.EquippedRune!.InventoryRune);
+
+        _input.Verify(x => x.ConfirmAction(
+                $"replacing {oldRune.Rune.Name} with {newRune.Rune.Name} on {item.Name}"),
+            Times.Once());
+
+        CheckOrder(RuneEval, Compatible, RuneSelected, Confirmation, RuneSuccess, RuneReplace);
     }
 
     [TestMethod]
@@ -513,7 +608,7 @@ public class EquipmentHelperLoggingTests
         _helper.EquipRune(_player);
         var entry = Check(RuneFail, LogLevel.Debug, ("PlayerName", "Hero"), ("RuneName", rune.Rune.Name), ("ItemName", item.Name), ("ExceptionType", nameof(InventoryException)));
         Assert.IsInstanceOfType(entry.Exception, typeof(InventoryException));
-        Assert.AreEqual(entry.Exception!.Message, entry.State["Reason"]);
+        Assert.AreEqual(entry.Exception.Message, entry.State["Reason"]);
     }
 
     [TestMethod]
@@ -557,7 +652,7 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void EquipRune_ReplacementDeclined_DoesNotLogReplacementSuccess()
     {
-        var (item, oldRune, newRune) = Replacement("n");
+        var (item, oldRune, _) = Replacement(false);
         _helper.EquipRune(_player);
         Absent(RuneReplace);
         Absent(RuneSuccess);
@@ -567,7 +662,7 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void EquipRune_ReplacementFailure_DoesNotLogReplacementSuccess()
     {
-        var (item, oldRune, newRune) = Replacement();
+        var (item, oldRune, _) = Replacement();
         oldRune.EquippedRunes.Clear(); // Deliberately simulate an inconsistent persisted relationship.
         _helper.EquipRune(_player);
         Absent(RuneReplace);
@@ -578,10 +673,27 @@ public class EquipmentHelperLoggingTests
     [TestMethod]
     public void ManageEquipment_Exception_DoesNotLogNormalExit()
     {
+        // Arrange
         var error = new InvalidOperationException("Input failed");
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), 4, false)).Throws(error);
-        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _helper.ManageEquipment(_player)));
+
+        _input.Setup(x => x.ReadMenuChoice(3, true))
+            .Throws(error);
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => _helper.ManageEquipment(_player));
+
+        // Assert
+        Assert.AreSame(error, exception);
+
+        Check(Open, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("EquippedItemCount", 0));
+
+        Absent(MenuLog);
         Absent(Exit);
+
+        CheckOrder(Open);
     }
 
     [TestMethod]
@@ -623,7 +735,7 @@ public class EquipmentHelperLoggingTests
         Check(Selected, LogLevel.Trace, ("PlayerName", "Hero"), ("RequiredLevel", replacement.RequiredLevel));
         var entry = Check(EquipFail, LogLevel.Debug, ("PlayerName", "Hero"), ("ItemName", replacement.Name), ("ItemId", replacement.Id));
         Assert.IsInstanceOfType(entry.Exception, typeof(EquipmentException));
-        Assert.AreEqual(entry.Exception!.Message, entry.State["Reason"]);
+        Assert.AreEqual(entry.Exception.Message, entry.State["Reason"]);
         Assert.AreSame(original, _player.Equipment.Single());
         CheckOrder(Eval, Selected, EquipFail);
     }
@@ -691,7 +803,7 @@ public class EquipmentHelperLoggingTests
         _player.EquipRune(sword, rune);
         var attachment = sword.EquippedRune;
         SelectItem(sword);
-        Menu(2, 4);
+        Menu(2, 0);
 
         _helper.ManageEquipment(_player);
 
@@ -699,7 +811,7 @@ public class EquipmentHelperLoggingTests
         Check(UnequipEval, LogLevel.Trace, ("PlayerName", "Hero"), ("AvailableItemCount", 2));
         Check(Unequipped, LogLevel.Debug, ("PlayerName", "Hero"), ("ItemName", sword.Name), ("ItemId", sword.Id), ("EquippedItemCount", 1));
         Check(Exit, LogLevel.Debug, ("PlayerName", "Hero"), ("EquippedItemCount", 1));
-        CollectionAssert.AreEqual(new[] { 2, 4 }, Find(MenuLog).Select(e => (int)e.State["MenuOption"]!).ToArray());
+        CollectionAssert.AreEqual(new[] { 2, 0 }, Find(MenuLog).Select(e => (int)e.State["MenuOption"]!).ToArray());
         Assert.AreSame(attachment, sword.EquippedRune);
         Assert.AreSame(attachment, rune.EquippedRunes.Single());
         Assert.AreEqual(1, rune.Quantity);
@@ -731,7 +843,7 @@ public class EquipmentHelperLoggingTests
         _player.EquipRune(item, rune);
         SelectItem(item);
         SelectRune(rune);
-        Confirm("Y");
+        Confirm(true);
 
         _helper.EquipRune(_player);
 
@@ -747,12 +859,12 @@ public class EquipmentHelperLoggingTests
     public void EquipRune_ReplacementOfDifferentTier_LogsBothTiers()
     {
         var item = Sword();
-        var original = GiveRune(101, "Flame", tier: 1);
-        var replacement = GiveRune(101, "Flame", quantity: 2, tier: 3);
+        var original = GiveRune(tier: 1);
+        var replacement = GiveRune(quantity: 2, tier: 3);
         _player.EquipRune(item, original);
         SelectItem(item);
         SelectRune(replacement);
-        Confirm("y");
+        Confirm(true);
 
         _helper.EquipRune(_player);
 
@@ -760,6 +872,239 @@ public class EquipmentHelperLoggingTests
         Check(RuneReplace, LogLevel.Debug, ("PlayerName", "Hero"), ("PreviousRuneId", original.RuneId), ("PreviousRuneTier", 1), ("NewRuneId", replacement.RuneId), ("NewRuneTier", 3));
         Assert.AreEqual(0, original.Quantity);
         Assert.AreSame(replacement, item.EquippedRune!.InventoryRune);
+        CheckOrder(RuneEval, Compatible, RuneSelected, Confirmation, RuneSuccess, RuneReplace);
+    }
+    
+    [TestMethod]
+    public void ManageEquipment_EquipCancelledThenRetried_LogsCancellationAndSuccessInOrder()
+    {
+        // Arrange
+        var item = Sword();
+
+        _input.SetupSequence(x => x.SelectItem(
+                "Select an item to equip",
+                It.IsAny<List<Item>>(),
+                null))
+            .Returns((Item?)null)
+            .Returns(item)
+            .Throws(new AssertFailedException("Unexpected additional item selection."));
+
+        Menu(1, 1, 0);
+
+        // Act
+        _helper.ManageEquipment(_player);
+
+        // Assert
+        Assert.IsTrue(item.IsEquipped());
+        Assert.AreSame(item, _player.Equipment.Single());
+
+        Check(Open, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("EquippedItemCount", 0));
+
+        Check(Cancel, LogLevel.Trace,
+            ("PlayerName", "Hero"));
+
+        Check(Equipped, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("ItemName", item.Name),
+            ("ItemId", item.Id),
+            ("EquippedItemCount", 1));
+
+        Check(Exit, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("EquippedItemCount", 1));
+
+        var evaluations = Find(Eval);
+
+        Assert.AreEqual(2, evaluations.Count);
+
+        foreach (var evaluation in evaluations)
+        {
+            Assert.AreEqual(LogLevel.Trace, evaluation.Level);
+            Assert.AreEqual("Hero", evaluation.State["PlayerName"]);
+            Assert.AreEqual(false, evaluation.State["WeaponsOnly"]);
+            Assert.AreEqual(1, evaluation.State["AvailableItemCount"]);
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { 1, 1, 0 },
+            Find(MenuLog).Select(e => (int)e.State["MenuOption"]!).ToArray());
+
+        Absent(EquipFail);
+        Absent(Replaced);
+
+        CheckOrder(
+            Open,
+            MenuLog,
+            Eval,
+            Cancel,
+            MenuLog,
+            Eval,
+            Selected,
+            Equipped,
+            MenuLog,
+            Exit);
+
+        _input.Verify(x => x.ReadMenuChoice(3, true), Times.Exactly(3));
+
+        _output.Verify(x => x.Display(), Times.Once());
+    }
+    
+    [TestMethod]
+    public void EquipRune_InitialApplication_DoesNotLogConfirmationOrReplacement()
+    {
+        // Arrange
+        var item = Sword();
+        var rune = GiveRune(quantity: 2);
+
+        SelectItem(item);
+        SelectRune(rune);
+
+        // Act
+        _helper.EquipRune(_player);
+
+        // Assert
+        Assert.AreSame(rune, item.EquippedRune!.InventoryRune);
+
+        Check(RuneSuccess, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("ItemName", item.Name),
+            ("RuneName", rune.Rune.Name),
+            ("RuneId", rune.RuneId),
+            ("RuneTier", rune.Tier),
+            ("CopiesBefore", 2),
+            ("CopiesAfter", 1));
+
+        Absent(Confirmation);
+        Absent(RuneReplace);
+        Absent(RuneFail);
+        Absent(RuneMissing);
+
+        _input.Verify(x => x.ConfirmAction(It.IsAny<string>()), Times.Never());
+
+        CheckOrder(RuneEval, Compatible, RuneSelected, RuneSuccess);
+    }
+    
+    [TestMethod]
+    public void EquipRune_ConfirmationThrows_PropagatesWithoutLoggingOutcome()
+    {
+        // Arrange
+        var (item, oldRune, newRune) = Replacement();
+
+        var originalAttachment = item.EquippedRune;
+
+        var error = new InvalidOperationException("Confirmation input failed.");
+
+        _input.Setup(x => x.ConfirmAction(
+                $"replacing {oldRune.Rune.Name} with {newRune.Rune.Name} on {item.Name}"))
+            .Throws(error);
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(
+            () => _helper.EquipRune(_player));
+
+        // Assert
+        Assert.AreSame(error, exception);
+
+        Assert.AreSame(originalAttachment, item.EquippedRune);
+        Assert.AreSame(oldRune, item.EquippedRune!.InventoryRune);
+
+        Assert.AreEqual(1, oldRune.Quantity);
+        Assert.AreEqual(1, oldRune.EquippedRunes.Count);
+
+        Assert.AreEqual(1, newRune.Quantity);
+        Assert.AreEqual(0, newRune.EquippedRunes.Count);
+
+        Absent(Confirmation);
+        Absent(RuneSuccess);
+        Absent(RuneReplace);
+        Absent(RuneFail);
+        Absent(RuneMissing);
+
+        CheckOrder(RuneEval, Compatible, RuneSelected);
+    }
+    
+    [TestMethod]
+    public void EquipItem_DisplayThrowsEquipmentException_DoesNotLogEquipmentFailure()
+    {
+        // Arrange
+        var item = Sword();
+
+        SelectItem(item);
+
+        var error = new EquipmentException("Equipment display failed.");
+
+        _output.Setup(x => x.Display())
+            .Throws(error);
+
+        // Act
+        var exception = Assert.ThrowsException<EquipmentException>(
+            () => _helper.EquipItem(_player));
+
+        // Assert
+        Assert.AreSame(error, exception);
+
+        Assert.IsTrue(item.IsEquipped());
+        Assert.AreSame(item, _player.Equipment.Single());
+
+        Assert.IsTrue(_player.ActionItems.Count > 0);
+
+        Check(Equipped, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("ItemName", item.Name),
+            ("ItemId", item.Id),
+            ("EquippedItemCount", 1));
+
+        Absent(EquipFail);
+        Absent(Replaced);
+
+        CheckOrder(Eval, Selected, Equipped);
+    }
+    
+    [TestMethod]
+    public void EquipRune_ReplacementOutputThrows_PreservesSuccessAndReplacementLogs()
+    {
+        // Arrange
+        var (item, oldRune, newRune) = Replacement();
+
+        var error = new RuneException("Rune display failed.");
+
+        _output.Setup(x => x.WriteLine(
+                $"\nSuccessfully equipped {newRune.Rune.Name} on {item.Name}!",
+                ConsoleColor.Green))
+            .Throws(error);
+
+        // Act
+        var exception = Assert.ThrowsException<RuneException>(
+            () => _helper.EquipRune(_player));
+
+        // Assert
+        Assert.AreSame(error, exception);
+
+        Assert.AreSame(newRune, item.EquippedRune!.InventoryRune);
+        Assert.AreEqual(0, oldRune.Quantity);
+        Assert.AreEqual(0, oldRune.EquippedRunes.Count);
+        Assert.AreEqual(1, newRune.EquippedRunes.Count);
+
+        Check(Confirmation, LogLevel.Trace,
+            ("IsConfirmed", true));
+
+        Check(RuneSuccess, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("RuneName", newRune.Rune.Name),
+            ("ItemName", item.Name),
+            ("CopiesBefore", 1),
+            ("CopiesAfter", 0));
+
+        Check(RuneReplace, LogLevel.Debug,
+            ("PlayerName", "Hero"),
+            ("PreviousRuneId", oldRune.RuneId),
+            ("NewRuneId", newRune.RuneId));
+
+        Absent(RuneFail);
+        Absent(RuneMissing);
+
         CheckOrder(RuneEval, Compatible, RuneSelected, Confirmation, RuneSuccess, RuneReplace);
     }
 }

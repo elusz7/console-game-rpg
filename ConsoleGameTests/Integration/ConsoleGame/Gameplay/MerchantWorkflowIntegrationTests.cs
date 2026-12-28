@@ -115,10 +115,20 @@ public class MerchantWorkflowIntegrationTests
     private static void ChooseOnceThenExit(Mock<IInputManager> input, int option)
     {
         var calls = 0;
-        input.Setup(i => i.ReadInt(
-                It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
-            .Returns((string _, int? max, bool _) =>
-                calls++ == 0 ? option : max ?? 1);
+
+        input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int maximum, bool allowBack) =>
+            {
+                Assert.IsTrue(allowBack);
+
+                return ++calls switch
+                {
+                    1 when option >= 1 && option <= maximum => option,
+                    2 => 0,
+                    _ => throw new AssertFailedException(
+                        "Unexpected merchant menu selection.")
+                };
+            });
     }
 
     private static void SelectItem(Mock<IInputManager> input, Item item, string purpose) =>
@@ -138,9 +148,17 @@ public class MerchantWorkflowIntegrationTests
             var dao = new PlayerDao(gameplay);
             var player = dao.GetPlayerByIdNoTracking(playerId)!;
             var (merchant, floor, input) = CreateMerchant([item]);
-            ChooseOnceThenExit(input, 1); // Buy
+
+            ChooseOnceThenExit(input, 1);
             SelectItem(input, item, "buy");
+
+            var purchasePrompt = $"purchasing {item.Name} for {item.GetBuyPrice():F2} gold";
+
+            input.Setup(i => i.ConfirmAction(purchasePrompt)).Returns(true);
+
             merchant.Meeting(floor, player);
+
+            input.Verify(i => i.ConfirmAction(purchasePrompt), Times.Once());
 
             Assert.AreEqual(160, player.AvailableGold());
             Assert.AreSame(item, player.Inventory.Items.Single());
@@ -172,11 +190,19 @@ public class MerchantWorkflowIntegrationTests
             Assert.AreEqual(player.Inventory.Id, ownedWeapon.InventoryId);
 
             var (merchant, floor, input) = CreateMerchant([]);
-            ChooseOnceThenExit(input, 2); // Sell
+
+            ChooseOnceThenExit(input, 2);
             SelectItem(input, ownedWeapon, "sell");
+
+            var salePrompt = $"selling {ownedWeapon.Name} for {ownedWeapon.GetSellPrice():F2} gold";
+
+            input.Setup(i => i.ConfirmAction(salePrompt)).Returns(true);
+
             merchant.Meeting(floor, player);
 
-            Assert.AreEqual(177.20M, player.AvailableGold()); // 40 * 0.75 = 30
+            input.Verify(i => i.ConfirmAction(salePrompt), Times.Once());
+
+            Assert.AreEqual(177.20m, player.AvailableGold()); // 160 + (40 × 0.43)
             Assert.IsFalse(player.Inventory.Items.Contains(ownedWeapon));
             Assert.IsNull(ownedWeapon.Inventory);
 

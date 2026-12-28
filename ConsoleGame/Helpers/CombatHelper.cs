@@ -9,7 +9,6 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Extensions.Logging;
-using static ConsoleGame.Helpers.AdventureEnums;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGame.Helpers.CombatHelpers.CombatCleanUp;
 
@@ -31,6 +30,14 @@ public class CombatHelper(
     private readonly CombatDisplayHelper _displayHelper = displayHelper ?? throw new ArgumentNullException(nameof(displayHelper));
     private readonly CombatSkillHelper _skillHelper = combatSkillHelper ?? throw new ArgumentNullException(nameof(combatSkillHelper));
     private readonly ILogger<CombatHelper> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    
+    private enum CombatOptions
+    {
+        Attack = 0,
+        UseSkill = 1,
+        UseConsumable = 2,
+        SkipTurn = 3
+    }
 
     public void CombatRunner(Player player, List<Monster> monsters)
 {

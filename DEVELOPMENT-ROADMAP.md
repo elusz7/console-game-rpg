@@ -1415,3 +1415,17 @@ GameSessionInitializer	Character initialization, first-floor generation, scaling
 AdventureRoomInteraction	Combat, inspection, resting, merchant, equipment, crafting
 AdventureSessionLifecycle	Floor transitions, session termination, persistence coordination
 AdventureService	Gameplay loop and navigation orchestration
+
+
+
+
+Proposed future task — Consolidate Gameplay IO Abstraction
+- [ ] Introduce IIOManager and IOManager.
+- [ ] Preserve independent input and output interfaces and implementations.
+- [ ] Register the facade through dependency injection.
+- [ ] Migrate gameplay helpers and menus requiring both managers.
+- [ ] Consolidate common menu rendering and selection workflows.
+- [ ] Consolidate standardized confirmation and feedback presentation.
+- [ ] Remove obsolete legacy input methods identified during Step 16.
+- [ ] Update affected unit and integration tests.
+- [ ] Verify that gameplay behavior remains unchanged.

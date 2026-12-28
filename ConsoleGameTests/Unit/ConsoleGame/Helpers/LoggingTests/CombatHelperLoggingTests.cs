@@ -18,7 +18,6 @@ using ConsoleGameEntities.Models.Skills;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using static ConsoleGame.Helpers.AdventureEnums;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.LoggingTests;
@@ -157,11 +156,18 @@ public class CombatHelperLoggingTests
 
     private static List<LogEntry> ReadLogs<T>(Mock<ILogger<T>> logger) => logger.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log)).Select(i => new LogEntry((LogLevel)i.Arguments[0], ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value), i.Arguments[3] as Exception)).ToList();
     private List<LogEntry> Logs() => ReadLogs(_logger);
-    private static LogEntry Find(List<LogEntry> logs, LogLevel level, string template, params (string Key, object? Value)[] properties)
+    private static LogEntry Find(List<LogEntry> logs, LogLevel level, string template,
+        params (string Key, object? Value)[] properties)
     {
-        var matches = logs.Where(l => l.Template == template && properties.All(p => l.Properties.TryGetValue(p.Key, out var value) && Equals(value, p.Value))).ToList();
+        var matches = logs.Where(l =>
+            l.Template == template &&
+            properties.All(p =>
+                l.Properties.TryGetValue(p.Key, out var value) &&
+                MatchesProperty(p.Key, p.Value, value))).ToList();
+
         Assert.AreEqual(1, matches.Count, $"Expected one matching log: {template}");
         Assert.AreEqual(level, matches[0].Level);
+
         return matches[0];
     }
     private LogEntry AssertLog(LogLevel level, string template, params (string Key, object? Value)[] properties) => Find(Logs(), level, template, properties);
@@ -443,11 +449,25 @@ public class CombatHelperLoggingTests
         _input.Verify(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()), Times.Never());
     }
 
+    private static bool MatchesProperty(string key, object? expected, object? actual)
+    {
+        if (key == "CombatOption" && expected is string expectedOption)
+        {
+            return actual is Enum actualOption &&
+                   string.Equals(actualOption.ToString(), expectedOption, StringComparison.Ordinal);
+        }
+
+        return Equals(expected, actual);
+    }
+    
     [TestMethod]
     public void CombatRunner_PlayerSelectsAction_LogsCombatOption()
     {
         Run([CreateMonster()], 3);
-        AssertLog(LogLevel.Trace, Option, ("CombatOption", CombatOptions.SkipTurn), ("OptionCount", 3));
+
+        AssertLog(LogLevel.Trace, Option,
+            ("CombatOption", "SkipTurn"),
+            ("OptionCount", 3));
     }
 
     [TestMethod]

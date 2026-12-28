@@ -31,7 +31,7 @@ public class FirstVisitTests
     [TestInitialize]
     public void Setup()
     {
-        _input = new Mock<IInputManager>();
+        _input = new Mock<IInputManager>(MockBehavior.Strict);
         _output = new Mock<IOutputManager>();
         _random = new Mock<IRandomProvider>();
         _recipes = new Mock<IRecipeDao>();
@@ -42,9 +42,9 @@ public class FirstVisitTests
             .Callback<string, ConsoleColor>((message, _) => _messages.Add(message));
 
         _random.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
-        // When returning to the merchant, always select the final option (Exit).
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
-            .Returns((string _, int? max, bool _) => max ?? 1);
+        // Returning players immediately leave the merchant menu.
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns(0);
 
         _player = new Player
         {
@@ -54,10 +54,10 @@ public class FirstVisitTests
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
             Inventory = new Inventory
             {
-                Id = 9, Gold = 50, Capacity = 100m
+                Id = 9, Gold = 50, Capacity = 100m,
+                Player = _player
             }
         };
-        _player.Inventory.Player = _player;
 
         _floor = new Floor(_items.Object, _random.Object)
         {
@@ -85,7 +85,8 @@ public class FirstVisitTests
         DamageType = DamageType.Martial
     };
 
-    private static (Recipe recipe, WeaponRune rune, Ingredient ingredient) CommonRecipe(int id = 31, Ingredient? sharedIngredient = null)
+    private static (Recipe recipe, WeaponRune rune, Ingredient ingredient) CommonRecipe(int id = 31,
+        Ingredient? sharedIngredient = null)
     {
         var rune = new WeaponRune
         {
@@ -151,6 +152,21 @@ public class FirstVisitTests
             "The starter pack gives one copy of each distinct ingredient, not the recipe quantity.");
         _recipes.Verify(r => r.GetAllRecipes(), Times.Once);
         _items.Verify(f => f.GetMerchantGifts(ArchetypeType.Martial, _player.Level), Times.Once);
+        Assert.AreEqual(50m, _player.AvailableGold(),
+            "First-visit gifts must not charge the player gold.");
+
+        _input.VerifyNoOtherCalls();
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Merchant ===",
+            ConsoleColor.Cyan), Times.Never());
+
+        _output.Verify(o => o.WriteLine(
+            $"{sword.Name} has been gifted to you!",
+            ConsoleColor.Green), Times.Once());
+
+        _items.Verify(f => f.TargetedStockRefresh(
+            It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
     }
 
     [TestMethod]
@@ -235,31 +251,81 @@ public class FirstVisitTests
     [TestMethod]
     public void Meeting_FirstVisit_RepeatInteraction_DoesNotGiftTwice()
     {
+        // Arrange
         var (recipe, rune, ingredient) = CommonRecipe();
         var sword = GiftWeapon("One-Time Sword");
+
         GiveRecipes(recipe);
         GivePhysicalGifts(sword);
 
+        var originalGold = _player.AvailableGold();
+
+        // Act - first meeting
         _merchant.Meeting(_floor, _player);
+
+        // Assert - first meeting
         Assert.IsTrue(_floor.HasMetMerchant);
         Assert.IsTrue(_floor.HasReceivedStarterPack);
-        var itemCount = _player.Inventory.Items.Count;
-        var runeCount = _player.Inventory.Runes.Single(r => r.RuneId == rune.Id).Quantity;
-        var ingredientCount = _player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity;
 
-        // A repeat meeting goes to the regular menu and immediately exits.
+        var itemCount = _player.Inventory.Items.Count;
+
+        var awardedRune = _player.Inventory.Runes.Single(r => r.RuneId == rune.Id && r.Tier == 1);
+
+        var awardedIngredient = _player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id);
+
+        var runeCount = awardedRune.Quantity;
+        var ingredientCount = awardedIngredient.Quantity;
+
+        Assert.AreEqual(originalGold, _player.AvailableGold());
+
+        _input.VerifyNoOtherCalls();
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Merchant ===",
+            ConsoleColor.Cyan), Times.Never());
+
+        // Act - returning player immediately leaves the merchant.
         _merchant.Meeting(_floor, _player);
 
-        Assert.AreEqual(itemCount, _player.Inventory.Items.Count);
-        Assert.AreEqual(runeCount, _player.Inventory.Runes.Single(r => r.RuneId == rune.Id).Quantity);
-        Assert.AreEqual(ingredientCount,
-            _player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity);
-        _recipes.Verify(r => r.GetAllRecipes(), Times.Once);
-        _items.Verify(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>()), Times.Once);
-        _input.Verify(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()),
-            Times.Once);
-    }
+        // Assert - no duplicate rewards.
+        Assert.IsTrue(_floor.HasMetMerchant);
+        Assert.IsTrue(_floor.HasReceivedStarterPack);
 
+        Assert.AreEqual(itemCount, _player.Inventory.Items.Count);
+        Assert.AreEqual(runeCount, awardedRune.Quantity);
+        Assert.AreEqual(ingredientCount, awardedIngredient.Quantity);
+
+        Assert.AreSame(sword, _player.Inventory.Items.Single());
+        Assert.AreSame(awardedRune, _player.Inventory.Runes.Single());
+        Assert.AreSame(awardedIngredient, _player.Inventory.Ingredients.Single());
+
+        Assert.AreEqual(originalGold, _player.AvailableGold());
+
+        _recipes.Verify(r => r.GetAllRecipes(), Times.Once());
+
+        _items.Verify(f => f.GetMerchantGifts(
+            It.IsAny<ArchetypeType>(), It.IsAny<int>()), Times.Once());
+
+        _input.Verify(i => i.ReadMenuChoice(
+            It.IsAny<int>(), true), Times.Once());
+
+        _input.VerifyNoOtherCalls();
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Merchant ===",
+            ConsoleColor.Cyan), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "0. Leave Merchant",
+            ConsoleColor.Yellow), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            $"\nA pleasure as always, {_player.Name}\n",
+            ConsoleColor.White), Times.Once());
+
+        _items.Verify(f => f.TargetedStockRefresh(
+            It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
+    }
 
     [TestMethod]
     public void Meeting_FirstVisit_NonInventoryException_Propagates()
@@ -367,6 +433,19 @@ public class FirstVisitTests
                 It.IsAny<ArchetypeType>(),
                 It.IsAny<int>()),
             Times.Exactly(2));
+
+        _recipes.Verify(r => r.GetAllRecipes(), Times.Once());
+
+        Assert.AreEqual(50m, _player.AvailableGold());
+
+        _input.VerifyNoOtherCalls();
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Merchant ===",
+            ConsoleColor.Cyan), Times.Never());
+
+        _items.Verify(f => f.TargetedStockRefresh(
+            It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
     }
 
     [TestMethod]
@@ -421,7 +500,7 @@ public class FirstVisitTests
     [TestMethod]
     public void Meeting_FirstVisit_StarterPack_SelectsAtMostThreeCommonRecipesAndDistinctIngredients()
     {
-        var first = CommonRecipe(31);
+        var first = CommonRecipe();
         var second = CommonRecipe(32, first.ingredient);
         var third = CommonRecipe(33);
         var fourth = CommonRecipe(34);
@@ -434,7 +513,8 @@ public class FirstVisitTests
         Assert.IsTrue(_floor.HasMetMerchant);
         Assert.IsTrue(_floor.HasReceivedStarterPack);
         Assert.AreEqual(first.rune.Id, _player.Inventory.Runes.Single().RuneId);
-        CollectionAssert.AreEquivalent(new[] { first.ingredient.Id, third.ingredient.Id }, _player.Inventory.Ingredients.Select(i => i.IngredientId).ToArray());
+        CollectionAssert.AreEquivalent(new[] { first.ingredient.Id, third.ingredient.Id },
+            _player.Inventory.Ingredients.Select(i => i.IngredientId).ToArray());
         Assert.IsTrue(_player.Inventory.Ingredients.All(i => i.Quantity == 1));
         // One rune draw, then three distinct recipe draws from the Common-only list.
         _random.Verify(r => r.Next(4), Times.Exactly(2));
@@ -481,7 +561,8 @@ public class FirstVisitTests
     {
         _player.Inventory.Capacity = 10m;
         for (var i = 0; i < 3; i++)
-            _player.Inventory.AddItem(new Consumable { Name = $"Health Potion {i}", ConsumableType = ConsumableType.Health, Durability = 1 });
+            _player.Inventory.AddItem(new Consumable
+                { Name = $"Health Potion {i}", ConsumableType = ConsumableType.Health, Durability = 1 });
         var potion = new Consumable { Name = "Gift Potion", ConsumableType = ConsumableType.Health, Durability = 1 };
         var sword = GiftWeapon("Welcome Sword");
         GivePhysicalGifts(potion, sword);
@@ -496,4 +577,53 @@ public class FirstVisitTests
         Assert.IsTrue(_messages.Any(m => m.Contains("cannot carry Gift Potion", StringComparison.OrdinalIgnoreCase)));
     }
 
+    [TestMethod]
+    public void Meeting_FirstVisit_StarterPackPreviouslyReceived_OnlyAwardsPhysicalGifts()
+    {
+        // Arrange
+        var (recipe, rune, ingredient) = CommonRecipe();
+
+        GiveRecipes(recipe);
+
+        _floor.HasReceivedStarterPack = true;
+        _floor.HasMetMerchant = false;
+
+        _player.AddRune(rune, 1);
+        _player.AddIngredient(ingredient, 1);
+
+        var originalRune = _player.Inventory.Runes.Single();
+        var originalIngredient = _player.Inventory.Ingredients.Single();
+        var originalGold = _player.AvailableGold();
+
+        var gift = GiftWeapon("Welcome Sword");
+
+        GivePhysicalGifts(gift);
+
+        // Act
+        _merchant.Meeting(_floor, _player);
+
+        // Assert
+        Assert.IsTrue(_floor.HasMetMerchant);
+        Assert.IsTrue(_floor.HasReceivedStarterPack);
+
+        Assert.AreSame(gift, _player.Inventory.Items.Single());
+        Assert.AreSame(_player.Inventory, gift.Inventory);
+
+        Assert.AreSame(originalRune, _player.Inventory.Runes.Single());
+        Assert.AreSame(originalIngredient, _player.Inventory.Ingredients.Single());
+
+        Assert.AreEqual(1, originalRune.Quantity);
+        Assert.AreEqual(1, originalIngredient.Quantity);
+        Assert.AreEqual(originalGold, _player.AvailableGold());
+
+        _recipes.Verify(r => r.GetAllRecipes(), Times.Never());
+
+        _items.Verify(f => f.GetMerchantGifts(
+            _player.Archetype.ArchetypeType,
+            _player.Level), Times.Once());
+
+        _random.Verify(r => r.Next(It.IsAny<int>()), Times.Never());
+
+        _input.VerifyNoOtherCalls();
+    }
 }

@@ -2,7 +2,6 @@
 using ConsoleGame.Models;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Entities;
-using static ConsoleGame.Helpers.AdventureEnums;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Services.Interfaces;
@@ -24,7 +23,7 @@ public class AdventureService(
     FloorProgressionService floorProgressionService,
     ILootService lootService,
     CampaignService campaignService,
-    CraftMenu craftMenu,
+    CraftingHelper craftingHelper,
     IMonsterScalingProfileService monsterScalingProfileService,
     ILogger<AdventureService> logger) : IAdventureService
 {
@@ -50,7 +49,7 @@ public class AdventureService(
     private readonly MerchantHelper _merchantHelper =
         merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
 
-    private readonly CraftMenu _craftMenu = craftMenu ?? throw new ArgumentNullException(nameof(craftMenu));
+    private readonly CraftingHelper _craftingHelper = craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
 
     private readonly IMonsterScalingProfileService _monsterScalingProfileService =
         monsterScalingProfileService ?? throw new ArgumentNullException(nameof(monsterScalingProfileService));
@@ -68,6 +67,20 @@ public class AdventureService(
     // Handles persistence of player upon quit or death
     private readonly CampaignService _campaignService =
         campaignService ?? throw new ArgumentNullException(nameof(campaignService));
+    
+    private enum AdventureOptions
+    {
+        Attack = 0,
+        Examine = 1,
+        Rest = 3,
+        Merchant = 4,
+        Equipment = 5,
+        Move = 6,
+        Craft = 7,
+        ChangeFloors = 8,
+        Quit = 9,
+        ViewMap = 10
+    }
 
     // Holds the state for the current adventure or campaign.
     private GameSession? _session;
@@ -345,7 +358,7 @@ public class AdventureService(
                         case AdventureOptions.Craft:
                             _outputManager.Clear();
 
-                            _craftMenu.CraftingTable(Session.Player);
+                            _craftingHelper.CraftingTable(Session.Player);
 
                             _outputManager.Clear();
                             _outputManager.WriteLine();

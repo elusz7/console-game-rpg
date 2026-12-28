@@ -10,7 +10,6 @@ using ConsoleGameEntities.Models.Items;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Extensions.Logging;
-using static ConsoleGame.Helpers.AdventureEnums;
 
 namespace ConsoleGame.Helpers;
 
@@ -32,6 +31,17 @@ public class MerchantHelper(
 
     private readonly IRecipeDao _recipeDao = recipeDao ?? throw new ArgumentNullException(nameof(recipeDao));
     private readonly ILogger<MerchantHelper> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    
+    private enum MerchantOptions
+    {
+        Buy = 0,
+        Sell = 1,
+        Enchant = 2,
+        Reforge = 3,
+        Purify = 4,
+        Refresh = 5,
+        Exit = 6
+    }
 
     private Floor _floor = null!;
     private Player _player = null!;
@@ -250,43 +260,58 @@ public class MerchantHelper(
 
             _logger.LogTrace(
                 "Generated merchant menu for player {PlayerName}. Available options: {OptionCount}, Current gold: {CurrentGold}",
-                _player.Name, options.Count, _player.AvailableGold());
+                _player.Name, options.Count + 1, _player.AvailableGold());
 
-            _outputManager.WriteLine($"\nAvailable Gold: {_player.AvailableGold()}\n", ConsoleColor.DarkYellow);
+            _outputManager.WriteLine("\n=== Merchant ===", ConsoleColor.Cyan);
+            _outputManager.WriteLine(_floor.GetMerchantName(), ConsoleColor.Yellow);
 
-            var index = 1;
-            foreach (var option in options)
+            _outputManager.WriteLine(
+                $"\nAvailable Gold: {_player.AvailableGold():F2}\n",
+                ConsoleColor.DarkYellow);
+
+            for (var i = 0; i < options.Count; i++)
             {
-                _outputManager.WriteLine($"{index}. {option.Key}", ConsoleColor.Yellow);
-                index++;
+                _outputManager.WriteLine($"{i + 1}. {options[i].Label}", ConsoleColor.Yellow);
             }
 
-            var choice = options.ElementAt(_inputManager.ReadInt("\tSelect an option: ", options.Count) - 1);
+            _outputManager.WriteLine("0. Leave Merchant", ConsoleColor.Yellow);
+
+            var selection = _inputManager.ReadMenuChoice(options.Count, allowBack: true);
+
+            var choice = selection == 0
+                ? MerchantOptions.Exit
+                : options[selection - 1].Option;
 
             _logger.LogTrace(
                 "Player {PlayerName} selected merchant option {MerchantOption}. Current gold: {CurrentGold}",
-                _player.Name, choice.Value, _player.AvailableGold());
+                _player.Name, choice, _player.AvailableGold());
 
-            switch (choice.Value)
+            switch (choice)
             {
-                case MerchantOptions.Purify:
-                    PurifyItems();
-                    break;
-                case MerchantOptions.Reforge:
-                    ReforgeArmor();
-                    break;
-                case MerchantOptions.Enchant:
-                    EnchantItems();
-                    break;
                 case MerchantOptions.Buy:
                     BuyItems();
                     break;
+
                 case MerchantOptions.Sell:
                     SellItems();
                     break;
+
+                case MerchantOptions.Purify:
+                    PurifyItems();
+                    break;
+
+                case MerchantOptions.Reforge:
+                    ReforgeArmor();
+                    break;
+
+                case MerchantOptions.Enchant:
+                    EnchantItems();
+                    break;
+
                 case MerchantOptions.Refresh:
                     RefreshStock();
                     break;
+
                 case MerchantOptions.Exit:
                     _outputManager.WriteLine($"\nA pleasure as always, {_player.Name}\n");
                     return;
@@ -296,7 +321,7 @@ public class MerchantHelper(
 
     private void BuyItems()
     {
-        var items = _floor.GetMerchantItems();
+        var items = _floor.GetMerchantItems().ToList();
 
         _logger.LogTrace(
             "Evaluated merchant stock for player {PlayerName}. Available items: {StockCount}, Current gold: {CurrentGold}",
@@ -307,21 +332,23 @@ public class MerchantHelper(
             _logger.LogDebug("Merchant stock is empty for player {PlayerName}.",
                 _player.Name);
 
-            _outputManager.WriteLine("My stock is currently empty. Come back later.", ConsoleColor.Red);
+            _outputManager.WriteLine("\nMy stock is currently empty. Come back later.", ConsoleColor.Yellow);
             return;
         }
 
-        _outputManager.WriteLine();
-
-        var item = _inputManager.SelectItem("Select an item to purchase", items.ToList(), purpose: "buy");
+        var item = _inputManager.SelectItem("Select an item to purchase", items, purpose: "buy");
 
         if (item == null)
         {
             _logger.LogTrace("Player {PlayerName} cancelled merchant purchase selection.",
                 _player.Name);
 
+            _outputManager.WriteLine("\nPurchase cancelled.", ConsoleColor.Yellow);
             return;
         }
+
+        if (!ConfirmItemTransaction(item, items, MerchantOptions.Buy))
+            return;
 
         var goldBefore = _player.AvailableGold();
 
@@ -339,9 +366,7 @@ public class MerchantHelper(
                 "Purchase of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
                 item.Name, _player.Name, item.Id, ex.Message);
 
-            _outputManager.WriteLine("\nIt seems there was an issue with your purchase.", ConsoleColor.Red);
-            _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-
+            _outputManager.WriteLine($"\nUnable to purchase item: {ex.Message}", ConsoleColor.Red);
             return;
         }
 
@@ -355,23 +380,31 @@ public class MerchantHelper(
         _logger.LogTrace("Removed purchased item {ItemName} from merchant stock. Item ID: {ItemId}",
             item.Name, item.Id);
 
-        _outputManager.WriteLine(
-            $"\n{item.Name} has been purchased!",
-            ConsoleColor.Green);
+        var restockFailed = false;
 
         try
         {
             _floor.RestockPurchasedItem(item);
-
-            _logger.LogDebug("Completed merchant restocking after purchase of item {ItemName}. Item ID: {ItemId}",
-                item.Name, item.Id);
         }
         catch (Exception ex)
         {
+            restockFailed = true;
+
             _logger.LogWarning(ex,
                 "Merchant restocking failed after successful purchase of item {ItemName} by player {PlayerName}. Item ID: {ItemId}",
                 item.Name, _player.Name, item.Id);
+        }
 
+        if (!restockFailed)
+        {
+            _logger.LogDebug("Completed merchant restocking after purchase of item {ItemName}. Item ID: {ItemId}",
+                item.Name, item.Id);
+        }
+
+        _outputManager.WriteLine($"\n{item.Name} has been purchased!", ConsoleColor.Green);
+
+        if (restockFailed)
+        {
             _outputManager.WriteLine("The merchant couldn't restock that item.", ConsoleColor.Yellow);
         }
     }
@@ -389,11 +422,9 @@ public class MerchantHelper(
             _logger.LogDebug("Player {PlayerName} has no items available to sell.",
                 _player.Name);
 
-            _outputManager.WriteLine("\nYou have no items to sell.", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no items to sell.", ConsoleColor.Yellow);
             return;
         }
-
-        _outputManager.WriteLine();
 
         var item = _inputManager.SelectItem("Select an item to sell", items, purpose: "sell");
 
@@ -402,8 +433,12 @@ public class MerchantHelper(
             _logger.LogTrace("Player {PlayerName} cancelled merchant sale selection.",
                 _player.Name);
 
+            _outputManager.WriteLine("\nSale cancelled.", ConsoleColor.Yellow);
             return;
         }
+
+        if (!ConfirmItemTransaction(item, items, MerchantOptions.Sell))
+            return;
 
         var goldBefore = _player.AvailableGold();
         var equippedRune = (item as IEquippable)?.EquippedRune?.InventoryRune;
@@ -418,20 +453,6 @@ public class MerchantHelper(
         try
         {
             _player.Sell(item);
-
-            _logger.LogDebug(
-                "Player {PlayerName} sold item {ItemName}. Item ID: {ItemId}, Gold earned: {GoldEarned}, Gold before: {GoldBefore}, Gold after: {GoldAfter}",
-                _player.Name, item.Name, item.Id, _player.AvailableGold() - goldBefore,
-                goldBefore, _player.AvailableGold());
-
-            if (equippedRune != null)
-            {
-                _logger.LogDebug(
-                    "Player {PlayerName} sold equipped rune {RuneName} with item {ItemName}. Rune tier: {RuneTier}, Item ID: {ItemId}",
-                    _player.Name, runeName, item.Name, runeTier, item.Id);
-            }
-
-            _outputManager.WriteLine($"\n{item.Name} has been sold!", ConsoleColor.Green);
         }
         catch (Exception ex) when (
             ex is InvalidOperationException or ItemNotFoundException)
@@ -449,15 +470,29 @@ public class MerchantHelper(
                     item.Name, _player.Name, item.Id, ex.Message);
             }
 
-            _outputManager.WriteLine("\nIt seems there was an issue with your sale.", ConsoleColor.Red);
-            _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            _outputManager.WriteLine($"\nUnable to sell item: {ex.Message}", ConsoleColor.Red);
+            return;
         }
+
+        _logger.LogDebug(
+            "Player {PlayerName} sold item {ItemName}. Item ID: {ItemId}, Gold earned: {GoldEarned}, Gold before: {GoldBefore}, Gold after: {GoldAfter}",
+            _player.Name, item.Name, item.Id, _player.AvailableGold() - goldBefore,
+            goldBefore, _player.AvailableGold());
+
+        if (equippedRune != null)
+        {
+            _logger.LogDebug(
+                "Player {PlayerName} sold equipped rune {RuneName} with item {ItemName}. Rune tier: {RuneTier}, Item ID: {ItemId}",
+                _player.Name, runeName, item.Name, runeTier, item.Id);
+        }
+
+        _outputManager.WriteLine($"\n{item.Name} has been sold!", ConsoleColor.Green);
     }
 
     private void PurifyItems()
     {
         var items = _player.Inventory.Items
-            .Where(i => i is ICursable c && c.IsCursed())
+            .Where(CanPurify)
             .ToList();
 
         _logger.LogTrace(
@@ -469,11 +504,9 @@ public class MerchantHelper(
             _logger.LogDebug("Player {PlayerName} has no cursed items available to purify.",
                 _player.Name);
 
-            _outputManager.WriteLine("You have no cursed items to purify.", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no cursed items to purify.", ConsoleColor.Yellow);
             return;
         }
-
-        _outputManager.WriteLine();
 
         var choice = _inputManager.SelectItem("Select an item to purify", items, purpose: "purify");
 
@@ -482,43 +515,47 @@ public class MerchantHelper(
             _logger.LogTrace("Player {PlayerName} cancelled item purification selection.",
                 _player.Name);
 
+            _outputManager.WriteLine("\nPurification cancelled.", ConsoleColor.Yellow);
             return;
         }
 
-        if (choice is ICursable cursed)
+        if (!ConfirmItemTransaction(choice, items, MerchantOptions.Purify))
+            return;
+
+        var cursed = (ICursable)choice;
+        var goldBefore = _player.AvailableGold();
+        var wasCursed = cursed.IsCursed();
+
+        _logger.LogTrace("Player {PlayerName} is attempting to purify item {ItemName}. Item ID: {ItemId}",
+            _player.Name, choice.Name, choice.Id);
+
+        try
         {
-            var goldBefore = _player.AvailableGold();
-            var wasCursed = cursed.IsCursed();
-
-            _logger.LogTrace("Player {PlayerName} is attempting to purify item {ItemName}. Item ID: {ItemId}",
-                _player.Name, choice.Name, choice.Id);
-
-            try
-            {
-                cursed.Purify();
-
-                _logger.LogDebug(
-                    "Player {PlayerName} purified item {ItemName}. Item ID: {ItemId}, Previously cursed: {WasCursed}, Currently cursed: {IsCursed}, Gold spent: {GoldSpent}",
-                    _player.Name, choice.Name, choice.Id, wasCursed, cursed.IsCursed(),
-                    goldBefore - _player.AvailableGold());
-
-                _outputManager.WriteLine($"\n{choice.Name} has been purified!", ConsoleColor.Green);
-            }
-            catch (ItemPurificationException ex)
-            {
-                _logger.LogDebug(
-                    "Purification of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
-                    choice.Name, _player.Name, choice.Id, ex.Message);
-
-                _outputManager.WriteLine("\nIt seems there was an issue with your purification.", ConsoleColor.Red);
-                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-            }
+            cursed.Purify();
         }
+        catch (ItemPurificationException ex)
+        {
+            _logger.LogDebug(
+                "Purification of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
+                choice.Name, _player.Name, choice.Id, ex.Message);
+
+            _outputManager.WriteLine($"\nUnable to purify item: {ex.Message}", ConsoleColor.Red);
+            return;
+        }
+
+        _logger.LogDebug(
+            "Player {PlayerName} purified item {ItemName}. Item ID: {ItemId}, Previously cursed: {WasCursed}, Currently cursed: {IsCursed}, Gold spent: {GoldSpent}",
+            _player.Name, choice.Name, choice.Id, wasCursed, cursed.IsCursed(),
+            goldBefore - _player.AvailableGold());
+
+        _outputManager.WriteLine($"\n{choice.Name} has been purified!", ConsoleColor.Green);
     }
 
     private void ReforgeArmor()
     {
-        var items = _player.Inventory.Items.Where(i => i is IReforgable).ToList();
+        var items = _player.Inventory.Items
+            .Where(CanReforge)
+            .ToList();
 
         _logger.LogTrace(
             "Evaluated armor available for reforging for player {PlayerName}. Available items: {AvailableItemCount}",
@@ -529,61 +566,68 @@ public class MerchantHelper(
             _logger.LogDebug("Player {PlayerName} has no armor available to reforge.",
                 _player.Name);
 
-            _outputManager.WriteLine("\nYou have no armor to reforge.", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no armor to reforge.", ConsoleColor.Yellow);
             return;
         }
 
-        _outputManager.WriteLine();
-
-        var choice = _inputManager.SelectItem("Select an item to reforge.", items, purpose: "reforge");
+        var choice = _inputManager.SelectItem("Select armor to reforge", items, purpose: "reforge");
 
         if (choice == null)
         {
             _logger.LogTrace("Player {PlayerName} cancelled armor reforging selection.",
                 _player.Name);
 
+            _outputManager.WriteLine("\nReforging cancelled.", ConsoleColor.Yellow);
             return;
         }
 
-        if (choice is Armor armor)
+        if (!ConfirmItemTransaction(choice, items, MerchantOptions.Reforge))
+            return;
+
+        var armor = (Armor)choice;
+
+        var oldDefense = armor.DefensePower;
+        var oldResistance = armor.Resistance;
+        var goldBefore = _player.AvailableGold();
+
+        _logger.LogTrace(
+            "Player {PlayerName} is attempting to reforge armor {ItemName}. Item ID: {ItemId}, Defense before: {DefenseBefore}, Resistance before: {ResistanceBefore}",
+            _player.Name, armor.Name, armor.Id, oldDefense, oldResistance);
+
+        try
         {
-            int oldDefense = armor.DefensePower;
-            int oldResistance = armor.Resistance;
-            var goldBefore = _player.AvailableGold();
-
-            _logger.LogTrace(
-                "Player {PlayerName} is attempting to reforge armor {ItemName}. Item ID: {ItemId}, Defense before: {DefenseBefore}, Resistance before: {ResistanceBefore}",
-                _player.Name, armor.Name, armor.Id, oldDefense, oldResistance);
-
-            try
-            {
-                armor.Reforge();
-
-                _logger.LogDebug(
-                    "Player {PlayerName} reforged armor {ItemName}. Item ID: {ItemId}, Defense before: {DefenseBefore}, Defense after: {DefenseAfter}, Resistance before: {ResistanceBefore}, Resistance after: {ResistanceAfter}, Gold spent: {GoldSpent}",
-                    _player.Name, armor.Name, armor.Id, oldDefense, armor.DefensePower,
-                    oldResistance, armor.Resistance, goldBefore - _player.AvailableGold());
-
-                _outputManager.WriteLine(
-                    $"\nUPDATED [{choice.Name}] LVL: {choice.RequiredLevel} | DEF: {oldDefense} --> {armor.DefensePower} | RES: {oldResistance} --> {armor.Resistance}",
-                    ConsoleColor.Blue);
-            }
-            catch (ItemReforgeException ex)
-            {
-                _logger.LogDebug(
-                    "Reforging of armor {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
-                    armor.Name, _player.Name, armor.Id, ex.Message);
-
-                _outputManager.WriteLine("\nIt seems there was an issue with reforging.", ConsoleColor.Red);
-                _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-            }
+            armor.Reforge();
         }
+        catch (ItemReforgeException ex)
+        {
+            _logger.LogDebug(
+                "Reforging of armor {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
+                armor.Name, _player.Name, armor.Id, ex.Message);
+
+            _outputManager.WriteLine($"\nUnable to reforge armor: {ex.Message}", ConsoleColor.Red);
+
+            DisplayFailedServiceCost(goldBefore);
+            return;
+        }
+
+        _logger.LogDebug(
+            "Player {PlayerName} reforged armor {ItemName}. Item ID: {ItemId}, Defense before: {DefenseBefore}, Defense after: {DefenseAfter}, Resistance before: {ResistanceBefore}, Resistance after: {ResistanceAfter}, Gold spent: {GoldSpent}",
+            _player.Name, armor.Name, armor.Id, oldDefense, armor.DefensePower,
+            oldResistance, armor.Resistance, goldBefore - _player.AvailableGold());
+
+        _outputManager.WriteLine(
+            $"\n{armor.Name} has been reforged!",
+            ConsoleColor.Green);
+
+        _outputManager.WriteLine(
+            $"LVL: {armor.RequiredLevel} | DEF: {oldDefense} --> {armor.DefensePower} | RES: {oldResistance} --> {armor.Resistance}",
+            ConsoleColor.Green);
     }
 
     private void EnchantItems()
     {
         var items = _player.Inventory.Items
-            .Where(i => i is IEnchantable && i.RequiredLevel < _player.Level)
+            .Where(CanEnchant)
             .ToList();
 
         _logger.LogTrace(
@@ -595,11 +639,9 @@ public class MerchantHelper(
             _logger.LogDebug("Player {PlayerName} has no items available to enchant.",
                 _player.Name);
 
-            _outputManager.WriteLine("\nYou have no items to enchant.", ConsoleColor.Red);
+            _outputManager.WriteLine("\nYou have no items to enchant.", ConsoleColor.Yellow);
             return;
         }
-
-        _outputManager.WriteLine();
 
         var choice = _inputManager.SelectItem("Select an item to enchant", items, purpose: "enchant");
 
@@ -608,34 +650,26 @@ public class MerchantHelper(
             _logger.LogTrace("Player {PlayerName} cancelled item enchantment selection.",
                 _player.Name);
 
+            _outputManager.WriteLine("\nEnchantment cancelled.", ConsoleColor.Yellow);
             return;
         }
+
+        if (!ConfirmItemTransaction(choice, items, MerchantOptions.Enchant))
+            return;
 
         _logger.LogTrace(
             "Player {PlayerName} is attempting to enchant item {ItemName}. Item ID: {ItemId}, Required level: {RequiredLevel}",
             _player.Name, choice.Name, choice.Id, choice.RequiredLevel);
 
-        try
+        switch (choice)
         {
-            switch (choice)
-            {
-                case Weapon weapon:
-                    EnchantWeapon(weapon);
-                    break;
+            case Weapon weapon:
+                EnchantWeapon(weapon);
+                break;
 
-                case Armor armor:
-                    EnchantArmor(armor);
-                    break;
-            }
-        }
-        catch (ItemEnchantmentException ex)
-        {
-            _logger.LogDebug(
-                "Enchantment of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
-                choice.Name, _player.Name, choice.Id, ex.Message);
-
-            _outputManager.WriteLine("\nIt seems there was an issue with the enchantment process.", ConsoleColor.Red);
-            _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+            case Armor armor:
+                EnchantArmor(armor);
+                break;
         }
     }
 
@@ -645,16 +679,19 @@ public class MerchantHelper(
         var oldAttack = weapon.AttackPower;
         var goldBefore = _player.AvailableGold();
 
-        ((IEnchantable)weapon).Enchant();
+        if (!TryEnchant(weapon, goldBefore))
+            return;
 
         _logger.LogDebug(
             "Player {PlayerName} enchanted weapon {ItemName}. Item ID: {ItemId}, Level before: {LevelBefore}, Level after: {LevelAfter}, Attack before: {AttackBefore}, Attack after: {AttackAfter}, Gold spent: {GoldSpent}",
             _player.Name, weapon.Name, weapon.Id, oldLevel, weapon.RequiredLevel,
             oldAttack, weapon.AttackPower, goldBefore - _player.AvailableGold());
 
+        _outputManager.WriteLine($"\n{weapon.Name} has been enchanted!", ConsoleColor.Green);
+
         _outputManager.WriteLine(
-            $"\n{weapon.Name} | LVL: {oldLevel} --> {weapon.RequiredLevel} | ATK: {oldAttack} --> {weapon.AttackPower}",
-            ConsoleColor.Magenta);
+            $"LVL: {oldLevel} --> {weapon.RequiredLevel} | ATK: {oldAttack} --> {weapon.AttackPower}",
+            ConsoleColor.Green);
     }
 
     private void EnchantArmor(Armor armor)
@@ -664,7 +701,8 @@ public class MerchantHelper(
         var oldResistance = armor.Resistance;
         var goldBefore = _player.AvailableGold();
 
-        ((IEnchantable)armor).Enchant();
+        if (!TryEnchant(armor, goldBefore))
+            return;
 
         _logger.LogDebug(
             "Player {PlayerName} enchanted armor {ItemName}. Item ID: {ItemId}, Level before: {LevelBefore}, Level after: {LevelAfter}, Defense before: {DefenseBefore}, Defense after: {DefenseAfter}, Resistance before: {ResistanceBefore}, Resistance after: {ResistanceAfter}, Gold spent: {GoldSpent}",
@@ -672,29 +710,91 @@ public class MerchantHelper(
             oldDefense, armor.DefensePower, oldResistance, armor.Resistance,
             goldBefore - _player.AvailableGold());
 
+        _outputManager.WriteLine($"\n{armor.Name} has been enchanted!", ConsoleColor.Green);
+
         _outputManager.WriteLine(
-            $"\n{armor.Name} | LVL: {oldLevel} --> {armor.RequiredLevel} | DEF: {oldDefense} --> {armor.DefensePower} | RES: {oldResistance} --> {armor.Resistance}",
-            ConsoleColor.Magenta);
+            $"LVL: {oldLevel} --> {armor.RequiredLevel} | DEF: {oldDefense} --> {armor.DefensePower} | RES: {oldResistance} --> {armor.Resistance}",
+            ConsoleColor.Green);
     }
+
+    private bool TryEnchant(Item item, decimal goldBefore)
+    {
+        try
+        {
+            ((IEnchantable)item).Enchant();
+            return true;
+        }
+        catch (ItemEnchantmentException ex)
+        {
+            _logger.LogDebug(
+                "Enchantment of item {ItemName} was rejected for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
+                item.Name, _player.Name, item.Id, ex.Message);
+
+            _outputManager.WriteLine($"\nUnable to enchant item: {ex.Message}", ConsoleColor.Red);
+
+            DisplayFailedServiceCost(goldBefore);
+            return false;
+        }
+    }
+
+    private void DisplayFailedServiceCost(decimal goldBefore)
+    {
+        var goldSpent = goldBefore - _player.AvailableGold();
+
+        if (goldSpent > 0)
+        {
+            _outputManager.WriteLine(
+                $"The unsuccessful attempt cost {goldSpent:F2} gold.",
+                ConsoleColor.Yellow);
+        }
+        else
+        {
+            _outputManager.WriteLine("No gold was charged.", ConsoleColor.Yellow);
+        }
+    }
+
 
     private void RefreshStock()
     {
         var price = _floor.StockRefreshPrice;
-        var goldBefore = _player.AvailableGold();
 
         _logger.LogTrace(
             "Evaluated merchant stock refresh for player {PlayerName}. Refresh price: {RefreshPrice}, Available gold: {AvailableGold}",
-            _player.Name, price, goldBefore);
+            _player.Name, price, _player.AvailableGold());
 
-        if (goldBefore < price)
+        if (!CanAffordStockRefresh(price))
+            return;
+
+        if (!_inputManager.ConfirmAction($"refreshing merchant stock for {price:F2} gold"))
         {
-            _logger.LogDebug(
-                "Merchant stock refresh rejected for player {PlayerName} due to insufficient gold. Refresh price: {RefreshPrice}, Available gold: {AvailableGold}",
-                _player.Name, price, goldBefore);
+            _logger.LogTrace(
+                "Player {PlayerName} cancelled merchant stock refresh. Refresh price: {RefreshPrice}",
+                _player.Name, price);
 
-            _outputManager.WriteLine("You don't have enough gold to refresh the stock!", ConsoleColor.Red);
+            _outputManager.WriteLine("\nStock refresh cancelled.", ConsoleColor.Yellow);
             return;
         }
+
+        // Ensure the player is not charged a different price
+        // from the one presented during confirmation.
+        if (_floor.StockRefreshPrice != price)
+        {
+            _logger.LogDebug(
+                "Merchant stock refresh price changed before confirmation for player {PlayerName}. Previous price: {PreviousPrice}, Current price: {CurrentPrice}",
+                _player.Name, price, _floor.StockRefreshPrice);
+
+            _outputManager.WriteLine(
+                "\nThe stock refresh price has changed. Please select Refresh Stock again.",
+                ConsoleColor.Yellow);
+
+            return;
+        }
+
+        // Revalidate affordability after confirmation.
+        if (!CanAffordStockRefresh(price))
+            return;
+
+        var goldBefore = _player.AvailableGold();
 
         _player.ConsumeGold(price);
 
@@ -722,40 +822,220 @@ public class MerchantHelper(
             _player.Name, goldBefore - _player.AvailableGold(), goldBefore,
             _player.AvailableGold(), _floor.StockRefreshPrice);
 
-        _outputManager.WriteLine($"\nMerchant stock refreshed for {price} gold!", ConsoleColor.Green);
+        _outputManager.WriteLine(
+            $"\nMerchant stock refreshed for {price:F2} gold!",
+            ConsoleColor.Green);
     }
 
-    private Dictionary<string, MerchantOptions> GetMenuOptions()
+    private bool CanAffordStockRefresh(decimal price)
     {
-        var options = new Dictionary<string, MerchantOptions>();
+        var availableGold = _player.AvailableGold();
 
-        AddMenuOption(options, "Buy Item", MerchantOptions.Buy);
-        AddMenuOption(options, "Sell Item", MerchantOptions.Sell);
+        if (availableGold >= price)
+            return true;
 
-        if (_player.Inventory.Items.Any(i => i is ICursable c && c.IsCursed()))
+        _logger.LogDebug(
+            "Merchant stock refresh rejected for player {PlayerName} due to insufficient gold. Refresh price: {RefreshPrice}, Available gold: {AvailableGold}",
+            _player.Name, price, availableGold);
+
+        _outputManager.WriteLine(
+            $"\nYou are short by {price - availableGold:F2} gold. Unable to refresh merchant stock.",
+            ConsoleColor.Red);
+
+        return false;
+    }
+
+    private bool ConfirmItemTransaction(
+        Item item,
+        IReadOnlyList<Item> offeredItems,
+        MerchantOptions option)
+    {
+        if (!ValidateItemSelection(item, offeredItems, option))
+            return false;
+
+        var price = GetTransactionPrice(item, option);
+
+        var action = option switch
         {
-            AddMenuOption(options, "Purify Item", MerchantOptions.Purify);
+            MerchantOptions.Buy => "purchasing",
+            MerchantOptions.Sell => "selling",
+            MerchantOptions.Purify => "purifying",
+            MerchantOptions.Reforge => "reforging",
+            MerchantOptions.Enchant => "enchanting",
+            _ => throw new ArgumentOutOfRangeException(nameof(option))
+        };
+
+        if (option == MerchantOptions.Sell &&
+            item is IEquippable { EquippedRune: not null } equippable)
+        {
+            var rune = equippable.EquippedRune.InventoryRune;
+
+            _outputManager.WriteLine(
+                $"\nThe attached {rune.Rune.Name} (Tier {rune.Tier}) will also be sold.",
+                ConsoleColor.Yellow);
         }
 
-        if (_player.Inventory.Items.OfType<IReforgable>().Any())
+        if (option is MerchantOptions.Reforge or MerchantOptions.Enchant)
         {
-            AddMenuOption(options, "Reforge Armor", MerchantOptions.Reforge);
+            _outputManager.WriteLine(
+                "\nThis service may fail and still consume gold.",
+                ConsoleColor.Yellow);
         }
 
-        //add option to raise weapon/armor level if player has lower level items
-        if (_player.Inventory.Items.Any(i => i is IEnchantable && i.RequiredLevel < _player.Level))
+        var confirmed = _inputManager.ConfirmAction(
+            $"{action} {item.Name} for {price:F2} gold");
+
+        _logger.LogTrace(
+            "Player {PlayerName} responded to merchant transaction confirmation. Merchant option: {MerchantOption}, Item: {ItemName}, Item ID: {ItemId}, Price: {Price}, Confirmed: {IsConfirmed}",
+            _player.Name, option, item.Name, item.Id, price, confirmed);
+
+        if (!confirmed)
         {
-            AddMenuOption(options, "Enchant Item", MerchantOptions.Enchant);
+            _outputManager.WriteLine("\nTransaction cancelled.", ConsoleColor.Yellow);
+            return false;
         }
 
-        AddMenuOption(options, $"Refresh Stock ({_floor.StockRefreshPrice} Gold)", MerchantOptions.Refresh);
-        AddMenuOption(options, "Exit", MerchantOptions.Exit);
+        // The selected item must still be available and eligible
+        // after confirmation.
+        if (!ValidateItemSelection(item, offeredItems, option))
+            return false;
+
+        var currentPrice = GetTransactionPrice(item, option);
+
+        if (currentPrice != price)
+        {
+            _logger.LogDebug(
+                "Merchant transaction price changed before execution for player {PlayerName}. Merchant option: {MerchantOption}, Item: {ItemName}, Previous price: {PreviousPrice}, Current price: {CurrentPrice}",
+                _player.Name, option, item.Name, price, currentPrice);
+
+            _outputManager.WriteLine(
+                "\nThe transaction price has changed. Please select the item again.",
+                ConsoleColor.Yellow);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool ValidateItemSelection(
+        Item item,
+        IReadOnlyList<Item> offeredItems,
+        MerchantOptions option)
+    {
+        var wasOffered = ContainsItem(offeredItems, item);
+        var owned = ContainsItem(_player.Inventory.Items, item);
+
+        var hasValidInventory = owned &&
+                                ReferenceEquals(item.Inventory, _player.Inventory);
+
+        var isAvailable = option switch
+        {
+            MerchantOptions.Buy =>
+                ContainsItem(_floor.GetMerchantItems(), item) && !owned,
+
+            MerchantOptions.Sell =>
+                owned,
+
+            MerchantOptions.Purify =>
+                hasValidInventory && CanPurify(item),
+
+            MerchantOptions.Reforge =>
+                hasValidInventory && CanReforge(item),
+
+            MerchantOptions.Enchant =>
+                hasValidInventory && CanEnchant(item),
+
+            _ => false
+        };
+
+        if (wasOffered && isAvailable)
+            return true;
+
+        if (option == MerchantOptions.Sell && !owned)
+        {
+            var exception = new ItemNotFoundException(
+                $"You do not have {item.Name} in your inventory.");
+
+            _logger.LogWarning(exception,
+                "Sale failed because item {ItemName} was not found in the inventory of player {PlayerName}. Item ID: {ItemId}",
+                item.Name, _player.Name, item.Id);
+        }
+        else
+        {
+            _logger.LogDebug(
+                "Merchant item selection is no longer available for player {PlayerName}. Merchant option: {MerchantOption}, Item: {ItemName}, Item ID: {ItemId}",
+                _player.Name, option, item.Name, item.Id);
+        }
+
+        _outputManager.WriteLine(
+            "\nThe selected item is no longer available for this transaction.",
+            ConsoleColor.Yellow);
+
+        return false;
+    }
+
+    private static bool ContainsItem(IEnumerable<Item> items, Item selectedItem)
+    {
+        return items.Any(item => ReferenceEquals(item, selectedItem));
+    }
+
+    private static decimal GetTransactionPrice(Item item, MerchantOptions option)
+    {
+        return option switch
+        {
+            MerchantOptions.Buy => item.GetBuyPrice(),
+            MerchantOptions.Sell => item.GetSellPrice(),
+            MerchantOptions.Purify => ((ICursable)item).GetPurificationPrice(),
+            MerchantOptions.Reforge => ((IReforgable)item).GetReforgePrice(),
+            MerchantOptions.Enchant => ((IEnchantable)item).GetEnchantmentPrice(),
+            _ => throw new ArgumentOutOfRangeException(nameof(option))
+        };
+    }
+
+    private List<(string Label, MerchantOptions Option)> GetMenuOptions()
+    {
+        var options = new List<(string Label, MerchantOptions Option)>
+        {
+            ("Buy Items", MerchantOptions.Buy),
+            ("Sell Items", MerchantOptions.Sell)
+        };
+
+        if (_player.Inventory.Items.Any(CanPurify))
+        {
+            options.Add(("Purify Items", MerchantOptions.Purify));
+        }
+
+        if (_player.Inventory.Items.Any(CanReforge))
+        {
+            options.Add(("Reforge Armor", MerchantOptions.Reforge));
+        }
+
+        if (_player.Inventory.Items.Any(CanEnchant))
+        {
+            options.Add(("Enchant Items", MerchantOptions.Enchant));
+        }
+
+        options.Add(
+            ($"Refresh Stock ({_floor.StockRefreshPrice:F2} Gold)", MerchantOptions.Refresh));
 
         return options;
     }
 
-    private static void AddMenuOption(Dictionary<string, MerchantOptions> options, string label, MerchantOptions option)
+    private static bool CanPurify(Item item)
     {
-        options.TryAdd(label, option);
+        return item is ICursable cursed && cursed.IsCursed();
+    }
+
+    private static bool CanReforge(Item item)
+    {
+        return item is Armor && item is IReforgable;
+    }
+
+    private bool CanEnchant(Item item)
+    {
+        return (item is Weapon or Armor) &&
+               item is IEnchantable &&
+               item.RequiredLevel < _player.Level;
     }
 }

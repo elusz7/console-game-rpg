@@ -42,7 +42,7 @@ public partial class AdventureServiceTests
     private EquipmentHelper _equipmentHelper = null!;
     private CombatConsumableHelper _consumableHelper = null!;
     private CombatItemHelper _itemHelper = null!;
-    private CraftMenu _craftMenu = null!;
+    private CraftingHelper _craftingHelper = null!;
 
     private AdventureService _service = null!;
     private Archetype _archetype = null!;
@@ -194,7 +194,7 @@ public partial class AdventureServiceTests
             _input.Object,
             _output.Object);
 
-        _craftMenu = new CraftMenu(
+        _craftingHelper = new CraftingHelper(
             _output.Object,
             _input.Object,
             recipeDao,
@@ -214,7 +214,7 @@ public partial class AdventureServiceTests
             progressionService,
             lootService,
             campaignService,
-            _craftMenu,
+            _craftingHelper,
             _scalingService.Object,
             NullLogger<AdventureService>.Instance);
     }
@@ -571,7 +571,7 @@ public partial class AdventureServiceTests
     [DataRow("floorProgressionService")]
     [DataRow("lootService")]
     [DataRow("campaignService")]
-    [DataRow("craftMenu")]
+    [DataRow("craftingHelper")]
     [DataRow("monsterScalingProfileService")]
     [DataRow("logger")]
     public void Constructor_NullDependency_ThrowsArgumentNullException(string dependency)
@@ -591,7 +591,7 @@ public partial class AdventureServiceTests
                 dependency == "floorProgressionService" ? null! : _floorProgressionService,
                 dependency == "lootService" ? null! : _lootService.Object,
                 dependency == "campaignService" ? null! : _campaignService,
-                dependency == "craftMenu" ? null! : _craftMenu,
+                dependency == "craftingHelper" ? null! : _craftingHelper,
                 dependency == "monsterScalingProfileService" ? null! : _scalingService.Object,
                 dependency == "logger" ? null! : NullLogger<AdventureService>.Instance));
 

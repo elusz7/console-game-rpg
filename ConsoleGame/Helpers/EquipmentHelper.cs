@@ -5,6 +5,7 @@ using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
 using Microsoft.Extensions.Logging;
@@ -26,14 +27,16 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
         while (true)
         {
+            _outputManager.WriteLine("\n=== Equipment Management ===", ConsoleColor.Cyan);
+
             DisplayEquipment(player);
 
-            _outputManager.WriteLine("1. Equip an item");
-            _outputManager.WriteLine("2. Unequip an item");
-            _outputManager.WriteLine("3. Equip a rune");
-            _outputManager.WriteLine("4. Exit");
+            _outputManager.WriteLine("1. Equip Item", ConsoleColor.Yellow);
+            _outputManager.WriteLine("2. Unequip Item", ConsoleColor.Yellow);
+            _outputManager.WriteLine("3. Equip Rune", ConsoleColor.Yellow);
+            _outputManager.WriteLine("0. Back", ConsoleColor.Yellow);
 
-            var choice = _inputManager.ReadInt("\tChoose an option: ", 4);
+            var choice = _inputManager.ReadMenuChoice(3, allowBack: true);
 
             _logger.LogTrace("Player {PlayerName} selected equipment management option {MenuOption}",
                 player.Name, choice);
@@ -52,9 +55,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
                     EquipRune(player);
                     break;
 
-                case 4:
-                    _outputManager.WriteLine();
-
+                case 0:
                     _logger.LogDebug("Player {PlayerName} exited equipment management. Equipped items: {EquippedItemCount}",
                         player.Name, player.Equipment.Count);
 
@@ -65,39 +66,44 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
 
     private void DisplayEquipment(Player player)
     {
-        var equipment = player.Equipment.OfType<Item>().ToList(); //cast to item for easy output/display
+        var equipment = player.Equipment.OfType<Item>().ToList();
+
+        _outputManager.WriteLine(
+            $"\nCurrent Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]",
+            ConsoleColor.Yellow);
 
         if (equipment.Count == 0)
         {
-            _outputManager.WriteLine("\nNo items currently equipped.\n", ConsoleColor.Red);
+            _outputManager.WriteLine("No items currently equipped.", ConsoleColor.Yellow);
         }
         else
         {
-            _outputManager.WriteLine(
-                $"\nCurrent Equipment [{player.Inventory.GetCarryingWeight()}/{player.Inventory.Capacity}]",
-                ConsoleColor.Yellow);
             foreach (var item in equipment)
             {
-                _outputManager.WriteLine(ColorfulToStringHelper.ItemStatsString(item),
+                _outputManager.WriteLine(
+                    ColorfulToStringHelper.ItemStatsString(item),
                     ColorfulToStringHelper.GetItemColor(item));
 
-                if (item is IEquippable equippable)
+                if (item is not IEquippable equippable)
+                    continue;
+
+                if (equippable.EquippedRune is { } rune)
                 {
-                    if (equippable.EquippedRune is { } rune)
-                    {
-                        var runeDisplay = ColorfulToStringHelper.RuneToString(rune).TrimEnd();
-                        _outputManager.WriteLine($"\tRune: {runeDisplay}",
-                            ColorfulToStringHelper.GetRarityColor(rune.InventoryRune.Rune.Rarity));
-                    }
-                    else
-                    {
-                        _outputManager.WriteLine("\tRune: None");
-                    }
+                    var runeDisplay = ColorfulToStringHelper.RuneToString(rune).TrimEnd();
+
+                    _outputManager.WriteLine(
+                        $"\tRune: {runeDisplay}",
+                        ColorfulToStringHelper.GetRarityColor(rune.InventoryRune.Rune.Rarity));
+                }
+                else
+                {
+                    _outputManager.WriteLine("\tRune: None");
                 }
             }
         }
 
         DisplayAvailableRunes(player);
+
         _outputManager.WriteLine();
     }
 
@@ -105,109 +111,125 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
     {
         _outputManager.WriteLine("\nAvailable Runes", ConsoleColor.Yellow);
 
-        var availableRunes = player.Inventory.Runes
+        var availableRunes = GetAvailableRunes(player);
+
+        if (availableRunes.Count == 0)
+        {
+            _outputManager.WriteLine("No unequipped runes available.", ConsoleColor.Yellow);
+            return;
+        }
+
+        _outputManager.WriteLine(
+            "Rune Name | Rarity | Tier | Type | Element | Effective Power | Available Quantity");
+
+        foreach (var rune in availableRunes)
+        {
+            _outputManager.WriteLine(
+                ColorfulToStringHelper.RuneTableRow(rune),
+                ColorfulToStringHelper.GetRarityColor(rune.Rune.Rarity));
+        }
+    }
+
+    private static List<InventoryRune> GetAvailableRunes(Player player)
+    {
+        return player.Inventory.Runes
             .Where(rune => rune.GetNumberOfUnequippedCopies() > 0)
             .OrderBy(rune => ColorfulToStringHelper.RuneTypeString(rune.Rune))
             .ThenByDescending(rune => rune.Rune.Rarity)
             .ThenByDescending(rune => rune.Tier)
             .ThenBy(rune => rune.Rune.Element)
             .ToList();
-
-        if (availableRunes.Count == 0)
-        {
-            _outputManager.WriteLine("No unequipped runes available.");
-            return;
-        }
-
-        _outputManager.WriteLine(
-            "Rune Name | Rarity | Tier | Type | Element | Effective Power | Available Quantity");
-        foreach (var rune in availableRunes)
-        {
-            _outputManager.WriteLine(ColorfulToStringHelper.RuneTableRow(rune),
-                ColorfulToStringHelper.GetRarityColor(rune.Rune.Rarity));
-        }
     }
 
     private void UnequipItem(Player player)
     {
-        if (player.Equipment.Count == 0)
+        var equippedItems = player.Equipment.OfType<Item>().ToList();
+
+        if (equippedItems.Count == 0)
         {
             _logger.LogDebug("Player {PlayerName} has no equipment available to unequip.",
                 player.Name);
 
+            _outputManager.WriteLine("\nNo items available to unequip.", ConsoleColor.Yellow);
             return;
         }
-
-        var equippedItems = player.Equipment.OfType<Item>().ToList();
 
         _logger.LogTrace("Evaluated items available for unequipping for player {PlayerName}. Available items: {AvailableItemCount}",
             player.Name, equippedItems.Count);
 
-        _outputManager.WriteLine();
+        var selectedItem = _inputManager.SelectItem("Select an item to unequip", equippedItems);
 
-        var unequippedItem = _inputManager.SelectItem("Select an item to unequip", equippedItems);
-
-        if (unequippedItem == null)
+        if (selectedItem == null)
         {
             _logger.LogTrace("Player {PlayerName} cancelled item unequip selection.",
                 player.Name);
 
+            _outputManager.WriteLine("\nItem unequip cancelled.", ConsoleColor.Yellow);
             return;
         }
 
-        player.Unequip(unequippedItem);
+        player.Unequip(selectedItem);
 
         _logger.LogDebug("Player {PlayerName} unequipped item {ItemName}. Item ID: {ItemId}, Remaining equipped items: {EquippedItemCount}",
-            player.Name, unequippedItem.Name, unequippedItem.Id, player.Equipment.Count);
+            player.Name, selectedItem.Name, selectedItem.Id, player.Equipment.Count);
 
         OutputActionItems(player);
     }
 
     public bool EquipItem(Player player, bool weaponsOnly = false)
-{
-    ArgumentNullException.ThrowIfNull(player);
-
-    var availableItems = player.Inventory.Items
-        .Where(i => i is IEquippable e && !e.IsEquipped() && i.Durability > 0)
-        .ToList();
-
-    if (weaponsOnly)
     {
-        availableItems = [.. availableItems.Where(i => i is Weapon)];
-    }
+        ArgumentNullException.ThrowIfNull(player);
 
-    _logger.LogTrace("Evaluated items available for equipping for player {PlayerName}. Weapons only: {WeaponsOnly}, Available items: {AvailableItemCount}",
-        player.Name, weaponsOnly, availableItems.Count);
+        var availableItems = player.Inventory.Items
+            .Where(i => i is IEquippable e && !e.IsEquipped() && i.Durability > 0)
+            .Where(i => !weaponsOnly || i is Weapon)
+            .ToList();
 
-    if (availableItems.Count == 0)
-    {
-        _logger.LogDebug("No items available for equipping for player {PlayerName}. Weapons only: {WeaponsOnly}",
-            player.Name, weaponsOnly);
+        _logger.LogTrace("Evaluated items available for equipping for player {PlayerName}. Weapons only: {WeaponsOnly}, Available items: {AvailableItemCount}",
+            player.Name, weaponsOnly, availableItems.Count);
 
-        _outputManager.WriteLine("\nNo items available for equipping.", ConsoleColor.Red);
-        return false;
-    }
+        if (availableItems.Count == 0)
+        {
+            _logger.LogDebug("No items available for equipping for player {PlayerName}. Weapons only: {WeaponsOnly}",
+                player.Name, weaponsOnly);
 
-    _outputManager.WriteLine();
+            _outputManager.WriteLine(
+                weaponsOnly
+                    ? "\nNo weapons available to equip."
+                    : "\nNo items available to equip.",
+                ConsoleColor.Yellow);
 
-    var selectedItem = _inputManager.SelectItem("Select an item to equip", availableItems);
+            return false;
+        }
 
-    if (selectedItem == null)
-    {
-        _logger.LogTrace("Player {PlayerName} cancelled equipment selection.",
-            player.Name);
+        var selectedItem = _inputManager.SelectItem("Select an item to equip", availableItems);
 
-        return false;
-    }
+        if (selectedItem == null)
+        {
+            _logger.LogTrace("Player {PlayerName} cancelled equipment selection.",
+                player.Name);
 
-    _logger.LogTrace("Player {PlayerName} selected item {ItemName} for equipping. Item ID: {ItemId}, Required level: {RequiredLevel}, Durability: {Durability}",
-        player.Name, selectedItem.Name, selectedItem.Id, selectedItem.RequiredLevel, selectedItem.Durability);
+            _outputManager.WriteLine("\nEquipment selection cancelled.", ConsoleColor.Yellow);
+            return false;
+        }
 
-    var replacedItem = GetReplacedEquipment(player, selectedItem);
+        _logger.LogTrace("Player {PlayerName} selected item {ItemName} for equipping. Item ID: {ItemId}, Required level: {RequiredLevel}, Durability: {Durability}",
+            player.Name, selectedItem.Name, selectedItem.Id, selectedItem.RequiredLevel, selectedItem.Durability);
 
-    try
-    {
-        player.Equip(selectedItem);
+        var replacedItem = GetReplacedEquipment(player, selectedItem);
+
+        try
+        {
+            player.Equip(selectedItem);
+        }
+        catch (EquipmentException ex)
+        {
+            _logger.LogDebug(ex, "Failed to equip item {ItemName} for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
+                selectedItem.Name, player.Name, selectedItem.Id, ex.Message);
+
+            _outputManager.WriteLine($"\nUnable to equip item: {ex.Message}", ConsoleColor.Red);
+            return false;
+        }
 
         _logger.LogDebug("Player {PlayerName} equipped item {ItemName}. Item ID: {ItemId}, Durability: {Durability}, Equipped items: {EquippedItemCount}",
             player.Name, selectedItem.Name, selectedItem.Id, selectedItem.Durability, player.Equipment.Count);
@@ -219,109 +241,128 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         }
 
         OutputActionItems(player);
+
+        return true;
     }
-    catch (EquipmentException ex)
-    {
-        _logger.LogDebug(ex, "Failed to equip item {ItemName} for player {PlayerName}. Item ID: {ItemId}, Reason: {Reason}",
-            selectedItem.Name, player.Name, selectedItem.Id, ex.Message);
-
-        _outputManager.WriteLine("\nAn error occurred while equipping the item!", ConsoleColor.Red);
-        _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-
-        return false;
-    }
-
-    return true;
-}
 
     public void EquipRune(Player player)
-{
-    ArgumentNullException.ThrowIfNull(player);
-
-    var equippableItems = player.Inventory.Items.Where(i => i is IEquippable).ToList();
-
-    _logger.LogTrace("Evaluated equipment available for rune application for player {PlayerName}. Available items: {AvailableItemCount}",
-        player.Name, equippableItems.Count);
-
-    if (equippableItems.Count == 0)
     {
-        _logger.LogDebug("No equipment available for rune application for player {PlayerName}.",
-            player.Name);
+        ArgumentNullException.ThrowIfNull(player);
 
-        return;
-    }
+        var equippableItems = player.Inventory.Items
+            .Where(i => i is IEquippable)
+            .ToList();
 
-    var target = _inputManager.SelectItem("Select an item to give a rune", equippableItems);
+        _logger.LogTrace("Evaluated equipment available for rune application for player {PlayerName}. Available items: {AvailableItemCount}",
+            player.Name, equippableItems.Count);
 
-    if (target == null)
-    {
-        _logger.LogTrace("Player {PlayerName} cancelled equipment selection for rune application.",
-            player.Name);
-
-        return;
-    }
-
-    var compatibleRunes = player.Inventory.Runes
-        .Where(ir => ir.GetNumberOfUnequippedCopies() > 0)
-        .Where(ir => target switch
+        if (equippableItems.Count == 0)
         {
-            Weapon => ir.Rune is WeaponRune,
-            Armor => ir.Rune is ArmorRune,
-            _ => false
-        }).ToList();
+            _logger.LogDebug("No equipment available for rune application for player {PlayerName}.",
+                player.Name);
 
-    _logger.LogTrace("Evaluated compatible runes for player {PlayerName} and item {ItemName}. Compatible runes: {CompatibleRuneCount}",
-        player.Name, target.Name, compatibleRunes.Count);
-
-    if (compatibleRunes.Count == 0)
-    {
-        _logger.LogDebug("No compatible runes available for item {ItemName} for player {PlayerName}.",
-            target.Name, player.Name);
-
-        _outputManager.WriteLine("You don't own any compatible runes.");
-        return;
-    }
-
-    var runeToEquip = _inputManager.Selector(
-        compatibleRunes,
-        ir => ColorfulToStringHelper.RuneToString(ir, ir.GetNumberOfUnequippedCopies()),
-        $"Select a rune to equip to {target.Name}: ",
-        ir => ColorfulToStringHelper.GetRarityColor(ir.Rune.Rarity));
-
-    if (runeToEquip == null)
-    {
-        _logger.LogTrace("Player {PlayerName} cancelled rune selection for item {ItemName}.",
-            player.Name, target.Name);
-
-        return;
-    }
-
-    _logger.LogTrace("Player {PlayerName} selected rune {RuneName} for item {ItemName}. Rune ID: {RuneId}, Tier: {RuneTier}, Rarity: {RuneRarity}, Element: {RuneElement}",
-        player.Name, runeToEquip.Rune.Name, target.Name, runeToEquip.RuneId,
-        runeToEquip.Tier, runeToEquip.Rune.Rarity, runeToEquip.Rune.Element);
-
-    var previousRune = (target as IEquippable)?.EquippedRune?.InventoryRune;
-
-    if (target is IEquippable e && e.RuneEquipped())
-    {
-        var confirm = _inputManager.ReadString(
-            $"Replacing {e.EquippedRune!.InventoryRune.Rune.Name} with {runeToEquip.Rune.Name} on {target.Name} will permanently destroy the old rune. Continue? (y/n) ",
-            ["y", "n"]);
-
-        var confirmed = confirm.Equals("y", StringComparison.OrdinalIgnoreCase);
-
-        _logger.LogTrace("Player {PlayerName} responded to rune replacement confirmation for item {ItemName}. Previous rune: {PreviousRuneName}, New rune: {NewRuneName}, Confirmed: {IsConfirmed}",
-            player.Name, target.Name, previousRune?.Rune.Name, runeToEquip.Rune.Name, confirmed);
-
-        if (!confirmed)
+            _outputManager.WriteLine("\nNo equipment available for rune application.", ConsoleColor.Yellow);
             return;
-    }
+        }
 
-    var copiesBefore = runeToEquip.GetNumberOfUnequippedCopies();
+        var target = _inputManager.SelectItem("Select an item to equip a rune on", equippableItems);
 
-    try
-    {
-        player.EquipRune((IEquippable)target, runeToEquip);
+        if (target == null)
+        {
+            _logger.LogTrace("Player {PlayerName} cancelled equipment selection for rune application.",
+                player.Name);
+
+            _outputManager.WriteLine("\nRune equipment cancelled.", ConsoleColor.Yellow);
+            return;
+        }
+
+        var compatibleRunes = GetAvailableRunes(player)
+            .Where(ir => target switch
+            {
+                Weapon => ir.Rune is WeaponRune,
+                Armor => ir.Rune is ArmorRune,
+                _ => false
+            })
+            .ToList();
+
+        _logger.LogTrace("Evaluated compatible runes for player {PlayerName} and item {ItemName}. Compatible runes: {CompatibleRuneCount}",
+            player.Name, target.Name, compatibleRunes.Count);
+
+        if (compatibleRunes.Count == 0)
+        {
+            _logger.LogDebug("No compatible runes available for item {ItemName} for player {PlayerName}.",
+                target.Name, player.Name);
+
+            _outputManager.WriteLine($"\nNo compatible runes are available for {target.Name}.", ConsoleColor.Yellow);
+            return;
+        }
+
+        var runeToEquip = _inputManager.Selector(
+            compatibleRunes,
+            ir => ColorfulToStringHelper.RuneToString(ir, ir.GetNumberOfUnequippedCopies()),
+            $"Select a rune for {target.Name}",
+            ir => ColorfulToStringHelper.GetRarityColor(ir.Rune.Rarity));
+
+        if (runeToEquip == null)
+        {
+            _logger.LogTrace("Player {PlayerName} cancelled rune selection for item {ItemName}.",
+                player.Name, target.Name);
+
+            _outputManager.WriteLine("\nRune selection cancelled.", ConsoleColor.Yellow);
+            return;
+        }
+
+        _logger.LogTrace("Player {PlayerName} selected rune {RuneName} for item {ItemName}. Rune ID: {RuneId}, Tier: {RuneTier}, Rarity: {RuneRarity}, Element: {RuneElement}",
+            player.Name, runeToEquip.Rune.Name, target.Name, runeToEquip.RuneId,
+            runeToEquip.Tier, runeToEquip.Rune.Rarity, runeToEquip.Rune.Element);
+
+        var previousRune = (target as IEquippable)?.EquippedRune?.InventoryRune;
+
+        if (previousRune != null)
+        {
+            _outputManager.WriteLine(
+                "\nReplacing an equipped rune will permanently destroy the existing rune.",
+                ConsoleColor.Yellow);
+
+            var confirmed = _inputManager.ConfirmAction(
+                $"replacing {previousRune.Rune.Name} with {runeToEquip.Rune.Name} on {target.Name}");
+
+            _logger.LogTrace("Player {PlayerName} responded to rune replacement confirmation for item {ItemName}. Previous rune: {PreviousRuneName}, New rune: {NewRuneName}, Confirmed: {IsConfirmed}",
+                player.Name, target.Name, previousRune.Rune.Name, runeToEquip.Rune.Name, confirmed);
+
+            if (!confirmed)
+            {
+                _outputManager.WriteLine("\nRune replacement cancelled.", ConsoleColor.Yellow);
+                return;
+            }
+        }
+
+        var copiesBefore = runeToEquip.GetNumberOfUnequippedCopies();
+
+        try
+        {
+            player.EquipRune((IEquippable)target, runeToEquip);
+        }
+        catch (Exception ex) when (
+            ex is EquippedRuneException
+                or InventoryException
+                or EquipmentException
+                or RuneNotFoundException)
+        {
+            if (ex is RuneNotFoundException)
+            {
+                _logger.LogWarning(ex, "Rune equipment failed because of an invalid rune relationship for player {PlayerName}. Rune: {RuneName}, Item: {ItemName}",
+                    player.Name, runeToEquip.Rune.Name, target.Name);
+            }
+            else
+            {
+                _logger.LogDebug(ex, "Failed to equip rune {RuneName} on item {ItemName} for player {PlayerName}. Exception type: {ExceptionType}, Reason: {Reason}",
+                    runeToEquip.Rune.Name, target.Name, player.Name, ex.GetType().Name, ex.Message);
+            }
+
+            _outputManager.WriteLine($"\nUnable to equip rune: {ex.Message}", ConsoleColor.Red);
+            return;
+        }
 
         _logger.LogDebug("Player {PlayerName} equipped rune {RuneName} on item {ItemName}. Rune ID: {RuneId}, Tier: {RuneTier}, Available copies before: {CopiesBefore}, Available copies after: {CopiesAfter}",
             player.Name, runeToEquip.Rune.Name, target.Name, runeToEquip.RuneId,
@@ -334,55 +375,25 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
                 previousRune.RuneId, previousRune.Tier, runeToEquip.RuneId, runeToEquip.Tier);
         }
 
-        _outputManager.WriteLine($"\nSuccessfully equipped {runeToEquip.Rune.Name} on {target.Name}!", ConsoleColor.Green);
+        _outputManager.WriteLine(
+            $"\nSuccessfully equipped {runeToEquip.Rune.Name} on {target.Name}!",
+            ConsoleColor.Green);
     }
-    catch (Exception ex) when (
-        ex is EquippedRuneException
-            or InventoryException
-            or EquipmentException
-            or RuneNotFoundException)
-    {
-        if (ex is RuneNotFoundException)
-        {
-            _logger.LogWarning(ex, "Rune equipment failed because of an invalid rune relationship for player {PlayerName}. Rune: {RuneName}, Item: {ItemName}",
-                player.Name, runeToEquip.Rune.Name, target.Name);
-        }
-        else
-        {
-            _logger.LogDebug(ex, "Failed to equip rune {RuneName} on item {ItemName} for player {PlayerName}. Exception type: {ExceptionType}, Reason: {Reason}",
-                runeToEquip.Rune.Name, target.Name, player.Name, ex.GetType().Name, ex.Message);
-        }
-
-        _outputManager.WriteLine("\nIt seems there was an issue equipping the rune.", ConsoleColor.Red);
-        _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-    }
-}
 
     private void OutputActionItems(Player player)
     {
-        // SortedList auto-orders by key and avoids Dictionary's duplicate key issue
-        var actions = new SortedList<long, string>();
-
-        // Add player actions
-        foreach (var kvp in player.ActionItems)
-        {
-            long key = kvp.Key;
-            while (actions.ContainsKey(key)) key++; // Avoid duplicate keys
-            actions.Add(key, kvp.Value);
-        }
-
-        // Output ordered actions
         _outputManager.WriteLine();
-        foreach (var action in actions)
+
+        foreach (var action in player.ActionItems.OrderBy(action => action.Key))
         {
             _outputManager.WriteLine(action.Value, ConsoleColor.Cyan);
         }
-        
+
         _outputManager.Display();
 
         player.ClearActionItems();
     }
-    
+
     private static Item? GetReplacedEquipment(Player player, Item selectedItem)
     {
         return selectedItem switch
