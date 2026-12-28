@@ -7,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NReco.Logging.File;
-using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Menus;
 using ConsoleGame.Factories;
 using ConsoleGame.Helpers;
@@ -120,7 +119,7 @@ public static class Startup
         services.AddTransient<IItemFactory, ItemFactory>();
         services.AddTransient<IMapFactory, MapFactory>();
         services.AddSingleton<IRandomProvider, RandomProvider>();
-
+        
         services.AddTransient<IAdventureService, AdventureService>();
         // Handles player leveling, automatic loot, and floor transitions.
         services.AddTransient<FloorProgressionService>();

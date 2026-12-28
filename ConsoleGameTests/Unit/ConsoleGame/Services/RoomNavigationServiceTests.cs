@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -17,11 +18,13 @@ public class RoomNavigationServiceTests
     private readonly Mock<IRandomProvider> _randomProvider = new();
     private readonly Mock<ILogger<RoomNavigationService>> _loggerMock = new();
     private RoomNavigationService _service = null!;
+    private Merchant _merchant = null!;
 
     [TestInitialize]
     public void Setup()
     {
         _itemFactoryMock.Reset();
+        _merchant = new Merchant(_itemFactoryMock.Object);
         _randomProvider.Reset();
         _loggerMock.Reset();
         _loggerMock.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(true);
@@ -49,7 +52,7 @@ public class RoomNavigationServiceTests
     // Creates a floor with its entrance room and mocked item factory.
     private Floor CreateFloor()
     {
-        return new Floor(_itemFactoryMock.Object, _randomProvider.Object)
+        return new Floor(_randomProvider.Object, _merchant)
         {
             Rooms =
             [
@@ -70,7 +73,7 @@ public class RoomNavigationServiceTests
         // Connect the rooms.
         entrance.North = northRoom;
 
-        var floor = new Floor(_itemFactoryMock.Object, _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Rooms = [entrance, northRoom],
             Level = 1
@@ -95,7 +98,7 @@ public class RoomNavigationServiceTests
         var player = CreatePlayer();
         var entrance = new Room("Entrance", "The entrance.");
 
-        var floor = new Floor(_itemFactoryMock.Object, _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Rooms = [entrance],
             Level = 1
@@ -125,7 +128,7 @@ public class RoomNavigationServiceTests
         // Connect the two non-entrance rooms.
         currentRoom.North = nextRoom;
 
-        var floor = new Floor(_itemFactoryMock.Object, _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Rooms = [entrance, currentRoom, nextRoom],
             Level = 1
@@ -680,7 +683,7 @@ public class RoomNavigationServiceTests
         east.West = entrance;
         west.East = entrance;
         player.CurrentRoom = entrance;
-        var floor = new Floor(_itemFactoryMock.Object, _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Level = 7, Rooms = [entrance, north, south, east, west]
         };

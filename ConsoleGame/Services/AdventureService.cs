@@ -454,10 +454,10 @@ public class AdventureService(
                 ConsoleColor.Cyan);
 
             _outputManager.WriteLine(
-                $"\t{Session.CurrentFloor.GetMerchantName()} is sitting across the fountain, examining something shiny.",
+                $"\t{Session.CurrentFloor.Merchant.GetMerchantName()} is sitting across the fountain, examining something shiny.",
                 ConsoleColor.Cyan);
 
-            if (!Session.CurrentFloor.HasMetMerchant)
+            if (!Session.CurrentFloor.Merchant.HasMetMerchant)
             {
                 _merchantHelper.Meeting(Session.CurrentFloor, Session.Player);
             }

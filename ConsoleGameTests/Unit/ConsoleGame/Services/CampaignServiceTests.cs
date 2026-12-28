@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -47,12 +48,15 @@ public class CampaignServiceTests
         player.AddRune(new WeaponRune { Id = 31, Name = "Fire Rune", RuneType = "WeaponRune", Element = ElementType.Fire, Rarity = RarityLevel.Common, Power = 2, Duration = 3 }, 1);
         player.AddIngredient(new Ingredient { Id = 41, Name = "Fire Essence", ComponentType = ComponentType.Essence, EssenceRarity = RarityLevel.Common }, 2);
 
-        var floor = new Floor(_itemFactory.Object, _random.Object)
+        var merchant = new Merchant(_itemFactory.Object)
         {
-            Level = 5,
-            Rooms = [new Room("Entrance", "Test entrance")],
             HasMetMerchant = true,
             HasReceivedStarterPack = true
+        };
+        var floor = new Floor(_random.Object, merchant)
+        {
+            Level = 5,
+            Rooms = [new Room("Entrance", "Test entrance")]
         };
         player.CurrentRoom = floor.GetEntrance();
 
@@ -86,8 +90,8 @@ public class CampaignServiceTests
         var ingredientContents = ingredients.ToArray();
         var runeQuantities = runes.Select(r => r.Quantity).ToArray();
         var ingredientQuantities = ingredients.Select(i => i.Quantity).ToArray();
-        var hasMetMerchant = floor.HasMetMerchant;
-        var hasReceivedStarterPack = floor.HasReceivedStarterPack;
+        var hasMetMerchant = floor.Merchant.HasMetMerchant;
+        var hasReceivedStarterPack = floor.Merchant.HasReceivedStarterPack;
 
         return () =>
         {
@@ -113,8 +117,8 @@ public class CampaignServiceTests
             CollectionAssert.AreEqual(ingredientContents, inventory.Ingredients.ToArray());
             CollectionAssert.AreEqual(runeQuantities, inventory.Runes.Select(r => r.Quantity).ToArray());
             CollectionAssert.AreEqual(ingredientQuantities, inventory.Ingredients.Select(i => i.Quantity).ToArray());
-            Assert.AreEqual(hasMetMerchant, floor.HasMetMerchant);
-            Assert.AreEqual(hasReceivedStarterPack, floor.HasReceivedStarterPack);
+            Assert.AreEqual(hasMetMerchant, floor.Merchant.HasMetMerchant);
+            Assert.AreEqual(hasReceivedStarterPack, floor.Merchant.HasReceivedStarterPack);
         };
     }
 

@@ -1224,13 +1224,13 @@ public partial class AdventureServiceSuccessTests
         // Arrange
         var firstFloor = CreateFloor(1);
 
-        firstFloor.HasMetMerchant = true;
-        firstFloor.HasReceivedStarterPack = true;
+        firstFloor.Merchant.HasMetMerchant = true;
+        firstFloor.Merchant.HasReceivedStarterPack = true;
 
         var nextFloor = CreateFloor(2);
 
-        nextFloor.HasMetMerchant = false;
-        nextFloor.HasReceivedStarterPack = false;
+        nextFloor.Merchant.HasMetMerchant = false;
+        nextFloor.Merchant.HasReceivedStarterPack = false;
 
         AddDistantMonster(nextFloor);
 
@@ -1250,11 +1250,11 @@ public partial class AdventureServiceSuccessTests
         // Assert
         Assert.AreSame(nextFloor, session.CurrentFloor);
 
-        Assert.IsTrue(nextFloor.HasMetMerchant);
-        Assert.IsTrue(nextFloor.HasReceivedStarterPack);
+        Assert.IsTrue(nextFloor.Merchant.HasMetMerchant);
+        Assert.IsTrue(nextFloor.Merchant.HasReceivedStarterPack);
 
-        Assert.IsTrue(firstFloor.HasMetMerchant);
-        Assert.IsTrue(firstFloor.HasReceivedStarterPack);
+        Assert.IsTrue(firstFloor.Merchant.HasMetMerchant);
+        Assert.IsTrue(firstFloor.Merchant.HasReceivedStarterPack);
 
         Assert.AreEqual(2, session.Player.Level);
     }

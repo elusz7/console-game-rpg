@@ -876,7 +876,7 @@ public static class CombatEnduranceDiagnostic
 
         List<Item> gifts;
         using (state.BeginEvent(DiagnosticRandomDomain.StarterPack, state.FloorLevel))
-            gifts = floor.GetMerchantGifts(player.Archetype.ArchetypeType, state.FloorLevel);
+            gifts = floor.Merchant.GetMerchantGifts(player.Archetype.ArchetypeType, state.FloorLevel);
         if (state.World != null)
         {
             // Weapon eligibility is archetype-type specific. Compare complete gifts

@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -26,6 +27,7 @@ public class MerchantHelperLoggingTests
     private readonly Mock<IItemFactory> _factory = new();
     private readonly Mock<ILogger<MerchantHelper>> _logger = new();
     private MerchantHelper _helper = null!;
+    private Merchant _merchant = null!;
     private Player _player = null!;
     private Floor _floor = null!;
     private const string Hero = "Merchant Test Hero";
@@ -61,7 +63,8 @@ public class MerchantHelperLoggingTests
         };
 
         Assert.AreSame(_player, _player.Inventory.Player);
-        _floor = new Floor(_factory.Object, _random.Object) { Level = 5, HasMetMerchant = true };
+        _merchant = new Merchant(_factory.Object) { HasMetMerchant = true };
+        _floor = new Floor(_random.Object, _merchant) { Level = 5 };
         _helper = new MerchantHelper(_input.Object, _output.Object, _random.Object, _recipes.Object, _logger.Object);
 
         _input.Setup(i => i.ConfirmAction(It.IsAny<string>()))
@@ -105,7 +108,7 @@ public class MerchantHelperLoggingTests
         var entry = Check(prefix, level, properties);
         Assert.IsNotNull(entry.Exception);
         Assert.AreEqual(typeof(T), entry.Exception.GetType());
-        if (entry.State.TryGetValue("Reason", out var reason)) Assert.AreEqual(entry.Exception!.Message, reason);
+        if (entry.State.TryGetValue("Reason", out var reason)) Assert.AreEqual(entry.Exception.Message, reason);
     }
 
     private void Rejected(string prefix, string expectedReason, params (string Key, object? Value)[] properties)
@@ -179,12 +182,12 @@ public class MerchantHelperLoggingTests
 
     private void Select(Item? item) => _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(item);
     private void Meet() => _helper.Meeting(_floor, _player);
-    private void First(bool received = false) { _floor.HasMetMerchant = false; _floor.HasReceivedStarterPack = received; }
+    private void First(bool received = false) { _floor.Merchant.HasMetMerchant = false; _floor.Merchant.HasReceivedStarterPack = received; }
     private void Gifts(params Item[] items) => _factory.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>())).Returns(items.ToList());
     private void Stock(params Item[] items)
     {
         _factory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(items.ToList);
-        _floor.UpdateMerchantItems();
+        _floor.Merchant.UpdateMerchantItems(_floor.Level);
     }
 
     private Weapon Sword(string name = "Sword", int level = 5, decimal weight = 1m) => new(_random.Object) { Id = 11, Name = name, RequiredLevel = level, Weight = weight, Value = 20m, Durability = 20, AttackPower = 10, DamageType = DamageType.Martial };
@@ -427,7 +430,7 @@ public class MerchantHelperLoggingTests
     {
         First(true); Meet();
         Check(FirstEnd, Info, ("PlayerName", Hero), ("MerchantName", "Senmothis"), ("HasReceivedStarterPack", true));
-        Assert.IsTrue(_floor.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
     }
 
     [TestMethod]
@@ -601,7 +604,7 @@ public class MerchantHelperLoggingTests
         OverflowStarter(); Assert.ThrowsException<OverflowException>(Meet);
         Absent(Award); Absent(Validated); Absent(GiftCount);
         Assert.AreEqual(0, _player.Inventory.Runes.Count);
-        Assert.IsFalse(_floor.HasReceivedStarterPack);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
     }
 
     [TestMethod]
@@ -697,7 +700,7 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_PurchaseSuccess_LogsStockRemoval()
     {
-        var item = Purchase(); Meet(); Check(Removed, Trace, ("ItemName", item.Name), ("ItemId", item.Id)); Assert.IsFalse(_floor.GetMerchantItems().Contains(item));
+        var item = Purchase(); Meet(); Check(Removed, Trace, ("ItemName", item.Name), ("ItemId", item.Id)); Assert.IsFalse(_floor.Merchant.GetMerchantItems().Contains(item));
     }
 
     [TestMethod]
@@ -705,7 +708,7 @@ public class MerchantHelperLoggingTests
     {
         var item = Purchase(); var replacement = Sword("Replacement");
         _factory.Setup(f => f.TargetedStockRefresh(item, _floor.Level)).Returns(replacement); Meet();
-        Check(Restocked, Debug, ("ItemId", item.Id)); Assert.IsTrue(_floor.GetMerchantItems().Contains(replacement));
+        Check(Restocked, Debug, ("ItemId", item.Id)); Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(replacement));
     }
 
     [TestMethod]
@@ -720,7 +723,7 @@ public class MerchantHelperLoggingTests
     public void Meeting_PurchaseRejected_DoesNotLogPurchaseSuccess()
     {
         var item = Purchase(reject: true); Meet(); Absent(BuySuccess); Absent(Removed); Absent(Restocked);
-        Assert.IsTrue(_floor.GetMerchantItems().Contains(item)); _factory.Verify(f => f.TargetedStockRefresh(It.IsAny<Item>(), It.IsAny<int>()), Times.Never);
+        Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(item)); _factory.Verify(f => f.TargetedStockRefresh(It.IsAny<Item>(), It.IsAny<int>()), Times.Never);
     }
 
     [TestMethod]
@@ -964,7 +967,7 @@ public class MerchantHelperLoggingTests
         Absent(RefreshCancelled);
 
         Assert.AreEqual(14.99m, _player.AvailableGold());
-        Assert.AreEqual(15, _floor.StockRefreshPrice);
+        Assert.AreEqual(15, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never());
 
@@ -982,13 +985,13 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_RefreshStockSuccess_LogsGoldAndNextPrice()
     {
-        Menu(-1); Meet(); Check(RefreshSuccess, Debug, ("GoldSpent", 15m), ("GoldBefore", 100m), ("GoldAfter", 85m), ("NextRefreshPrice", 30)); Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Menu(-1); Meet(); Check(RefreshSuccess, Debug, ("GoldSpent", 15m), ("GoldBefore", 100m), ("GoldAfter", 85m), ("NextRefreshPrice", 30)); Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
     }
 
     [TestMethod]
     public void Meeting_RefreshStockFailure_LogsRefund()
     {
-        RefreshFailure(); Assert.ThrowsException<InvalidOperationException>(Meet); Check(Refund, Debug, ("GoldRefunded", 15), ("CurrentGold", 100m)); Assert.AreEqual(100m, _player.AvailableGold()); Assert.AreEqual(15, _floor.StockRefreshPrice);
+        RefreshFailure(); Assert.ThrowsException<InvalidOperationException>(Meet); Check(Refund, Debug, ("GoldRefunded", 15), ("CurrentGold", 100m)); Assert.AreEqual(100m, _player.AvailableGold()); Assert.AreEqual(15, _floor.Merchant.StockRefreshPrice(_floor.Level));
     }
 
     [TestMethod]
@@ -1035,14 +1038,14 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_StarterPackFailure_DoesNotLogFirstMeetingCompletion()
     {
-        OverflowStarter(); Assert.ThrowsException<OverflowException>(Meet); Absent(FirstEnd); Absent(End); Assert.IsFalse(_floor.HasMetMerchant);
+        OverflowStarter(); Assert.ThrowsException<OverflowException>(Meet); Absent(FirstEnd); Absent(End); Assert.IsFalse(_floor.Merchant.HasMetMerchant);
     }
 
     [TestMethod]
     public void Meeting_RefreshStockPaymentFailure_DoesNotLogRefund()
     {
         // Invalid floor level deliberately produces a nonpositive refresh price.
-        _floor = new Floor(_factory.Object, _random.Object) { Level = -3, HasMetMerchant = true }; Menu(-1);
+        _floor = new Floor(_random.Object, _merchant) { Level = -3 }; Menu(-1);
         Assert.ThrowsException<ArgumentOutOfRangeException>(Meet); Absent(Payment); Absent(Refund); Absent(RefreshSuccess);
         _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()), Times.Never);
     }
@@ -1068,8 +1071,8 @@ public class MerchantHelperLoggingTests
         Absent(Award);
         Absent(FirstEnd);
         Absent(End);
-        Assert.IsFalse(_floor.HasMetMerchant);
-        Assert.IsFalse(_floor.HasReceivedStarterPack);
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
     }
 
     [TestMethod]
@@ -1100,8 +1103,8 @@ public class MerchantHelperLoggingTests
         Check(BuySuccess, Debug, ("GoldSpent", 20m), ("GoldAfter", 80m));
         Check(Restocked, Debug, ("ItemId", item.Id));
         Absent(RestockFail);
-        Assert.AreEqual(0, _floor.GetMerchantItems().Count);
-        Assert.AreEqual(15, _floor.StockRefreshPrice);
+        Assert.AreEqual(0, _floor.Merchant.GetMerchantItems().Count);
+        Assert.AreEqual(15, _floor.Merchant.StockRefreshPrice(_floor.Level));
         Order(
             TransactionConfirmation,
             BuyAttempt,
@@ -1589,7 +1592,7 @@ public void Meeting_ItemBecomesUnavailableDuringConfirmation_LogsStaleSelectionW
         .Returns(() =>
         {
             if (option == "Buy")
-                _floor.RemoveMerchantItem(transaction.Item);
+                _floor.Merchant.RemoveMerchantItem(transaction.Item);
             else
                 _player.Inventory.RemoveItem(transaction.Item);
 
@@ -1834,7 +1837,7 @@ public void Meeting_RefreshStockConfirmationDeclined_LogsCancellationWithoutPaym
     Check(End, Debug, ("CurrentGold", 100m));
 
     Assert.AreEqual(100m, _player.AvailableGold());
-    Assert.AreEqual(15, _floor.StockRefreshPrice);
+    Assert.AreEqual(15, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
     _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()),
         Times.Never());
@@ -1967,7 +1970,7 @@ public void Meeting_RefreshStockGoldBecomesInsufficient_LogsRejectionWithoutPaym
     Absent(RefreshCancelled);
 
     Assert.AreEqual(14.99m, _player.AvailableGold());
-    Assert.AreEqual(15, _floor.StockRefreshPrice);
+    Assert.AreEqual(15, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
     _input.Verify(i => i.ConfirmAction(prompt), Times.Once());
     _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Once());
@@ -1987,7 +1990,7 @@ public void Meeting_RefreshStockPriceChangesDuringConfirmation_LogsPriceChangeWi
         .Returns(() =>
         {
             // Simulate an external refresh changing the quoted price.
-            _floor.RefreshMerchantStock();
+            _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
             return true;
         });
@@ -2012,7 +2015,7 @@ public void Meeting_RefreshStockPriceChangesDuringConfirmation_LogsPriceChangeWi
     Absent(RefreshCancelled);
 
     Assert.AreEqual(100m, _player.AvailableGold());
-    Assert.AreEqual(30, _floor.StockRefreshPrice);
+    Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
     // Only the simulated external refresh should generate stock.
     _factory.Verify(f => f.CreateMerchantItems(_floor.Level),
@@ -2046,7 +2049,7 @@ public void Meeting_RefreshStockConfirmationThrows_DoesNotLogPaymentOrEncounterC
     Absent(End);
 
     Assert.AreEqual(100m, _player.AvailableGold());
-    Assert.AreEqual(15, _floor.StockRefreshPrice);
+    Assert.AreEqual(15, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
     _factory.Verify(f => f.CreateMerchantItems(It.IsAny<int>()),
         Times.Never());

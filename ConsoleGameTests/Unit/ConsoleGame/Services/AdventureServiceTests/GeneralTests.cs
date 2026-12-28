@@ -6,6 +6,7 @@ using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
@@ -223,12 +224,13 @@ public partial class AdventureServiceTests
         int level = 1,
         bool hasEntrance = true)
     {
-        var floor = new Floor(
-            _itemFactory.Object,
-            _random.Object)
+        var merchant = new Merchant(_itemFactory.Object)
         {
-            Level = level,
             HasMetMerchant = true
+        };
+        var floor = new Floor(_random.Object, merchant)
+        {
+            Level = level
         };
 
         if (hasEntrance)

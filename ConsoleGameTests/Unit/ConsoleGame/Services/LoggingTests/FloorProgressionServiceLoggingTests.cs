@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
@@ -37,7 +38,11 @@ public class FloorProgressionServiceLoggingTests
 
     private Floor CreateFloor(int level, bool hasEntrance = true)
     {
-        return new Floor(_itemFactoryMock.Object, _randomProviderMock.Object)
+        var merchant = new Merchant(_itemFactoryMock.Object)
+        {
+            HasMetMerchant = true
+        };
+        return new Floor(_randomProviderMock.Object, merchant)
         {
             Level = level,
             Rooms = [new Room(hasEntrance ? "Entrance" : "Battle Room", "Test room")]
@@ -369,14 +374,14 @@ public class FloorProgressionServiceLoggingTests
         bool hasReceivedStarterPack)
     {
         var session = CreateSession();
-        session.CurrentFloor.HasMetMerchant = hasMetMerchant;
-        session.CurrentFloor.HasReceivedStarterPack = hasReceivedStarterPack;
+        session.CurrentFloor.Merchant.HasMetMerchant = hasMetMerchant;
+        session.CurrentFloor.Merchant.HasReceivedStarterPack = hasReceivedStarterPack;
         var nextFloor = SetupNextFloor(session);
 
         _service.AdvanceToNextFloor(session, false);
 
-        Assert.AreEqual(hasMetMerchant, nextFloor.HasMetMerchant);
-        Assert.AreEqual(hasReceivedStarterPack, nextFloor.HasReceivedStarterPack);
+        Assert.AreEqual(hasMetMerchant, nextFloor.Merchant.HasMetMerchant);
+        Assert.AreEqual(hasReceivedStarterPack, nextFloor.Merchant.HasReceivedStarterPack);
         AssertLog(LogLevel.Debug, Transferred, Times.Once(), ("NextFloorLevel", 2), ("HasMetMerchant", hasMetMerchant),
             ("HasReceivedStarterPack", hasReceivedStarterPack));
     }

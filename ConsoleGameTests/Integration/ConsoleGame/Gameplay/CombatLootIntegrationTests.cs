@@ -5,6 +5,7 @@ using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
@@ -50,8 +51,7 @@ public class CombatLootIntegrationTests
             .UseSqlite(_connection)
             .Options);
 
-    private static Floor CreateFloor() => new(
-        Mock.Of<IItemFactory>(), Mock.Of<IRandomProvider>())
+    private static Floor CreateFloor() => new(Mock.Of<IRandomProvider>(), new Merchant(Mock.Of<IItemFactory>()))
     {
         Level = 1,
         Rooms = [new Room("Entrance", "Starting room")]

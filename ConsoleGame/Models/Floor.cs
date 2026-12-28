@@ -1,4 +1,4 @@
-﻿using ConsoleGame.Factories.Interfaces;
+﻿using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -7,29 +7,17 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Models;
 
-public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
+public class Floor(IRandomProvider randomProvider, Merchant merchant)
 {
-    private readonly IItemFactory _itemFactory =
-        itemFactory ?? throw new ArgumentNullException(nameof(itemFactory));
-
-    private readonly IRandomProvider _randomProvider =
-        randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
-
+    private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+    public Merchant Merchant { get; } = merchant ?? throw new ArgumentNullException(nameof(merchant));
+    
     public int Level { get; init; }
     public List<Monster> Monsters { get; init; } = [];
     public List<Room> Rooms { get; init; } = [];
     public List<Item> Loot { get; init; } = [];
-    public bool HasMetMerchant { get; set; }
-    public bool HasReceivedStarterPack { get; set; }
 
     public bool IsBossOnlyFloor { get; init; }
-    private List<Item> MerchantItems { get; set; } = [];
-
-    private const int MaximumStockRefreshPrice = 1000;
-    private int? _stockRefreshPrice;
-    public int StockRefreshPrice => _stockRefreshPrice ?? (int)Math.Min(5L + Level * 2L, MaximumStockRefreshPrice);
-
-    public const string MerchantName = "Senmothis";
 
     public void AssignMonstersToRooms()
     {
@@ -116,7 +104,7 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
 
         var shuffledItems = Loot.OrderBy(_ => _randomProvider.Next()).ToList();
 
-        for (int i = 0; i < shuffledItems.Count; i++)
+        for (var i = 0; i < shuffledItems.Count; i++)
         {
             availableMonsters[i].SetLoot(shuffledItems[i]);
         }
@@ -126,53 +114,5 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
     {
         return Rooms.FirstOrDefault(r => r.Name == "Entrance") ??
                throw new InvalidOperationException("Floor is missing an entrance!");
-    }
-
-    public string GetMerchantName()
-    {
-        return HasMetMerchant ? MerchantName : "A Mysterious Stranger";
-    }
-
-    public IReadOnlyList<Item> GetMerchantItems()
-    {
-        return MerchantItems;
-    }
-
-    public void RemoveMerchantItem(Item item)
-    {
-        MerchantItems.Remove(item);
-    }
-
-    public void UpdateMerchantItems()
-    {
-        MerchantItems = _itemFactory.CreateMerchantItems(Level);
-    }
-
-    public void RefreshMerchantStock()
-    {
-        // Generate replacement stock before modifying the current shop.
-        var newItems = _itemFactory.CreateMerchantItems(Level);
-
-        // Double the refresh price without exceeding the maximum.
-        var nextPrice = Math.Min(
-            StockRefreshPrice * 2,
-            MaximumStockRefreshPrice);
-
-        // Commit changes.
-        MerchantItems = newItems;
-        _stockRefreshPrice = nextPrice;
-    }
-
-    public void RestockPurchasedItem(Item purchasedItem)
-    {
-        var replacement = _itemFactory.TargetedStockRefresh(purchasedItem, Level);
-
-        if (replacement != null)
-            MerchantItems.Add(replacement);
-    }
-
-    public List<Item> GetMerchantGifts(ArchetypeType type, int level)
-    {
-        return _itemFactory.GetMerchantGifts(type, level);
     }
 }

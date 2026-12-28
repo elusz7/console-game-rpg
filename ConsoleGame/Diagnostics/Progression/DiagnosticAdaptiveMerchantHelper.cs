@@ -146,7 +146,7 @@ public static class DiagnosticAdaptiveMerchantHelper
                 if (traceCombat) Console.WriteLine($"ADAPTIVE SELL: {item.Name}, durability {item.Durability}, usable {Usable(p, item)}, revenue {revenue:F2}, reason {(item is Valuable ? "valuable" : "unprotected spare")}");
             }
 
-            var stock = floor.GetMerchantItems().ToList();
+            var stock = floor.Merchant.GetMerchantItems().ToList();
             var knownOffers = stock.ToHashSet(ReferenceEqualityComparer.Instance);
             var purchasedSlots = new HashSet<int>();
             var equipped = p.Equipment.OfType<Item>().Where(i => Usable(p, i)).ToList();
@@ -217,7 +217,7 @@ public static class DiagnosticAdaptiveMerchantHelper
             bool RefreshSupplyOffers()
             {
                 var added = false;
-                foreach (var item in floor.GetMerchantItems().OfType<Consumable>())
+                foreach (var item in floor.Merchant.GetMerchantItems().OfType<Consumable>())
                 {
                     if (!knownOffers.Add(item)) continue;
                     stock.Add(item);
@@ -303,7 +303,7 @@ public static class DiagnosticAdaptiveMerchantHelper
                 var lowDurabilityDeferred = new HashSet<Item>(ReferenceEqualityComparer.Instance);
                 void RefreshEquipmentOffers()
                 {
-                    foreach (var item in floor.GetMerchantItems().Where(i => i is Weapon or Armor))
+                    foreach (var item in floor.Merchant.GetMerchantItems().Where(i => i is Weapon or Armor))
                     {
                         if (!knownOffers.Add(item)) continue;
                         stock.Add(item);
@@ -724,7 +724,7 @@ public static class DiagnosticAdaptiveMerchantHelper
         s.Supplies += purchaseCost;
 
         stock.Remove(candidate);
-        floor.RemoveMerchantItem(candidate);
+        floor.Merchant.RemoveMerchantItem(candidate);
         using (DiagnosticProfiler.Measure(ProfileArea.MerchantRestock, allocations: true))
             DiagnosticMerchantHelper.RestockPurchasedItem(floor, candidate);
 
@@ -877,7 +877,7 @@ public static class DiagnosticAdaptiveMerchantHelper
         s.Supplies += purchaseCost;
 
         stock.Remove(candidate);
-        floor.RemoveMerchantItem(candidate);
+        floor.Merchant.RemoveMerchantItem(candidate);
         using (DiagnosticProfiler.Measure(ProfileArea.MerchantRestock, allocations: true))
             DiagnosticMerchantHelper.RestockPurchasedItem(floor, candidate);
 
@@ -1005,7 +1005,7 @@ public static class DiagnosticAdaptiveMerchantHelper
         RecordPurchase(item, s);
         if (item is Consumable) s.Supplies += before - p.AvailableGold();
         else s.Equipment += before - p.AvailableGold();
-        floor.RemoveMerchantItem(item);
+        floor.Merchant.RemoveMerchantItem(item);
         using (DiagnosticProfiler.Measure(ProfileArea.MerchantRestock, allocations: true))
             DiagnosticMerchantHelper.RestockPurchasedItem(floor, item);
         return true;

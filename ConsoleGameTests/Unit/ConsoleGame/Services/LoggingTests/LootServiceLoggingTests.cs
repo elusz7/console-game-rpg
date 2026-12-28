@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -80,7 +81,8 @@ public class LootServiceLoggingTests
         var room = new Room("Entrance", "The entrance room.");
         monster.Room = room;
         room.Monsters.Add(monster);
-        var floor = new Floor(_itemFactoryMock.Object, _randomProviderMock.Object) { Rooms = [room], Monsters = [monster], Level = 1, IsBossOnlyFloor = bossOnlyFloor };
+        var merchant = new Merchant(_itemFactoryMock.Object);
+        var floor = new Floor(_randomProviderMock.Object, merchant) { Rooms = [room], Monsters = [monster], Level = 1, IsBossOnlyFloor = bossOnlyFloor };
         player.CurrentRoom = room;
         return new GameSession(player, floor, false);
     }

@@ -5,6 +5,7 @@ using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
@@ -487,12 +488,15 @@ public class AdventureServiceLoggingTests
 
     private Floor CreateFloor(int level)
     {
-        return new Floor(_itemFactoryMock.Object, _randomProviderMock.Object)
+        var merchant = new Merchant(_itemFactoryMock.Object)
         {
-            Level = level,
-            Rooms = [new Room("Entrance", "Test entrance")],
             HasMetMerchant = true,
             HasReceivedStarterPack = true
+        };
+        return new Floor(_randomProviderMock.Object, merchant)
+        {
+            Level = level,
+            Rooms = [new Room("Entrance", "Test entrance")]
         };
     }
 

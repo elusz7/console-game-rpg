@@ -22,7 +22,7 @@ public static class DiagnosticRuneProgressionHelper
         CombatEnduranceStats s, bool traceCombat, CombatEnduranceRunState? state = null)
     {
         using var starterEvent = state?.BeginEvent(DiagnosticRandomDomain.StarterRuneSelection, floor.Level, 0);
-        if (floor.HasReceivedStarterPack)
+        if (floor.Merchant.HasReceivedStarterPack)
             throw new InvalidOperationException("Diagnostic player has already received a starter pack.");
 
         var commonRecipes = recipes.Where(r => r.Rune.Rarity == RarityLevel.Common).ToList();
@@ -72,7 +72,7 @@ public static class DiagnosticRuneProgressionHelper
             s.IngredientsGifted++;
         }
 
-        floor.HasReceivedStarterPack = true;
+        floor.Merchant.HasReceivedStarterPack = true;
         state?.WorldFingerprints?.Record(DiagnosticRandomDomain.StarterRuneSelection, new
         {
             RuneId = rune.Id, rune.Element, rune.RuneType,

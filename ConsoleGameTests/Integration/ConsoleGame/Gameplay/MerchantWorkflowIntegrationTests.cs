@@ -4,6 +4,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -94,12 +95,15 @@ public class MerchantWorkflowIntegrationTests
         itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>()))
             .Returns(stock.ToList);
 
-        var floor = new Floor(itemFactory.Object, random.Object)
+        var floor = new Floor(random.Object, new Merchant(itemFactory.Object))
         {
             Level = 1,
-            HasMetMerchant = true
+            Merchant =
+            {
+                HasMetMerchant = true
+            }
         };
-        floor.UpdateMerchantItems();
+        floor.Merchant.UpdateMerchantItems(1);
 
         var merchant = new MerchantHelper(
             input.Object,
@@ -162,7 +166,7 @@ public class MerchantWorkflowIntegrationTests
 
             Assert.AreEqual(160, player.AvailableGold());
             Assert.AreSame(item, player.Inventory.Items.Single());
-            Assert.IsFalse(floor.GetMerchantItems().Contains(item));
+            Assert.IsFalse(floor.Merchant.GetMerchantItems().Contains(item));
             Assert.AreSame(player.Inventory, item.Inventory);
 
             // Changes are in memory only until the checkpoint.
@@ -244,7 +248,7 @@ public class MerchantWorkflowIntegrationTests
 
         Assert.AreEqual(5, player.AvailableGold());
         Assert.IsFalse(player.Inventory.Items.Contains(item));
-        Assert.IsTrue(floor.GetMerchantItems().Contains(item));
+        Assert.IsTrue(floor.Merchant.GetMerchantItems().Contains(item));
         Assert.IsNull(item.Inventory);
 
         Campaign(dao).Checkpoint(Session(player, floor));
@@ -271,7 +275,7 @@ public class MerchantWorkflowIntegrationTests
 
         Assert.AreEqual(200, player.AvailableGold());
         Assert.IsFalse(player.Inventory.Items.Contains(item));
-        Assert.IsTrue(floor.GetMerchantItems().Contains(item));
+        Assert.IsTrue(floor.Merchant.GetMerchantItems().Contains(item));
         Assert.IsNull(item.Inventory);
 
         Campaign(dao).Checkpoint(Session(player, floor));

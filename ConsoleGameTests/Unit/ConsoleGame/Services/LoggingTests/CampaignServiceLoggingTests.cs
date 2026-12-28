@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -48,7 +49,8 @@ public class CampaignPersistenceLoggingTests
             Archetype = new Archetype { Name = "Warrior", HealthBase = 10, ArchetypeType = ArchetypeType.Martial }
         };
         player.Initialize();
-        var floor = new Floor(_itemFactory.Object, _random.Object) { Level = 5, Rooms = [new Room("Entrance", "Test entrance")] };
+        var merchant = new Merchant(_itemFactory.Object);
+        var floor = new Floor(_random.Object, merchant) { Level = 5, Rooms = [new Room("Entrance", "Test entrance")] };
         player.CurrentRoom = floor.GetEntrance();
         var session = new GameSession(player, floor, campaign);
         if (status != AdventureStatus.Running) session.End(status);

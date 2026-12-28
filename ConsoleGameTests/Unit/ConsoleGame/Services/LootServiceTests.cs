@@ -5,6 +5,7 @@ using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Runes.Recipes;
@@ -22,6 +23,7 @@ public class LootServiceTests
     private readonly Mock<IItemFactory> _itemFactory = new();
     private readonly Mock<IRandomProvider> _randomProvider = new();
     private readonly Mock<ILogger<LootService>> _loggerMock = new();
+    private Merchant _merchant = null!;
 
     private LootService _service = null!;
 
@@ -38,6 +40,7 @@ public class LootServiceTests
             .Setup(r => r.NextDouble())
             .Returns(0.0);
 
+        _merchant = new Merchant(_itemFactory.Object);
         _service = new LootService(_monsterDropDaoMock.Object, _randomProvider.Object, _loggerMock.Object);
     }
 
@@ -114,9 +117,7 @@ public class LootServiceTests
         monster.Room = room;
         room.Monsters.Add(monster);
 
-        var floor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Rooms = [room],
             Monsters = [monster],
@@ -3363,9 +3364,7 @@ public class LootServiceTests
 
         entrance.Monsters.Add(entranceMonster);
 
-        var floor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Rooms = [entrance, combatRoom],
             Monsters = [monster, entranceMonster],
@@ -3466,9 +3465,7 @@ public class LootServiceTests
 
         entrance.Monsters.Add(unrelatedMonster);
 
-        var floor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Rooms = [entrance],
             Monsters = [monster, unrelatedMonster],
@@ -3572,9 +3569,7 @@ public class LootServiceTests
         room.Monsters.Add(defeatedMonster);
         room.Monsters.Add(livingMonster);
 
-        var floor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var floor = new Floor(_randomProvider.Object, _merchant)
         {
             Rooms = [room],
             Monsters =

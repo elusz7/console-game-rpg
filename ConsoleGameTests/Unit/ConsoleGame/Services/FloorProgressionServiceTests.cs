@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
@@ -34,7 +35,8 @@ public class FloorProgressionServiceTests
 
     public FloorProgressionServiceTests()
     {
-        _scalingServiceMock.Setup(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>())).Returns(_scalingProfile);
+        _scalingServiceMock.Setup(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()))
+            .Returns(_scalingProfile);
 
         _service = new FloorProgressionService(
             _floorFactoryMock.Object,
@@ -64,9 +66,7 @@ public class FloorProgressionServiceTests
     // Creates a floor containing the entrance room required by GetEntrance().
     private Floor CreateFloor(int level = 1)
     {
-        return new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        return new Floor(_randomProvider.Object, new Merchant(_itemFactory.Object))
         {
             Level = level,
             Rooms =
@@ -244,9 +244,7 @@ public class FloorProgressionServiceTests
             "Empty Room",
             "An empty room.");
 
-        var nextFloor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var nextFloor = new Floor(_randomProvider.Object, new Merchant(_itemFactory.Object))
         {
             Level = originalLevel + 1,
             Rooms =
@@ -480,8 +478,8 @@ public class FloorProgressionServiceTests
         var nextFloor = CreateFloor(player.Level + 1);
 
         // Mark the merchant as already encountered on the current floor.
-        currentFloor.HasMetMerchant = true;
-        nextFloor.HasMetMerchant = false;
+        currentFloor.Merchant.HasMetMerchant = true;
+        nextFloor.Merchant.HasMetMerchant = false;
 
         var session = CreateSession(player, currentFloor);
 
@@ -497,7 +495,7 @@ public class FloorProgressionServiceTests
         _service.AdvanceToNextFloor(session, false);
 
         // Assert
-        Assert.IsTrue(nextFloor.HasMetMerchant);
+        Assert.IsTrue(nextFloor.Merchant.HasMetMerchant);
 
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, 2), Times.Once());
         _scalingServiceMock.VerifyNoOtherCalls();
@@ -512,8 +510,8 @@ public class FloorProgressionServiceTests
         var nextFloor = CreateFloor(player.Level + 1);
 
         // Explicitly confirm the merchant hasn't been encountered.
-        currentFloor.HasMetMerchant = false;
-        nextFloor.HasMetMerchant = true;
+        currentFloor.Merchant.HasMetMerchant = false;
+        nextFloor.Merchant.HasMetMerchant = true;
 
         var session = CreateSession(player, currentFloor);
 
@@ -529,7 +527,7 @@ public class FloorProgressionServiceTests
         _service.AdvanceToNextFloor(session, false);
 
         // Assert
-        Assert.IsFalse(nextFloor.HasMetMerchant);
+        Assert.IsFalse(nextFloor.Merchant.HasMetMerchant);
 
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, 2), Times.Once());
         _scalingServiceMock.VerifyNoOtherCalls();
@@ -739,9 +737,7 @@ public class FloorProgressionServiceTests
         var player = CreatePlayer();
         var currentFloor = CreateFloor();
 
-        var invalidFloor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var invalidFloor = new Floor(_randomProvider.Object, new Merchant(_itemFactory.Object))
         {
             Rooms =
             [
@@ -999,8 +995,7 @@ public class FloorProgressionServiceTests
 
         // Act - first attempt fails during reward collection.
         var exception =
-            Assert.ThrowsException<InvalidOperationException>(
-                () => _service.AdvanceToNextFloor(session, false));
+            Assert.ThrowsException<InvalidOperationException>(() => _service.AdvanceToNextFloor(session, false));
 
         Assert.AreEqual(
             "Simulated loot failure.",
@@ -2165,12 +2160,12 @@ public class FloorProgressionServiceTests
         var currentFloor = CreateFloor(originalLevel);
         var nextFloor = CreateFloor(originalLevel + 1);
 
-        currentFloor.HasReceivedStarterPack =
+        currentFloor.Merchant.HasReceivedStarterPack =
             hasReceivedStarterPack;
 
         // Deliberately use the opposite value to prove
         // progression overwrites the generated floor's flag.
-        nextFloor.HasReceivedStarterPack =
+        nextFloor.Merchant.HasReceivedStarterPack =
             !hasReceivedStarterPack;
 
         var session = CreateSession(
@@ -2186,8 +2181,8 @@ public class FloorProgressionServiceTests
             .Returns(nextFloor);
 
         Assert.AreNotEqual(
-            currentFloor.HasReceivedStarterPack,
-            nextFloor.HasReceivedStarterPack);
+            currentFloor.Merchant.HasReceivedStarterPack,
+            nextFloor.Merchant.HasReceivedStarterPack);
 
         // Act
         _service.AdvanceToNextFloor(session, false);
@@ -2195,16 +2190,16 @@ public class FloorProgressionServiceTests
         // Assert
         Assert.AreEqual(
             hasReceivedStarterPack,
-            nextFloor.HasReceivedStarterPack);
+            nextFloor.Merchant.HasReceivedStarterPack);
 
         Assert.AreEqual(
             hasReceivedStarterPack,
-            session.CurrentFloor.HasReceivedStarterPack);
+            session.CurrentFloor.Merchant.HasReceivedStarterPack);
 
         // The previous floor's flag was not modified.
         Assert.AreEqual(
             hasReceivedStarterPack,
-            currentFloor.HasReceivedStarterPack);
+            currentFloor.Merchant.HasReceivedStarterPack);
 
         Assert.AreSame(nextFloor, session.CurrentFloor);
 
@@ -2451,9 +2446,7 @@ public class FloorProgressionServiceTests
         var player = CreatePlayer();
         player.Level = 10;
 
-        var currentFloor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var currentFloor = new Floor(_randomProvider.Object, new Merchant(_itemFactory.Object))
         {
             Level = 10,
             IsBossOnlyFloor = currentFloorIsBossOnly,
@@ -2465,9 +2458,7 @@ public class FloorProgressionServiceTests
             ]
         };
 
-        var nextFloor = new Floor(
-            _itemFactory.Object,
-            _randomProvider.Object)
+        var nextFloor = new Floor(_randomProvider.Object, new Merchant(_itemFactory.Object))
         {
             Level = 11,
             IsBossOnlyFloor = !currentFloorIsBossOnly,
@@ -2542,6 +2533,7 @@ public class FloorProgressionServiceTests
         Assert.IsTrue(rewardCollected);
 
         Assert.AreSame(nextFloor, session.CurrentFloor);
+        Assert.AreNotSame(currentFloor.Merchant, nextFloor.Merchant);
 
         Assert.AreSame(
             nextFloor.GetEntrance(),
@@ -2722,6 +2714,7 @@ public class FloorProgressionServiceTests
         // Player progressed to the next floor.
         Assert.AreEqual(11, player.Level);
         Assert.AreSame(nextFloor, session.CurrentFloor);
+        Assert.AreNotSame(currentFloor.Merchant, nextFloor.Merchant);
 
         Assert.AreSame(
             nextFloor.GetEntrance(),
@@ -2840,7 +2833,7 @@ public class FloorProgressionServiceTests
             Room = battleRoom
         };
 
-        var monsters = new []
+        var monsters = new[]
         {
             boss,
             secondMonster,
@@ -2963,7 +2956,8 @@ public class FloorProgressionServiceTests
         }
 
         // The first boss lookup succeeded, the second failed, and the third was never reached.
-        monsterDropDao.Verify(d => d.GetDropsByElementTypeAndThreatLevel(ElementType.Ice, ThreatLevel.Boss), Times.Once());
+        monsterDropDao.Verify(d => d.GetDropsByElementTypeAndThreatLevel(ElementType.Ice, ThreatLevel.Boss),
+            Times.Once());
         monsterDropDao.Verify(
             d => d.GetDropsByElementTypeAndThreatLevel(
                 ElementType.Fire,
@@ -3342,17 +3336,22 @@ public class FloorProgressionServiceTests
 
         _scalingServiceMock.VerifyNoOtherCalls();
     }
+
     [TestMethod]
     public void Constructor_NullScalingService_ThrowsArgumentNullException()
     {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() => new FloorProgressionService(_floorFactoryMock.Object, _lootService.Object, _floorProgressionLoggerMock.Object, null!));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new FloorProgressionService(_floorFactoryMock.Object, _lootService.Object,
+                _floorProgressionLoggerMock.Object, null!));
         Assert.AreEqual("monsterScalingProfileService", exception.ParamName);
     }
 
     [TestMethod]
     public void Constructor_NullLogger_ThrowsArgumentNullException()
     {
-        var exception = Assert.ThrowsException<ArgumentNullException>(() => new FloorProgressionService(_floorFactoryMock.Object, _lootService.Object, null!, _scalingServiceMock.Object));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new FloorProgressionService(_floorFactoryMock.Object, _lootService.Object, null!,
+                _scalingServiceMock.Object));
         Assert.AreEqual("logger", exception.ParamName);
     }
 
@@ -3372,10 +3371,12 @@ public class FloorProgressionServiceTests
         var originalCapacity = player.Inventory.Capacity;
         var failure = new InvalidOperationException("Scaling profile creation failed.");
 
-        _scalingServiceMock.SetupSequence(s => s.CreateProfileAtLevel(player, 2)).Throws(failure).Returns(_scalingProfile);
+        _scalingServiceMock.SetupSequence(s => s.CreateProfileAtLevel(player, 2)).Throws(failure)
+            .Returns(_scalingProfile);
         _floorFactoryMock.Setup(f => f.CreateFloor(2, false, false, _scalingProfile)).Returns(nextFloor);
 
-        var exception = Assert.ThrowsException<InvalidOperationException>(() => _service.AdvanceToNextFloor(session, false));
+        var exception =
+            Assert.ThrowsException<InvalidOperationException>(() => _service.AdvanceToNextFloor(session, false));
 
         Assert.AreSame(failure, exception);
         Assert.AreEqual(1, player.Level);
@@ -3414,7 +3415,8 @@ public class FloorProgressionServiceTests
     [DataRow(false, true)]
     [DataRow(true, false)]
     [DataRow(true, true)]
-    public void AdvanceToNextFloor_ConsecutiveAdvancements_UsesProjectedProfileForEachLevel(bool isCampaign, bool randomMap)
+    public void AdvanceToNextFloor_ConsecutiveAdvancements_UsesProjectedProfileForEachLevel(bool isCampaign,
+        bool randomMap)
     {
         var player = CreatePlayer();
         var firstFloor = CreateFloor();
@@ -3467,7 +3469,8 @@ public class FloorProgressionServiceTests
         var foreignEntrance = CreateFloor().GetEntrance();
         player.CurrentRoom = foreignEntrance;
 
-        var error = Assert.ThrowsException<InvalidOperationException>(() => _service.AdvanceToNextFloor(session, false));
+        var error = Assert.ThrowsException<InvalidOperationException>(() =>
+            _service.AdvanceToNextFloor(session, false));
 
         Assert.AreEqual("You must return to the entrance before advancing.", error.Message);
         Assert.AreSame(foreignEntrance, player.CurrentRoom);
@@ -3547,6 +3550,87 @@ public class FloorProgressionServiceTests
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, 2), Times.Once());
         _floorFactoryMock.Verify(f => f.CreateFloor(2, false, false, _scalingProfile), Times.Once());
         _lootService.Verify(l => l.LootMonster(session, monster, false), Times.Once());
+        _scalingServiceMock.VerifyNoOtherCalls();
+        _floorFactoryMock.VerifyNoOtherCalls();
+        _lootService.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void AdvanceToNextFloor_PreservesMerchantProgressWithoutSharingStockOrRefreshPrice()
+    {
+        // Arrange
+        var player = CreatePlayer();
+        player.Level = 5;
+
+        var currentFloor = CreateFloor(5);
+        var nextFloor = CreateFloor(6);
+
+        var currentMerchant = currentFloor.Merchant;
+        var nextMerchant = nextFloor.Merchant;
+
+        var currentItem = new Weapon
+        {
+            Name = "Current Floor Sword"
+        };
+
+        var nextItem = new Weapon
+        {
+            Name = "Next Floor Sword"
+        };
+
+        _itemFactory.Setup(f => f.CreateMerchantItems(5)).Returns([currentItem]);
+        _itemFactory.Setup(f => f.CreateMerchantItems(6)).Returns([nextItem]);
+
+        currentMerchant.HasMetMerchant = true;
+        currentMerchant.HasReceivedStarterPack = true;
+
+        currentMerchant.UpdateMerchantItems(currentFloor.Level);
+        currentMerchant.RefreshMerchantStock(currentFloor.Level);
+        currentMerchant.RefreshMerchantStock(currentFloor.Level);
+
+        nextMerchant.UpdateMerchantItems(nextFloor.Level);
+
+        var session = CreateSession(player, currentFloor);
+
+        _floorFactoryMock.Setup(f => f.CreateFloor(6, false, false, _scalingProfile)).Returns(nextFloor);
+
+        Assert.AreNotSame(currentMerchant, nextMerchant);
+        Assert.AreEqual(60, currentMerchant.StockRefreshPrice(currentFloor.Level));
+        Assert.AreEqual(17, nextMerchant.StockRefreshPrice(nextFloor.Level));
+
+        // Act
+        _service.AdvanceToNextFloor(session, false);
+
+        // Assert - persistent merchant state was transferred.
+        Assert.IsTrue(nextMerchant.HasMetMerchant);
+        Assert.IsTrue(nextMerchant.HasReceivedStarterPack);
+
+        // Merchant instances remain independent.
+        Assert.AreNotSame(currentMerchant, nextMerchant);
+
+        // Refresh price remains specific to each floor.
+        Assert.AreEqual(60, currentMerchant.StockRefreshPrice(currentFloor.Level));
+        Assert.AreEqual(17, nextMerchant.StockRefreshPrice(nextFloor.Level));
+
+        // Merchant stock remains specific to each floor.
+        Assert.AreEqual(1, currentMerchant.GetMerchantItems().Count);
+        Assert.AreEqual(1, nextMerchant.GetMerchantItems().Count);
+
+        Assert.AreSame(currentItem, currentMerchant.GetMerchantItems().Single());
+        Assert.AreSame(nextItem, nextMerchant.GetMerchantItems().Single());
+
+        Assert.IsFalse(nextMerchant.GetMerchantItems().Contains(currentItem));
+        Assert.IsFalse(currentMerchant.GetMerchantItems().Contains(nextItem));
+
+        // Progression completed normally.
+        Assert.AreEqual(6, player.Level);
+        Assert.AreSame(nextFloor, session.CurrentFloor);
+        Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
+        Assert.AreEqual(AdventureStatus.Running, session.Status);
+
+        _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, 6), Times.Once());
+        _floorFactoryMock.Verify(f => f.CreateFloor(6, false, false, _scalingProfile), Times.Once());
+
         _scalingServiceMock.VerifyNoOtherCalls();
         _floorFactoryMock.VerifyNoOtherCalls();
         _lootService.VerifyNoOtherCalls();

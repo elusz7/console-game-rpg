@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -56,9 +57,9 @@ public class MerchantHelper(
 
         _logger.LogDebug(
             "Player {PlayerName} entered merchant encounter with {MerchantName}. First meeting: {IsFirstMeeting}, Current gold: {CurrentGold}, Player level: {PlayerLevel}",
-            player.Name, floor.GetMerchantName(), !floor.HasMetMerchant, player.AvailableGold(), player.Level);
+            player.Name, floor.Merchant.GetMerchantName(), !floor.Merchant.HasMetMerchant, player.AvailableGold(), player.Level);
 
-        if (floor.HasMetMerchant)
+        if (floor.Merchant.HasMetMerchant)
         {
             StandardMerchantMeeting();
         }
@@ -69,24 +70,24 @@ public class MerchantHelper(
 
         _logger.LogDebug(
             "Player {PlayerName} completed merchant encounter with {MerchantName}. Remaining gold: {CurrentGold}",
-            player.Name, floor.GetMerchantName(), player.AvailableGold());
+            player.Name, floor.Merchant.GetMerchantName(), player.AvailableGold());
     }
 
     private void FirstMerchantMeeting()
     {
         _outputManager.WriteLine("\nYou approach the stranger and she greets you with a smile.");
-        _outputManager.WriteLine($"Hello, {_player.Name}. I am {Floor.MerchantName}.");
+        _outputManager.WriteLine($"Hello, {_player.Name}. I am {Merchant.MerchantName}.");
 
         Gift();
 
-        _floor.HasMetMerchant = true;
+        _floor.Merchant.HasMetMerchant = true;
 
         _logger.LogInformation(
             "Player {PlayerName} completed their first meeting with merchant {MerchantName}. Starter pack marked received: {HasReceivedStarterPack}",
-            _player.Name, _floor.GetMerchantName(), _floor.HasReceivedStarterPack);
+            _player.Name, _floor.Merchant.GetMerchantName(), _floor.Merchant.HasReceivedStarterPack);
 
         _outputManager.WriteLine("\nI also have some other services you might be interested in. Come back soon.");
-        _outputManager.WriteLine($"{_floor.GetMerchantName()} smiles and waves goodbye as you leave.");
+        _outputManager.WriteLine($"{_floor.Merchant.GetMerchantName()} smiles and waves goodbye as you leave.");
     }
 
     private void Gift()
@@ -95,12 +96,12 @@ public class MerchantHelper(
 
         _logger.LogDebug(
             "Distributing merchant gifts to player {PlayerName}. Starter pack previously received: {HasReceivedStarterPack}",
-            _player.Name, _floor.HasReceivedStarterPack);
+            _player.Name, _floor.Merchant.HasReceivedStarterPack);
 
-        if (!_floor.HasReceivedStarterPack)
+        if (!_floor.Merchant.HasReceivedStarterPack)
         {
             GiftRuneStarterPack();
-            _floor.HasReceivedStarterPack = true;
+            _floor.Merchant.HasReceivedStarterPack = true;
         }
         else
         {
@@ -108,7 +109,7 @@ public class MerchantHelper(
                 _player.Name);
         }
 
-        var items = _floor.GetMerchantGifts(
+        var items = _floor.Merchant.GetMerchantGifts(
             _player.Archetype.ArchetypeType,
             _player.Level);
 
@@ -264,7 +265,7 @@ public class MerchantHelper(
                 _player.Name, options.Count + 1, _player.AvailableGold());
 
             _outputManager.WriteLine("\n=== Merchant ===", ConsoleColor.Cyan);
-            _outputManager.WriteLine(_floor.GetMerchantName(), ConsoleColor.Yellow);
+            _outputManager.WriteLine(_floor.Merchant.GetMerchantName(), ConsoleColor.Yellow);
 
             _outputManager.WriteLine(
                 $"\nAvailable Gold: {_player.AvailableGold():F2}\n",
@@ -322,7 +323,7 @@ public class MerchantHelper(
 
     private void BuyItems()
     {
-        var items = _floor.GetMerchantItems().ToList();
+        var items = _floor.Merchant.GetMerchantItems().ToList();
 
         _logger.LogTrace(
             "Evaluated merchant stock for player {PlayerName}. Available items: {StockCount}, Current gold: {CurrentGold}",
@@ -376,7 +377,7 @@ public class MerchantHelper(
             _player.Name, item.Name, item.Id, goldBefore - _player.AvailableGold(),
             goldBefore, _player.AvailableGold());
 
-        _floor.RemoveMerchantItem(item);
+        _floor.Merchant.RemoveMerchantItem(item);
 
         _logger.LogTrace("Removed purchased item {ItemName} from merchant stock. Item ID: {ItemId}",
             item.Name, item.Id);
@@ -385,7 +386,7 @@ public class MerchantHelper(
 
         try
         {
-            _floor.RestockPurchasedItem(item);
+            _floor.Merchant.RestockPurchasedItem(item, _floor.Level);
         }
         catch (Exception ex)
         {
@@ -742,22 +743,15 @@ public class MerchantHelper(
     {
         var goldSpent = goldBefore - _player.AvailableGold();
 
-        if (goldSpent > 0)
-        {
-            _outputManager.WriteLine(
-                $"The unsuccessful attempt cost {goldSpent:F2} gold.",
-                ConsoleColor.Yellow);
-        }
-        else
-        {
-            _outputManager.WriteLine("No gold was charged.", ConsoleColor.Yellow);
-        }
+        _outputManager.WriteLine(
+            goldSpent > 0 ? $"The unsuccessful attempt cost {goldSpent:F2} gold." : "No gold was charged.",
+            ConsoleColor.Yellow);
     }
 
 
     private void RefreshStock()
     {
-        var price = _floor.StockRefreshPrice;
+        var price = _floor.Merchant.StockRefreshPrice(_floor.Level);
 
         _logger.LogTrace(
             "Evaluated merchant stock refresh for player {PlayerName}. Refresh price: {RefreshPrice}, Available gold: {AvailableGold}",
@@ -778,11 +772,11 @@ public class MerchantHelper(
 
         // Ensure the player is not charged a different price
         // from the one presented during confirmation.
-        if (_floor.StockRefreshPrice != price)
+        if (_floor.Merchant.StockRefreshPrice(_floor.Level) != price)
         {
             _logger.LogDebug(
                 "Merchant stock refresh price changed before confirmation for player {PlayerName}. Previous price: {PreviousPrice}, Current price: {CurrentPrice}",
-                _player.Name, price, _floor.StockRefreshPrice);
+                _player.Name, price, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
             _outputManager.WriteLine(
                 "\nThe stock refresh price has changed. Please select Refresh Stock again.",
@@ -805,7 +799,7 @@ public class MerchantHelper(
 
         try
         {
-            _floor.RefreshMerchantStock();
+            _floor.Merchant.RefreshMerchantStock(_floor.Level);
         }
         catch
         {
@@ -821,7 +815,7 @@ public class MerchantHelper(
         _logger.LogDebug(
             "Player {PlayerName} successfully refreshed merchant stock. Gold spent: {GoldSpent}, Gold before: {GoldBefore}, Gold after: {GoldAfter}, Next refresh price: {NextRefreshPrice}",
             _player.Name, goldBefore - _player.AvailableGold(), goldBefore,
-            _player.AvailableGold(), _floor.StockRefreshPrice);
+            _player.AvailableGold(), _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _outputManager.WriteLine(
             $"\nMerchant stock refreshed for {price:F2} gold!",
@@ -933,7 +927,7 @@ public class MerchantHelper(
         var isAvailable = option switch
         {
             MerchantOptions.Buy =>
-                ContainsItem(_floor.GetMerchantItems(), item) && !owned,
+                ContainsItem(_floor.Merchant.GetMerchantItems(), item) && !owned,
 
             MerchantOptions.Sell =>
                 owned,
@@ -1018,7 +1012,7 @@ public class MerchantHelper(
         }
 
         options.Add(
-            ($"Refresh Stock ({_floor.StockRefreshPrice:F2} Gold)", MerchantOptions.Refresh));
+            ($"Refresh Stock ({_floor.Merchant.StockRefreshPrice(_floor.Level):F2} Gold)", MerchantOptions.Refresh));
 
         return options;
     }
@@ -1030,13 +1024,12 @@ public class MerchantHelper(
 
     private static bool CanReforge(Item item)
     {
-        return item is Armor && item is IReforgable;
+        return item is Armor;
     }
 
     private bool CanEnchant(Item item)
     {
-        return (item is Weapon or Armor) &&
-               item is IEnchantable &&
+        return (item is (Weapon or Armor) and IEnchantable) &&
                item.RequiredLevel < _player.Level;
     }
 }

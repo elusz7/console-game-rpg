@@ -1,7 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
-using ConsoleGameEntities.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
@@ -77,10 +76,10 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
 
         _logger.LogDebug("Prepared floor {NextFloorLevel} for player {PlayerName}. Entrance: {RoomName}", nextFloor.Level, player.Name, entrance.Name);
 
-        nextFloor.HasMetMerchant = currentFloor.HasMetMerchant;
-        nextFloor.HasReceivedStarterPack = currentFloor.HasReceivedStarterPack;
+        nextFloor.Merchant.HasMetMerchant = currentFloor.Merchant.HasMetMerchant;
+        nextFloor.Merchant.HasReceivedStarterPack = currentFloor.Merchant.HasReceivedStarterPack;
 
-        _logger.LogDebug("Transferred merchant state to floor {NextFloorLevel}. Has met merchant: {HasMetMerchant}, Has received starter pack: {HasReceivedStarterPack}", nextFloor.Level, nextFloor.HasMetMerchant, nextFloor.HasReceivedStarterPack);
+        _logger.LogDebug("Transferred merchant state to floor {NextFloorLevel}. Has met merchant: {HasMetMerchant}, Has received starter pack: {HasReceivedStarterPack}", nextFloor.Level, nextFloor.Merchant.HasMetMerchant, nextFloor.Merchant.HasReceivedStarterPack);
 
         CollectRemainingRewards(session);
 

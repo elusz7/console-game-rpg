@@ -357,7 +357,7 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
                 Treasure = CombatEnduranceRunState.DescribeItem(monster.Treasure)
             }).ToArray(),
             Loot = floor.Loot.Select(CombatEnduranceRunState.DescribeItem).ToArray(),
-            Merchant = floor.GetMerchantItems().Select(CombatEnduranceRunState.DescribeItem).ToArray()
+            Merchant = floor.Merchant.GetMerchantItems().Select(CombatEnduranceRunState.DescribeItem).ToArray()
         };
     }
 

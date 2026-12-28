@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
@@ -23,7 +24,7 @@ public class FirstVisitTests
     private Mock<IRandomProvider> _random = null!;
     private Mock<IRecipeDao> _recipes = null!;
     private Mock<IItemFactory> _items = null!;
-    private MerchantHelper _merchant = null!;
+    private MerchantHelper _merchantHelper = null!;
     private Floor _floor = null!;
     private Player _player = null!;
     private List<string> _messages = null!;
@@ -42,9 +43,9 @@ public class FirstVisitTests
             .Callback<string, ConsoleColor>((message, _) => _messages.Add(message));
 
         _random.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
+
         // Returning players immediately leave the merchant menu.
-        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
-            .Returns(0);
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns(0);
 
         _player = new Player
         {
@@ -54,23 +55,25 @@ public class FirstVisitTests
             Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial },
             Inventory = new Inventory
             {
-                Id = 9, Gold = 50, Capacity = 100m,
-                Player = _player
+                Id = 9,
+                Gold = 50,
+                Capacity = 100m
             }
         };
 
-        _floor = new Floor(_items.Object, _random.Object)
+        _player.Inventory.Player = _player;
+
+        _floor = new Floor(_random.Object, new Merchant(_items.Object))
         {
-            Level = 5,
-            HasMetMerchant = false
+            Level = 5
         };
 
-        _recipes.Setup(r => r.GetAllRecipes()).Returns(new List<Recipe>());
-        _items.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>()))
-            .Returns(new List<Item>());
+        _recipes.Setup(r => r.GetAllRecipes()).Returns([]);
 
-        // Provide the recipe DAO and logger as well as input, output and randomness.
-        _merchant = new MerchantHelper(
+        _items.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>()))
+            .Returns([]);
+
+        _merchantHelper = new MerchantHelper(
             _input.Object, _output.Object, _random.Object, _recipes.Object, NullLogger<MerchantHelper>.Instance);
     }
 
@@ -139,10 +142,10 @@ public class FirstVisitTests
         GiveRecipes(recipe);
         GivePhysicalGifts(sword);
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
         CollectionAssert.Contains(_player.Inventory.Items, sword);
         Assert.AreSame(_player.Inventory, sword.Inventory);
         var awardedRune = _player.Inventory.Runes.Single(r => r.RuneId == rune.Id && r.Tier == 1);
@@ -176,10 +179,10 @@ public class FirstVisitTests
         GivePhysicalGifts(gift);
         // Setup already supplies an empty recipe list.
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
         CollectionAssert.Contains(_player.Inventory.Items, gift);
         Assert.AreEqual(0, _player.Inventory.Runes.Count);
         Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
@@ -200,10 +203,10 @@ public class FirstVisitTests
             Quantity = int.MaxValue
         });
 
-        Assert.ThrowsException<OverflowException>(() => _merchant.Meeting(_floor, _player));
+        Assert.ThrowsException<OverflowException>(() => _merchantHelper.Meeting(_floor, _player));
 
-        Assert.IsFalse(_floor.HasMetMerchant);
-        Assert.IsFalse(_floor.HasReceivedStarterPack);
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
         Assert.AreEqual(int.MaxValue,
             _player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity);
         Assert.IsFalse(_player.Inventory.Runes.Any(r => r.RuneId == rune.Id),
@@ -217,10 +220,10 @@ public class FirstVisitTests
         _recipes.Setup(r => r.GetAllRecipes())
             .Throws(new InvalidOperationException("Recipe loading failed"));
 
-        var error = Assert.ThrowsException<InvalidOperationException>(() => _merchant.Meeting(_floor, _player));
+        var error = Assert.ThrowsException<InvalidOperationException>(() => _merchantHelper.Meeting(_floor, _player));
 
         Assert.AreEqual("Recipe loading failed", error.Message);
-        Assert.IsFalse(_floor.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
         Assert.AreEqual(0, _player.Inventory.Runes.Count);
         Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
         Assert.AreEqual(0, _player.Inventory.Items.Count);
@@ -236,10 +239,10 @@ public class FirstVisitTests
         var fits = GiftWeapon("Light Gift", weight: 1m);
         GivePhysicalGifts(tooHeavy, fits);
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
         CollectionAssert.DoesNotContain(_player.Inventory.Items, tooHeavy);
         CollectionAssert.Contains(_player.Inventory.Items, fits);
         Assert.IsNull(tooHeavy.Inventory);
@@ -261,11 +264,11 @@ public class FirstVisitTests
         var originalGold = _player.AvailableGold();
 
         // Act - first meeting
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         // Assert - first meeting
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
 
         var itemCount = _player.Inventory.Items.Count;
 
@@ -285,11 +288,11 @@ public class FirstVisitTests
             ConsoleColor.Cyan), Times.Never());
 
         // Act - returning player immediately leaves the merchant.
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         // Assert - no duplicate rewards.
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
 
         Assert.AreEqual(itemCount, _player.Inventory.Items.Count);
         Assert.AreEqual(runeCount, awardedRune.Quantity);
@@ -339,14 +342,14 @@ public class FirstVisitTests
                 "Merchant gift generation failed."));
 
         // Act
-        var ex = Assert.ThrowsException<InvalidOperationException>(() => _merchant.Meeting(_floor, _player));
+        var ex = Assert.ThrowsException<InvalidOperationException>(() => _merchantHelper.Meeting(_floor, _player));
 
         // Assert
         Assert.AreEqual(
             "Merchant gift generation failed.",
             ex.Message);
 
-        Assert.IsFalse(_floor.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
 
         Assert.AreEqual(0, _player.Inventory.Items.Count);
         Assert.AreEqual(0, _player.Inventory.Runes.Count);
@@ -392,10 +395,10 @@ public class FirstVisitTests
             });
 
         // Act - first visit
-        Assert.ThrowsException<InvalidOperationException>(() => _merchant.Meeting(_floor, _player));
+        Assert.ThrowsException<InvalidOperationException>(() => _merchantHelper.Meeting(_floor, _player));
 
-        Assert.IsFalse(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
 
         // The starter pack was already awarded before the failure.
         Assert.AreEqual(
@@ -407,11 +410,11 @@ public class FirstVisitTests
             _player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity);
 
         // Act - retry the first meeting
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         // Assert
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
 
         CollectionAssert.Contains(
             _player.Inventory.Items,
@@ -463,11 +466,11 @@ public class FirstVisitTests
         GivePhysicalGifts(physicalGift);
 
         // Act
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         // Assert
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
 
         Assert.AreEqual(
             0,
@@ -508,10 +511,10 @@ public class FirstVisitTests
         rare.rune.Rarity = RarityLevel.Rare;
         GiveRecipes(rare.recipe, first.recipe, second.recipe, third.recipe, fourth.recipe);
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
         Assert.AreEqual(first.rune.Id, _player.Inventory.Runes.Single().RuneId);
         CollectionAssert.AreEquivalent(new[] { first.ingredient.Id, third.ingredient.Id },
             _player.Inventory.Ingredients.Select(i => i.IngredientId).ToArray());
@@ -532,7 +535,7 @@ public class FirstVisitTests
         _player.AddRune(rune, 2);
         _player.AddIngredient(ingredient, 4);
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         Assert.AreEqual(2, _player.Inventory.Runes.Single(r => r.Tier == 1).Quantity);
         Assert.AreEqual(1, _player.Inventory.Runes.Single(r => r.Tier == 2).Quantity);
@@ -547,10 +550,10 @@ public class FirstVisitTests
         _player.AddRune(rune, 1);
         _player.Inventory.Runes.Single().Quantity = int.MaxValue;
 
-        Assert.ThrowsException<OverflowException>(() => _merchant.Meeting(_floor, _player));
+        Assert.ThrowsException<OverflowException>(() => _merchantHelper.Meeting(_floor, _player));
 
-        Assert.IsFalse(_floor.HasMetMerchant);
-        Assert.IsFalse(_floor.HasReceivedStarterPack);
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
         Assert.AreEqual(int.MaxValue, _player.Inventory.Runes.Single().Quantity);
         Assert.IsFalse(_player.Inventory.Ingredients.Any(i => i.IngredientId == ingredient.Id));
         _items.Verify(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>()), Times.Never);
@@ -567,10 +570,10 @@ public class FirstVisitTests
         var sword = GiftWeapon("Welcome Sword");
         GivePhysicalGifts(potion, sword);
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
         Assert.IsFalse(_player.Inventory.Items.Contains(potion));
         Assert.IsNull(potion.Inventory);
         Assert.IsTrue(_player.Inventory.Items.Contains(sword));
@@ -585,8 +588,8 @@ public class FirstVisitTests
 
         GiveRecipes(recipe);
 
-        _floor.HasReceivedStarterPack = true;
-        _floor.HasMetMerchant = false;
+        _floor.Merchant.HasReceivedStarterPack = true;
+        _floor.Merchant.HasMetMerchant = false;
 
         _player.AddRune(rune, 1);
         _player.AddIngredient(ingredient, 1);
@@ -600,11 +603,11 @@ public class FirstVisitTests
         GivePhysicalGifts(gift);
 
         // Act
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         // Assert
-        Assert.IsTrue(_floor.HasMetMerchant);
-        Assert.IsTrue(_floor.HasReceivedStarterPack);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
 
         Assert.AreSame(gift, _player.Inventory.Items.Single());
         Assert.AreSame(_player.Inventory, gift.Inventory);
@@ -623,6 +626,31 @@ public class FirstVisitTests
             _player.Level), Times.Once());
 
         _random.Verify(r => r.Next(It.IsAny<int>()), Times.Never());
+
+        _input.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void Meeting_FirstVisit_IntroducesMerchantByActualName()
+    {
+        // Arrange
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
+        Assert.AreEqual("A Mysterious Stranger", _floor.Merchant.GetMerchantName());
+
+        // Act
+        _merchantHelper.Meeting(_floor, _player);
+
+        // Assert
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.AreEqual(Merchant.MerchantName, _floor.Merchant.GetMerchantName());
+
+        _output.Verify(o => o.WriteLine(
+            $"Hello, {_player.Name}. I am {Merchant.MerchantName}.",
+            ConsoleColor.White), Times.Once);
+
+        _output.Verify(o => o.WriteLine(
+            $"Hello, {_player.Name}. I am A Mysterious Stranger.",
+            ConsoleColor.White), Times.Never);
 
         _input.VerifyNoOtherCalls();
     }

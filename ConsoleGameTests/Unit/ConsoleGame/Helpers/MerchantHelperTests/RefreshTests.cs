@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -19,7 +20,8 @@ public class RefreshTests
     private Mock<IOutputManager> _output = null!;
     private Mock<IItemFactory> _factory = null!;
     private Mock<IRandomProvider> _random = null!;
-    private MerchantHelper _merchant = null!;
+    private MerchantHelper _merchantHelper = null!;
+    private Merchant _merchant = null!;
     private Floor _floor = null!;
     private Player _player = null!;
     private List<string> _messages = null!;
@@ -95,13 +97,16 @@ public class RefreshTests
             }
         };
 
-        _floor = new Floor(_factory.Object, _random.Object)
+        _merchant = new Merchant(_factory.Object)
         {
-            Level = 5,
-            HasMetMerchant = true
+HasMetMerchant = true
+        };
+        _floor = new Floor(_random.Object, _merchant)
+        {
+            Level = 5
         };
 
-        _merchant = new MerchantHelper(
+        _merchantHelper = new MerchantHelper(
             _input.Object, _output.Object, _random.Object,
             Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
     }
@@ -123,9 +128,9 @@ public class RefreshTests
     private void SetStock(params Item[] items)
     {
         _factory.Setup(f => f.CreateMerchantItems(_floor.Level))
-            .Returns(() => items.ToList());
+            .Returns(items.ToList);
 
-        _floor.UpdateMerchantItems();
+        _floor.Merchant.UpdateMerchantItems(_floor.Level);
 
         // Only count stock-generation calls made by the operation under test.
         _factory.Invocations.Clear();
@@ -152,7 +157,7 @@ public class RefreshTests
     private void AdvanceRefreshPrice(int refreshCount)
     {
         for (var i = 0; i < refreshCount; i++)
-            _floor.RefreshMerchantStock();
+            _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
         _factory.Invocations.Clear();
     }
@@ -163,7 +168,7 @@ public class RefreshTests
         if (_menuChoices.Count == 0)
             QueueMenuChoices(RefreshOption, LeaveOption);
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         Assert.AreEqual(0, _menuChoices.Count,
             "Not all scripted merchant menu choices were used.");
@@ -182,7 +187,7 @@ public class RefreshTests
     private void AssertStock(params Item[] expectedItems)
     {
         CollectionAssert.AreEqual(
-            expectedItems, _floor.GetMerchantItems().ToArray());
+            expectedItems, _floor.Merchant.GetMerchantItems().ToArray());
     }
 
     private void AssertNoFullRefresh()
@@ -254,7 +259,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(85m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(newItem);
 
@@ -279,7 +284,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(4m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(originalItem);
 
@@ -317,7 +322,7 @@ public class RefreshTests
 
         // Refresh costs: 15 + 30 + 60 = 105.
         Assert.AreEqual(95m, _player.AvailableGold());
-        Assert.AreEqual(120, _floor.StockRefreshPrice);
+        Assert.AreEqual(120, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(thirdReplacement);
 
@@ -354,7 +359,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(0m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -377,7 +382,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(14.99m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(originalItem);
 
@@ -406,7 +411,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(85.75m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -430,7 +435,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(85m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -462,7 +467,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(5m, _player.AvailableGold());
-        Assert.AreEqual(60, _floor.StockRefreshPrice);
+        Assert.AreEqual(60, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(secondReplacement);
 
@@ -505,7 +510,7 @@ public class RefreshTests
             .Returns(() =>
             {
                 Assert.AreEqual(100m, _player.AvailableGold());
-                Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+                Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
                 AssertStock(original);
 
@@ -519,7 +524,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(85m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -540,7 +545,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(original);
 
@@ -572,7 +577,7 @@ public class RefreshTests
             .Returns(() =>
             {
                 Assert.AreEqual(100m, _player.AvailableGold());
-                Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+                Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
                 AssertStock(original);
 
@@ -589,7 +594,7 @@ public class RefreshTests
         Assert.AreEqual(2, confirmations);
 
         Assert.AreEqual(85m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -625,7 +630,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(original);
 
@@ -651,7 +656,7 @@ public class RefreshTests
         SetStock(original);
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _input.Setup(i => i.ConfirmAction(
                 RefreshConfirmation(MaximumRefreshPrice)))
@@ -660,7 +665,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(1500m, _player.AvailableGold());
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(original);
 
@@ -695,7 +700,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(14.99m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(original);
 
@@ -724,13 +729,13 @@ public class RefreshTests
             .Returns(() =>
             {
                 Assert.AreEqual(100m, _player.AvailableGold());
-                Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+                Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
                 // Simulate an external refresh occurring while confirmation
                 // is pending. Only this external generation should execute.
-                _floor.RefreshMerchantStock();
+                _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
-                Assert.AreEqual(30, _floor.StockRefreshPrice);
+                Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
                 return true;
             });
@@ -738,7 +743,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(externallyGeneratedStock);
 
@@ -771,7 +776,7 @@ public class RefreshTests
         _input.Setup(i => i.ConfirmAction(RefreshConfirmation(15m)))
             .Returns(() =>
             {
-                _floor.RefreshMerchantStock();
+                _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
                 return true;
             });
@@ -780,7 +785,7 @@ public class RefreshTests
             .Returns(() =>
             {
                 Assert.AreEqual(100m, _player.AvailableGold());
-                Assert.AreEqual(30, _floor.StockRefreshPrice);
+                Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
                 AssertStock(externalStock);
 
@@ -792,7 +797,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(70m, _player.AvailableGold());
-        Assert.AreEqual(60, _floor.StockRefreshPrice);
+        Assert.AreEqual(60, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -831,7 +836,7 @@ public class RefreshTests
         SetStock(originalItem);
         AdvanceRefreshPrice(6);
 
-        Assert.AreEqual(960, _floor.StockRefreshPrice);
+        Assert.AreEqual(960, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _factory.Setup(f => f.CreateMerchantItems(_floor.Level))
             .Returns([replacement]);
@@ -840,7 +845,7 @@ public class RefreshTests
 
         // Charge the current price of 960, not the next price of 1000.
         Assert.AreEqual(1040m, _player.AvailableGold());
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -862,7 +867,7 @@ public class RefreshTests
         SetStock(originalItem);
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _factory.Setup(f => f.CreateMerchantItems(_floor.Level))
             .Returns([replacement]);
@@ -870,7 +875,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(500m, _player.AvailableGold());
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -894,7 +899,7 @@ public class RefreshTests
         SetStock(originalItem);
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _factory.SetupSequence(f => f.CreateMerchantItems(_floor.Level))
             .Returns([firstReplacement])
@@ -907,7 +912,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(500m, _player.AvailableGold());
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(thirdReplacement);
 
@@ -932,12 +937,12 @@ public class RefreshTests
         SetStock(originalItem);
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         Meet();
 
         Assert.AreEqual(999.99m, _player.AvailableGold());
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(originalItem);
 
@@ -967,7 +972,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(0m, _player.AvailableGold());
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -1002,11 +1007,11 @@ public class RefreshTests
         Assert.IsTrue(_player.Inventory.Items.Contains(purchased));
         Assert.AreSame(_player.Inventory, purchased.Inventory);
         Assert.AreEqual(80m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         CollectionAssert.AreEquivalent(
             new Item[] { remaining, replacement },
-            _floor.GetMerchantItems().ToArray());
+            _floor.Merchant.GetMerchantItems().ToArray());
 
         Assert.IsTrue(HasMessage("has been purchased"));
 
@@ -1031,7 +1036,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         Assert.IsFalse(_player.Inventory.Items.Contains(expensive));
 
@@ -1068,7 +1073,7 @@ public class RefreshTests
         Assert.AreSame(_player.Inventory, purchased.Inventory);
 
         Assert.AreEqual(80m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(remaining);
 
@@ -1123,7 +1128,7 @@ public class RefreshTests
             initialGold - firstPrice - secondPrice,
             _player.AvailableGold());
 
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice,
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level),
             "Automatic restocking must not increase the paid refresh fee.");
 
         CollectionAssert.Contains(_player.Inventory.Items, firstWeapon);
@@ -1131,7 +1136,7 @@ public class RefreshTests
 
         CollectionAssert.AreEquivalent(
             new Item[] { firstReplacement, secondReplacement },
-            _floor.GetMerchantItems().ToArray());
+            _floor.Merchant.GetMerchantItems().ToArray());
 
         _input.Verify(i => i.ConfirmAction(
             PurchaseConfirmation(firstWeapon)), Times.Once());
@@ -1165,7 +1170,7 @@ public class RefreshTests
 
         Assert.AreSame(purchased, _player.Inventory.Items.Single());
         Assert.AreEqual(79.75m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock();
 
@@ -1219,12 +1224,12 @@ public class RefreshTests
 
         CollectionAssert.AreEquivalent(
             new Item[] { remaining, replacement },
-            _floor.GetMerchantItems().ToArray());
+            _floor.Merchant.GetMerchantItems().ToArray());
 
         Assert.AreEqual(type,
-            _floor.GetMerchantItems().OfType<Consumable>().Single().ConsumableType);
+            _floor.Merchant.GetMerchantItems().OfType<Consumable>().Single().ConsumableType);
 
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertPurchaseConfirmation(purchased);
 
@@ -1247,7 +1252,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
         Assert.AreEqual(0, _player.Inventory.Items.Count);
 
         AssertStock(item);
@@ -1277,7 +1282,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
         Assert.AreEqual(0, _player.Inventory.Items.Count);
 
         AssertStock(item);
@@ -1319,7 +1324,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(1m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         CollectionAssert.Contains(_player.Inventory.Items, affordableWeapon);
 
@@ -1361,7 +1366,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(80m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         Assert.AreSame(purchased, _player.Inventory.Items.Single());
 
@@ -1407,7 +1412,7 @@ public class RefreshTests
                 Assert.IsFalse(stock.Contains(original));
 
                 Assert.AreEqual(85m, _player.AvailableGold());
-                Assert.AreEqual(30, _floor.StockRefreshPrice);
+                Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
                 return purchased;
             });
@@ -1418,7 +1423,7 @@ public class RefreshTests
 
         // 100 - 15 refresh - 25 purchase.
         Assert.AreEqual(60m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         Assert.AreSame(purchased, _player.Inventory.Items.Single());
 
@@ -1438,7 +1443,7 @@ public class RefreshTests
     [TestMethod]
     public void Meeting_BuyItem_ThenPaidRefresh_StillChargesInitialRefreshPrice()
     {
-        var purchased = Weapon("Purchased Sword", 20m);
+        var purchased = Weapon("Purchased Sword");
         var automaticReplacement = Weapon("Automatic Replacement");
         var refreshedStock = Weapon("Refreshed Sword");
 
@@ -1456,7 +1461,7 @@ public class RefreshTests
             .Returns(() =>
             {
                 Assert.AreEqual(80m, _player.AvailableGold());
-                Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+                Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
                 AssertStock(automaticReplacement);
 
@@ -1469,7 +1474,7 @@ public class RefreshTests
 
         // The automatic restock must not alter the subsequent paid fee.
         Assert.AreEqual(65m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         Assert.AreSame(purchased, _player.Inventory.Items.Single());
 
@@ -1509,7 +1514,7 @@ public class RefreshTests
         Assert.AreSame(error, exception);
 
         Assert.AreEqual(100.75m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(originalItem);
 
@@ -1550,7 +1555,7 @@ public class RefreshTests
             Assert.ThrowsException<InvalidOperationException>(Meet));
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(original);
 
@@ -1571,7 +1576,7 @@ public class RefreshTests
         SetStock(originalItem);
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         var error = new InvalidOperationException("Stock generation failed.");
 
@@ -1585,7 +1590,7 @@ public class RefreshTests
         Assert.AreSame(error, exception);
 
         Assert.AreEqual(1500.75m, _player.AvailableGold());
-        Assert.AreEqual(MaximumRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(MaximumRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(originalItem);
 
@@ -1617,7 +1622,7 @@ public class RefreshTests
             Assert.ThrowsException<InvalidOperationException>(Meet));
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(original);
 
@@ -1631,7 +1636,7 @@ public class RefreshTests
         Meet();
 
         Assert.AreEqual(85m, _player.AvailableGold());
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(replacement);
 
@@ -1662,7 +1667,7 @@ public class RefreshTests
             Assert.ThrowsException<InvalidOperationException>(Meet));
 
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.AreEqual(InitialRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(InitialRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertStock(original);
 

@@ -1,6 +1,7 @@
 ﻿
 using ConsoleGame.Models;
 using ConsoleGame.Factories.Interfaces;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -13,25 +14,25 @@ public class AssignMonstersToRoomsTests
 {
     private Mock<IItemFactory> _itemFactoryMock = null!;
     private Mock<IRandomProvider> _randomProviderMock = null!;
+    private Merchant _merchant = null!;
 
     [TestInitialize]
     public void Setup()
     {
         _itemFactoryMock = new Mock<IItemFactory>();
+        _merchant = new Merchant(_itemFactoryMock.Object);
         _randomProviderMock = new Mock<IRandomProvider>();
 
         _randomProviderMock
             .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
-            .Returns((int min, int max) => min);
+            .Returns((int min, int _) => min);
     }
 
     private Floor CreateFloor(
         List<Room>? rooms = null,
         List<Monster>? monsters = null)
     {
-        return new Floor(
-            _itemFactoryMock.Object,
-            _randomProviderMock.Object)
+        return new Floor(_randomProviderMock.Object, _merchant)
         {
             Level = 1,
             Rooms = rooms ?? [],

@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
@@ -45,8 +46,7 @@ public class FloorLootRetryIntegrationTests
     private static Floor CreateFloor(int level)
     {
         var floor = new Floor(
-            Mock.Of<IItemFactory>(),
-            Mock.Of<IRandomProvider>())
+            Mock.Of<IRandomProvider>(), new Merchant(Mock.Of<IItemFactory>()))
         {
             Level = level,
             Rooms = [new Room("Entrance", "Entrance room")]

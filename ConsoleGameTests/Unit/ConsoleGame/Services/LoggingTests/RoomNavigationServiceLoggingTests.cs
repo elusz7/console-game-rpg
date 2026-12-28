@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -49,7 +50,8 @@ public class RoomNavigationServiceLoggingTests
             entrance.North = destination;
             destination.South = entrance;
         }
-        var floor = new Floor(_itemFactoryMock.Object, _randomProviderMock.Object) { Rooms = [entrance, destination], Level = floorLevel };
+        var merchant = new Merchant(_itemFactoryMock.Object);
+        var floor = new Floor(_randomProviderMock.Object, merchant) { Rooms = [entrance, destination], Level = floorLevel };
         player.CurrentRoom = entrance;
         return new GameSession(player, floor, false);
     }

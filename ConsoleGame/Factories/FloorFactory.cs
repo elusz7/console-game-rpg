@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -50,7 +51,7 @@ public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory
             "Generated {LootCount} loot items for floor {FloorLevel}.",
             loot.Count, level);
 
-        var floor = new Floor(_itemFactory, _randomProvider)
+        var floor = new Floor(_randomProvider, new Merchant(_itemFactory))
         {
             Level = level,
             Rooms = rooms,
@@ -61,7 +62,7 @@ public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory
 
         floor.AssignItemsToMonsters();
         floor.AssignMonstersToRooms();
-        floor.UpdateMerchantItems();
+        floor.Merchant.UpdateMerchantItems(floor.Level);
 
         _logger.LogInformation(
             "Created floor {FloorLevel} with {RoomCount} rooms, " +

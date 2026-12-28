@@ -1,7 +1,6 @@
 using ConsoleGame.Diagnostics.Random;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Models.Monsters;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 
@@ -79,7 +78,7 @@ internal void ObserveGeneratedFloor(Floor floor)
             RegisterItem(treasure, 1, FloorLevel, i);
     }
 
-    var stock = floor.GetMerchantItems();
+    var stock = floor.Merchant.GetMerchantItems();
 
     for (var i = 0; i < stock.Count; i++)
         RegisterItem(stock[i], 2, FloorLevel, i);
@@ -210,7 +209,7 @@ private object DescribeRoom(Room room) => new
     // must be part of the event identity as well as the actual eligibility category.
     internal void Restock(Floor floor, Item purchased)
     {
-        if (World == null) { floor.RestockPurchasedItem(purchased); return; }
+        if (World == null) { floor.Merchant.RestockPurchasedItem(purchased, floor.Level); return; }
         if (floor.Level != FloorLevel) throw new InvalidOperationException("Merchant floor identity mismatch.");
         var category = purchased switch
         {
@@ -223,9 +222,9 @@ private object DescribeRoom(Room room) => new
         var attempt = _restockAttempts.GetValueOrDefault(identity);
         _restockAttempts[identity] = checked(attempt + 1);
         int[] key = [FloorLevel, category, attempt, .. purchased.Name.Select(ch => (int)ch)];
-        var count = floor.GetMerchantItems().Count;
-        using (BeginEvent(DiagnosticRandomDomain.MerchantRestock, key)) floor.RestockPurchasedItem(purchased);
-        var stock = floor.GetMerchantItems();
+        var count = floor.Merchant.GetMerchantItems().Count;
+        using (BeginEvent(DiagnosticRandomDomain.MerchantRestock, key)) floor.Merchant.RestockPurchasedItem(purchased, floor.Level);
+        var stock = floor.Merchant.GetMerchantItems();
         if (stock.Count != count && stock.Count != count + 1) throw new InvalidOperationException("Unexpected targeted restock mutation.");
         var replacement = stock.Count == count + 1 ? stock[^1] : null;
         if (replacement != null) RegisterItem(replacement, [3, .. key]);
