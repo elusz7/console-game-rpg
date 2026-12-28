@@ -72,7 +72,7 @@ public class PlayerAttackTests
 
         return weapon;
     }
-    
+
     private class TestWeapon(bool statusEffectSucceeds) : Weapon
     {
         public override bool ApplyEquippedRuneStatusEffect()
@@ -89,7 +89,7 @@ public class PlayerAttackTests
             power: power,
             duration: 3);
     }
-    
+
     private static Mock<ITargetable> CreateTargetMock(
         AttackResolutionResult result,
         ActiveEffectManager effectManager)
@@ -168,7 +168,7 @@ public class PlayerAttackTests
 
         return weapon;
     }
-    
+
     private static (Player Player, Weapon Weapon) CreatePlayerWithEquippedRune(
         ElementType element,
         int tier,
@@ -183,7 +183,7 @@ public class PlayerAttackTests
 
         return (player, weapon);
     }
-    
+
     [TestMethod]
     public void Attack_NullTarget_ThrowsArgumentNullException()
     {
@@ -564,7 +564,7 @@ public class PlayerAttackTests
         Assert.AreEqual(ElementType.Ice, capturedAttack.Element);
         Assert.AreEqual(DamageType.Magical, capturedAttack.DamageType);
     }
-    
+
     [TestMethod]
     public void Attack_WithCorruptedEffect_ReducesBothDamageComponents()
     {
@@ -587,7 +587,7 @@ public class PlayerAttackTests
         Assert.AreEqual(2M, capturedAttack.ElementalDamage);
         Assert.AreEqual(ElementType.Fire, capturedAttack.Element);
     }
-    
+
     [TestMethod]
     public void Attack_WithCorruptedEffect_ElementalDamageReducedToZero()
     {
@@ -610,7 +610,7 @@ public class PlayerAttackTests
         Assert.AreEqual(0M, capturedAttack.ElementalDamage);
         Assert.IsNull(capturedAttack.Element);
     }
-    
+
     [TestMethod]
     public void Attack_WithCorruptedEffect_ReducesBothComponentsToZero_ThrowsAttackException()
     {
@@ -639,7 +639,7 @@ public class PlayerAttackTests
         Assert.AreEqual(originalActionCount, player.ActionItems.Count);
         Assert.AreEqual(0, eventCount);
     }
-    
+
     [TestMethod]
     public void Attack_WithCorruptedEffect_StandardDamageReducedToZero()
     {
@@ -661,7 +661,7 @@ public class PlayerAttackTests
         Assert.AreEqual(0M, capturedAttack.StandardDamage);
         Assert.AreEqual(3M, capturedAttack.ElementalDamage);
     }
-    
+
     [TestMethod]
     public void Attack_AfterCorruptedRemoval_RestoresOriginalDamage()
     {
@@ -685,7 +685,7 @@ public class PlayerAttackTests
         Assert.AreEqual((decimal)(weapon.AttackPower), capturedAttack.StandardDamage);
         Assert.AreEqual(5M, capturedAttack.ElementalDamage);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_RegistersDamageOverTime()
     {
@@ -708,7 +708,7 @@ public class PlayerAttackTests
 
         Assert.AreEqual(1, effects.Count);
     }
-    
+
     [DataTestMethod]
     [DataRow(1, 1, 1)]
     [DataRow(3, 1, 2)]
@@ -740,7 +740,7 @@ public class PlayerAttackTests
 
         Assert.AreEqual((decimal)expectedDoTPower, effect.Power);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_UsesRuneDuration()
     {
@@ -765,7 +765,7 @@ public class PlayerAttackTests
 
         Assert.AreEqual(5, effect.Duration);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_UsesRuneElement()
     {
@@ -790,7 +790,7 @@ public class PlayerAttackTests
             new ElementalDamageOverTimeEffectKey(ElementType.Ice),
             effect.EffectIdentityKey);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_SetsSourceCasterAndRune()
     {
@@ -815,7 +815,7 @@ public class PlayerAttackTests
         Assert.AreSame(player, effect.SourceCaster);
         Assert.AreSame(rune, effect.SourceRune);
     }
-    
+
     [TestMethod]
     public void Attack_DodgedElementalAttack_DoesNotRegisterEffects()
     {
@@ -863,7 +863,7 @@ public class PlayerAttackTests
         Assert.AreEqual(0, effectManager.GetByType(
             ActiveEffectType.ElementalStatus).Count);
     }
-    
+
     [TestMethod]
     public void Attack_WithoutEquippedRune_DoesNotRegisterElementalEffects()
     {
@@ -891,7 +891,7 @@ public class PlayerAttackTests
         Assert.AreEqual(0, effectManager.GetByType(
             ActiveEffectType.ElementalStatus).Count);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_StatusChanceSucceeds_DoesNotPreventDamageOverTime()
     {
@@ -953,7 +953,7 @@ public class PlayerAttackTests
         Assert.AreEqual(0, effectManager.GetByType(
             ActiveEffectType.ElementalStatus).Count);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_StatusChanceSucceeds_RegistersStatusEffect()
     {
@@ -984,7 +984,7 @@ public class PlayerAttackTests
 
         Assert.AreEqual(1, effects.Count);
     }
-    
+
     [DataTestMethod]
     [DataRow(RarityLevel.Common, 1, 1)]
     [DataRow(RarityLevel.Common, 3, 3)]
@@ -1027,7 +1027,7 @@ public class PlayerAttackTests
 
         Assert.AreEqual((decimal)expectedPower, effect.Power);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_StatusEffectUsesRuneDuration()
     {
@@ -1060,7 +1060,7 @@ public class PlayerAttackTests
 
         Assert.AreEqual(5, effect.Duration);
     }
-    
+
     [DataTestMethod]
     [DataRow(ElementType.Fire, ElementalStatusEffectType.Charred)]
     [DataRow(ElementType.Lightning, ElementalStatusEffectType.Shocked)]
@@ -1101,7 +1101,7 @@ public class PlayerAttackTests
             new ElementalStatusEffectKey(expectedStatus),
             effect.EffectIdentityKey);
     }
-    
+
     [TestMethod]
     public void Attack_ElementalRuneHit_StatusEffectSetsSourceCasterAndRune()
     {

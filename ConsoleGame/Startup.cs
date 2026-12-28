@@ -110,7 +110,7 @@ public static class Startup
 
         services.AddTransient<ArchetypeMenu>();
         services.AddTransient<ArchetypeManagement>();
-        
+
         services.AddTransient<CraftingHelper>();
         services.AddTransient<RecipeMenu>();
 
@@ -129,10 +129,10 @@ public static class Startup
         // Handles saving campaign progress when a campaign ends.
         services.AddTransient<CampaignService>();
         services.AddTransient<IRoomNavigationService, RoomNavigationService>();
-        
+
         // Handles gameplay crafting mechanisms
         services.AddScoped<ICraftingService, CraftingService>();
-        
+
         services.AddSingleton(new MonsterScalingOptions(ArchetypeWeight: 0.50M));
 
         services.AddScoped<IMonsterScalingProfileService, MonsterScalingProfileService>();
@@ -146,7 +146,7 @@ public static class Startup
         services.AddTransient<CombatItemHelper>();
         services.AddTransient<CombatConsumableHelper>();
         services.AddTransient<CombatHelper>();
-        
+
         services.AddTransient<MerchantHelper>();
         services.AddTransient<EquipmentHelper>();
         services.AddTransient<PlayerHelper>();

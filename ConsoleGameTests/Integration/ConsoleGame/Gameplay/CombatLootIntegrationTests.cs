@@ -140,7 +140,7 @@ public class CombatLootIntegrationTests
         _setupContext.ChangeTracker.Clear();
         return (player.Id, ingredient.Id);
     }
-    
+
     private static Monster CreateEncounterMonster() => new()
     {
         Name = "Fire Loot Goblin",
@@ -197,7 +197,7 @@ public class CombatLootIntegrationTests
             Assert.IsTrue(player.GetStat(StatType.Attack) > 0, "Player must have attack power.");
             CreateCombatHelper().CombatRunner(player, [monster]);
             Assert.IsTrue(monster.CurrentHealth <= 0, "Combat must actually defeat the monster.");
-            
+
             _randomProvider
                 .Setup(r => r.NextDouble())
                 .Returns(0.0);

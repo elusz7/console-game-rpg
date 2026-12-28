@@ -1384,7 +1384,7 @@ public class CombatHelperTests
             It.Is<string>(s => s.Contains("Skipping Turn")),
             ConsoleColor.Cyan), Times.Once);
     }
-    
+
     [TestMethod]
     public void CombatRunner_SkipTurn_DisplaysFeedbackAfterMenuIsCleared()
     {

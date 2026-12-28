@@ -258,7 +258,7 @@ public class ModelEnums
         Otherworld = 11, // (Celtic - Irish and Welsh)
         Amberborn = 39 // (Baltic - Lithuanian and Latvian)
     }
-    
+
     public enum CreatureFamily
     {
         Unclassified = 0,

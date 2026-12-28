@@ -109,7 +109,7 @@ public static class CombatEnduranceDiagnostic
                 $"Deterministic={randomOptions.Enabled}; RandomMode={randomOptions.Mode}; " +
                 $"BaseSeed={(randomOptions.Enabled ? randomOptions.BaseSeed.ToString(System.Globalization.CultureInfo.InvariantCulture) : "N/A")}");
         PrintHeader(iterations, maximumLevel, adventureMode, progressionPolicy, adaptiveOptions);
-        
+
         if (randomOptions.IsSharedWorld)
         {
             Console.WriteLine($"Shared-world execution: BaseSeed={randomOptions.BaseSeed}; SeedVersion={DiagnosticSeedGenerator.SharedVersion}; WorldFingerprintVersion={DiagnosticWorldFingerprintHelper.Version}; SimulationFingerprintVersion={DiagnosticReproducibilityHelper.SharedVersion}; zero-based iteration indices.");
@@ -192,7 +192,7 @@ public static class CombatEnduranceDiagnostic
                         : null;
 
                     using var scope = services.CreateScope();
-                    
+
                     // Preserve the original player construction when determinism is disabled.
                     var randomProvider = simulationSeed == null ? null : scope.ServiceProvider.GetRequiredService<IRandomProvider>();
                     var player = randomProvider == null ? new Player() : new Player(randomProvider);
@@ -212,7 +212,7 @@ public static class CombatEnduranceDiagnostic
                         WorldFingerprints = worldFingerprints,
                         ScalingWeight = scalingWeight
                     };
-                    
+
                     int highestClearedFloor;
 
                     try
@@ -300,7 +300,7 @@ public static class CombatEnduranceDiagnostic
 
         reporter.Report($"All {reporter.Completed:N0} campaign simulations completed and passed validation.");
     }
-    
+
     private static string CreateSimulationConfiguration(CombatDecisionPolicy decisionPolicy,
         EquipmentProgressionPolicy progressionPolicy, AdaptiveProgressionOptions adaptiveOptions, int maximumLevel)
     {

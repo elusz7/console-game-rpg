@@ -66,7 +66,7 @@ public class ValidationTests : GenerateLootTestBase
 
         _itemDaoMock.Verify(d => d.GetItemsAvailableAtLevel(5), Times.Once);
     }
-    
+
     [DataTestMethod]
     [DataRow(1, false)]
     [DataRow(5, false)]
@@ -95,7 +95,7 @@ public class ValidationTests : GenerateLootTestBase
             d => d.GetItemsAvailableAtLevel(It.IsAny<int>()),
             Times.Once);
     }
-    
+
     [DataTestMethod]
     [DataRow(0, 1, false)]
     [DataRow(-1, 1, false)]

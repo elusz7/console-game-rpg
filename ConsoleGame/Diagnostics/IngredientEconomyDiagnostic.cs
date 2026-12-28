@@ -149,7 +149,7 @@ public static class IngredientEconomyDiagnostic
                 foreach (var monster in population)
                 {
                     var affinity = monster.Affinity;
-                    
+
                     foreach (var drop in drops[(affinity, monster.ThreatLevel)])
                     {
                         // Keep the production probability boundary and a single shared RNG roll.

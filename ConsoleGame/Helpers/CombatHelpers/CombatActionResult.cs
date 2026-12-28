@@ -22,7 +22,7 @@ public record CombatActionResult(
     bool TurnConsumed)
 {
     public List<Monster> DeadTargets { get; init; } = new();
-    
+
     public static CombatActionResult Success() =>
         new(CombatActionOutcome.Success, true);
 

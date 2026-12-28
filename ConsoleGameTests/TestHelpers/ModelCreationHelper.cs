@@ -311,7 +311,7 @@ public static class ModelCreationHelper
             $"A description for {name}."
         );
     }
-    
+
     public static Recipe CreateRecipe(
         string name,
         Rune rune,
@@ -324,7 +324,7 @@ public static class ModelCreationHelper
             Ingredients = ingredients
         };
     }
-    
+
     public static RecipeIngredient CreateRecipeIngredient(
         Ingredient ingredient,
         int quantity)

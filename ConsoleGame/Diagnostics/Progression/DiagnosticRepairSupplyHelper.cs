@@ -245,12 +245,12 @@ public static class DiagnosticRepairSupplyHelper
 
         return deficits.Sum(d => (long)d);
     }
-    
+
     public static bool NeedsEmergencyRepairSupply(Player player, int repairThreshold = DefaultRepairThreshold)
     {
         return GetEmergencyRepairShortfall(player, repairThreshold) > 0;
     }
-    
+
     public static bool ImprovesEmergencyRepairCoverage(Player player, Consumable candidate, int repairThreshold = DefaultRepairThreshold, Consumable? replacement = null)
     {
         ArgumentNullException.ThrowIfNull(player);

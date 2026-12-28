@@ -889,7 +889,7 @@ public class ArchetypeManagementTests
     }
 
     #endregion
-    
+
     [TestMethod]
     public void DeleteArchetype_WithAssignedCoreSkill_DoesNotDelete()
     {

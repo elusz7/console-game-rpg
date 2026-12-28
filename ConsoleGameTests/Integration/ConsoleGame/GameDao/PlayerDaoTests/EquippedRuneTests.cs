@@ -84,7 +84,7 @@ public class EquippedRuneTests
         _context.SaveChanges();
         return (fire.Id, ice.Id);
     }
-    
+
     private int SeedRune(bool armor, ElementType element)
     {
         Rune definition = armor
@@ -101,7 +101,7 @@ public class EquippedRuneTests
         _context.ChangeTracker.Clear();
         return id;
     }
-    
+
     private static Weapon NewWeapon(string name) => new()
     {
         Name = name,
@@ -119,7 +119,7 @@ public class EquippedRuneTests
         Durability = 10,
         RequiredLevel = 1
     };
-    
+
     private InventoryRune AddStack(Player player, int runeId, int quantity, int tier = 1)
     {
         // Use a detached definition; the DAO must resolve it against its own context.
@@ -143,7 +143,7 @@ public class EquippedRuneTests
         _context.ChangeTracker.Clear();
         return Reload(player.Id);
     }
-    
+
     private int SeedPlayer(params Item[] items)
     {
         var archetype = CreateArchetype("Equipped Rune Test Warrior", ArchetypeType.Martial);
@@ -433,7 +433,7 @@ public class EquippedRuneTests
         Assert.AreEqual(1, saved.Inventory.Runes.Single(r => r.RuneId == armorRuneId).EquippedRunes.Count);
     }
 
-    
+
     [TestMethod]
     public void SavePlayerState_SoldWeaponWithRune_DeletesItemAndEquippedRune()
     {
@@ -480,7 +480,7 @@ public class EquippedRuneTests
         Assert.AreEqual(expectedGold, saved.Inventory.Gold);
     }
 
-    
+
     [TestMethod]
     public void SavePlayerState_SoldArmorWithRune_DeletesItemAndEquippedRune()
     {

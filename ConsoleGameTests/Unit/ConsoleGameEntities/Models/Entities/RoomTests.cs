@@ -29,7 +29,7 @@ public class RoomTests
         Assert.IsTrue(connections.ContainsKey("North"));
         Assert.AreSame(northRoom, connections["North"]);
     }
-    
+
     [TestMethod]
     public void Clone_CopiesCoreStatusWithoutConnections()
     {
@@ -51,7 +51,7 @@ public class RoomTests
         Assert.IsNull(clone.North);
         Assert.AreEqual(0, clone.Monsters.Count);
     }
-    
+
     [TestMethod]
     public void GetConnections_AllDirections_ReturnsFourConnections()
     {
@@ -71,7 +71,7 @@ public class RoomTests
         Assert.AreSame(room.East, connections["East"]);
         Assert.AreSame(room.West, connections["West"]);
     }
-    
+
     [TestMethod]
     public void GetConnections_NoConnections_ReturnsEmptyDictionary()
     {
@@ -82,5 +82,5 @@ public class RoomTests
         Assert.IsNotNull(connections);
         Assert.AreEqual(0, connections.Count);
     }
-    
+
 }

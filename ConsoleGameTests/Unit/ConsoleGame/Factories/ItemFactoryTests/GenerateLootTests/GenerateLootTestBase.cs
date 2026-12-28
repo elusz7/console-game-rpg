@@ -144,7 +144,7 @@ public abstract class GenerateLootTestBase
 
         return Math.Max(targetBudget, numMonsters);
     }
-    
+
     protected void SetupWeaponAndArmorSelection()
     {
         _randomProviderMock

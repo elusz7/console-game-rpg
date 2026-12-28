@@ -55,7 +55,7 @@ public class ArchetypeDao(GameContext context) : IArchetypeDao
             throw;
         }
     }
-    
+
     private void EnsureArchetypeIsNotCore(int archetypeId, string action)
     {
         bool? isCore = _context.Archetypes
@@ -112,7 +112,7 @@ public class ArchetypeDao(GameContext context) : IArchetypeDao
             throw;
         }
     }
-    
+
     public List<Archetype> GetArchetypesByType(ArchetypeType archetypeType)
     {
         return _context.Archetypes

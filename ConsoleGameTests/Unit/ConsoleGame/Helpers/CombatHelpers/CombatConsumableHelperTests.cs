@@ -1239,7 +1239,7 @@ public class CombatConsumableHelperTests
     }
 
     #endregion
-    
+
     [TestMethod]
     public void UseConsumable_ResourcePotionCappedAtMaximum_DisplaysActualRecovery()
     {

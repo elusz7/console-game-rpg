@@ -1447,7 +1447,7 @@ public static class DiagnosticSkillProgressionHelper
 
         return true;
     }
-    
+
     private static bool ContainsRuntimeSkill(Player player, Skill selectedSkill)
     {
         foreach (var skill in player.Archetype.Skills)

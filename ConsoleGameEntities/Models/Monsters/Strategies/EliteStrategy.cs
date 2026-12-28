@@ -24,8 +24,8 @@ public class EliteStrategy(IMonsterSkillSelector skillSelector, IMonsterStrategy
 
         var ultimateSkill = SkillSelector.GetUltimateSkill(monster, target);
 
-        return ultimateSkill is { IsReady: true } ? 
-            ExecuteDamageSkill(ultimateSkill, monster, target) : 
+        return ultimateSkill is { IsReady: true } ?
+            ExecuteDamageSkill(ultimateSkill, monster, target) :
             _strategy.ExecuteAttack(context);
     }
 }

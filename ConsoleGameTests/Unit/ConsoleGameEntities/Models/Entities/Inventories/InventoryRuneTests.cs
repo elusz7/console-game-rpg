@@ -19,7 +19,7 @@ public class InventoryRuneTests
             Quantity = quantity
         };
     }
-    
+
     private static EquippedRune CreateEquippedRune(
         InventoryRune inventoryRune)
     {
@@ -91,7 +91,7 @@ public class InventoryRuneTests
 
         Assert.AreEqual(expected, result);
     }
-    
+
     [TestMethod]
     public void RemoveEquippedRune_NonexistentRune_ThrowsRuneNotFoundException()
     {
@@ -107,8 +107,8 @@ public class InventoryRuneTests
         Assert.AreEqual(3, inventoryRune.Quantity);
         Assert.AreEqual(0, inventoryRune.EquippedRunes.Count);
     }
-    
-    
+
+
     [TestMethod]
     public void AddEquippedRune_NoAvailableCopies_ThrowsInventoryException()
     {

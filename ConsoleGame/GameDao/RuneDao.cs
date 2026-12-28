@@ -17,14 +17,14 @@ public class RuneDao(GameContext context) : IRuneDao
     public Rune? FindRune(ElementType element, RarityLevel rarity, string type)
     {
         return _context.Runes
-                .SingleOrDefault(r => r.Element == element 
+                .SingleOrDefault(r => r.Element == element
                                       && r.Rarity == rarity
                                       && r.RuneType == type);
     }
 
     public List<InventoryRune> GetRunesByPlayerId(int playerId)
     {
-        return 
+        return
         [
             .. _context.InventoryRunes
                 .Include(ir => ir.Inventory)
@@ -33,7 +33,7 @@ public class RuneDao(GameContext context) : IRuneDao
                 .Where(ir => ir.Inventory.PlayerId == playerId)
         ];
     }
-    
+
     public List<InventoryRune> GetFuseableRunesByPlayerId(int playerId)
     {
         return _context.InventoryRunes
@@ -45,7 +45,7 @@ public class RuneDao(GameContext context) : IRuneDao
             .Where(ir => !(ir.Rune.Rarity == RarityLevel.Mythic && ir.Tier == 3))
             .ToList();
     }
-    
+
     public List<InventoryRune> GetDestroyableRunesByPlayerId(int playerId)
     {
         return _context.InventoryRunes
@@ -66,7 +66,7 @@ public class RuneDao(GameContext context) : IRuneDao
     {
         if (tier is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(tier));
-        
+
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
 
         var inventory = _context.Inventories
@@ -86,7 +86,7 @@ public class RuneDao(GameContext context) : IRuneDao
         {
             //If a player already has 2, the quantity is 3, now they have 5
             //No overwriting
-            inventoryRune.Quantity = checked(inventoryRune.Quantity + quantity); 
+            inventoryRune.Quantity = checked(inventoryRune.Quantity + quantity);
         }
         else
         {

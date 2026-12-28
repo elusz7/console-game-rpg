@@ -308,7 +308,7 @@ public sealed class BossPhaseBattleStats
 
         if (ReferenceEquals(this, other))
             throw new ArgumentException("Cannot merge boss phase statistics into themselves.", nameof(other));
-        
+
         other.Validate();
 
         checked
@@ -608,14 +608,14 @@ public sealed class BossPhaseBattleStats
 
         if (BossHealing.Sum < HealingTargets.Sum)
             throw new InvalidOperationException("Boss restored health is below successful healing target count.");
-        
+
         if (BossHealingPrevented.Sum + BossOverhealing.Sum >
             BossHealingRequested.Sum + ValidationTolerance)
         {
             throw new InvalidOperationException(
                 "Boss phase healing waste exceeds requested healing.");
         }
-        
+
         if (Math.Abs(BossHealingRoundingAdjustment.Sum) >
             HealingTargets.Sum * 0.5M + ValidationTolerance)
         {

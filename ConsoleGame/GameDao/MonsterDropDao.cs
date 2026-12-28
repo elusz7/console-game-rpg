@@ -36,7 +36,7 @@ public class MonsterDropDao(GameContext context) : IMonsterDropDao
         [
             .. _context.MonsterDrops
                 .Include(md => md.Ingredient)
-                .Where(md => md.Element == element 
+                .Where(md => md.Element == element
                         && md.ThreatLevel == level)
         ];
     }

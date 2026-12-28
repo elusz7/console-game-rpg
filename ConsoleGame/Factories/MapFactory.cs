@@ -11,7 +11,7 @@ public class MapFactory(IRoomDao roomDao, IMapHelper mapHelper, ILogger<MapFacto
     private readonly IRoomDao _roomDao = roomDao ?? throw new ArgumentNullException(nameof(roomDao));
     private readonly IMapHelper _mapHelper = mapHelper ?? throw new ArgumentNullException(nameof(mapHelper));
     private readonly ILogger<MapFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    
+
     public List<Room> GenerateMap(int level, bool campaign, bool randomMap)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
@@ -90,7 +90,7 @@ public class MapFactory(IRoomDao roomDao, IMapHelper mapHelper, ILogger<MapFacto
 
             var targetId = connectionId ?? originalConnection?.Id;
 
-            if (targetId.HasValue && 
+            if (targetId.HasValue &&
                 clonesById.TryGetValue(targetId.Value, out var cloneById))
             {
                 return cloneById;

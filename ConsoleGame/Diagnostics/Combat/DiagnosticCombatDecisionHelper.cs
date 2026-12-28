@@ -457,7 +457,7 @@ using (DiagnosticProfiler.Measure(ProfileArea.ThreatDamageCandidateEvaluation))
                 ];
             }
         }
-        
+
         if (emergency)
         {
             // Prefer restoration or mitigation that survives the hit envelope before relying on a dodgeable kill.
@@ -1098,7 +1098,7 @@ using (DiagnosticProfiler.Measure(ProfileArea.ThreatDamageCandidateEvaluation))
             stats.DodgedPlayerAttacks += dodgedAttacks;
         }
     }
-    
+
     private static decimal GetOffensiveBuffWeight(ArchetypeType archetypeType, DamageType weaponDamageType, StatType stat)
     {
         return archetypeType switch

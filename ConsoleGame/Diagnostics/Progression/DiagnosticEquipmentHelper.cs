@@ -27,7 +27,7 @@ public static class DiagnosticEquipmentHelper
 {
     public const int CRITICAL_DURABILITY = 10;
     public const decimal MinimumSafeAlternativeScoreRatio = 0.85M;
-    
+
     public static bool IsCompatibleWeaponType(Player p, Weapon w) =>
         w.RequiredLevel <= p.Level &&
         PlayerEquipmentManager.IsWeaponDamageTypeCompatible(
@@ -41,19 +41,19 @@ public static class DiagnosticEquipmentHelper
 
         return weapon.DamageType == type || weapon.DamageType == DamageType.Hybrid;
     }
-    
+
     public static int GetWeaponScore(Weapon weapon)
     {
         return weapon.AttackPower + (weapon.EquippedRune?.GetElementalPower() ?? 0);
     }
-    
+
     public static decimal GetArmorScore(Armor armor)
     {
         var elementalPower = armor.EquippedRune?.GetElementalPower() ?? 0;
 
         return armor.DefensePower + armor.Resistance + elementalPower * 0.5M;
     }
-    
+
     public static void EquipBest(Player p, CombatEnduranceStats s, bool recordUpgrades = true)
     {
         EquipBestCore(p, s, null, CRITICAL_DURABILITY, recordUpgrades);
@@ -353,7 +353,7 @@ public static class DiagnosticEquipmentHelper
     // A comparable healthy alternative removes the need to rely on a future repair action.
     return best ?? strongest;
 }
-    
+
     private static bool IsCurrentlyEquipped(Player player, Item item)
     {
         foreach (var equipped in player.Equipment)
@@ -364,7 +364,7 @@ public static class DiagnosticEquipmentHelper
 
         return false;
     }
-    
+
     private static void ValidateRepairThreshold(int threshold)
     {
         if (threshold <= 0 || threshold >= Item.MAX_DURABILITY) throw new ArgumentOutOfRangeException(nameof(threshold));

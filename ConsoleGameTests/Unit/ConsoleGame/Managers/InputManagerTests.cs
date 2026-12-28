@@ -96,7 +96,7 @@ public class InputManagerTests
         _terminal.Verify(t => t.ReadLine(), Times.Once);
         _terminal.Verify(t => t.ReadKey(It.IsAny<bool>()), Times.Never);
     }
-    
+
     [TestMethod]
     public void ReadMenuChoice_SingleDigitMenu_UsesLineInput()
     {

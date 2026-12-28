@@ -61,7 +61,7 @@ public class FloorMerchantRefreshTests
             Id = 3,
             Name = "Steel Sword"
         };
-        
+
         var originalPrice = _floor.StockRefreshPrice;
 
         // Simulate the purchased item already being removed.
@@ -87,7 +87,7 @@ public class FloorMerchantRefreshTests
             f => f.TargetedStockRefresh(
                 purchasedWeapon, _floor.Level),
             Times.Once);
-        
+
         Assert.AreEqual(
             originalPrice,
             _floor.StockRefreshPrice);
@@ -112,7 +112,7 @@ public class FloorMerchantRefreshTests
             Id = 2,
             Name = "Leather Armor"
         };
-        
+
         var originalPrice = _floor.StockRefreshPrice;
 
         SetInitialStock(remainingArmor);
@@ -139,7 +139,7 @@ public class FloorMerchantRefreshTests
             f => f.TargetedStockRefresh(
                 purchasedWeapon, _floor.Level),
             Times.Once);
-        
+
         Assert.AreEqual(
             originalPrice,
             _floor.StockRefreshPrice);
@@ -392,7 +392,7 @@ public class FloorMerchantRefreshTests
             f => f.CreateMerchantItems(5),
             Times.Exactly(3));
     }
-    
+
     private void AdvanceRefreshPrice(int refreshCount)
     {
         for (int i = 0; i < refreshCount; i++)
@@ -402,7 +402,7 @@ public class FloorMerchantRefreshTests
 
         _itemFactoryMock.Invocations.Clear();
     }
-    
+
     [DataTestMethod]
     [DataRow(1, 7)]
     [DataRow(2, 9)]
@@ -434,7 +434,7 @@ public class FloorMerchantRefreshTests
 
         _itemFactoryMock.VerifyNoOtherCalls();
     }
-    
+
     [DataTestMethod]
     [DataRow(499)]
     [DataRow(500)]
@@ -460,7 +460,7 @@ public class FloorMerchantRefreshTests
 
         _itemFactoryMock.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void RefreshMerchantStock_PriceWouldExceedMaximum_CapsAtMaximum()
     {
@@ -495,7 +495,7 @@ public class FloorMerchantRefreshTests
             f => f.CreateMerchantItems(_floor.Level),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void RefreshMerchantStock_RepeatedRefreshesAtMaximum_DoesNotOverflow()
     {
@@ -531,7 +531,7 @@ public class FloorMerchantRefreshTests
             f => f.CreateMerchantItems(_floor.Level),
             Times.Exactly(refreshCount));
     }
-    
+
     [TestMethod]
     public void RefreshMerchantStock_AlreadyAtMaximum_StillReplacesStock()
     {
@@ -595,7 +595,7 @@ public class FloorMerchantRefreshTests
             f => f.CreateMerchantItems(_floor.Level),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void RefreshMerchantStock_AtMaximum_FactoryThrows_PreservesStockAndPrice()
     {
@@ -635,7 +635,7 @@ public class FloorMerchantRefreshTests
             f => f.CreateMerchantItems(_floor.Level),
             Times.Once);
     }
-    
+
     [DataTestMethod]
     [DataRow(0, 15)]
     [DataRow(1, 30)]
@@ -681,7 +681,7 @@ public class FloorMerchantRefreshTests
             f => f.CreateMerchantItems(_floor.Level),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void RestockPurchasedItem_AtMaximum_DoesNotChangeRefreshPrice()
     {

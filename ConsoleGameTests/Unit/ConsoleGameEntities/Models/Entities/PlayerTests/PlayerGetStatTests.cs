@@ -76,7 +76,7 @@ public class PlayerGetStatTests
             ArmorType = ArmorType.Head
         };
     }
-    
+
     private static SupportSkill CreateSupportSkill(StatType stat, SupportEffectType effect)
     {
         return new SupportSkill
@@ -205,7 +205,7 @@ public class PlayerGetStatTests
         Assert.AreEqual(7M, player.GetStat(StatType.Attack));
         Assert.AreEqual(4M, player.GetStat(StatType.Magic));
     }
-    
+
     [TestMethod]
     public void GetStat_Charred_ReducesDefense()
     {
@@ -222,7 +222,7 @@ public class PlayerGetStatTests
 
         Assert.AreEqual(6M, player.GetStat(StatType.Defense));
     }
-    
+
     [TestMethod]
     public void GetStat_Shocked_ReducesResistance()
     {
@@ -239,7 +239,7 @@ public class PlayerGetStatTests
 
         Assert.AreEqual(6M, player.GetStat(StatType.Resistance));
     }
-    
+
     [TestMethod]
     public void GetStat_Snared_ReducesSpeed()
     {
@@ -256,7 +256,7 @@ public class PlayerGetStatTests
 
         Assert.AreEqual(6M, player.GetStat(StatType.Speed));
     }
-    
+
     [TestMethod]
     public void GetStat_ActiveEffectCannotReduceStatBelowZero()
     {
@@ -273,7 +273,7 @@ public class PlayerGetStatTests
 
         Assert.AreEqual(0M, player.GetStat(StatType.Resistance));
     }
-    
+
     [TestMethod]
     public void GetStat_Charred_CombinesWithSupportStatModifier()
     {
@@ -301,7 +301,7 @@ public class PlayerGetStatTests
 
         Assert.AreEqual(5M, player.GetStat(StatType.Defense));
     }
-    
+
     [TestMethod]
     public void GetStat_AfterRemovingCharred_UsesUpdatedDefense()
     {
@@ -322,7 +322,7 @@ public class PlayerGetStatTests
 
         Assert.AreEqual(10M, player.GetStat(StatType.Defense));
     }
-    
+
     [TestMethod]
     public void GetStat_NoActiveEffects_PreservesBaseStatCalculations()
     {
@@ -335,7 +335,7 @@ public class PlayerGetStatTests
         Assert.AreEqual(3M, player.GetStat(StatType.Resistance));
         Assert.AreEqual(8M, player.GetStat(StatType.Speed));
     }
-    
+
     [TestMethod]
     public void GetStat_Attack_CombinesWeaponArchetypeAndSupportModifier()
     {
@@ -362,7 +362,7 @@ public class PlayerGetStatTests
 
         Assert.AreEqual(21M, player.GetStat(StatType.Attack));
     }
-    
+
     [TestMethod]
     public void GetStat_SupportBoostAndReduction_Combine()
     {

@@ -12,7 +12,7 @@ public class GameSessionTests
 {
     private Mock<IItemFactory> _itemFactory = new();
     private Mock<IRandomProvider> _randomProvider = new();
-    
+
     // Creates a player with the dependencies required by Player.Initialize().
     private static Player CreatePlayer()
     {
@@ -130,10 +130,10 @@ public class GameSessionTests
         // Act and Assert
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.Running));
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.NotStarted));
-        
+
         Assert.AreEqual(AdventureStatus.Running, session.Status);
     }
-    
+
     [TestMethod]
     public void Constructor_NullPlayer_ThrowsArgumentNullException()
     {
@@ -196,7 +196,7 @@ public class GameSessionTests
 
         Assert.AreEqual(AdventureStatus.Running, session.Status);
     }
-    
+
     [TestMethod]
     public void End_CompletedStatus_ModifiesStatus()
     {

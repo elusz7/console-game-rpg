@@ -12,7 +12,7 @@ public sealed class CombatEnduranceRunState(Player player, CombatPolicy combatPo
     public Player Player { get; } = player;
     public DiagnosticWorldSeedContext? World { get; init; }
     public DiagnosticWorldFingerprintHelper? WorldFingerprints { get; init; }
-    
+
     public decimal ScalingWeight { get; init; }
 
     internal bool UsesArchetypeScaling => ScalingWeight != 0M;
@@ -50,10 +50,10 @@ public sealed class CombatEnduranceRunState(Player player, CombatPolicy combatPo
 
     internal int MonsterIndex(Monster monster) => _monsterIndices[monster];
     internal int RoomIndex(Room room) => _roomIndices[room];
-    
+
     internal bool CanShareMonsterRewards => !UsesArchetypeScaling;
 
-    
+
 internal void ObserveGeneratedFloor(Floor floor)
 {
     if (World == null) return;

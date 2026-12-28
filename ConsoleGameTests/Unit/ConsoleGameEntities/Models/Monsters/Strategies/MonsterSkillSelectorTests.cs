@@ -543,7 +543,7 @@ public class MonsterSkillSelectorTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             _selector.GetHighestDamageSkill(CreateMonster(), CreatePlayer(), multiplier));
     }
-    
+
         // -------------------------------------------------------
     // CanBasicAttackDefeatTarget
     // -------------------------------------------------------
@@ -637,7 +637,7 @@ public class MonsterSkillSelectorTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => _selector.CanBasicAttackDefeatTarget(CreateMonster(), CreatePlayer(), multiplier));
     }
-    
+
         // -------------------------------------------------------
     // GetFinishingDamageSkill
     // -------------------------------------------------------
@@ -789,7 +789,7 @@ public class MonsterSkillSelectorTests
         Assert.AreSame(skill, result);
         Assert.AreEqual(skill.Cooldown, skill.ElapsedTime);
     }
-    
+
         // -------------------------------------------------------
     // GetStrongestBossSkill
     // -------------------------------------------------------
@@ -903,7 +903,7 @@ public class MonsterSkillSelectorTests
 
         Assert.IsNull(_selector.GetStrongestBossSkill(monster, player));
     }
-    
+
         // -------------------------------------------------------
     // GetUltimateSkill
     // -------------------------------------------------------
@@ -1018,7 +1018,7 @@ public class MonsterSkillSelectorTests
     {
         Assert.IsNull(_selector.GetUltimateSkill(CreateElite(Martial(200)), CreatePlayer()));
     }
-    
+
         // -------------------------------------------------------
     // GetSupportSkills
     // -------------------------------------------------------
@@ -1341,7 +1341,7 @@ public class MonsterSkillSelectorTests
         Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
         Assert.AreEqual(skill.Cooldown, skill.ElapsedTime);
     }
-    
+
         // -------------------------------------------------------
     // GetDebuffSkill
     // -------------------------------------------------------
@@ -1538,7 +1538,7 @@ public class MonsterSkillSelectorTests
         Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
         Assert.AreEqual(skill.Cooldown, skill.ElapsedTime);
     }
-    
+
         // -------------------------------------------------------
     // GetHealingSkill
     // -------------------------------------------------------
@@ -1730,7 +1730,7 @@ public class MonsterSkillSelectorTests
         Assert.AreEqual(50, monster.CurrentHealth);
         Assert.AreEqual(skill.Cooldown, skill.ElapsedTime);
     }
-    
+
         // -------------------------------------------------------
     // GetAllyBuffSkill
     // -------------------------------------------------------
@@ -2163,7 +2163,7 @@ public class MonsterSkillSelectorTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => _selector.GetAllyBuffSkill(CreateContext(CreateMonster()), targetType: targetType));
     }
-    
+
         // -------------------------------------------------------
     // GetAllyHealingSkill
     // -------------------------------------------------------
@@ -2505,7 +2505,7 @@ public class MonsterSkillSelectorTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => _selector.GetAllyHealingSkill(CreateContext(CreateMonster()), threshold));
     }
-    
+
         // -------------------------------------------------------
     // GetBestAllySupportSkill
     // -------------------------------------------------------
@@ -2608,7 +2608,7 @@ public class MonsterSkillSelectorTests
 
         Assert.IsNull(_selector.GetBestAllySupportSkill(CreateContext(caster, CreateMonster())));
     }
-    
+
         // -------------------------------------------------------
     // Argument validation
     // -------------------------------------------------------

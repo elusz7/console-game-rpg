@@ -24,7 +24,7 @@ public static class CombatActionMessages
 
     public static string PlayerTakesDamage(int damage, int currentHealth, int maxHealth)
         => $"You've taken {damage} damage! [{currentHealth} / {maxHealth}]";
-    
+
     public static string PlayerDodges()
         => "You dodged the attack and took no damage!";
 
@@ -73,9 +73,9 @@ public static class CombatActionMessages
 
     public static string PlayerHeals(int restored, int currentHealth, int maxHealth)
         => $"You healed for {restored} health! [{currentHealth} / {maxHealth}]";
-    
+
     #endregion
-    
+
     #region Monster Attacks
 
 public static string MonsterStandardAttack(string monsterName, decimal damage, DamageType damageType)

@@ -516,7 +516,7 @@ public class ItemIntegrityTests : GenerateLootTestBase
             r => r.NextDouble(),
             Times.Exactly(3));
     }
-    
+
     [TestMethod]
     public void GeneratedItems_HaveGeneratedStatsAndValue()
     {

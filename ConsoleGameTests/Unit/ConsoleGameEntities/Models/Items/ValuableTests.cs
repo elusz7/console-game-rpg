@@ -24,7 +24,7 @@ public class ValuableTests
         var valuable = CreateValuable();
         Assert.ThrowsException<InvalidOperationException>(() => valuable.Use());
     }
-    
+
     [TestMethod]
     public void GetSellPrice_ReturnsValue()
     {
@@ -46,7 +46,7 @@ public class ValuableTests
 
         Assert.AreEqual(5, valuable.RequiredLevel);
     }
-        
+
     [TestMethod]
     public void RecoverDurability_ThrowsWithoutChangingDurability()
     {
@@ -57,7 +57,7 @@ public class ValuableTests
 
         Assert.AreEqual(2, valuable.Durability);
     }
-    
+
     [DataTestMethod]
     [DataRow(1, 2)]
     [DataRow(2, 1)]
@@ -73,7 +73,7 @@ public class ValuableTests
 
         Assert.AreEqual(expectedDurability, valuable.Durability);
     }
-    
+
     [DataTestMethod]
     [DataRow(1, 9.00)]
     [DataRow(3, 19.95)]
@@ -104,7 +104,7 @@ public class ValuableTests
 
         Assert.AreEqual((decimal)expectedValue, valuable.Value);
     }
-    
+
     [DataTestMethod]
     [DataRow(0.0, 6.75)]
     [DataRow(0.25, 7.88)]
@@ -130,7 +130,7 @@ public class ValuableTests
 
         Assert.AreEqual((decimal)expectedValue, valuable.Value);
     }
-    
+
     [DataTestMethod]
     [DataRow(0)]
     [DataRow(1)]
@@ -156,7 +156,7 @@ public class ValuableTests
 
         Assert.AreEqual(32.59M, valuable.Value);
     }
-    
+
     [DataTestMethod]
     [DataRow(0)]
     [DataRow(-1)]
@@ -179,7 +179,7 @@ public class ValuableTests
 
         Assert.AreEqual(9M, valuable.Value);
     }
-    
+
     [DataTestMethod]
     [DataRow(9.00, 1)]
     [DataRow(19.95, 3)]
@@ -201,7 +201,7 @@ public class ValuableTests
 
         Assert.AreEqual(expectedLevel, valuable.RequiredLevel);
     }
-    
+
     [DataTestMethod]
     [DataRow(-10.0)]
     [DataRow(0.0)]
@@ -219,7 +219,7 @@ public class ValuableTests
 
         Assert.AreEqual(1, valuable.RequiredLevel);
     }
-    
+
     [DataTestMethod]
     [DataRow(1)]
     [DataRow(3)]
@@ -246,7 +246,7 @@ public class ValuableTests
 
         Assert.AreEqual(level, valuable.RequiredLevel);
     }
-    
+
     [DataTestMethod]
     [DataRow(1, 6.75)]
     [DataRow(3, 14.96)]
@@ -264,7 +264,7 @@ public class ValuableTests
 
         Assert.AreEqual((decimal)expectedValue, minimumValue);
     }
-    
+
     [DataTestMethod]
     [DataRow(0)]
     [DataRow(-1)]
@@ -276,7 +276,7 @@ public class ValuableTests
 
         Assert.AreEqual(6.75M, minimumValue);
     }
-    
+
     [DataTestMethod]
     [DataRow(1)]
     [DataRow(2)]
@@ -307,7 +307,7 @@ public class ValuableTests
 
         Assert.AreEqual(minimumValue, valuable.Value);
     }
-    
+
     [DataTestMethod]
     [DataRow(1, 0.0)]
     [DataRow(1, 0.25)]
@@ -342,7 +342,7 @@ public class ValuableTests
 
         Assert.IsTrue(valuable.Value >= minimumValue, $"Generated value {valuable.Value} was below the minimum value {minimumValue}.");
     }
-    
+
     [TestMethod]
     public void CalculateMinimumValue_HigherLevel_ReturnsHigherValue()
     {
@@ -355,7 +355,7 @@ public class ValuableTests
             Assert.IsTrue(nextMinimum > currentMinimum, $"Minimum value did not increase between levels {level} and {level + 1}.");
         }
     }
-    
+
     [TestMethod]
     public void CalculateValue_CallsRandomProviderOnce()
     {
@@ -372,7 +372,7 @@ public class ValuableTests
 
         randomMock.Verify(r => r.NextDouble(), Times.Once);
     }
-    
+
     [TestMethod]
     public void CalculateValue_ReplacesExistingValue()
     {

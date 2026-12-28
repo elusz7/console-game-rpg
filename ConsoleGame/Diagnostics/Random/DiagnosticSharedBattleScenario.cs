@@ -29,7 +29,7 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
     private readonly int _archetypeId;
     private readonly string _configuration;
     private readonly decimal _scalingWeight;
-    
+
     internal decimal ScalingWeight => _scalingWeight;
     internal bool UsesNormalizedScaling => _scalingWeight == 0M;
 
@@ -192,7 +192,7 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
 
         Events.RecordArchetypeSpecific(domain, completeObservation, _archetypeId, _scalingWeight, eventKey);
     }
-    
+
     internal void RecordOpponent(Monster monster, params int[] eventKey)
     {
         ArgumentNullException.ThrowIfNull(monster);
@@ -207,7 +207,7 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
 
         RecordGeneration(DiagnosticRandomDomain.OpponentGeneration, DescribeOpponentIdentity(monster), complete, false, eventKey);
     }
-    
+
     internal void RecordOpponents(IEnumerable<Monster> monsters, bool allowPopulationVariation, params int[] eventKey)
     {
         ArgumentNullException.ThrowIfNull(monsters);
@@ -231,7 +231,7 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
 
         RecordGeneration(DiagnosticRandomDomain.OpponentGeneration, identity, complete, false, eventKey);
     }
-    
+
     internal void RecordFloor(Floor floor, DiagnosticRandomDomain domain, params int[] eventKey)
     {
         ArgumentNullException.ThrowIfNull(floor);
@@ -255,14 +255,14 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
 
         RecordGeneration(domain, DescribeFloor(floor, includeScaledStats: false), complete, false, eventKey);
     }
-    
+
     internal void Observe(DiagnosticWorldFingerprintHelper fingerprints)
     {
         foreach (var observation in fingerprints.GetResults())
         {
             using (DiagnosticProfiler.Measure(ProfileArea.Validation))
                 _validation.Observe(observation, _archetypeId, _configuration, _scalingWeight);
-                
+
             using (DiagnosticProfiler.Measure(ProfileArea.ReportGeneration))
                 DiagnosticWorldFingerprintHelper.WriteResult(Console.Out, observation);
         }
@@ -293,7 +293,7 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
             Console.WriteLine($"SHARED SAMPLE END | Family={World.Scenario.DiagnosticFamily} | Level={World.Scenario.Level} | Iteration={World.Scenario.IterationIndex} | ArchetypeId={_archetypeId} | Opponents={expectedOpponents} | Events={uniqueEvents} | SharedObservations={sharedObservations} | ArchetypeSpecificObservations={archetypeObservations} | ScopedDraws={World.DrawCount}");
         }
     }
-    
+
     private void ValidateGenerationCoverage(IReadOnlyList<DiagnosticWorldFingerprintResult> observations, DiagnosticRandomDomain domain, int expectedCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
@@ -417,7 +417,7 @@ internal sealed class DiagnosticSharedBattleScenario : IDisposable
             Support = skill is SupportSkill support ? new { support.Duration, support.StatAffected, support.SupportEffect } : null
         }).ToArray()
     };
-    
+
     internal static object DescribeOpponentIdentity(Monster monster) => new
     {
         monster.Name,

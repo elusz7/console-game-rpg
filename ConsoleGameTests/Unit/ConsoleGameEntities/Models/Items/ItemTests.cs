@@ -31,7 +31,7 @@ public class ItemTests
 
         Assert.ThrowsException<ItemDurabilityException>(item.Use);
     }
-    
+
     [TestMethod]
     public void Use_LastDurabilityPoint_ThrowsAndSetsDurabilityToZero()
     {
@@ -129,7 +129,7 @@ public class ItemTests
 
         Assert.AreEqual(50, item.Durability);
     }
-    
+
     [DataTestMethod]
     [DataRow(0)]
     [DataRow(-1)]

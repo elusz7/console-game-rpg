@@ -402,7 +402,7 @@ public class InventoryManagementIntegrationTests
         _input.Verify(i => i.ConfirmAction(
             AddConfirmation("Hero", "Sword", acceptedId)), Times.Once);
     }
-    
+
     [TestMethod]
 public void Menu_AddItem_ConsumableCapacityChangesAfterSelection_RefreshesAndAllowsAnotherAddition()
 {

@@ -201,7 +201,7 @@ public class EquipmentHelperTests
         Assert.AreEqual(1, oldRune.EquippedRunes.Count);
         Assert.AreEqual(1, newRune.Quantity);
         Assert.AreEqual(0, newRune.EquippedRunes.Count);
-        
+
         _input.Verify(x => x.ConfirmAction(
             "replacing Original Rune with Replacement Rune on Test Sword"), Times.Once());
 
@@ -240,7 +240,7 @@ public class EquipmentHelperTests
         Assert.AreEqual(1, newRune.Quantity);
         Assert.AreEqual(1, newRune.EquippedRunes.Count);
         Assert.AreSame(sword.EquippedRune, newRune.EquippedRunes.Single());
-        
+
         _input.Verify(x => x.ConfirmAction(
             "replacing Original Rune with Replacement Rune on Test Sword"), Times.Once());
 
@@ -464,7 +464,7 @@ public class EquipmentHelperTests
         Assert.IsFalse(messages.Any(message =>
                 message.TrimStart().StartsWith("Rune:")),
             "Rune information should not be duplicated below the equipment summary.");
-        
+
         _output.Verify(x => x.WriteLine(
             $"\nCarrying Weight: {player.Inventory.GetCarryingWeight():0.00}/{player.Inventory.Capacity:0.00}",
             ConsoleColor.Cyan), Times.Once());
@@ -551,7 +551,7 @@ public class EquipmentHelperTests
         _output.Verify(x => x.WriteLine(
             "No unequipped runes available.", ConsoleColor.Yellow), Times.Once());
     }
-    
+
     [DataTestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -845,7 +845,7 @@ public class EquipmentHelperTests
             ConsoleColor.Red), Times.Once());
         _output.Verify(x => x.WriteLine(It.IsAny<string>(), ConsoleColor.Green), Times.Never);
     }
-    
+
     [TestMethod]
     public void ManageEquipment_Back_ReturnsWithoutModification()
     {
@@ -909,7 +909,7 @@ public class EquipmentHelperTests
 
         _output.Verify(x => x.Display(), Times.Never());
     }
-    
+
     [TestMethod]
     public void ManageEquipment_EmptyEquipment_DisplaysCarryingCapacity()
     {
@@ -941,7 +941,7 @@ public class EquipmentHelperTests
         Assert.IsFalse(sword.IsEquipped());
         Assert.IsTrue(player.Inventory.Items.Contains(sword));
     }
-    
+
     [TestMethod]
     public void ManageEquipment_NoItemsToUnequip_DisplaysFeedbackAndReturnsToMenu()
     {
@@ -973,7 +973,7 @@ public class EquipmentHelperTests
 
         _output.Verify(x => x.Display(), Times.Never());
     }
-    
+
     [TestMethod]
     public void ManageEquipment_UnequipCancelled_PreservesEquipment()
     {
@@ -1024,7 +1024,7 @@ public class EquipmentHelperTests
 
         _output.Verify(x => x.Display(), Times.Never());
     }
-    
+
     [DataTestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -1070,7 +1070,7 @@ public class EquipmentHelperTests
 
         _output.Verify(x => x.Display(), Times.Never());
     }
-    
+
     [TestMethod]
     public void EquipItem_WeaponsOnly_NoWeapons_DisplaysWeaponSpecificFeedback()
     {
@@ -1101,7 +1101,7 @@ public class EquipmentHelperTests
 
         _output.Verify(x => x.Display(), Times.Never());
     }
-    
+
     [TestMethod]
     public void EquipRune_NoEquipment_DisplaysFeedbackWithoutPrompting()
     {
@@ -1135,7 +1135,7 @@ public class EquipmentHelperTests
 
         _input.Verify(x => x.ConfirmAction(It.IsAny<string>()), Times.Never());
     }
-    
+
     [TestMethod]
     public void EquipRune_EquipmentSelectionCancelled_DoesNotPromptForRune()
     {
@@ -1175,7 +1175,7 @@ public class EquipmentHelperTests
 
         _input.Verify(x => x.ConfirmAction(It.IsAny<string>()), Times.Never());
     }
-    
+
     [TestMethod]
     public void EquipRune_CompatibleRunes_AreSortedConsistently()
     {
@@ -1247,7 +1247,7 @@ public class EquipmentHelperTests
             "\nRune selection cancelled.",
             ConsoleColor.Yellow), Times.Once());
     }
-    
+
     [TestMethod]
     public void EquipRune_InitialApplication_DoesNotRequireConfirmation()
     {
@@ -1285,7 +1285,7 @@ public class EquipmentHelperTests
             "\nReplacing an equipped rune will permanently destroy the existing rune.",
             ConsoleColor.Yellow), Times.Never());
     }
-    
+
     [TestMethod]
     public void EquipItem_DisplayThrowsEquipmentException_PropagatesWithoutReportingEquipFailure()
     {
@@ -1320,7 +1320,7 @@ public class EquipmentHelperTests
 
         _output.Verify(x => x.Display(), Times.Once());
     }
-    
+
     [TestMethod]
     public void ManageEquipment_DisplaysEquipmentInConsistentSlotOrder()
     {
@@ -1352,7 +1352,7 @@ public class EquipmentHelperTests
         StringAssert.StartsWith(displayedEquipment[3], "Sleeves");
         StringAssert.StartsWith(displayedEquipment[4], "Leggings");
     }
-    
+
     [DataTestMethod]
     [DataRow(true)]
     [DataRow(false)]

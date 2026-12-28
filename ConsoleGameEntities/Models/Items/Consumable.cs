@@ -71,13 +71,13 @@ public class Consumable(IRandomProvider random) : Item(random)
     public void UseOn(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        
+
         if (Durability <= 0)
             throw new ItemDurabilityException("This consumable has been used up.");
-        
+
         if (Power < 0)
             throw new ArgumentOutOfRangeException(nameof(Power), "Consumable power cannot be negative.");
-        
+
         switch (ConsumableType)
         {
             case ConsumableType.Health:
@@ -150,7 +150,7 @@ public class Consumable(IRandomProvider random) : Item(random)
 
         RequiredLevel = Math.Max(1, estimatedLevel); // Safety cap
     }
-    
+
     public override decimal GetSellPrice()
     {
         var durabilityMultiplier = Math.Clamp(
@@ -160,7 +160,7 @@ public class Consumable(IRandomProvider random) : Item(random)
 
         return GoldCalculator.Round(Value * 0.60M * durabilityMultiplier);
     }
-    
+
     public override Consumable Clone()
     {
         var clone = new Consumable(Random);

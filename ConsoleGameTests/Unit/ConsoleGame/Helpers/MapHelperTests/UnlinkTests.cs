@@ -124,7 +124,7 @@ public class UnlinkTests
     {
         AssertDirectionUnlinked("West", "East");
     }
-    
+
     [TestMethod]
     public void UnlinkDirection_InvalidDirection_ThrowsAndDoesNotModifyConnections()
     {
@@ -345,8 +345,8 @@ public class UnlinkTests
         Assert.IsNull(disconnectedRoom.East);
         Assert.IsNull(disconnectedRoom.West);
     }
-    
-    
+
+
     [TestMethod]
     public void UnlinkRoom_NonReciprocalConnection_PreservesUnrelatedNeighbor()
     {
@@ -419,7 +419,7 @@ public class UnlinkTests
         Assert.IsNull(room.West);
     }
 
-    
+
     [TestMethod]
     public void UnlinkDirection_NonReciprocalConnection_ThrowsWithoutModification()
     {
@@ -478,7 +478,7 @@ public class UnlinkTests
         Assert.IsNull(roomB.West);
     }
 
-    
+
     [TestMethod]
     public void CheckForDisconnectedRooms_MultipleDisconnectedGroups_UnlinksOnlyThoseGroups()
     {

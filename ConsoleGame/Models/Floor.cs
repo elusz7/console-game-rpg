@@ -24,11 +24,11 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
 
     public bool IsBossOnlyFloor { get; init; }
     private List<Item> MerchantItems { get; set; } = [];
-    
+
     private const int MaximumStockRefreshPrice = 1000;
     private int? _stockRefreshPrice;
     public int StockRefreshPrice => _stockRefreshPrice ?? (int)Math.Min(5L + Level * 2L, MaximumStockRefreshPrice);
-    
+
     public const string MerchantName = "Senmothis";
 
     public void AssignMonstersToRooms()
@@ -38,35 +38,35 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
         var bossMonsters = Monsters.Where(m => m is BossMonster).ToList();
         var eliteMonsters = Monsters.Where(m => m is EliteMonster).ToList();
         var monsters = Monsters.Where(m => m is not BossMonster && m is not EliteMonster).ToList();
-        
+
         if (Rooms.All(r => r.Name != "Entrance"))
             throw new InvalidOperationException("Floor must have an Entrance room");
-        
+
         ValidateMonsterRoomAssignment(
             bossMonsters.Count, eliteMonsters.Count, monsters.Count,
             allAvailableRooms.Count);
-        
+
         if (bossMonsters is [BossMonster boss])
         {
             
             var randomIndex = _randomProvider.Next(0, allAvailableRooms.Count);
             var bossRoom = allAvailableRooms[randomIndex];
-            
+
             boss.Room = bossRoom;
             bossRoom.Monsters.Add(boss);
             allAvailableRooms.Remove(bossRoom);
         }
-        
+
         foreach (var eliteMonster in eliteMonsters)
         {
             var randomIndex = _randomProvider.Next(0, allAvailableRooms.Count);
             var eliteRoom = allAvailableRooms[randomIndex];
-            
+
             eliteMonster.Room = eliteRoom;
             eliteRoom.Monsters.Add(eliteMonster);
             allAvailableRooms.Remove(eliteRoom);
         }
-        
+
         var usedRooms = new List<Room>();
         foreach (var monster in monsters)
         {
@@ -91,7 +91,7 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
     {
         if (roomCount < 1)
             throw new InvalidOperationException("At least one valid room is required for monster assignment");
-        
+
         if (bossCount > 1)
             throw new InvalidOperationException("Only 1 boss monster allowed per floor");
 
@@ -147,7 +147,7 @@ public class Floor(IItemFactory itemFactory, IRandomProvider randomProvider)
     {
         MerchantItems = _itemFactory.CreateMerchantItems(Level);
     }
-    
+
     public void RefreshMerchantStock()
     {
         // Generate replacement stock before modifying the current shop.

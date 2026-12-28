@@ -55,7 +55,7 @@ public class InventoryMenu(IInputManager inputManager, IOutputManager outputMana
             }
         }
     }
-    
+
     private void BrowseItems()
     {
         DisplayItems(_itemDao.GetAllItems(), "All Items");

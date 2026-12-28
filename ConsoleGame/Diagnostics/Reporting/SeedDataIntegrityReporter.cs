@@ -5,7 +5,7 @@ namespace ConsoleGame.Diagnostics.Reporting;
 
 public static class SeedDataIntegrityReporter
 {
-    public static void PrintHeader(int maximumLevel, string? provider) 
+    public static void PrintHeader(int maximumLevel, string? provider)
     {
         Console.WriteLine("================ SEED DATA INTEGRITY DIAGNOSTIC ================");
         Console.WriteLine($"Read-only definition audit; coverage levels 1-{maximumLevel}; provider={provider}");

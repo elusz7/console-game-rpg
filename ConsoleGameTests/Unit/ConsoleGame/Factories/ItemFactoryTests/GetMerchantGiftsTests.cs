@@ -1485,7 +1485,7 @@ public class GetMerchantGiftsTests
             r => r.Next(0),
             Times.Never);
     }
-    
+
     [DataTestMethod]
     [DataRow(ArchetypeType.Martial, 0, ConsumableType.Health)]
     [DataRow(ArchetypeType.Martial, 1, ConsumableType.Resource)]

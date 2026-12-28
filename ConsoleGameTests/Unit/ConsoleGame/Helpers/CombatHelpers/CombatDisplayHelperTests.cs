@@ -286,7 +286,7 @@ public class CombatDisplayHelperTests
         [.. _messages.Select(m => m.Message)];
 
     #endregion
-    
+
     #region Action Display Delegation
 
 [TestMethod]

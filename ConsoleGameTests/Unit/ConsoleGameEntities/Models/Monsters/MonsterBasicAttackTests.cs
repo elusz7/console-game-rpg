@@ -23,7 +23,7 @@ public class MonsterBasicAttackTests
             return statusEffectSucceeds;
         }
     }
-    
+
     // ── Standard damage only ──
 
     [TestMethod]
@@ -304,7 +304,7 @@ public class MonsterBasicAttackTests
         Assert.AreEqual(50, result.FinalStandardDamage);
         Assert.AreEqual(50, player.CurrentHealth);
     }
-    
+
     // ── Status Effect Probability
 
     [DataTestMethod]
@@ -335,7 +335,7 @@ public class MonsterBasicAttackTests
             monster.ApplyElementalStatusEffect(threshold),
             $"{threatLevel} should fail at its probability threshold.");
     }
-    
+
     [TestMethod]
     public void ApplyElementalStatusEffect_InvalidRoll_ThrowsArgumentOutOfRangeException()
     {
@@ -362,7 +362,7 @@ public class MonsterBasicAttackTests
         Assert.ThrowsException<AttackException>(
             () => monster.ApplyElementalStatusEffect(0.0));
     }
-    
+
     // ── StatusEffectHits
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_StatusEffectUsesExpectedPower()
@@ -393,7 +393,7 @@ public class MonsterBasicAttackTests
                 $"{threatLevel} should produce status power {expectedPower}.");
         }
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_StatusEffectUsesExpectedDuration()
     {
@@ -423,7 +423,7 @@ public class MonsterBasicAttackTests
                 $"{threatLevel} should produce duration {expectedDuration}.");
         }
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_StatusEffectUsesAttackElement()
     {
@@ -457,7 +457,7 @@ public class MonsterBasicAttackTests
                 $"{element} should inflict {expectedStatus}.");
         }
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_StatusChanceSucceeds_RegistersStatusEffect()
     {
@@ -490,7 +490,7 @@ public class MonsterBasicAttackTests
 
         Assert.AreEqual(1, player.ActiveEffectManager.GetByType(ActiveEffectType.ElementalDamageOverTime).Count);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_StatusEffectSetsSourceCaster()
     {
@@ -508,7 +508,7 @@ public class MonsterBasicAttackTests
 
         Assert.AreSame(monster, statusEffect.SourceCaster);
     }
-    
+
     private class FixedResultPlayer(AttackResolutionResult result) : DummyPlayer
     {
         public override AttackResolutionResult TakeDamage(AttackDamage attack)
@@ -516,7 +516,7 @@ public class MonsterBasicAttackTests
             return result;
         }
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_DodgedElementalAttack_DoesNotRegisterEffects()
     {
@@ -534,7 +534,7 @@ public class MonsterBasicAttackTests
         Assert.AreEqual(0, monster.StatusEffectAttempts);
         Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_NegatedElementalDamage_DoesNotRegisterEffects()
     {
@@ -552,7 +552,7 @@ public class MonsterBasicAttackTests
         Assert.AreEqual(0, monster.StatusEffectAttempts);
         Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_DoTEffectSetsSourceCaster()
     {

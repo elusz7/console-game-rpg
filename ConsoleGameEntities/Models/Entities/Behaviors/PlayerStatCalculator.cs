@@ -47,7 +47,7 @@ public static class PlayerStatCalculator
             GetStat(player, StatType.Resistance),
             PlayerEquipmentManager.EquippedResilience(player, element));
     }
-    
+
     public static decimal GetBasicAttackPower(Player player, DamageType weaponDamageType)
     {
         ArgumentNullException.ThrowIfNull(player);

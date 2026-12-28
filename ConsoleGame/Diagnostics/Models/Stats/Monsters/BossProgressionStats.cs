@@ -95,7 +95,7 @@ public sealed class BossProgressionStats
 
         if (ReferenceEquals(this, other))
             throw new ArgumentException("Cannot merge boss progression statistics into themselves.", nameof(other));
-        
+
         other.Validate(other.Completed);
 
         Completed = checked(Completed + other.Completed);
@@ -246,7 +246,7 @@ public sealed class BossProgressionStats
         {
             throw new InvalidOperationException($"Boss phase {index + 1} damage ratios recorded without positive basic damage.");
         }
-        
+
         if (signatures.Count > 0 && signatures.Minimum > 0M &&
             StrongestBossSkillDamage[index].Count != Completed)
         {

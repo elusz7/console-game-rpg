@@ -118,7 +118,7 @@ public class BossMonster(IRandomProvider randomProvider) : Monster(randomProvide
             _ => throw new ArgumentOutOfRangeException(nameof(phase))
         };
     }
-    
+
     private decimal GetAttackLevelMultiplier()
     {
         if (Level < LevelScalingThreshold)
@@ -267,7 +267,7 @@ public class BossMonster(IRandomProvider randomProvider) : Monster(randomProvide
             BossPhaseAfter = CurrentPhase
         };
     }
-    
+
     protected override void HandleDeath()
     {
         if (CurrentPhase >= MaxPhases)

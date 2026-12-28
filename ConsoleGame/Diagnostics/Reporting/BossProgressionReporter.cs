@@ -655,7 +655,7 @@ public static class BossProgressionReporter
     #endregion
 
     #region Formatting Helpers
-    
+
     private static void PrintSection(string heading)
     {
         Console.WriteLine();

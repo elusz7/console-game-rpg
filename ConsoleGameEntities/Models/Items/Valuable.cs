@@ -28,7 +28,7 @@ public class Valuable(IRandomProvider random) : Item(random)
     {
         Durability = RequiredLevel % 2 + 1;
     }
-    
+
     private static decimal CalculateBaseValue(int level)
     {
         return BasePrice +
@@ -37,7 +37,7 @@ public class Valuable(IRandomProvider random) : Item(random)
                    Math.Max(1, level),
                    LevelExponent);
     }
-    
+
     public static decimal CalculateMinimumValue(int level)
     {
         return Math.Round(CalculateBaseValue(level) * MinimumVariance, 2);
@@ -69,7 +69,7 @@ public class Valuable(IRandomProvider random) : Item(random)
         RequiredLevel = Math.Max(
             1, (int)Math.Round(estimatedLevel));
     }
-    
+
     public override Valuable Clone()
     {
         var clone = new Valuable(Random);

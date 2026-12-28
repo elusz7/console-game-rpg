@@ -26,7 +26,7 @@ public class ArmorTests
 
         return randomMock;
     }
-    
+
     private static Armor CreateArmor(decimal value = 100, int requiredLevel = 1, int defensePower = 10,
         int resistancePower = 10, int durability = 10)
     {
@@ -215,7 +215,7 @@ public class ArmorTests
         Assert.IsTrue(armor.DefensePower >= 0);
         Assert.IsTrue(armor.Resistance >= 0);
     }
-    
+
     [DataTestMethod]
     [DataRow(0, 18.00)]
     [DataRow(25, 22.67)]
@@ -304,7 +304,7 @@ public class ArmorTests
             r => r.Next(0, 21),
             Times.Once);
     }
-    
+
     [TestMethod]
     public void Enchant_RandomFailure_DeductsGoldWithoutChangingArmor()
     {
@@ -341,8 +341,8 @@ public class ArmorTests
         Assert.AreEqual(10, armor.Durability);
         Assert.AreEqual(900, inventory.Gold);
     }
-    
-    
+
+
     private static EquippedRune CreateArmorRune()
     {
         var rune = new ArmorRune
@@ -387,7 +387,7 @@ public class ArmorTests
         };
     }
 
-    
+
 [TestMethod]
 public void EquipRune_ValidArmorRune_EquipsRune()
 {

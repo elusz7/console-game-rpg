@@ -1164,7 +1164,7 @@
                 output.WrittenLines.Any(line => line.Contains("phase 3")),
                 "Boss should have transitioned to phase 3.");
         }
-        
+
         /// <summary>
         /// Final boss death clears its own effects.
         /// </summary>

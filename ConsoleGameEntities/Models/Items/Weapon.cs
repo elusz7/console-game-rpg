@@ -22,14 +22,14 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
 
     public virtual decimal GetPurificationPrice() => GoldCalculator.Round(Value * 0.50M);
     public virtual decimal GetEnchantmentPrice() => GoldCalculator.Round(Value);
-    
+
     public virtual void Curse() => Cursed = true;
     public virtual void TargetCursed() => Cursed = false;
     public virtual bool IsCursed() => Cursed;
     public virtual void Equip() => Equipped = true;
     public virtual void Unequip() => Equipped = false;
     public virtual bool IsEquipped() => Equipped;
-    
+
     public virtual EquippedRune? EquippedRune { get; private set; }
 
     public virtual void Enchant()
@@ -133,7 +133,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
 
         RequiredLevel = Math.Max(1, estimatedLevel); // Safety cap
     }
-    
+
     public override decimal GetSellPrice()
     {
         const decimal minimumResaleMultiplier = 0.35M;
@@ -177,7 +177,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     {
         if (EquippedRune == null)
             throw new EquipmentException("No Rune is Equipped");
-        
+
         return EquippedRune.GetElementalStatusEffect();
     }
 
@@ -185,7 +185,7 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
     {
         if (EquippedRune == null)
             throw new EquipmentException("No Rune is Equipped");
-        
+
         return EquippedRune.GetStatusEffectPower();
     }
 
@@ -211,10 +211,10 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
 
         if (EquippedRune != null)
             throw new EquippedRuneException("You can only equip one rune on a weapon!");
-        
+
         if (rune.InventoryRune.Rune is not WeaponRune)
             throw new EquippedRuneException("You can only equip a weapon rune on a weapon!");
-        
+
         EquippedRune = rune;
     }
 
@@ -242,9 +242,9 @@ public class Weapon(IRandomProvider random) : Item(random), IEquippable, IEnchan
 
         return previousRune;
     }
-    
+
     public bool RuneEquipped() => EquippedRune is not null;
-    
+
     public override Weapon Clone()
     {
         var clone = new Weapon(Random);

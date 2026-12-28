@@ -523,7 +523,7 @@ public class ActiveEffectManager
 
         return new ActiveEffectRemovalResult(effectsToRemove);
     }
-    
+
     public void CaptureEffectDurations(List<(long EffectId, int RemainingDuration)> destination)
     {
         ArgumentNullException.ThrowIfNull(destination);

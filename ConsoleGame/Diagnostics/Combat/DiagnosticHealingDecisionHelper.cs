@@ -69,11 +69,11 @@ public static class DiagnosticHealingDecisionHelper
                 .ThenBy(o => o.Consumable!.Durability)
         ];
     }
-    
+
     public static HealingOption? GetBestPreventiveConsumableOption(Player player, IEnumerable<Consumable> supplies)
     {
         using var profile = DiagnosticProfiler.Measure(ProfileArea.ThreatHealingCandidateEvaluation);
-        
+
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(supplies);
 
@@ -105,7 +105,7 @@ public static class DiagnosticHealingDecisionHelper
             bestItem = item;
             bestHealing = heal;
         }
-        
+
         return bestItem == null ? null : new HealingOption(bestItem, null, bestHealing);
     }
 
@@ -220,7 +220,7 @@ public static class DiagnosticHealingDecisionHelper
 
     return options.Count <= 1 ? options : Rank(options, needed, player.Archetype.RecoveryRate);
 }
-    
+
     public static IReadOnlyList<HealingOption> Rank(IEnumerable<HealingOption> options, decimal needed, int recoveryRate)
     {
         ArgumentNullException.ThrowIfNull(options);

@@ -139,7 +139,7 @@ public class AllocationTests : GenerateLootTestBase
             1,
             loot.OfType<Valuable>().Count());
     }
-    
+
     [TestMethod]
     public void OnlyWeaponsAvailable_GeneratesWeapons()
     {
@@ -181,7 +181,7 @@ public class AllocationTests : GenerateLootTestBase
         Assert.AreEqual(1, loot.Count);
         Assert.IsTrue(loot.All(item => item is Consumable));
     }
-    
+
     [TestMethod]
     public void OnlyValuablesAvailable_GeneratesValuables()
     {
@@ -195,7 +195,7 @@ public class AllocationTests : GenerateLootTestBase
         Assert.AreEqual(10, loot.Count);
         Assert.IsTrue(loot.All(item => item is Valuable));
     }
-    
+
     [TestMethod]
     public void EquipmentSelectionRollZero_SelectsWeapon()
     {
@@ -249,7 +249,7 @@ public class AllocationTests : GenerateLootTestBase
             2,
             loot.OfType<Armor>().Count());
     }
-    
+
     [DataTestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -280,7 +280,7 @@ public class AllocationTests : GenerateLootTestBase
             0,
             loot.OfType<Valuable>().Count());
     }
-    
+
     [TestMethod]
     public void WeaponAndArmorAvailable_ReturnsOnlyAvailableCategories()
     {

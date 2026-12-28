@@ -669,7 +669,7 @@ public class MonsterApplyElementalDamageTests
         // Each hit: 10 * 1.5 = 15, total = 45.
         Assert.AreEqual(55, monster.CurrentHealth);
     }
-    
+
     [TestMethod]
     public void ApplyElementalDamage_AllElements_WithMatchingResilienceAndVulnerability_ResilienceTakesPrecedence()
     {
@@ -696,7 +696,7 @@ public class MonsterApplyElementalDamageTests
             Assert.AreEqual(100, monster.CurrentHealth);
         }
     }
-    
+
     [DataTestMethod]
     [DataRow(-10.0)]
     [DataRow(-0.25)]

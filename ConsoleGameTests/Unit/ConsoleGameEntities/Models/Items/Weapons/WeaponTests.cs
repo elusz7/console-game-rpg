@@ -21,7 +21,7 @@ public class WeaponTests
 
         return randomMock;
     }
-    
+
     private static Weapon CreateWeapon(decimal value = 100, int requiredLevel = 1, int attackPower = 10,
         int durability = 10)
     {
@@ -226,7 +226,7 @@ public class WeaponTests
         Assert.IsTrue(weapon.AttackPower >= level * 6);
         Assert.IsTrue(weapon.AttackPower < level * 9);
     }
-    
+
     [DataTestMethod]
     [DataRow(0, 19.00)]
     [DataRow(25, 23.67)]
@@ -247,7 +247,7 @@ public class WeaponTests
 
         Assert.AreEqual((decimal)expectedValue, weapon.Value);
     }
-    
+
     [DataTestMethod]
     [DataRow(-1, 35.00)]
     [DataRow(0, 35.00)]
@@ -285,7 +285,7 @@ public class WeaponTests
         weapon.CalculateLevelByStats();
         Assert.AreEqual(13, weapon.RequiredLevel);
     }
-    
+
     [TestMethod]
     public void Enchant_RandomFailure_DeductsGoldWithoutChangingWeapon()
     {
@@ -321,7 +321,7 @@ public class WeaponTests
         Assert.AreEqual(900M, inventory.Gold);
         randomMock.Verify(r => r.Next(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
     }
-    
+
     [TestMethod]
     public void Enchant_LevelOverflow_DoesNotModifyWeaponOrGold()
     {
@@ -350,7 +350,7 @@ public class WeaponTests
         Assert.AreEqual(100M, weapon.Value);
         Assert.AreEqual(1000M, inventory.Gold);
     }
-    
+
     [TestMethod]
     public void Enchant_StatOverflow_DoesNotModifyWeaponOrGold()
     {
@@ -389,7 +389,7 @@ public class WeaponTests
         Assert.AreEqual(100M, weapon.Value);
         Assert.AreEqual(1000M, inventory.Gold);
     }
-    
+
     [TestMethod]
     public void CalculateStatsByLevel_LevelOverflow_DoesNotModifyStats()
     {
@@ -415,7 +415,7 @@ public class WeaponTests
             r => r.Next(It.IsAny<int>(), It.IsAny<int>()),
             Times.Never);
     }
-    
+
     [TestMethod]
     public void CalculateValue_HigherAttackPower_IncreasesValue()
     {

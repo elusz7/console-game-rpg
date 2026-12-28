@@ -120,7 +120,7 @@ public static class ConsumableProgressionDiagnostic
                 }
 
                 EvaluateMerchantStock(factory, level, types, candidates, stocks);
-                
+
                 reporter.Advance($"Level progression | L{level:D2}/{maximumLevel:D2} | Iteration {i + 1}/{iterations}");
             }
 

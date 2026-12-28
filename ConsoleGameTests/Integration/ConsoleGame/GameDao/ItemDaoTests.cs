@@ -1781,7 +1781,7 @@ public class ItemDaoTests
         Assert.IsFalse(
             result.Any(item => item.Name == "Old Item"));
     }
-    
+
     [DataTestMethod]
     [DataRow(19)]
     [DataRow(20)]
@@ -1856,7 +1856,7 @@ public class ItemDaoTests
                 $"Incorrect allocation at level {level}.");
         }
     }
-    
+
     [TestMethod]
     public void GetItemsAvailableAtLevel_BeyondMaximumLevel_StillIncludesEligibleValuables()
     {
@@ -1924,7 +1924,7 @@ public class ItemDaoTests
         Assert.IsTrue(result.Where(item => item is not Valuable).All(item => item.RequiredLevel >= 14));
         Assert.IsTrue(result.OfType<Valuable>().All(item => item.RequiredLevel >= 12));
     }
-    
+
     [DataTestMethod]
     [DataRow(TestItemType.Weapon)]
     [DataRow(TestItemType.Armor)]
@@ -1981,7 +1981,7 @@ public class ItemDaoTests
             19,
             result.Max(item => item.RequiredLevel));
     }
-    
+
     [DataTestMethod]
     [DataRow(25)]
     [DataRow(50)]
@@ -2068,7 +2068,7 @@ public class ItemDaoTests
         Assert.IsFalse(
             _context.ChangeTracker.HasChanges());
     }
-    
+
     [DataTestMethod]
     [DataRow(1, 1)]
     [DataRow(5, 2)]
@@ -2140,7 +2140,7 @@ public class ItemDaoTests
             0,
             result.OfType<Consumable>().Count());
     }
-    
+
     [DataTestMethod]
     [DataRow(1000)]
     [DataRow(1000000)]
@@ -2204,7 +2204,7 @@ public class ItemDaoTests
         Assert.IsTrue(result.All(item => item.IsCore));
         Assert.IsTrue(result.All(item => item.RequiredLevel is >= 14 and <= 19));
     }
-    
+
     [DataTestMethod]
     [DataRow(19)]
     [DataRow(25)]

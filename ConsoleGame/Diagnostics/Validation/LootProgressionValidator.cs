@@ -26,7 +26,7 @@ public static class LootProgressionValidator
         if (!expectedConsumables.SetEquals(stats.Supplies.Keys))
             throw new InvalidOperationException($"Level {level}: consumable loot categories do not reconcile.");
     }
-    
+
     public static void ValidateGeneratedLoot(List<Item> loot, int level, int monsterCount)
     {
         ArgumentNullException.ThrowIfNull(loot);

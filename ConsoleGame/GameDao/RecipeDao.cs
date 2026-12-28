@@ -8,7 +8,7 @@ namespace ConsoleGame.GameDao;
 public class RecipeDao(GameContext context) : IRecipeDao
 {
     private readonly GameContext _context = context;
-    
+
     public Recipe? GetRecipeById(int recipeId)
     {
         return _context.Recipes
@@ -17,7 +17,7 @@ public class RecipeDao(GameContext context) : IRecipeDao
                 .ThenInclude(ri => ri.Ingredient)
             .FirstOrDefault(r => r.Id == recipeId);
     }
-    
+
     public List<Recipe> GetCraftableRecipesByPlayerId(int playerId)
     {
         return [

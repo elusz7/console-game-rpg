@@ -46,20 +46,20 @@ public static class DurabilityProgressionDiagnostic
             .OrderBy(r => r.Id).ToList();
         if (archetypes.Count == 0) throw new InvalidOperationException("No core archetypes.");
         var random = new System.Random(selectionSeed);
-        
+
         DurabilityProgressionReporter.PrintHeader(iterations, maximumLevel, selectionSeed, weaponWearPerMonster, armorWearPerMonster);
 
         Console.WriteLine("Monster scaling: Shared reference profiles");
         Console.WriteLine("Maintenance demand: Generated population counts multiplied by configured wear per monster.");
         Console.WriteLine("Wear mechanics: Controlled synthetic combat targets.");
-        
+
         var totalIterations = checked(maximumLevel * iterations);
         var reportInterval = Math.Max(1, totalIterations / 100);
 
         var reporter = new DiagnosticProgressReporter("DurabilityProgression", totalIterations, progress, reportInterval);
 
         reporter.Report($"{maximumLevel} levels | {archetypes.Count} archetypes | {totalIterations:N0} sampling iterations | Weapon wear: {weaponWearPerMonster} | Armor wear: {armorWearPerMonster}");
-        
+
         for (var level = 1; level <= maximumLevel; level++)
         {
             var scalingProfile = CreateReferenceProfile(archetypes, level);
@@ -152,7 +152,7 @@ public static class DurabilityProgressionDiagnostic
                     foreach (var durability in new[] { 0, 1, 10, 25, Item.MAX_DURABILITY })
                         ObserveSale(item, archetype, level, rune, durability, group, resale, expectedResale);
                 }
-                
+
                 reporter.Advance($"L{level:D2}/{maximumLevel:D2} | Iteration {iteration + 1}/{iterations} | {groups.Count} equipment groups");
             }
 

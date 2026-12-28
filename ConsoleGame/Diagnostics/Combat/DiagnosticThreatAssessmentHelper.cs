@@ -189,7 +189,7 @@ public static class DiagnosticThreatAssessmentHelper
         foreach (var monster in remaining)
         {
             var threat = EstimateMonsterThreat(player, monster, defenseBoost, resistanceBoost);
-            
+
 
             currentThreats.Add(monster, threat);
             fullRoundDirect += threat.Damage;
@@ -349,7 +349,7 @@ public static class DiagnosticThreatAssessmentHelper
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(targets);
-        
+
         using var profile = DiagnosticProfiler.Measure(ProfileArea.ThreatAttackBudget);
 
         decimal attempts = 0M;

@@ -127,7 +127,7 @@ public static class DiagnosticEquipmentInvestmentHelper
     internal static ArmorProjection Project(Armor a, int defenseGain = 0, int resistanceGain = 0) => new(a,
         checked(a.DefensePower + defenseGain), checked(a.Resistance + resistanceGain), a.GetEquippedRuneElementalPower(),
         a.EquippedRune?.InventoryRune.Rune.Element, a.Durability);
-    
+
     internal static decimal GetIntrinsicWeaponAttackBonus(Archetype archetype, DamageType weaponDamageType)
     {
         ArgumentNullException.ThrowIfNull(archetype);

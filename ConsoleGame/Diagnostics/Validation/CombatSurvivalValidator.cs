@@ -20,7 +20,7 @@ public static class CombatSurvivalValidator
             throw new ArgumentOutOfRangeException(nameof(recovery));
 
         combat.ValidateCombatAccounting();
-        
+
         if (kills < 0 || kills > cap || attempts != kills + (outcome == SurvivalOutcome.KillLimit ? 0 : 1) ||
             (kills == cap) != (outcome == SurvivalOutcome.KillLimit))
             throw new InvalidOperationException("Survival attempts and outcomes do not reconcile.");
@@ -46,7 +46,7 @@ public static class CombatSurvivalValidator
         if (recovery is not (SurvivalRecoveryPolicy.LimitedSupplies or SurvivalRecoveryPolicy.StockedSupplies) &&
             healthConsumed + repairConsumed + resourceConsumed != 0)
             throw new InvalidOperationException("Unexpected supplies.");
-        
+
         if (combat.OutgoingDoT.LethalTicks > kills + (outcome == SurvivalOutcome.Death ? 1 : 0))
             throw new InvalidOperationException("DoT kills exceed defeated enemies.");
 
@@ -59,7 +59,7 @@ public static class CombatSurvivalValidator
 
         if (combat.OneHitKills < 0 || combat.OneHitKills > combat.DiagnosticMonstersKilled)
             throw new InvalidOperationException("One-hit kills exceed defeated monsters.");
-        
+
         var expectedDeaths = outcome == SurvivalOutcome.Death ? 1L : 0L;
 
         if (combat.AttributedPlayerDeaths + combat.UnattributedPlayerDeaths != expectedDeaths)
@@ -75,7 +75,7 @@ public static class CombatSurvivalValidator
         {
             throw new InvalidOperationException("Defeated monster counts do not reconcile with survival outcomes.");
         }
-        
+
         // Initiative observations.
         if (combat.PlayerFirstRounds < 0 || combat.PlayerFirstRounds > combat.InitiativeRounds)
             throw new InvalidOperationException("Invalid player-first round observations.");
@@ -99,7 +99,7 @@ public static class CombatSurvivalValidator
         ArgumentNullException.ThrowIfNull(row);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cap);
-        
+
         if (row.Count != iterations ||
             row.Outcomes.Values.Sum(count => (long)count) != iterations ||
             row.KillHistogram.Values.Sum(count => (long)count) != iterations ||
@@ -116,7 +116,7 @@ public static class CombatSurvivalValidator
             row.ResourceSpent.Minimum < 0 || row.NaturalResourceRecovery.Minimum < 0 ||
             row.MinimumObservedResource.Minimum < 0)
             throw new InvalidOperationException("Missing or invalid survival resource observations.");
-        
+
         if (row.Kills.Minimum < 0M || row.Kills.Maximum > cap ||
             row.Kills.Maximum != decimal.Truncate(row.Kills.Maximum) ||
             row.Kills.Minimum != decimal.Truncate(row.Kills.Minimum) ||
@@ -171,7 +171,7 @@ public static class CombatSurvivalValidator
         {
             throw new InvalidOperationException("Aggregate defeated monster counts do not reconcile.");
         }
-        
+
         // Aggregate initiative observations.
         if (row.PlayerFirstRounds.Minimum < 0 || row.PlayerFirstRounds.Sum > row.InitiativeRounds.Sum)
             throw new InvalidOperationException("Invalid aggregate player-first round observations.");
@@ -225,7 +225,7 @@ public static class CombatSurvivalValidator
 
         if (combatMetrics.Any(metric => metric.Count != iterations || metric.Minimum < 0M))
             throw new InvalidOperationException("Missing or invalid survival combat counter observations.");
-        
+
         if (row.BossDeathPhases.Keys.Any(p => p < 1 || p > MAXIMUM_PHASES) ||
             row.BossDeathPhases.Values.Any(count => count <= 0) ||
             row.BossDeathPhases.Values.Sum(count => (long)count) > deaths)

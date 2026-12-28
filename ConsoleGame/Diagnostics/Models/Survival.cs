@@ -151,7 +151,7 @@ public sealed class Survival
 
         if (DeathTries.Sum + 0.000001M < DeathHits.Sum)
             throw new InvalidOperationException("Expected lethal attempts cannot be fewer than landed hits.");
-        
+
         if (DeathHits.Count > 0 && DeathHits.Maximum == 1M && One != DeathHits.Count)
             throw new InvalidOperationException("One-hit lethality does not reconcile with lethal hit requirements.");
 

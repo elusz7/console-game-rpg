@@ -13,7 +13,7 @@ public interface IEquippable
     void EquipRune(EquippedRune rune);
     EquippedRune? RemoveRune();
     EquippedRune ReplaceRune(EquippedRune rune);
-    
+
     EquippedRune? EquippedRune { get; }
     int GetEquippedRuneElementalPower();
 }

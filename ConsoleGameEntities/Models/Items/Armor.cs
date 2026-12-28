@@ -32,7 +32,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
     public void Equip() => Equipped = true;
     public void Unequip() => Equipped = false;
     public bool IsEquipped() => Equipped;
-    
+
     public virtual EquippedRune? EquippedRune { get; private set; }
 
     public void Reforge()
@@ -182,7 +182,7 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
 
         RequiredLevel = Math.Max(1, estimatedLevel);
     }
-    
+
     public override decimal GetSellPrice()
     {
         const decimal minimumResaleMultiplier = 0.35M;
@@ -205,25 +205,25 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
 
         return GoldCalculator.Round(itemValue + runeValue);
     }
-    
+
     public virtual int GetEquippedRuneElementalPower()
     {
         if (EquippedRune == null)
             return 0;
 
         return EquippedRune.GetElementalPower();
-    } 
-    
+    }
+
     public void EquipRune(EquippedRune rune)
     {
         ArgumentNullException.ThrowIfNull(rune);
 
         if (EquippedRune != null)
             throw new EquippedRuneException("You can only equip one rune on a piece of armor!");
-        
+
         if (rune.InventoryRune.Rune is not ArmorRune)
             throw new EquippedRuneException("You can only equip an armor rune on a piece of armor!");
-        
+
         EquippedRune = rune;
     }
 
@@ -250,9 +250,9 @@ public class Armor(IRandomProvider random) : Item(random), IEquippable, IEnchant
 
         return previousRune;
     }
-    
+
     public bool RuneEquipped() => EquippedRune is not null;
-    
+
     public override Armor Clone()
     {
         var clone = new Armor(Random);

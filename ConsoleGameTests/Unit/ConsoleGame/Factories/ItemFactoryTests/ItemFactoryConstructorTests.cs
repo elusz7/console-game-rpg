@@ -34,7 +34,7 @@ public class ItemFactoryConstructorTests
 
         Assert.AreEqual("randomProvider", exception.ParamName);
     }
-    
+
     [TestMethod]
     public void Constructor_NullLogger_ThrowsArgumentNullException()
     {

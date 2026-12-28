@@ -31,7 +31,7 @@ public static class CombatCleanUp
             otherMonster.ActiveEffectManager.ClearSupportSkillEffectsBySourceCaster(monster);
         }
     }
-    
+
     /// <summary>
     /// Clears all remaining active effects at the end of a combat encounter.
     /// </summary>
@@ -45,4 +45,4 @@ public static class CombatCleanUp
         foreach (var monster in monsters)
             monster.ActiveEffectManager.ClearAll();
     }
-}   
+}

@@ -54,7 +54,7 @@ public class PlayerHealTests
             power: power,
             duration: 3);
     }
-    
+
     [TestMethod]
     public void Heal_HealthAboveMaximum_DoesNotReduceHealth()
     {
@@ -112,7 +112,7 @@ public class PlayerHealTests
         Assert.AreEqual(70, player.CurrentHealth);
         Assert.IsTrue(player.ActionItems.Values.Any(a => a.Contains("healed for 20")));
     }
-    
+
     [TestMethod]
     public void Heal_FrozenCanReduceHealingToZero()
     {
@@ -127,7 +127,7 @@ public class PlayerHealTests
         Assert.AreEqual(50, player.CurrentHealth);
         Assert.IsTrue(player.ActionItems.Values.Any(a => a.Contains("healed for 0")));
     }
-    
+
     [TestMethod]
     public void Heal_FrozenReductionAppliedBeforeMaxHealthCap()
     {
@@ -142,7 +142,7 @@ public class PlayerHealTests
         Assert.AreEqual(100, player.CurrentHealth);
         Assert.IsTrue(player.ActionItems.Values.Any(a => a.Contains("healed for 10")));
     }
-    
+
     [TestMethod]
     public void Heal_RemovingFrozenRestoresNormalHealing()
     {
@@ -157,7 +157,7 @@ public class PlayerHealTests
 
         Assert.AreEqual(80, player.CurrentHealth);
     }
-    
+
     [TestMethod]
     public void Heal_NegativeAmountThrows()
     {
@@ -168,7 +168,7 @@ public class PlayerHealTests
         Assert.AreEqual(100, player.CurrentHealth);
         Assert.AreEqual(0, player.ActionItems.Count);
     }
-    
+
     [TestMethod]
     public void Heal_AtMaxHealthDoesNotIncreaseHealth()
     {

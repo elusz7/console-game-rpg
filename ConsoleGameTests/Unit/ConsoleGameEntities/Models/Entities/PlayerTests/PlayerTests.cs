@@ -833,7 +833,7 @@ public class PlayerTests
         Assert.AreEqual(0, player.Equipment.Count);
         Assert.AreEqual(0, player.ActionItems.Count);
     }
-    
+
     public static IEnumerable<object[]> EffectiveDodgeChanceData =>
     [
         [0M, 0.01M],
@@ -867,7 +867,7 @@ public class PlayerTests
         // Assert
         Assert.AreEqual(expected, result, 0.000001M);
     }
-    
+
     [TestMethod]
     public void GetEffectiveDodgeChance_SpeedChanges_RecalculatesChance()
     {
@@ -894,7 +894,7 @@ public class PlayerTests
 
         Assert.AreEqual(0.01M, player.DodgeChance, 0.000001M);
     }
-    
+
     [TestMethod]
     public void LevelUp_MultipleLevels_BaseDodgeChanceRemainsUnchanged()
     {

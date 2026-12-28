@@ -697,7 +697,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(originalItemCount + 1, player.Inventory.Items.Count);
 
         Assert.AreEqual(1, player.Inventory.Items.Count(item => ReferenceEquals(item, treasure)));
-        
+
         Assert.IsNull(monster.Treasure);
 
         Assert.IsNull(treasure.Monster);
@@ -961,7 +961,7 @@ public partial class AdventureServiceSuccessTests
         _lootService.VerifyNoOtherCalls();
         _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
     }
-    
+
     [TestMethod]
 public void Adventure_CombatVictory_DisplaysResultsBeforeClearingAndReturningToRoom()
 {

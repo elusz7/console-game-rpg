@@ -29,7 +29,7 @@ public class Item(IRandomProvider random) : IItem
     public virtual Inventory? Inventory { get; set; }
     public int? MonsterId { get; set; }
     public virtual Monster? Monster { get; set; }
-    
+
     public const int MAX_DURABILITY = 50;
 
     public virtual void Use()
@@ -89,7 +89,7 @@ public class Item(IRandomProvider random) : IItem
 
     public virtual decimal GetBuyPrice() => GoldCalculator.Round(Value);
     public virtual decimal GetSellPrice() => GoldCalculator.Round(Value * 0.60M);
-    
+
     public virtual Item Clone()
     {
         var clone = new Item(Random);

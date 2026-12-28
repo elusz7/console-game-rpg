@@ -931,7 +931,7 @@ public class EliteStrategyTests
         Assert.AreEqual((decimal)power, effect.Power);
         Assert.AreEqual(1, player.AttackCount);
     }
-    
+
     [DataTestMethod]
     [DataRow(100, 50)]
     [DataRow(70, 60)]

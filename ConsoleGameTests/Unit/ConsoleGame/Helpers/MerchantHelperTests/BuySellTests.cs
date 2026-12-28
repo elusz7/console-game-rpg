@@ -30,7 +30,7 @@ public class BuySellTests
     public void Setup()
     {
         _input = new Mock<IInputManager>();
-        
+
         _input.Setup(i => i.ReadBoundedInt(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()))
             .Throws(new AssertFailedException("Unexpected legacy merchant menu prompt."));
 
@@ -41,7 +41,7 @@ public class BuySellTests
 // Cancellation tests explicitly override this behavior.
         _input.Setup(i => i.ConfirmAction(It.IsAny<string>()))
             .Returns(true);
-        
+
         _output = new Mock<IOutputManager>();
         _itemFactory = new Mock<IItemFactory>();
         var random = new Mock<IRandomProvider>();
@@ -112,7 +112,7 @@ public class BuySellTests
                 }
             });
     }
-    
+
     private void QueueMenuChoices(params int[] choices)
     {
         var queue = new Queue<int>(choices);
@@ -130,7 +130,7 @@ public class BuySellTests
                 return choice;
             });
     }
-    
+
     private void ConfirmTransaction(bool confirmed)
     {
         _input.Setup(i => i.ConfirmAction(It.IsAny<string>()))
@@ -561,7 +561,7 @@ public class BuySellTests
 
         Assert.IsFalse(HasMessage("has been purchased"));
     }
-    
+
     [TestMethod]
     public void Meeting_Buy_ItemNotInMerchantStock_DoesNotPurchase()
     {
@@ -596,7 +596,7 @@ public class BuySellTests
 
         Assert.IsFalse(HasMessage("has been purchased"));
     }
-    
+
     [TestMethod]
     public void Meeting_Buy_ItemRemovedDuringSelection_DoesNotRequestConfirmation()
     {
@@ -633,7 +633,7 @@ public class BuySellTests
         _itemFactory.Verify(f => f.TargetedStockRefresh(
             It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
     }
-    
+
     [TestMethod]
     public void Meeting_Buy_ItemRemovedDuringConfirmation_DoesNotPurchase()
     {
@@ -674,7 +674,7 @@ public class BuySellTests
         _itemFactory.Verify(f => f.TargetedStockRefresh(
             It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
     }
-    
+
     [TestMethod]
     public void Meeting_Buy_PriceChangedDuringConfirmation_DoesNotPurchase()
     {
@@ -718,7 +718,7 @@ public class BuySellTests
         _itemFactory.Verify(f => f.TargetedStockRefresh(
             It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
     }
-    
+
     [TestMethod]
     public void Meeting_Sell_ConfirmationDeclined_PreservesItemAndGold()
     {
@@ -751,7 +751,7 @@ public class BuySellTests
 
         Assert.IsFalse(HasMessage("has been sold"));
     }
-    
+
     [TestMethod]
     public void Meeting_Sell_RunedItem_DeclinedConfirmation_PreservesRune()
     {
@@ -814,7 +814,7 @@ public class BuySellTests
 
         Assert.IsFalse(HasMessage("has been sold"));
     }
-    
+
     [TestMethod]
     public void Meeting_Sell_ItemRemovedDuringConfirmation_DoesNotCompleteSale()
     {
@@ -857,7 +857,7 @@ public class BuySellTests
         _itemFactory.Verify(f => f.TargetedStockRefresh(
             It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
     }
-    
+
     [TestMethod]
     public void Meeting_Sell_PriceChangedDuringConfirmation_DoesNotCompleteSale()
     {
@@ -899,7 +899,7 @@ public class BuySellTests
 
         _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Once());
     }
-    
+
     [TestMethod]
     public void Meeting_Buy_ConfirmationDeclinedThenRetried_PurchasesExactlyOnce()
     {
@@ -958,7 +958,7 @@ public class BuySellTests
 
         _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), true), Times.Exactly(3));
     }
-    
+
     [TestMethod]
     public void Meeting_Sell_ConfirmationDeclinedThenRetried_SellsExactlyOnce()
     {
@@ -1012,7 +1012,7 @@ public class BuySellTests
 
         _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), true), Times.Exactly(3));
     }
-    
+
     [TestMethod]
     public void Meeting_Buy_GoldReducedDuringConfirmation_RejectsPurchaseWithoutAdditionalCharge()
     {

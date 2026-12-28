@@ -18,7 +18,7 @@ public class DamageResolverTests
             CallCount++;
             return value;
         }
-        
+
         public int Next()
         {
             return (int)value;
@@ -257,7 +257,7 @@ public class DamageResolverTests
         Assert.AreEqual(expectedDodged, result.IsDodged);
         Assert.AreEqual(expectedDodged ? 0 : 20, result.FinalStandardDamage);
     }
-    
+
     [DataTestMethod]
     [DataRow(0.32, true)]
     [DataRow(0.33, false)]
@@ -274,7 +274,7 @@ public class DamageResolverTests
         Assert.AreEqual(expectedDodged, result.IsDodged);
         Assert.AreEqual(expectedDodged ? 0 : 20, result.FinalStandardDamage);
     }
-    
+
     [TestMethod]
     public void ResolveMonsterDamage_NegativeDodgeChance_ClampedToZero()
     {
@@ -287,7 +287,7 @@ public class DamageResolverTests
         Assert.IsFalse(result.IsDodged);
         Assert.AreEqual(20, result.FinalStandardDamage);
     }
-    
+
     [TestMethod]
     public void ResolvePlayerDamage_NegativeDodgeChance_ClampedToZero()
     {
@@ -300,7 +300,7 @@ public class DamageResolverTests
         Assert.IsFalse(result.IsDodged);
         Assert.AreEqual(20, result.FinalStandardDamage);
     }
-    
+
     [TestMethod]
     public void ResolvePlayerDamage_DodgeChance_Zero_NeverDodges()
     {
@@ -313,7 +313,7 @@ public class DamageResolverTests
         Assert.IsFalse(result.IsDodged);
         Assert.AreEqual(20, result.FinalStandardDamage);
     }
-    
+
     [TestMethod]
     public void ResolveMonsterDamage_InvalidAttack_DoesNotConsumeRandomRoll()
     {
@@ -629,7 +629,7 @@ public class DamageResolverTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => resolver.ResolvePlayerDamage(attack, modifiers, 0));
     }
-    
+
     [TestMethod]
     public void ResolveMonsterDamage_ElementalOnly_SkipsStandardCalculation()
     {
@@ -644,7 +644,7 @@ public class DamageResolverTests
         Assert.AreEqual(5, result.FinalElementalDamage);
         Assert.IsFalse(result.IsDodged);
     }
-    
+
     [TestMethod]
     public void ResolvePlayerDamage_ElementalOnly_SkipsStandardCalculation()
     {
@@ -658,7 +658,7 @@ public class DamageResolverTests
         Assert.AreEqual(6, result.FinalElementalDamage);
         Assert.IsFalse(result.IsDodged);
     }
-    
+
     [TestMethod]
     public void ResolveMonsterDamage_ElementalOnly_Dodged_ReturnsZeroDamage()
     {
@@ -672,7 +672,7 @@ public class DamageResolverTests
         Assert.AreEqual(0, result.FinalElementalDamage);
         Assert.IsTrue(result.IsDodged);
     }
-    
+
     [TestMethod]
     public void ResolvePlayerDamage_ElementalOnly_Dodged_ReturnsZeroDamage()
     {
@@ -686,7 +686,7 @@ public class DamageResolverTests
         Assert.AreEqual(0, result.FinalElementalDamage);
         Assert.IsTrue(result.IsDodged);
     }
-    
+
     [TestMethod]
     public void Constructor_NullRandomProvider_ThrowsArgumentNullException()
     {

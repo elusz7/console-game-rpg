@@ -260,7 +260,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         }
     }
 
-    
+
     private void ValidatePlannedConnections(
         List<Room> rooms,
         List<PlannedConnection> plannedConnections)
@@ -475,7 +475,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         }
     }
 
-   
+
     public List<string> GetAvailableDirectionsForRoom(Room room, List<Room> connectedRooms)
     {
         ArgumentNullException.ThrowIfNull(room);
@@ -599,7 +599,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
             neighborCoords.Item2));
     }
 
-    
+
     public (int x, int y) FindRoomCoordinates(Room room, Dictionary<(int x, int y), Room> grid)
     {
         ArgumentNullException.ThrowIfNull(room);
@@ -634,7 +634,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         ArgumentNullException.ThrowIfNull(baseRoom);
         ArgumentNullException.ThrowIfNull(direction);
         ArgumentNullException.ThrowIfNull(rooms);
-        
+
         return rooms.Any(r => direction switch
         {
             North => r.South == baseRoom,
@@ -672,7 +672,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
     public Dictionary<Room, List<string>> GetAvailableDirections2(List<Room> rooms, Room? editingRoom = null)
     {
         ArgumentNullException.ThrowIfNull(rooms);
-        
+
         var availableRooms = new Dictionary<Room, List<string>>();
 
         foreach (var room in rooms.Where(r => !ReferenceEquals(r, editingRoom)))
@@ -793,7 +793,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
     public Dictionary<(Room From, string Direction), Room> FindUnlinkedNeighbors(List<Room> rooms)
     {
         ArgumentNullException.ThrowIfNull(rooms);
-        
+
         var allowedRooms = rooms.ToHashSet<Room>(ReferenceEqualityComparer.Instance);
 
         var entrance = rooms.First(r => r.Name == "Entrance");
@@ -828,7 +828,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
 
         if (!grid.TryGetValue(targetCoords, out var neighbor))
             return;
-        
+
         if (!allowedRooms.Contains(neighbor))
             return;
 
@@ -873,7 +873,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
     {
         ArgumentNullException.ThrowIfNull(rootRoom);
         ArgumentNullException.ThrowIfNull(rooms);
-        
+
         var reachableRooms = GetReachableRooms(rootRoom);
 
         return rooms
@@ -885,7 +885,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
     public List<Room> CheckForDisconnectedRooms(List<Room> rooms)
     {
         ArgumentNullException.ThrowIfNull(rooms);
-        
+
         var entrance = rooms.First(r => r.Name == "Entrance");
 
         var disconnectedRooms = FindUnconnectedRooms(entrance, rooms);
@@ -897,8 +897,8 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
 
         return disconnectedRooms;
     }
-    
-    
+
+
 private void ValidateMovePlacement(
     Room entrance,
     Room roomToMove,

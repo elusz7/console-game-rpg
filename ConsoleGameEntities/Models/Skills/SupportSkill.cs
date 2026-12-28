@@ -18,7 +18,7 @@ public class SupportSkill : Skill
     public SupportEffectType SupportEffect { get; set; }
 
     [NotMapped] protected override bool AllowsAllyTargets => true;
-    
+
     public event Action<ITargetable, SkillResolutionResult>? ActivationResolved;
 
     #region Skill Execution

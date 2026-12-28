@@ -236,7 +236,7 @@ public static class DiagnosticEnchantmentHelper
         }
 
         s.EnchantmentAttempts++;
-        
+
         var forecast = GetForecast(weapon);
         var result = ExecuteWeaponEnchantment(weapon, p.Inventory);
         s.RecordEnchantmentForecast(forecast, result.Succeeded, result.PowerGained, 0, 0);
@@ -266,7 +266,7 @@ public static class DiagnosticEnchantmentHelper
 
         return true;
     }
-    
+
     public static EnchantmentResult ExecuteWeaponEnchantment(Weapon weapon, Inventory inventory)
     {
         ArgumentNullException.ThrowIfNull(weapon);

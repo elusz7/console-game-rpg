@@ -23,7 +23,7 @@ public record DoTEffectResult(
 
     public int? TargetHealthBefore { get; init; }
     public int? TargetHealthAfter { get; init; }
-    
+
     public int? BossPhaseBefore { get; init; }
 
     public int? BossPhaseAfter { get; init; }

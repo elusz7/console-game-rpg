@@ -35,7 +35,7 @@ public class Inventory : IInventory
     public virtual void RemoveItem(Item item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        
+
         if (!Items.Contains(item))
         {
             throw new ItemNotFoundException(
@@ -61,7 +61,7 @@ public class Inventory : IInventory
     /// <summary>
     /// Sells an item from the inventory and credits the sale proceeds.
     /// </summary>
-    
+
     public void Sell(Item item)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -103,7 +103,7 @@ public class Inventory : IInventory
         RemoveItem(item);
         Gold = newGold;
     }
-    
+
     private static EquippedRune? GetAttachedRune(Item item)
     {
         return item switch
@@ -203,7 +203,7 @@ public class Inventory : IInventory
         ArgumentNullException.ThrowIfNull(rune);
         if (tier is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(tier));
-        
+
         var existingRune = Runes.SingleOrDefault(ir => ir.RuneId == rune.Id && ir.Tier == tier);
 
         if (existingRune == null)
@@ -250,19 +250,19 @@ public class Inventory : IInventory
     {
         ArgumentNullException.ThrowIfNull(ingredient);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        
+
         var existingIngredient = Ingredients.SingleOrDefault(ii => ii.IngredientId == ingredient.IngredientId);
-        
+
         if (existingIngredient == null)
             throw new IngredientNotFoundException("Ingredient not found.");
-        
+
         if (existingIngredient.Quantity < quantity)
             throw new IngredientQuantityException("Not enough ingredients available.");
-        
+
         var newQuantity = checked(existingIngredient.Quantity - quantity);
         existingIngredient.Quantity = newQuantity;
     }
-    
+
     private void AttachItem(Item item)
     {
         Items.Add(item);

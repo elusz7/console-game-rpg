@@ -88,7 +88,7 @@ public class InventoryMenuTests
     #endregion
 
     #region Menu Navigation Tests
-    
+
     [TestMethod]
     public void InventoryMainMenu_CreateItem_TypeSelectionCancelled_ReturnsToParentMenu()
     {
@@ -113,7 +113,7 @@ public class InventoryMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void InventoryMainMenu_CreateItem_CreationMethodCancelled_ReturnsToParentMenu()
     {
@@ -142,7 +142,7 @@ public class InventoryMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void InventoryMainMenu_EditItem_NoItems_ReturnsToParentMenu()
     {
@@ -165,7 +165,7 @@ public class InventoryMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void InventoryMainMenu_EditItem_SelectionCancelled_ReturnsToParentMenu()
     {
@@ -203,7 +203,7 @@ public class InventoryMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void InventoryMainMenu_DeleteItem_NoItems_ReturnsToParentMenu()
     {
@@ -226,7 +226,7 @@ public class InventoryMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void InventoryMainMenu_DeleteItem_SelectionCancelled_ReturnsToParentMenu()
     {
@@ -264,7 +264,7 @@ public class InventoryMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void InventoryMainMenu_MultipleManagementActions_ReturnToParentMenu()
     {
@@ -296,7 +296,7 @@ public class InventoryMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void InventoryMainMenu_DoesNotDisplayRemovedItemManagementSubmenu()
     {
@@ -1001,7 +1001,7 @@ public class InventoryMenuTests
     }
 
     #endregion
-    
+
     [TestMethod]
     public void InventoryMainMenu_ManagePlayerInventory_CancelledThenBrowse_DisplaysItems()
     {
@@ -1196,7 +1196,7 @@ public void InventoryMainMenu_ManagePlayerInventory_MultiplePlayers_UsesCurrentS
             new Valuable { Id = 4, Name = "Ruby" }
         ];
     }
-    
+
     private static Player CreatePlayer(int id, string name)
     {
         return new Player

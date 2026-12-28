@@ -11,7 +11,7 @@ public sealed class ConsumableUseStats
     public readonly Metric WastedPower = new(), RemainingDeficit = new();
 
     public int Samples, FullRestores, Wasted, ChargesConsumed, ZeroRestores;
-    
+
     public readonly Metric EfficiencyPct = new();
     public readonly Metric RawPower = new();
     public readonly Metric PreventedByEffects = new(), ExcessPower = new();
@@ -138,7 +138,7 @@ public sealed class ConsumableUseStats
 
         if (WastePct.Count > 0 && (WastePct.Minimum < 0 || WastePct.Maximum > 100))
             throw new InvalidOperationException("Invalid wasted restoration percentage.");
-        
+
         if (EfficiencyPct.Count != WastePct.Count)
             throw new InvalidOperationException("Consumable efficiency observations do not reconcile.");
 

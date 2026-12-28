@@ -142,7 +142,7 @@ public class PlayerMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void PlayerMainMenu_CreatePlayer_NoArchetypes_ReturnsToParentMenu()
     {
@@ -164,7 +164,7 @@ public class PlayerMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void PlayerMainMenu_EditPlayer_NoPlayers_ReturnsToParentMenu()
     {
@@ -186,7 +186,7 @@ public class PlayerMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void PlayerMainMenu_DeletePlayer_NoPlayers_ReturnsToParentMenu()
     {
@@ -208,7 +208,7 @@ public class PlayerMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void PlayerMainMenu_MultipleManagementActions_ReturnsToParentMenu()
     {
@@ -234,7 +234,7 @@ public class PlayerMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void PlayerMainMenu_DoesNotDisplayRemovedManagementSubmenu()
     {

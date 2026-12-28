@@ -176,10 +176,10 @@ public class IngredientDaoTests
 
         _ingredientDao.AddIngredientToPlayer(ingredient.Id, player.Id, int.MaxValue);
         _context.ChangeTracker.Clear();
-        
+
         Assert.ThrowsException<OverflowException>(() =>
             _ingredientDao.AddIngredientToPlayer(ingredient.Id, player.Id, 5));
-        
+
         _context.ChangeTracker.Clear();
 
         var persistedQuantity = _context.InventoryIngredients

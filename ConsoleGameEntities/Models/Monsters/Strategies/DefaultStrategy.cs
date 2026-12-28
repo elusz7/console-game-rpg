@@ -110,7 +110,7 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
             ? TryDebuff(monster, target, StatType.Attack) ?? TryDebuff(monster, target, StatType.Magic)
             : TryDebuff(monster, target, StatType.Magic) ?? TryDebuff(monster, target, StatType.Attack);
     }
-    
+
     protected AttackResolutionResult? TryDominantMitigationReduction(IMonster monster, IPlayer target)
     {
         var defense = target.GetStat(StatType.Defense);
@@ -120,7 +120,7 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
             ? TryDebuff(monster, target, StatType.Defense) ?? TryDebuff(monster, target, StatType.Resistance)
             : TryDebuff(monster, target, StatType.Resistance) ?? TryDebuff(monster, target, StatType.Defense);
     }
-    
+
     protected AttackResolutionResult? TryOffensiveBuff(IMonster monster, IPlayer target)
     {
         return monster.DamageType switch
@@ -149,7 +149,7 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
 
         return skill == null ? null : ExecuteDamageSkill(skill, monster, target);
     }
-    
+
     protected AttackResolutionResult? TryFinishingAttack(IMonster monster, IPlayer target)
     {
         if (target.CurrentHealth <= 0)
@@ -170,7 +170,7 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
         return TryDamageSkill(monster, target)
                ?? monster.MakeBasicAttack(target, GetBasicAttackMultiplier(monster));
     }
-    
+
     protected AttackResolutionResult ExecuteAllySupportSkill(SupportSkillSelection selection, MonsterCombatContext context)
     {
         ArgumentNullException.ThrowIfNull(selection);
@@ -189,21 +189,21 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
 
         return context.Caster.MakeBasicAttack(context.Target, GetBasicAttackMultiplier(context.Caster)) with { SkillResult = skillResult };
     }
-    
+
     protected AttackResolutionResult? TryAllyHeal(MonsterCombatContext context, decimal healthThreshold = 1.0M)
     {
         var selection = SkillSelector.GetAllyHealingSkill(context, healthThreshold);
 
         return selection == null ? null : ExecuteAllySupportSkill(selection, context);
     }
-    
+
     protected AttackResolutionResult? TryAllyBuff(MonsterCombatContext context, StatType? affectedStat = null, TargetType? targetType = null, int minimumTargets = 1)
     {
         var selection = SkillSelector.GetAllyBuffSkill(context, affectedStat, targetType, minimumTargets);
 
         return selection == null ? null : ExecuteAllySupportSkill(selection, context);
     }
-    
+
     protected AttackResolutionResult? TryGroupBuff(MonsterCombatContext context, StatType? affectedStat = null)
     {
         return TryAllyBuff(context, affectedStat, TargetType.AllAllies, 2);
@@ -218,21 +218,21 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
     {
         return TryDefensiveAllyBuff(context, TargetType.AllAllies, 2);
     }
-    
+
     protected AttackResolutionResult? TryDefensiveBuff(IMonster monster, IPlayer target)
     {
         return monster.MoreMartialDamageTaken()
             ? TryBuff(monster, target, StatType.Defense) ?? TryBuff(monster, target, StatType.Resistance)
             : TryBuff(monster, target, StatType.Resistance) ?? TryBuff(monster, target, StatType.Defense);
     }
-    
+
     private AttackResolutionResult? TryAllySupport(MonsterCombatContext context, StatType? affectedStat = null, decimal healingThreshold = 1.0M)
     {
         var selection = SkillSelector.GetBestAllySupportSkill(context, affectedStat, healingThreshold);
 
         return selection == null ? null : ExecuteAllySupportSkill(selection, context);
     }
-    
+
     protected AttackResolutionResult? TryOffensiveAllyBuff(MonsterCombatContext context, TargetType? targetType = null, int minimumTargets = 1)
     {
         var attackBuff = SkillSelector.GetAllyBuffSkill(context, StatType.Attack, targetType, minimumTargets);
@@ -242,7 +242,7 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
 
         return selection == null ? null : ExecuteAllySupportSkill(selection, context);
     }
-    
+
     protected AttackResolutionResult? TryDefensiveAllyBuff(MonsterCombatContext context, TargetType? targetType = null, int minimumTargets = 1)
     {
         var defenseBuff = SkillSelector.GetAllyBuffSkill(context, StatType.Defense, targetType, minimumTargets);
@@ -252,7 +252,7 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
 
         return selection == null ? null : ExecuteAllySupportSkill(selection, context);
     }
-    
+
     private static SupportSkillSelection? GetBestBuffSelection(params SupportSkillSelection?[] selections)
     {
         return selections
@@ -261,7 +261,7 @@ public class DefaultStrategy(IMonsterSkillSelector skillSelector) : IMonsterStra
             .ThenBy(s => s.Skill.Cooldown)
             .FirstOrDefault();
     }
-    
+
     protected virtual decimal GetBasicAttackMultiplier(IMonster monster)
     {
         return BasicAttackMultiplier;

@@ -307,7 +307,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(0M, resistanceModifier);
         Assert.AreEqual(0M, speedModifier);
     }
-    
+
     //stacking rule preserved
     [TestMethod]
     public void GetStatModifier_AfterStrongerStatusRefresh_UsesUpdatedPower()
@@ -324,7 +324,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(-7M, modifier);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_MultipleBoostsExceedIntRange_CapsWithoutOverflow()
     {
@@ -346,7 +346,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(3, firstBoost.RemainingDuration);
         Assert.AreEqual(3, secondBoost.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_MultipleReductionsExceedIntRange_CapsWithoutOverflow()
     {
@@ -368,7 +368,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(3, firstReduction.RemainingDuration);
         Assert.AreEqual(3, secondReduction.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_CombinedStatusAndSkillExceedIntRange_PreservesDecimalModifier()
     {
@@ -390,7 +390,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(3, charred.RemainingDuration);
         Assert.AreEqual(3, defenseReduction.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_SingleBoostBelowCap_ReturnsFullModifier()
     {
@@ -400,7 +400,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(25M, manager.GetStatModifier(StatType.Attack, DefaultBaseStat));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_SingleReductionBelowCap_ReturnsFullModifier()
     {
@@ -410,7 +410,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(-25M, manager.GetStatModifier(StatType.Attack, DefaultBaseStat));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_MultipleBoostsAboveCap_CapsAt100Percent()
     {
@@ -421,7 +421,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(100M, manager.GetStatModifier(StatType.Attack, DefaultBaseStat));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_MultipleReductionsAboveCap_CapsAt60Percent()
     {
@@ -432,7 +432,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(-60M, manager.GetStatModifier(StatType.Attack, DefaultBaseStat));
     }
-    
+
     [DataTestMethod]
     [DataRow(StatType.Attack)]
     [DataRow(StatType.Magic)]
@@ -453,7 +453,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(-60M, manager.GetStatModifier(stat, DefaultBaseStat));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_OpposingModifiersBelowCaps_ReturnsNetModifier()
     {
@@ -464,7 +464,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(15M, manager.GetStatModifier(StatType.Attack, DefaultBaseStat));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_DifferentStats_AppliesIndependentCaps()
     {
@@ -481,7 +481,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(-20M, manager.GetStatModifier(StatType.Resistance, 100));
         Assert.AreEqual(0M, manager.GetStatModifier(StatType.Speed, 100));
     }
-    
+
     [DataTestMethod]
     [DataRow(SupportEffectType.Boost)]
     [DataRow(SupportEffectType.Reduce)]
@@ -493,7 +493,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(0M, manager.GetStatModifier(StatType.Attack, 0));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_HealthSupportModifier_ReturnsZero()
     {
@@ -503,7 +503,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(0M, manager.GetStatModifier(StatType.Health, DefaultBaseStat));
     }
-    
+
     [DataTestMethod]
     [DataRow(1, -0.6)]
     [DataRow(2, -1.2)]
@@ -522,7 +522,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual((decimal)expectedModifier, manager.GetStatModifier(StatType.Speed, baseStat));
     }
-    
+
     [DataTestMethod]
     [DataRow(StatType.Defense, ElementalStatusEffectType.Charred)]
     [DataRow(StatType.Resistance, ElementalStatusEffectType.Shocked)]
@@ -549,7 +549,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(90M, manager.GetStatModifier(StatType.Defense, DefaultBaseStat));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_ZeroBaseStat_ElementalStatusStillApplies()
     {
@@ -559,7 +559,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(-5M, manager.GetStatModifier(StatType.Defense, 0));
     }
-    
+
     [TestMethod]
     public void GetStatModifier_AfterRemovingCappedBoost_RecalculatesRemainingBoost()
     {
@@ -579,7 +579,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(60M, secondBoost.Power);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_AfterRemovingCappedReduction_RecalculatesRemainingReduction()
     {
@@ -599,7 +599,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(40M, secondReduction.Power);
         Assert.AreEqual(1, manager.ActiveEffects.Count);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_AfterBoostExpires_RecalculatesRemainingBoost()
     {
@@ -621,7 +621,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(60M, secondBoost.Power);
         Assert.AreEqual(2, secondBoost.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_BaseStatChanges_RecalculatesBoostCap()
     {
@@ -637,7 +637,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(80M, boost.Power);
     }
-    
+
     [TestMethod]
     public void GetStatModifier_BaseStatChanges_RecalculatesReductionCap()
     {
@@ -653,7 +653,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(50M, reduction.Power);
     }
-    
+
     [DataTestMethod]
     [DataRow(SupportEffectType.Boost, 100)]
     [DataRow(SupportEffectType.Reduce, 60)]
@@ -665,7 +665,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual((decimal)expectedCapacity, capacity);
     }
-    
+
     [DataTestMethod]
     [DataRow(SupportEffectType.Boost, 40, 60)]
     [DataRow(SupportEffectType.Reduce, 25, 35)]
@@ -679,7 +679,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual((decimal)expectedCapacity, capacity);
     }
-    
+
     [DataTestMethod]
     [DataRow(SupportEffectType.Boost, 100)]
     [DataRow(SupportEffectType.Boost, 150)]
@@ -695,7 +695,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(0M, capacity);
     }
-    
+
     [TestMethod]
     public void GetRemainingSupportModifierCapacity_OpposingEffects_AreIndependent()
     {
@@ -710,7 +710,7 @@ public class ActiveEffectManagerStatModifierTests
         Assert.AreEqual(20M, boostCapacity);
         Assert.AreEqual(10M, reductionCapacity);
     }
-    
+
     [TestMethod]
     public void GetRemainingSupportModifierCapacity_DifferentStat_IsUnaffected()
     {
@@ -722,7 +722,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(100M, capacity);
     }
-    
+
     [TestMethod]
     public void GetRemainingSupportModifierCapacity_ElementalStatus_DoesNotConsumeCapacity()
     {
@@ -734,7 +734,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(60M, capacity);
     }
-    
+
     [DataTestMethod]
     [DataRow(SupportEffectType.Boost)]
     [DataRow(SupportEffectType.Reduce)]
@@ -754,7 +754,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(0M, manager.GetRemainingSupportModifierCapacity(StatType.Health, effectType, DefaultBaseStat));
     }
-    
+
     [TestMethod]
     public void GetRemainingSupportModifierCapacity_NegativeBaseStat_ThrowsArgumentOutOfRangeException()
     {
@@ -762,7 +762,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => manager.GetRemainingSupportModifierCapacity(StatType.Attack, SupportEffectType.Boost, -1));
     }
-    
+
     [TestMethod]
     public void GetRemainingSupportModifierCapacity_AfterRemovingEffect_RestoresCapacity()
     {
@@ -780,7 +780,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(40M, manager.GetRemainingSupportModifierCapacity(StatType.Attack, SupportEffectType.Boost, DefaultBaseStat));
     }
-    
+
     [DataTestMethod]
     [DataRow(SupportEffectType.Boost, 20, 30, 30)]
     [DataRow(SupportEffectType.Boost, 80, 30, 20)]
@@ -800,7 +800,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual((decimal)expectedPower, applicablePower);
     }
-    
+
     [TestMethod]
     public void GetApplicableSupportModifier_ZeroRequestedPower_ReturnsZero()
     {
@@ -810,7 +810,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.AreEqual(0M, applicablePower);
     }
-    
+
     [TestMethod]
     public void GetApplicableSupportModifier_NegativeRequestedPower_ThrowsArgumentOutOfRangeException()
     {
@@ -818,7 +818,7 @@ public class ActiveEffectManagerStatModifierTests
 
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => manager.GetApplicableSupportModifier(StatType.Attack, SupportEffectType.Boost, DefaultBaseStat, -1));
     }
-    
+
     [DataTestMethod]
     [DataRow(SupportEffectType.Boost, 100)]
     [DataRow(SupportEffectType.Reduce, 60)]

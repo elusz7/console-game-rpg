@@ -6,7 +6,7 @@ public class ArmorRune : Rune
 {
     [NotMapped]
     public virtual EquippedRune? EquippedRune { get; set; }
-    
+
     public override int Use(int tier)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tier);

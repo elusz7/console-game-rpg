@@ -35,5 +35,3 @@ public sealed record ElementalStatusEffectKey(
 public sealed record ElementalDamageOverTimeEffectKey(
     ElementType Element)
     : ActiveEffectIdentityKey;
-    
-    

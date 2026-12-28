@@ -120,7 +120,7 @@ public static class SeedDataIntegrityDiagnostic
             profileHelper.GetProductionSkillDamage, campaignLevel);
 
         reporter.Advance($"Archetype progression audit completed | Levels 1-{campaignLevel} | {audit.Errors.Count} cumulative errors");
-        
+
         // Stage 9: Final audit summary.
         SeedDataIntegrityReporter.PrintSummary(audit);
 

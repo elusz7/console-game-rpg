@@ -186,7 +186,7 @@ public static class CombatStatProgressionReporter
     foreach (var (name, gear, threat, m) in rows)
         Console.WriteLine(
             $"{name,-10} {gear,-16} {threat,-8} Standard={m.OutStandard} RawRune={m.OutRawElement} FinalRune={m.OutElement} RuneShare%={Mean(m.RuneShare)} NoRuneKillHits={Mean(m.NoRuneKillHits)} HitsSaved={Mean(m.HitsSaved)} OutOneHitKill%={Pct(m.OneHitKills, m.Count)} NoRuneOneHitKill%={Pct(m.NoRuneOneHitKills, m.Count)} RuneEnabledOneHitKill%={Pct(m.OneHitKills - m.NoRuneOneHitKills, m.Count)} InRawElem={m.InRawElement} InMitigatedElem={m.InMitigatedElement} Prevented={m.Prevented} InElemRounding={m.InElementRoundingAdjustment.Format("F3")} InFinalElem={m.InElement} Neutral/Vulnerable/Resilient={m.Neutral}/{m.Vulnerable}/{m.Resilient}");
-        
+
     Console.WriteLine("\nINCOMING SURVIVABILITY (conditional on attack category; cumulative lethal hit percentages)");
     Console.WriteLine("Lethality assumes a full-health player receiving repeated hits of the sampled damage magnitude.");
     Console.WriteLine("Lethal-within-hit percentages are cumulative, not mutually exclusive.");
@@ -209,7 +209,7 @@ public static class CombatStatProgressionReporter
     foreach (var (name, gear, threat, m) in rows)
         Console.WriteLine(
             $"{name,-10} {gear,-16} {threat,-8} PlayerSkill={m.PlayerSkill} (N={m.PlayerSkill.Count}) Skill/Basic={m.SkillRatio} Better%={Pct(m.BetterSkill, m.PlayerSkill.Count)} SkillHits={Mean(m.SkillHits)} SkillOneHitKill%={Pct(m.SkillOneHitKills, m.PlayerSkill.Count)} PlayerUlt={m.PlayerUltimate} (N={m.PlayerUltimate.Count}) Ult/Basic={m.UltRatio} BetterUlt%={Pct(m.BetterUltimate, m.PlayerUltimate.Count)} UltOneHitKill%={Pct(m.UltimateOneHitKills, m.PlayerUltimate.Count)} MonsterSkill={m.Regular.Damage} (N={m.Regular.Damage.Count}) MonsterSkill/Basic={m.MonsterSkillRatio} BetterMonster%={Pct(m.BetterMonsterSkill, m.Regular.Damage.Count)} MonsterUlt={m.Ultimate.Damage} (N={m.Ultimate.Damage.Count}) MonsterUlt/Basic={m.MonsterUltRatio} Signature={m.Signature.Damage} (N={m.Signature.Damage.Count}) Signature/Basic={m.MonsterSignatureRatio}");
-    
+
     Console.WriteLine("\nPLAYER AND MONSTER DAMAGE SKILLS");
     Console.WriteLine("Damage skill comparisons use the strongest unlocked eligible potential, not observed activation frequency.");
     Console.WriteLine("Skill/basic ratios compare resolved damage against the corresponding basic attack.");
@@ -283,7 +283,7 @@ public static class CombatStatProgressionReporter
     Console.WriteLine("Rounding adjustments are not classified as wasted healing power.");
     Console.WriteLine("These measurements represent maximum-deficit healing potential, not actual combat utilization.");
 }
-    
+
     private static int GetThreatOrder(string threat)
     {
         return threat switch

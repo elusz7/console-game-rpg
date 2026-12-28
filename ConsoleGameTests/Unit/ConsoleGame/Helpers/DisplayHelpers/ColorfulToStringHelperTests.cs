@@ -524,7 +524,7 @@ public class ColorfulToStringHelperTests
     #endregion
 
     #region Helpers
-    
+
     private static Archetype CreateDisplayArchetype()
     {
         return new Archetype(30, 5)
@@ -693,7 +693,7 @@ public class ColorfulToStringHelperTests
     }
 
     #endregion
-    
+
     #region Color Mapping
 
 [DataTestMethod]

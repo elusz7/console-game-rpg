@@ -63,14 +63,14 @@ public class MerchantHelperLoggingTests
         Assert.AreSame(_player, _player.Inventory.Player);
         _floor = new Floor(_factory.Object, _random.Object) { Level = 5, HasMetMerchant = true };
         _helper = new MerchantHelper(_input.Object, _output.Object, _random.Object, _recipes.Object, _logger.Object);
-        
+
         _input.Setup(i => i.ConfirmAction(It.IsAny<string>()))
             .Returns(true);
 
         _input.Setup(i => i.ReadBoundedInt(
                 It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()))
             .Throws(new AssertFailedException("Unexpected legacy merchant menu prompt."));
-        
+
         Menu();
     }
 
@@ -107,7 +107,7 @@ public class MerchantHelperLoggingTests
         Assert.AreEqual(typeof(T), entry.Exception.GetType());
         if (entry.State.TryGetValue("Reason", out var reason)) Assert.AreEqual(entry.Exception!.Message, reason);
     }
-    
+
     private void Rejected(string prefix, string expectedReason, params (string Key, object? Value)[] properties)
     {
         var entry = Check(prefix, Debug, properties);
@@ -163,7 +163,7 @@ public class MerchantHelperLoggingTests
                 return choice;
             });
     }
-    
+
     private static void AssertMerchantOption(Entry entry, string expectedOption)
     {
         Assert.IsTrue(entry.State.TryGetValue("MerchantOption", out var option),
@@ -363,7 +363,7 @@ public class MerchantHelperLoggingTests
     private const string TransactionPriceChanged = "Merchant transaction price changed before execution for player {PlayerName}. Merchant option: {MerchantOption}, Item: {ItemName}, Previous price: {PreviousPrice}, Current price: {CurrentPrice}";
     private const string RefreshCancelled = "Player {PlayerName} cancelled merchant stock refresh. Refresh price: {RefreshPrice}";
     private const string RefreshPriceChanged = "Merchant stock refresh price changed before confirmation for player {PlayerName}. Previous price: {PreviousPrice}, Current price: {CurrentPrice}";
-    
+
     [TestMethod]
     public void Constructor_NullInputManager_ThrowsArgumentNullException()
     {

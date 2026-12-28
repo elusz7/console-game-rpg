@@ -107,7 +107,7 @@ public class ArchetypeTests
         Assert.AreEqual(13, archetype.CurrentResource);
         Assert.AreEqual(3, archetype.RecoveryRate);
     }
-    
+
     [TestMethod]
     public void LevelUp_Magical_ShouldScaleStats()
     {
@@ -134,7 +134,7 @@ public class ArchetypeTests
         Assert.AreEqual(13, archetype.CurrentResource);
         Assert.AreEqual(3, archetype.RecoveryRate);
     }
-    
+
     [TestMethod]
     public void Constructor_NegativeMaxResource_Throws()
     {
@@ -244,7 +244,7 @@ public class ArchetypeTests
 
         Assert.AreEqual(10, archetype.CurrentResource);
     }
-    
+
     [TestMethod]
     public void SetMaxResource_ValidValue_UpdatesMaximum()
     {
@@ -297,7 +297,7 @@ public class ArchetypeTests
 
         Assert.AreEqual(2, archetype.RecoveryRate);
     }
-    
+
     [TestMethod]
     public void LevelUp_ZeroLevel_ThrowsWithoutModification()
     {
@@ -408,7 +408,7 @@ public class ArchetypeTests
         Assert.AreEqual(13, archetype.MaxResource);
         Assert.AreEqual(4, archetype.RecoveryRate);
     }
-    
+
     [TestMethod]
     public void LevelUp_RandomProviderFailure_DoesNotModifyStats()
     {

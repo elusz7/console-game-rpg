@@ -67,7 +67,7 @@ public class AdventureService(
     // Handles persistence of player upon quit or death
     private readonly CampaignService _campaignService =
         campaignService ?? throw new ArgumentNullException(nameof(campaignService));
-    
+
     private enum AdventureOptions
     {
         Attack = 0,

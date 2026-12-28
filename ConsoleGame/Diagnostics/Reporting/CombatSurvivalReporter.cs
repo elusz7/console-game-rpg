@@ -39,7 +39,7 @@ public static class CombatSurvivalReporter
         {
             Console.WriteLine("Opponents are independently generated for each encounter.");
         }
-        
+
         Console.WriteLine();
         Console.WriteLine("RECOVERY POLICIES");
         Console.WriteLine("Resource starts full per independent sequence and persists between encounters under every recovery policy.");

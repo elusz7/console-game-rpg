@@ -16,7 +16,7 @@ public interface IArchetype
     decimal DefenseBonus { get; set; }
     decimal ResistanceBonus { get; set; }
     decimal Speed { get; set; }
-    
+
     decimal AttackMultiplier { get; set; }
     decimal MagicMultiplier { get; set; }
     decimal DefenseMultiplier { get; set; }

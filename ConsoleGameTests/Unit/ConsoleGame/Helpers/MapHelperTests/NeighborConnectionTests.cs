@@ -192,7 +192,7 @@ public class NeighborConnectionTests
         Assert.ThrowsException<InvalidOperationException>(
             () => _mapHelper.FindUnlinkedNeighbors(rooms));
     }
-    
+
     [TestMethod]
     public void FindUnlinkedNeighbors_DuplicateRoomNames_UsesRoomReferences()
     {
@@ -231,8 +231,8 @@ public class NeighborConnectionTests
 
         Assert.AreSame(roomC, neighbor);
     }
-    
-    
+
+
     [TestMethod]
     public void FindUnlinkedNeighbors_NeighborOutsideSuppliedCollection_IsExcluded()
     {

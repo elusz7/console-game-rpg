@@ -73,7 +73,7 @@ public class ArchetypeDaoTests
     {
         // Arrange
         var archetype = CreateArchetype("Test Warrior", ArchetypeType.Martial);
-        
+
         // Act
         _archetypeDao.AddArchetype(archetype);
 
@@ -85,7 +85,7 @@ public class ArchetypeDaoTests
         // Assert
         AssertArchetypePropertiesAreEqual(archetype, result);
     }
-    
+
 
     [TestMethod]
     public void AddArchetype_PersistsArchetypeWithSkills()
@@ -126,7 +126,7 @@ public class ArchetypeDaoTests
         _archetypeDao.AddArchetype(archetype);
 
         archetype.LevelUpWithHealthIncrease(5);
-        
+
         archetype.Name = "Updated Warrior";
         archetype.Description = "An updated warrior archetype.";
         archetype.HealthBase = 200;
@@ -374,7 +374,7 @@ public class ArchetypeDaoTests
         archetype.ResourceMultiplier = 2.0M;
         archetype.SetMaxResource(30);
         archetype.SetRecoveryRate(8);
-        
+
         _context.Archetypes.Add(archetype);
         _context.SaveChanges();
 
@@ -403,7 +403,7 @@ public class ArchetypeDaoTests
         Assert.AreEqual(1.5M, retrieved.MagicMultiplier);
         Assert.AreEqual(2.0M, retrieved.ResourceMultiplier);
     }
-    
+
     private Archetype SeedCoreArchetype(string name = "Warrior")
     {
         var archetype = CreateArchetype(name, ArchetypeType.Martial);
@@ -415,7 +415,7 @@ public class ArchetypeDaoTests
 
         return archetype;
     }
-    
+
     private static void AssertArchetypePropertiesAreEqual(Archetype expected, Archetype actual)
     {
         Assert.AreEqual(expected.Name, actual.Name);
@@ -439,7 +439,7 @@ public class ArchetypeDaoTests
         Assert.AreEqual(expected.SpeedMultiplier, actual.SpeedMultiplier);
         Assert.AreEqual(expected.ResourceMultiplier, actual.ResourceMultiplier);
     }
-    
+
     [TestMethod]
     public void AddArchetype_CoreArchetype_RejectsCreation()
     {
@@ -460,7 +460,7 @@ public class ArchetypeDaoTests
 
         Assert.AreEqual(0, _context.Archetypes.Count());
     }
-    
+
     [TestMethod]
     public void UpdateArchetype_CoreArchetype_RejectsModification()
     {
@@ -491,7 +491,7 @@ public class ArchetypeDaoTests
         Assert.AreEqual(originalAttack, result.AttackBonus);
         Assert.AreEqual(originalHealth, result.HealthBase);
     }
-    
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -520,7 +520,7 @@ public class ArchetypeDaoTests
         Assert.IsTrue(result.IsCore);
         Assert.AreEqual("Warrior", result.Name);
     }
-    
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -549,7 +549,7 @@ public class ArchetypeDaoTests
         Assert.IsTrue(result.IsCore);
         Assert.AreEqual("Warrior", result.Name);
     }
-    
+
     [TestMethod]
     public void UpdateArchetype_RejectedCoreModification_DoesNotLeakThroughLaterSaveChanges()
     {
@@ -583,7 +583,7 @@ public class ArchetypeDaoTests
 
         Assert.AreEqual(2, _context.Archetypes.Count());
     }
-    
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -633,7 +633,7 @@ public class ArchetypeDaoTests
         Assert.IsTrue(persistedSkill.IsCore);
         Assert.AreEqual(archetypeId, persistedSkill.ArchetypeId);
     }
-    
+
     [TestMethod]
     public void UpdateArchetype_RemovingAssignedCoreSkill_RejectsModification()
     {

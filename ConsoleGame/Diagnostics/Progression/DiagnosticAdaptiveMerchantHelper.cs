@@ -898,7 +898,7 @@ public static class DiagnosticAdaptiveMerchantHelper
             Console.WriteLine(
                 $"ADAPTIVE HEALTH RESERVE: charges {snapshot.Charges}/{snapshot.TargetCharges}, peak power {snapshot.HighestUsefulPower}/{snapshot.TargetPeakPower}, useful power {snapshot.UsefulPotentialPower}/{snapshot.TargetReservePower}, adequate {snapshot.HasAdequateReserve}, emergency {snapshot.HasEmergencyShortage}");
     }
-    
+
     private static void RecordEmergencyRepairShortage(Player p, CombatEnduranceStats s, int repairThreshold, bool traceCombat)
     {
         var emergencyShortfall = DiagnosticRepairSupplyHelper.GetEmergencyRepairShortfall(p, repairThreshold);

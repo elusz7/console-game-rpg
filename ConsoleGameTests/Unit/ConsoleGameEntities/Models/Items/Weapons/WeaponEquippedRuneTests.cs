@@ -23,7 +23,7 @@ public class WeaponEquippedRuneTests
 
         return weapon;
     }
-    
+
     private static EquippedRune CreateArmorRune()
     {
         var rune = new ArmorRune
@@ -77,7 +77,7 @@ public class WeaponEquippedRuneTests
             InventoryRune = inventoryRune
         };
     }
-    
+
     [TestMethod]
     public void GetEquippedRuneElementalPower_NoRuneEquipped_ReturnsZero()
     {
@@ -94,7 +94,7 @@ public class WeaponEquippedRuneTests
 
         Assert.AreEqual(8, weapon.GetEquippedRuneElementalPower());
     }
-    
+
     [TestMethod]
     public void ApplyEquippedRuneStatusEffect_NoRuneEquipped_ReturnsFalse()
     {
@@ -102,7 +102,7 @@ public class WeaponEquippedRuneTests
 
         Assert.IsFalse(weapon.ApplyEquippedRuneStatusEffect());
     }
-    
+
     [TestMethod]
     public void GetEquippedRuneElementalStatusEffect_NoRuneEquipped_ThrowsEquipmentException()
     {
@@ -127,7 +127,7 @@ public class WeaponEquippedRuneTests
 
         Assert.AreEqual(expectedStatus, weapon.GetEquippedRuneElementalStatusEffect());
     }
-    
+
     [TestMethod]
     public void GetEquippedRuneStatusEffectPower_NoRuneEquipped_ThrowsEquipmentException()
     {
@@ -153,7 +153,7 @@ public class WeaponEquippedRuneTests
 
         Assert.AreEqual(expectedPower, weapon.GetEquippedRuneStatusEffectPower());
     }
-    
+
     [TestMethod]
     public void GetEquippedRune_NoRuneEquipped_ThrowsEquipmentException()
     {
@@ -173,7 +173,7 @@ public class WeaponEquippedRuneTests
 
         Assert.AreSame(equippedRune.InventoryRune.Rune, result);
     }
-    
+
     [TestMethod]
     public void GetEquippedRuneDoT_NoRuneEquipped_ThrowsEquipmentException()
     {
@@ -216,8 +216,8 @@ public class WeaponEquippedRuneTests
 
         Assert.AreEqual(expectedDamageType, result.dotDamageType);
     }
-    
-    
+
+
 [TestMethod]
 public void EquipRune_ValidWeaponRune_EquipsRune()
 {

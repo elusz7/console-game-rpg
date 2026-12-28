@@ -412,7 +412,7 @@ public class ArchetypeMenuTests
     }
 
     #endregion
-    
+
     [TestMethod]
     public void ArchetypeMainMenu_CreateArchetype_Cancelled_ReturnsToParentMenu()
     {
@@ -437,7 +437,7 @@ public class ArchetypeMenuTests
         _dao.VerifyNoOtherCalls();
         _input.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void ArchetypeMainMenu_EditArchetype_SelectionCancelled_ReturnsToParentMenu()
     {
@@ -478,7 +478,7 @@ public class ArchetypeMenuTests
         _dao.VerifyNoOtherCalls();
         _input.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void ArchetypeMainMenu_DeleteArchetype_NoAvailableArchetypes_ReturnsToParentMenu()
     {
@@ -503,7 +503,7 @@ public class ArchetypeMenuTests
         _dao.VerifyNoOtherCalls();
         _input.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void ArchetypeMainMenu_DeleteArchetype_SelectionCancelled_ReturnsToParentMenu()
     {
@@ -544,7 +544,7 @@ public class ArchetypeMenuTests
         _dao.VerifyNoOtherCalls();
         _input.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void ArchetypeMainMenu_DoesNotDisplayRemovedManagementSubmenu()
     {

@@ -467,7 +467,7 @@ public class MonsterFactoryAdventureTests
         _randomProviderMock
             .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
             .Returns((int min, int _) => min);
-        
+
         // Act
         var generated = _monsterFactory.GenerateMonsters(
             level, campaign: false, roomCount: 2, _profile);

@@ -141,13 +141,13 @@ public class BerserkerStrategyTests
     [DataRow(99, 70, 100)]
     [DataRow(99, 69, 120)]
     [DataRow(99, 40, 120)]
-    [DataRow(99, 39, 135)]  
+    [DataRow(99, 39, 135)]
     [DataRow(99, 20, 135)]
     [DataRow(99, 19, 150)]
     public void ExecuteAttack_VaryingMaximumHealth_UsesHealthRatioRatherThanAbsoluteHealth(int maxHealth, int health, int intMultiplier)
     {
         var expectedMultiplier = intMultiplier / 100M;
-        
+
         var selector = new FakeSkillSelector();
         var strategy = new BerserkerStrategy(selector);
 

@@ -50,7 +50,7 @@ public class ConsumableTests
             ConsumableType = ConsumableType.Durability
         };
     }
-    
+
     [TestMethod]
     public void Use_ThrowsInvalidTargetException()
     {
@@ -85,7 +85,7 @@ public class ConsumableTests
         CollectionAssert.Contains(player.Actions, "Repair Kit has been used up.");
         CollectionAssert.DoesNotContain(inventory.Items, consumable);
     }
-    
+
     [TestMethod]
     public void UseOn_Armor_WithDurability_RepairsAndConsumes()
     {
@@ -97,7 +97,7 @@ public class ConsumableTests
         Assert.AreEqual(30, armor.Durability);
         Assert.AreEqual(2, consumable.Durability);
     }
-    
+
     [DataTestMethod]
     [DataRow(ConsumableType.Health)]
     [DataRow(ConsumableType.Resource)]
@@ -245,7 +245,7 @@ public class ConsumableTests
         Assert.AreEqual(50, weapon.Durability);
         Assert.AreEqual(1, consumable.Durability);
     }
-    
+
     [DataTestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -261,7 +261,7 @@ public class ConsumableTests
         Assert.AreEqual(50, item.Durability);
         Assert.AreEqual(2, consumable.Durability);
     }
-    
+
     [DataTestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -277,7 +277,7 @@ public class ConsumableTests
         Assert.AreEqual(0, item.Durability);
         Assert.AreEqual(2, consumable.Durability);
     }
-    
+
     [TestMethod]
     public void UseOn_OtherConsumable_ThrowsWithoutConsuming()
     {
@@ -313,7 +313,7 @@ public class ConsumableTests
         Assert.AreEqual(25, item.Durability);
         Assert.AreEqual(3, consumable.Durability);
     }
-    
+
     [DataTestMethod]
     [DataRow(0)]
     [DataRow(-1)]
@@ -363,7 +363,7 @@ public class ConsumableTests
         Assert.AreEqual(originalHealth, player.CurrentHealth);
         Assert.AreEqual(0, consumable.Durability);
     }
-    
+
     [TestMethod]
     public void UseOn_Equipment_NegativePower_ThrowsWithoutConsuming()
     {
@@ -376,7 +376,7 @@ public class ConsumableTests
         Assert.AreEqual(25, weapon.Durability);
         Assert.AreEqual(2, consumable.Durability);
     }
-    
+
     [TestMethod]
     public void UseOn_Equipment_CappedRepair_ReportsActualDurabilityRecovered()
     {
@@ -399,7 +399,7 @@ public class ConsumableTests
 
         CollectionAssert.Contains(player.Actions, "Sword has been repaired by 2 durability!");
     }
-    
+
     [TestMethod]
     public void UseOn_Equipment_MultipleRepairs_ConsumesOneChargePerUse()
     {

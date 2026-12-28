@@ -12,17 +12,17 @@ namespace ConsoleGame.GameDao;
 public class IngredientDao(GameContext context) : IIngredientDao
 {
     private readonly GameContext _context = context;
-    
+
     public List<InventoryIngredient> GetIngredientsByPlayerId(int playerId)
     {
-        return 
+        return
         [
             .. _context.InventoryIngredients
                 .Include(ii => ii.Ingredient)
                 .Where(ii => ii.Inventory.PlayerId == playerId)
         ];
     }
-    
+
     public List<InventoryIngredient> GetTransmutableEssencesByPlayerId(int playerId)
     {
         return [
@@ -44,7 +44,7 @@ public class IngredientDao(GameContext context) : IIngredientDao
     {
         return _context.Ingredients.Find(ingredientId);
     }
-    
+
     public Ingredient? GetEssenceByRarity(RarityLevel rarity)
     {
         return _context.Ingredients.SingleOrDefault(i =>
@@ -55,17 +55,17 @@ public class IngredientDao(GameContext context) : IIngredientDao
     public void AddIngredientToPlayer(int ingredientId, int playerId, int quantity = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        
+
         var inventory = _context.Inventories
                             .FirstOrDefault(i => i.PlayerId == playerId)
                         ?? throw new InventoryException(
                             $"No inventory found for player {playerId}.");
-        
+
         var ingredientExists = _context.Ingredients.Any(i => i.Id == ingredientId);
 
         if (!ingredientExists)
             throw new InvalidOperationException($"Ingredient {ingredientId} does not exist.");
-      
+
         var inventoryIngredient = _context.InventoryIngredients.Find(inventory.Id, ingredientId);
 
         if (inventoryIngredient != null)

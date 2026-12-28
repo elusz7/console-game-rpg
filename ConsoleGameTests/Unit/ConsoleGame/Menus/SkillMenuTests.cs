@@ -1068,7 +1068,7 @@ public class SkillMenuTests
     }
 
     #endregion
-    
+
     [TestMethod]
     public void SkillMainMenu_CreateSkill_Cancelled_ReturnsToParentMenu()
     {
@@ -1096,7 +1096,7 @@ public class SkillMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void SkillMainMenu_EditSkill_NoSkillsAvailable_ReturnsToParentMenu()
     {
@@ -1120,7 +1120,7 @@ public class SkillMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void SkillMainMenu_AssignSkill_NoSkillsAvailable_ReturnsToParentMenu()
     {
@@ -1144,7 +1144,7 @@ public class SkillMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void SkillMainMenu_UnassignSkill_NoSkillsAvailable_ReturnsToParentMenu()
     {
@@ -1168,7 +1168,7 @@ public class SkillMenuTests
 
         VerifyNoUnexpectedCalls();
     }
-    
+
     [TestMethod]
     public void SkillMainMenu_DeleteSkill_NoSkillsAvailable_ReturnsToParentMenu()
     {

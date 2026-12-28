@@ -823,7 +823,7 @@ public class CombatActionDisplayHelperTests
     }
 
     #endregion
-    
+
     [TestMethod]
     public void DisplayActionItems_HeadingSuppressed_DisplaysOnlyActionMessages()
     {

@@ -61,22 +61,22 @@ public class MonsterDropPersistenceIntegrationTests
         var eliteDrop = CreateMonsterDrop(ElementType.Ice, ThreatLevel.Elite, ingredient2, 15.0m);
         var ingredient3 = CreateIngredient("Test3", ComponentType.MonsterPart);
         var lowDrop = CreateMonsterDrop(ElementType.Abyssal, ThreatLevel.Low, ingredient3, 25.0m);
-        
+
         _context.MonsterDrops.AddRange(bossDrop, eliteDrop, lowDrop);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
-        
+
         var results = _monsterDropDao.GetDropsByElementType(ElementType.Abyssal);
         Assert.IsNotNull(results);
         Assert.AreEqual(2, results.Count);
 
         var dbBossDrop = results.Single(r => r.ThreatLevel == ThreatLevel.Boss);
         var dbLowDrop = results.Single(r => r.ThreatLevel == ThreatLevel.Low);
-        
+
         AssertDropEquality(bossDrop, dbBossDrop);
         AssertDropEquality(lowDrop, dbLowDrop);
     }
-    
+
     [TestMethod]
     public void GetDropsByThreatLevel_ReturnsEmptyList_WhenNoResultsFound()
     {
@@ -94,22 +94,22 @@ public class MonsterDropPersistenceIntegrationTests
         var iceDrop = CreateMonsterDrop(ElementType.Ice, ThreatLevel.Elite, ingredient2, 15.0m);
         var ingredient3 = CreateIngredient("Test3", ComponentType.MonsterPart);
         var fireDrop = CreateMonsterDrop(ElementType.Fire, ThreatLevel.Boss, ingredient3, 25.0m);
-        
+
         _context.MonsterDrops.AddRange(abyssalDrop, iceDrop, fireDrop);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
-        
+
         var results = _monsterDropDao.GetDropsByThreatLevel(ThreatLevel.Boss);
         Assert.IsNotNull(results);
         Assert.AreEqual(2, results.Count);
 
         var dbAbyssalDrop = results.Single(r => r.Element == ElementType.Abyssal);
         var dbFireDrop = results.Single(r => r.Element == ElementType.Fire);
-        
+
         AssertDropEquality(abyssalDrop, dbAbyssalDrop);
         AssertDropEquality(fireDrop, dbFireDrop);
     }
-    
+
     [TestMethod]
     public void GetDropsByElementTypeAndThreatLevel_ReturnsEmptyList_WhenNoResultsFound()
     {
@@ -117,7 +117,7 @@ public class MonsterDropPersistenceIntegrationTests
         Assert.IsNotNull(results);
         Assert.AreEqual(0, results.Count);
     }
-    
+
     [TestMethod]
     public void GetDropsByElementTypeAndThreatLevel_ReturnsMatchingDrops_WithRelatedEntities()
     {
@@ -129,7 +129,7 @@ public class MonsterDropPersistenceIntegrationTests
         var abyssalMediumDrop = CreateMonsterDrop(ElementType.Abyssal, ThreatLevel.Medium, ingredient3, 25.0m);
         var ingredient4 = CreateIngredient("Test4", ComponentType.Core);
         var iceBossDrop2 = CreateMonsterDrop(ElementType.Ice, ThreatLevel.Boss, ingredient4, 35.0m);
-        
+
         _context.MonsterDrops.AddRange(abyssalBossDrop, iceBossDrop, abyssalMediumDrop, iceBossDrop2);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -140,7 +140,7 @@ public class MonsterDropPersistenceIntegrationTests
 
         var dbIceBossDrop = results.Single(r => r.DropRate == 15.0m);
         var dbIceBossDrop2 = results.Single(r => r.DropRate == 35.0m);
-        
+
         AssertDropEquality(iceBossDrop, dbIceBossDrop);
         AssertDropEquality(iceBossDrop2, dbIceBossDrop2);
     }
@@ -151,14 +151,14 @@ public class MonsterDropPersistenceIntegrationTests
         Assert.AreEqual(originalDrop.ThreatLevel, databaseDrop.ThreatLevel);
         Assert.AreEqual(originalDrop.DropRate, databaseDrop.DropRate);
         Assert.AreEqual(originalDrop.IngredientId, databaseDrop.IngredientId);
-        
+
         var originalIngredient = originalDrop.Ingredient;
         var databaseIngredient = databaseDrop.Ingredient;
         Assert.AreEqual(originalIngredient.Id, databaseIngredient.Id);
         Assert.AreEqual(originalIngredient.Name, databaseIngredient.Name);
         Assert.AreEqual(originalIngredient.ComponentType, databaseIngredient.ComponentType);
     }
-    
+
     [TestMethod]
     public void SaveChanges_NegativeDropRate_ThrowsDbUpdateException()
     {
@@ -186,7 +186,7 @@ public class MonsterDropPersistenceIntegrationTests
             0,
             _context.MonsterDrops.Count());
     }
-    
+
     [TestMethod]
     public void SaveChanges_DropRateAbove100_ThrowsDbUpdateException()
     {
@@ -214,7 +214,7 @@ public class MonsterDropPersistenceIntegrationTests
             0,
             _context.MonsterDrops.Count());
     }
-    
+
     [TestMethod]
     public void SaveChanges_ValidBoundaryDropRates_Persists()
     {

@@ -61,7 +61,7 @@ public class PlayerApplyElementalDamageTests
             ArmorType = ArmorType.Head
         };
     }
-    
+
     private static Armor CreateArmorWithRune(ElementType element, int tier, int power)
     {
         var armorRune = new ArmorRune
@@ -95,34 +95,34 @@ public class PlayerApplyElementalDamageTests
 
         return armor;
     }
-    
+
     [TestMethod]
     public void ApplyElementalDamage_LargeDamage_DoesNotOverflowHealth()
     {
         // Arrange
         var player = CreatePlayer();
         player.CurrentHealth = 1;
-    
+
         // Act
         var result = player.ApplyElementalDamage(
             int.MaxValue,
             ElementType.Fire);
-    
+
         // Assert
         Assert.AreEqual(
             1 - int.MaxValue,
             player.CurrentHealth);
-    
+
         Assert.AreEqual((decimal)int.MaxValue, result.InitialDamage);
         Assert.AreEqual(int.MaxValue, result.FinalDamage);
         Assert.AreEqual(ElementType.Fire, result.Element);
         Assert.IsTrue(result.TargetDied);
-    
+
         Assert.IsTrue(player.ActionItems.Values.Any(
             action => action.Contains(
                 $"[{player.CurrentHealth} / {player.MaxHealth}]")));
     }
-    
+
     [TestMethod]
     public void ApplyElementalDamage_HealthUnderflow_ClampsToIntMinValue()
     {
@@ -140,7 +140,7 @@ public class PlayerApplyElementalDamageTests
         Assert.AreEqual(int.MaxValue, result.FinalDamage);
         Assert.IsTrue(result.TargetDied);
     }
-        
+
     // ---------------------------------------------------------------------------
     // ApplyElementalDamage — basic damage without resilience
     // ---------------------------------------------------------------------------
@@ -504,7 +504,7 @@ public class PlayerApplyElementalDamageTests
         Assert.AreEqual(10M, result.InitialDamage);
         Assert.AreEqual(10, result.FinalDamage);
     }
-    
+
     [TestMethod]
     public void ApplyElementalDamage_DoesNotTriggerDodge()
     {
@@ -534,7 +534,7 @@ public class PlayerApplyElementalDamageTests
 
         Assert.AreEqual(initialDurability, armor.Durability);
     }
-    
+
     [TestMethod]
     public void ApplyElementalDamage_CompleteResilience_ReportsNoDamage()
     {

@@ -382,7 +382,7 @@ public partial class AdventureServiceTests
         Assert.AreEqual(int.MaxValue, player.Level);
         Assert.AreSame(floor, adventure.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
-        
+
         _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
         _input.Verify(i => i.ConfirmAction(QuitAdventurePrompt), Times.Once());
 
@@ -941,7 +941,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(
             nextFloor.GetEntrance(),
             session.Player.CurrentRoom);
-        
+
         _input.Verify(i => i.Selector(
             It.IsAny<List<string>>(),
             It.IsAny<Func<string, string>>(),
@@ -1106,7 +1106,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(
             inventory,
             session.Player.Inventory);
-        
+
         _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Exactly(2));
         _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
 
@@ -1187,7 +1187,7 @@ public partial class AdventureServiceSuccessTests
             player.CurrentRoom);
 
         Assert.AreSame(originalInventory, player.Inventory);
-        
+
         _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Exactly(2));
         _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
 
@@ -1365,7 +1365,7 @@ public partial class AdventureServiceSuccessTests
 
         Assert.AreSame(treasure, monster.Treasure);
         Assert.IsFalse(monster.TreasureLooted);
-        
+
         _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Once());
         _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Never());
         _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Once());
@@ -1712,7 +1712,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(
             AdventureStatus.Quit,
             session.Status);
-        
+
         _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
         _input.Verify(i => i.ConfirmAction(CompleteCampaignPrompt), Times.Never());
 
@@ -1894,7 +1894,7 @@ public partial class AdventureServiceSuccessTests
         _input.Verify(i => i.ReadKey(), Times.Exactly(2));
         _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
     }
-    
+
     [DataTestMethod]
 [DataRow(true)]
 [DataRow(false)]

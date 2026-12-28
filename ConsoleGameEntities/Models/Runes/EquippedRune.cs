@@ -11,7 +11,7 @@ public class EquippedRune
     public int InventoryId { get; init; }
     public int RuneId { get; init; }
     public int Tier { get; set; }
-    
+
     public int? ArmorId { get; init; }
     public virtual Armor? Armor { get; set; }
 
@@ -26,7 +26,7 @@ public class EquippedRune
 
         return checked(InventoryRune.Rune.Use(Tier));
     }
-    
+
     public bool ApplyStatusEffect()
     {
         return ApplyStatusEffect(Random.Shared.NextDouble());
@@ -62,7 +62,7 @@ public class EquippedRune
 
         return checked((int)rarity + Tier);
     }
-    
+
     public (int dotDamage, ElementDamageType dotDamageType) GetDoTDamage()
     {
         var elementalDamage = GetElementalPower();
@@ -78,7 +78,7 @@ public class EquippedRune
     {
         return GetStatusEffectType(InventoryRune.Rune.Element);
     }
-    
+
     public decimal GetSaleValue()
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Tier);

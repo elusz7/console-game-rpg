@@ -14,7 +14,7 @@ public static class EncounterDifficultyReporter
     {
         Console.WriteLine("================ ENCOUNTER DIFFICULTY DIAGNOSTIC ================");
         Console.WriteLine($"Mode={mode}; levels=1-{maximumLevel}; {(sharedWorld ? "common-seeded" : "independent")} floors per configuration={iterations}; selection seed={seed}; cap per threat/size/floor={(cap == 0 ? "all" : cap.ToString())}; synthetic={synthetic}; all gear profiles={allGear}");
-        
+
         Console.WriteLine();
         Console.WriteLine("SIMULATION SCOPE");
         Console.WriteLine("Production floor generation, combat, enemy strategies, skills, equipment wear, rune effects and DoT.");

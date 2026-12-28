@@ -56,7 +56,7 @@ public class PlayerMenu(IInputManager inputManager, IOutputManager outputManager
             }
         }
     }
-    
+
     private void BrowsePlayers()
     {
         DisplayPlayers(_playerDao.GetAllPlayers(), "All Players");

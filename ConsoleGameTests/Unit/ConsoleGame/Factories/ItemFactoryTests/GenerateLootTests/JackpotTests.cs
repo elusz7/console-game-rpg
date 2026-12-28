@@ -330,7 +330,7 @@ public class JackpotTests : GenerateLootTestBase
             targetBudget,
             loot[0].Value);
     }
-    
+
     [TestMethod]
     public void JackpotCandidateHasLowerValue_RetainsOriginalValuable()
     {

@@ -62,7 +62,7 @@ public static class DiagnosticItemHelper
 
         return items.Count == 0 ? null : items[random.Next(items.Count)];
     }
-    
+
     public static Weapon CopyWeapon(Weapon source)
 {
     ArgumentNullException.ThrowIfNull(source);

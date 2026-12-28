@@ -425,7 +425,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
             _ => null
         };
     }
-    
+
     private static bool IsRuneCompatible(Item item, InventoryRune rune)
     {
         return item switch
@@ -435,7 +435,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
             _ => false
         };
     }
-    
+
     private static List<Item> OrderEquipment(IEnumerable<Item> items)
     {
         return

@@ -75,7 +75,7 @@ public class CombatRoundCoordinatorTests
                 skillSelector)
         };
     }
-    
+
     private static SupportSkill CreateSelfSupportSkill()
     {
         return new SupportSkill
@@ -301,7 +301,7 @@ public class CombatRoundCoordinatorTests
         Assert.AreEqual(0, livingMonster.ActiveEffectManager.ActiveEffects.Count);
         Assert.AreEqual(5M, livingMonster.GetStat(StatType.Speed));
     }
-    
+
     [TestMethod]
     public void ExecuteRound_PlayerSupportEffect_DecrementsAtEndOfRound()
     {
@@ -330,7 +330,7 @@ public class CombatRoundCoordinatorTests
 
         Assert.AreEqual(2, effect.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void ExecuteRound_MonsterSupportEffect_DecrementsAtEndOfRound()
     {
@@ -357,7 +357,7 @@ public class CombatRoundCoordinatorTests
 
         Assert.AreEqual(2, effect.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void ExecuteRound_MultipleCombatants_SupportEffectsDecrementOnlyAtRoundEnd()
     {
@@ -391,7 +391,7 @@ public class CombatRoundCoordinatorTests
         Assert.AreEqual(2, playerEffect.RemainingDuration);
         Assert.AreEqual(2, monsterEffect.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void ExecuteRound_MonsterKilledBeforeAction_ClearsEffectsWithoutDecrementingThem()
     {
@@ -413,7 +413,7 @@ public class CombatRoundCoordinatorTests
         Assert.AreEqual(3, effect.RemainingDuration);
         Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
     }
-    
+
     // ---- DOT Ticks
     private static ActiveEffect CreateDoT(
         ElementType element,
@@ -426,7 +426,7 @@ public class CombatRoundCoordinatorTests
             power,
             duration);
     }
-    
+
     [TestMethod]
     public void ExecuteRound_PlayerTurnCallback_ProcessesDoTBeforePlayerAction()
     {
@@ -486,7 +486,7 @@ public class CombatRoundCoordinatorTests
         Assert.AreEqual(0, playerActionCount);
         Assert.AreEqual(0, monsterTurnCount);
     }
-    
+
     [TestMethod]
     public void ExecuteRound_MonsterDoT_ProcessesAtBeginningOfMonsterTurn()
     {
@@ -601,7 +601,7 @@ public class CombatRoundCoordinatorTests
         Assert.AreEqual(0, executingActions);
         Assert.AreEqual(1, skippedTurns);
     }
-    
+
     private static BossMonster CreateBoss(decimal speed = 10M)
     {
         return new BossMonster(new Mock<IMonsterSkillSelector>().Object, CreateRandom())
@@ -621,7 +621,7 @@ public class CombatRoundCoordinatorTests
             Skills = []
         };
     }
-    
+
     [TestMethod]
     public void ExecuteRound_BossDoT_TriggersPhaseTransitionAndBossGetsTurn()
     {
@@ -689,8 +689,8 @@ public class CombatRoundCoordinatorTests
         Assert.AreEqual(0, bossTurnCount);
         Assert.AreEqual(1, playerTurnCount);
     }
-    
-    
+
+
     [TestMethod]
     public void ExecuteRound_PlayerSpeedChangesDuringRound_PreservesOriginalTurnOrder()
     {

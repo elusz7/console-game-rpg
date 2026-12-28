@@ -802,7 +802,7 @@ public sealed class CombatEnduranceStats
         if (PosthumousDoTPlayerDeaths > DoTPlayerDeaths)
             throw new InvalidOperationException("Invalid posthumous DoT death attribution.");
     }
-    
+
     public void ValidateCombatAccounting()
 {
     ValidateHealing();
@@ -818,7 +818,7 @@ public sealed class CombatEnduranceStats
     {
         throw new InvalidOperationException("Invalid diagnostic initiative observations.");
     }
-    
+
     if (PlayerEffectiveSpeedSamples != InitiativeRounds ||
         MonsterEffectiveSpeedSamples < InitiativeRounds)
     {

@@ -413,7 +413,7 @@ public sealed class MatchStats
         // Incoming elemental rounding reconciliation.
         if (Math.Abs(InMitigatedElement.Sum + InElementRoundingAdjustment.Sum - InElement.Sum) > ValidationTolerance)
             throw new InvalidOperationException("Elemental damage rounding does not reconcile.");
-        
+
         if (InElementRoundingAdjustment.Count > 0 &&
             (InElementRoundingAdjustment.Minimum < -0.5M - ValidationTolerance ||
              InElementRoundingAdjustment.Maximum > 0.5M + ValidationTolerance))

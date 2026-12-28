@@ -5,7 +5,7 @@ namespace ConsoleGameEntities.Models.Entities;
 public class RandomProvider : IRandomProvider
 {
     private static readonly Random Random = Random.Shared;
-    
+
     public int Next()
     {
         return Random.Next();
@@ -14,7 +14,7 @@ public class RandomProvider : IRandomProvider
     {
         return Random.Next(maxValue);
     }
-    
+
     public int Next(int minValue, int maxValue)
     {
         return Random.Next(minValue, maxValue);

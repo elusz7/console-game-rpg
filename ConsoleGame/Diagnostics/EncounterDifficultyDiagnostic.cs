@@ -454,7 +454,7 @@ public static class EncounterDifficultyDiagnostic
         using (shared?.World.BeginEvent(DiagnosticRandomDomain.FloorGeneration, 0))
             floor = factory.CreateFloor(level, campaign, randomMap: true, profile: scalingProfile);
         shared?.RecordFloor(floor, DiagnosticRandomDomain.FloorGeneration, 0);
-        
+
         // Prevent any generated runtime monster from participating more than once
         // within this sampling iteration, including synthetic encounters.
         var used = new HashSet<Monster>(ReferenceEqualityComparer.Instance);
@@ -539,7 +539,7 @@ public static class EncounterDifficultyDiagnostic
                     shared.Events.Record(DiagnosticRandomDomain.EncounterSelection, observation, 0, (int)group.Key.Threat, group.Key.Size);
                 }
             }
-            
+
             foreach (var room in sampled)
             {
                 RunBattle(room, "Actual", data, configuration, coordinator, skillHelper,
@@ -601,7 +601,7 @@ public static class EncounterDifficultyDiagnostic
                         shared.Events.Record(DiagnosticRandomDomain.EncounterSelection, observation, 1, size, threatIndex);
                     }
                 }
-                
+
                 if (targets.Count != size)
                 {
                     Increment(results.SyntheticUnavailable, label);
@@ -1367,7 +1367,7 @@ public static class EncounterDifficultyDiagnostic
         {
             Console.WriteLine("Encounter populations are independently generated across configurations.");
         }
-        
+
         Console.WriteLine($"Depleted starting health: {DepletedHealthFraction:P0}, rounded down.");
         Console.WriteLine($"Depleted equipment durability cap: {DepletedDurability}");
 

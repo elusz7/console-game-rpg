@@ -49,7 +49,7 @@ public class RuneDaoTests
         _context.Dispose();
         _connection.Dispose();
     }
-    
+
     [TestMethod]
     public void GetRunesByPlayerId_WhenPlayerHasNoRunes_ReturnsEmptyList()
     {
@@ -156,7 +156,7 @@ public class RuneDaoTests
         // Assert
         Assert.IsNull(result);
     }
-    
+
     [TestMethod]
     public void AddRuneToPlayer_ZeroQuantity_ThrowsArgumentOutOfRangeException()
     {
@@ -171,7 +171,7 @@ public class RuneDaoTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => _runeDao.AddRuneToPlayer(1, 1, 1, -5));
     }
-    
+
     [TestMethod]
     public void AddRuneToPlayer_InvalidTier_ThrowsArgumentOutOfRangeException()
     {
@@ -200,14 +200,14 @@ public class RuneDaoTests
         _context.Runes.Add(rune);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
-        
+
         _runeDao.AddRuneToPlayer(rune.Id, player.Id, 1, int.MaxValue);
         _context.ChangeTracker.Clear();
-        
+
         //Act/Assert
         Assert.ThrowsException<OverflowException>(
             () => _runeDao.AddRuneToPlayer(rune.Id, player.Id, 1, 5));
-        
+
         _context.ChangeTracker.Clear();
 
         var persistedQuantity = _context.InventoryRunes
@@ -218,7 +218,7 @@ public class RuneDaoTests
 
         Assert.AreEqual(int.MaxValue, persistedQuantity);
     }
-    
+
     [TestMethod]
     public void AddRuneToPlayer_DefaultQuantity_AddsRuneToInventory()
     {
@@ -242,7 +242,7 @@ public class RuneDaoTests
         Assert.AreEqual(1, runes[0].Tier);
         Assert.AreEqual(1, runes[0].Quantity);
     }
-    
+
     [TestMethod]
     public void AddRuneToPlayer_ExistingRune_IncreasesQuantity()
     {
@@ -300,7 +300,7 @@ public class RuneDaoTests
         Assert.AreEqual(rune.Id, tierTwoRune.RuneId);
         Assert.AreEqual(5, tierTwoRune.Quantity);
     }
-    
+
     [TestMethod]
     public void UpdatePlayerRuneQuantity_ZeroQuantity_RemovesOwnershipRecord()
     {
@@ -313,7 +313,7 @@ public class RuneDaoTests
         _context.Runes.Add(rune);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
-        
+
         _runeDao.AddRuneToPlayer(rune.Id, player.Id, 1, 2);
 
         // Act
@@ -330,7 +330,7 @@ public class RuneDaoTests
 
         Assert.IsNull(inventoryRune);
     }
-    
+
     [TestMethod]
     public void UpdatePlayerRuneQuantity_NegativeQuantity_ThrowsArgumentOutOfRangeException()
     {
@@ -338,7 +338,7 @@ public class RuneDaoTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => _runeDao.UpdatePlayerRuneQuantity(1, 1, 1, -5));
     }
-    
+
     [TestMethod]
     public void UpdatePlayerRuneQuantity_RuneNotOwned_ThrowsInventoryException()
     {
@@ -353,7 +353,7 @@ public class RuneDaoTests
         Assert.ThrowsException<InventoryException>(
             () => _runeDao.UpdatePlayerRuneQuantity(rune.Id, player.Id, 1, 5));
     }
-    
+
     [TestMethod]
     public void UpdatePlayerRuneQuantity_BelowEquippedQuantity_ThrowsInventoryException()
     {
@@ -388,7 +388,7 @@ public class RuneDaoTests
         Assert.ThrowsException<InventoryException>(
             () => _runeDao.UpdatePlayerRuneQuantity(rune.Id, player.Id, 1, 0));
     }
-    
+
     [TestMethod]
     public void UpdatePlayerRuneQuantity_ExistingRune_UpdatesQuantity()
     {
@@ -416,7 +416,7 @@ public class RuneDaoTests
         Assert.AreEqual(rune.Id, updatedRune.RuneId);
         Assert.AreEqual(1, updatedRune.Quantity);
     }
-    
+
     [TestMethod]
     public void RemoveRuneFromPlayer_WhenPlayerDoesNotOwnRune_ThrowsInventoryException()
     {
@@ -431,7 +431,7 @@ public class RuneDaoTests
         Assert.ThrowsException<InventoryException>(
             () => _runeDao.RemoveRuneFromPlayer(rune.Id, player.Id, 1));
     }
-    
+
     [TestMethod]
     public void RemoveRuneFromPlayer_WhenRuneHasEquippedCopies_ThrowsInventoryException()
     {
@@ -466,7 +466,7 @@ public class RuneDaoTests
         Assert.ThrowsException<InventoryException>(
             () => _runeDao.RemoveRuneFromPlayer(rune.Id, player.Id, 1));
     }
-    
+
     [TestMethod]
     public void RemoveRuneFromPlayer_WhenPlayerOwnsRune_RemovesOwnershipRecord()
     {
@@ -492,7 +492,7 @@ public class RuneDaoTests
         Assert.IsNotNull(persistedRune);
         Assert.AreEqual("Ember Rune", persistedRune.Name);
     }
-    
+
     private Player CreateAndSavePlayer(string name)
     {
         var archetype = new Archetype(10)
@@ -524,7 +524,7 @@ public class RuneDaoTests
 
         return player;
     }
-    
+
     [TestMethod]
     public void FindRune_WhenMatchingRuneExists_ReturnsRune()
     {
@@ -558,7 +558,7 @@ public class RuneDaoTests
         Assert.AreEqual("WeaponRune", result.RuneType);
         Assert.IsInstanceOfType<WeaponRune>(result);
     }
-    
+
     [TestMethod]
     public void FindRune_WhenMatchingRuneDoesNotExist_ReturnsNull()
     {
@@ -582,7 +582,7 @@ public class RuneDaoTests
         // Assert
         Assert.IsNull(result);
     }
-    
+
     [TestMethod]
     public void GetFuseableRunesByPlayerId_WhenPlayerHasNoFuseableRunes_ReturnsEmptyList()
     {
@@ -595,7 +595,7 @@ public class RuneDaoTests
             ElementType.Fire,
             RarityLevel.Common,
             TestRuneType.Weapon);
-        
+
         _context.Players.Add(player);
         _context.Runes.Add(rune);
         _context.SaveChanges();
@@ -608,7 +608,7 @@ public class RuneDaoTests
 
         Assert.AreEqual(0, result.Count);
     }
-    
+
     [TestMethod]
     public void GetFuseableRunesByPlayerId_WhenPlayerHasThreeAvailableCopies_ReturnsRune()
     {
@@ -621,7 +621,7 @@ public class RuneDaoTests
             ElementType.Fire,
             RarityLevel.Common,
             TestRuneType.Weapon);
-        
+
         _context.Players.Add(player);
         _context.Runes.Add(rune);
         _context.SaveChanges();
@@ -637,7 +637,7 @@ public class RuneDaoTests
         Assert.AreEqual(1, result[0].Tier);
         Assert.AreEqual(3, result[0].Quantity);
     }
-    
+
     [TestMethod]
     public void GetFuseableRunesByPlayerId_WhenPlayerHasOnlyTwoAvailableCopies_ReturnsEmptyList()
     {
@@ -661,7 +661,7 @@ public class RuneDaoTests
         // Assert
         Assert.AreEqual(0, result.Count);
     }
-    
+
     [TestMethod]
     public void GetFuseableRunesByPlayerId_WhenSomeCopiesAreEquipped_ExcludesEquippedCopies()
     {
@@ -674,7 +674,7 @@ public class RuneDaoTests
             ElementType.Fire,
             RarityLevel.Common,
             TestRuneType.Weapon);
-        
+
         _context.Players.Add(player);
         _context.Runes.Add(rune);
         _context.SaveChanges();
@@ -701,7 +701,7 @@ public class RuneDaoTests
 
         Assert.AreEqual(0, result.Count);
     }
-    
+
     [TestMethod]
     public void GetFuseableRunesByPlayerId_WhenRuneIsMythicTierThree_ReturnsEmptyList()
     {
@@ -714,7 +714,7 @@ public class RuneDaoTests
             ElementType.Fire,
             RarityLevel.Mythic,
             TestRuneType.Weapon);
-        
+
         _context.Players.Add(player);
         _context.Runes.Add(rune);
         _context.SaveChanges();
@@ -727,7 +727,7 @@ public class RuneDaoTests
 
         Assert.AreEqual(0, result.Count);
     }
-    
+
     [TestMethod]
     public void GetFuseableRunesByPlayerId_ReturnsOnlyPlayersRunes()
     {
@@ -739,7 +739,7 @@ public class RuneDaoTests
             ElementType.Fire,
             RarityLevel.Common,
             TestRuneType.Weapon);
- 
+
         _context.Runes.Add(rune);
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -753,7 +753,7 @@ public class RuneDaoTests
         Assert.AreEqual(1, result.Count);
         Assert.AreEqual(playerOne.Id, result[0].Inventory.PlayerId);
     }
-    
+
     [TestMethod]
     public void GetDestroyableRunesByPlayerId_WhenPlayerHasNoDestroyableRunes_ReturnsEmptyList()
     {
@@ -767,7 +767,7 @@ public class RuneDaoTests
         Assert.IsNotNull(result);
         Assert.AreEqual(0, result.Count);
     }
-    
+
     [TestMethod]
     public void GetDestroyableRunesByPlayerId_WhenPlayerHasOneAvailableCopy_ReturnsRune()
     {
@@ -796,7 +796,7 @@ public class RuneDaoTests
         Assert.AreEqual(1, result[0].Tier);
         Assert.AreEqual(1, result[0].Quantity);
     }
-    
+
     [TestMethod]
     public void GetDestroyableRunesByPlayerId_WhenAllCopiesAreEquipped_ReturnsEmptyList()
     {
@@ -835,7 +835,7 @@ public class RuneDaoTests
         // Assert
         Assert.AreEqual(0, result.Count);
     }
-    
+
     [TestMethod]
     public void GetDestroyableRunesByPlayerId_WhenSomeCopiesAreEquipped_ReturnsRune()
     {
@@ -877,7 +877,7 @@ public class RuneDaoTests
         Assert.AreEqual(3, result[0].Quantity);
         Assert.AreEqual(1, result[0].EquippedRunes.Count);
     }
-    
+
     [TestMethod]
     public void GetDestroyableRunesByPlayerId_ReturnsOnlyPlayersRunes()
     {

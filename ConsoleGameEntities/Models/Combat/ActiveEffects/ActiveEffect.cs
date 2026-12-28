@@ -33,7 +33,7 @@ public class ActiveEffect
         IRune? sourceRune = null)
     {
         ArgumentNullException.ThrowIfNull(effectIdentityKey);
-        
+
         if (power < 0)
             throw new ArgumentOutOfRangeException(nameof(power));
 
@@ -77,7 +77,7 @@ public class ActiveEffect
         Duration = duration;
         RemainingDuration = duration;
     }
-    
+
     internal void Strengthen(ActiveEffect strongerEffect)
     {
         ArgumentNullException.ThrowIfNull(strongerEffect);

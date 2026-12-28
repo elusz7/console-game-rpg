@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Factories;
 
-public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory, IItemFactory itemFactory, 
+public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory, IItemFactory itemFactory,
     IRandomProvider randomProvider, ILogger<FloorFactory> logger) : IFloorFactory
 {
     private readonly IMapFactory _mapFactory = mapFactory ?? throw new ArgumentNullException(nameof(mapFactory));
@@ -17,7 +17,7 @@ public class FloorFactory(IMapFactory mapFactory, IMonsterFactory monsterFactory
     private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
     private readonly ILogger<FloorFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    
+
     public Floor CreateFloor(int level, bool campaign, bool randomMap, MonsterScalingProfile profile)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);

@@ -22,7 +22,7 @@ public interface IMonster : ITargetable, ILootable, IElemental
     decimal DefensePower { get; set; } //defense power of monster
     decimal AttackPower { get; set; } //attack power of monster
     decimal Resistance { get; set; } //resistance to damage
-    
+
     DamageType DamageType { get; set; }
     ThreatLevel ThreatLevel { get; set; }
     MonsterBehaviorType BehaviorType { get; }
@@ -32,7 +32,7 @@ public interface IMonster : ITargetable, ILootable, IElemental
     Room? Room { get; set; }
 
     AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies);
-    
+
     Item? Loot();
     void SetLoot(Item item);
 

@@ -1361,7 +1361,7 @@ public class TargetedStockRefreshTests
 
         _randomProviderMock.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void TargetedStockRefresh_IncorrectPurchasedItemType_UsesRuntimeType()
     {
@@ -1400,7 +1400,7 @@ public class TargetedStockRefreshTests
             DamageType.Martial,
             ((Weapon)result).DamageType);
     }
-    
+
     [TestMethod]
     public void TargetedStockRefresh_IncorrectTemplateItemType_ExcludesIncompatibleItem()
     {

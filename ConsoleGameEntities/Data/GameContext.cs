@@ -73,7 +73,7 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<Item>()
                 .Property(i => i.Weight)
                 .HasColumnType("decimal(18,2)");
-            
+
             modelBuilder.Entity<Weapon>()
                 .Property<bool>("Equipped")
                 .HasColumnName("Equipped");
@@ -81,7 +81,7 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<Armor>()
                 .Property<bool>("Equipped")
                 .HasColumnName("Equipped");
-            
+
             modelBuilder.Entity<Weapon>()
                 .Property<bool>("Cursed")
                 .HasColumnName("Cursed");
@@ -93,7 +93,7 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<Inventory>()
                 .Property(i => i.Capacity)
                 .HasColumnType("decimal(18,2)");
-            
+
             modelBuilder.Entity<Inventory>()
                 .Property(i => i.Gold)
                 .HasColumnType("decimal(18,2)");
@@ -140,7 +140,7 @@ namespace ConsoleGameEntities.Data
                 .HasForeignKey(item => item.InventoryId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.SetNull);
-            
+
             // Configure persistent rune inventory.
             modelBuilder.Entity<InventoryRune>()
                 .HasKey(ir => new { ir.InventoryId, ir.RuneId, ir.Tier });
@@ -190,7 +190,7 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<InventoryIngredient>()
                 .Property(ii => ii.Quantity)
                 .IsRequired();
-            
+
             modelBuilder.Entity<InventoryIngredient>()
                 .ToTable(t => t.HasCheckConstraint("CK_InventoryIngredient_Quantity_Positive", "[Quantity] > 0"));
 
@@ -199,7 +199,7 @@ namespace ConsoleGameEntities.Data
                 .HasDiscriminator<string>(r => r.RuneType)
                 .HasValue<WeaponRune>("WeaponRune")
                 .HasValue<ArmorRune>("ArmorRune");
-            
+
             modelBuilder.Entity<Rune>()
                 .Property(r => r.Name)
                 .HasMaxLength(100)
@@ -209,7 +209,7 @@ namespace ConsoleGameEntities.Data
                 .Property(r => r.RuneType)
                 .HasMaxLength(32)
                 .IsRequired();
-            
+
             // Fusion and rune lookup identify a definition by type, element and rarity.
             modelBuilder.Entity<Rune>()
                 .HasIndex(r => new { r.RuneType, r.Element, r.Rarity })
@@ -232,7 +232,7 @@ namespace ConsoleGameEntities.Data
                 .Property(r => r.Name)
                 .HasMaxLength(100)
                 .IsRequired();
-            
+
             modelBuilder.Entity<Recipe>()
                 .HasOne(r => r.Rune)
                 .WithOne(r => r.Recipe)
@@ -254,7 +254,7 @@ namespace ConsoleGameEntities.Data
                 .HasForeignKey(ri => ri.IngredientId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
-            
+
             modelBuilder.Entity<RecipeIngredient>()
                 .ToTable(t =>
                     t.HasCheckConstraint(
@@ -286,12 +286,12 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<MonsterDrop>()
                 .Property(md => md.DropRate)
                 .HasColumnType("decimal(5,2)");
-            
+
             modelBuilder.Entity<MonsterDrop>()
                 .ToTable(t => t.HasCheckConstraint(
                     "CK_MonsterDrop_DropRate_Range",
                     "[DropRate] >= 0 AND [DropRate] <= 100"));
-            
+
             // Configure EquippedRune relationships
             modelBuilder.Entity<EquippedRune>()
                 .HasOne(e => e.Armor)
@@ -306,7 +306,7 @@ namespace ConsoleGameEntities.Data
                 .HasForeignKey<EquippedRune>(e => e.WeaponId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.NoAction);
-            
+
             modelBuilder.Entity<EquippedRune>()
                 .ToTable(t => t.HasCheckConstraint(
                     "CK_EquippedRune_OneOwner",
@@ -397,7 +397,7 @@ namespace ConsoleGameEntities.Data
                 .HasForeignKey(s => s.MonsterId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.SetNull);
-            
+
             // Skills can be unassigned or belong to one owner, never both.
             modelBuilder.Entity<Skill>()
                 .ToTable(t => t.HasCheckConstraint("CK_Skill_AtMostOneOwner", "[ArchetypeId] IS NULL OR [MonsterId] IS NULL"));
@@ -431,7 +431,7 @@ namespace ConsoleGameEntities.Data
             modelBuilder.Entity<Archetype>()
                 .Property("ResourceMultiplier")
                 .HasColumnType("decimal(3,2)");
-            
+
             modelBuilder.Entity<Archetype>()
                 .Property(a => a.RecoveryGrowth)
                 .HasPrecision(5, 2);

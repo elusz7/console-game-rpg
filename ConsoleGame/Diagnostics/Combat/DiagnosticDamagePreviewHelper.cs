@@ -132,7 +132,7 @@ public static class DiagnosticDamagePreviewHelper
 
         return attack == null ? default : PreviewDamageToMonster(attack, target);
     }
-    
+
     public static DamagePreview PreviewBasicAttack(Player player, Monster target)
     {
         using var profileBasicDamagePreview = DiagnosticProfiler.Measure(ProfileArea.BasicDamagePreview);
@@ -157,14 +157,14 @@ public static class DiagnosticDamagePreviewHelper
     #endregion
 
     #region Skill Damage Previews
-    
+
     public static DamagePreview PreviewSkillDamage(AttackDamage attack, Monster target)
     {
         using var profileSkillDamagePreview = DiagnosticProfiler.Measure(ProfileArea.SkillDamagePreview);
 
         return PreviewDamageToMonster(attack, target);
     }
-    
+
     public static DamagePreview PreviewSkillDamage(AttackDamage attack, Player target)
     {
         using var profileSkillDamagePreview = DiagnosticProfiler.Measure(ProfileArea.SkillDamagePreview);

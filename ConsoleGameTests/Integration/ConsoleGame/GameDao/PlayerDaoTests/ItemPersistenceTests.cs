@@ -353,7 +353,7 @@ public class ItemPersistenceTests
         Assert.AreEqual(1, ownedRows.Count(i => i.Name == "New Armor"));
         Assert.AreEqual(2, player.Inventory.Items.Count);
     }
-    
+
     [TestMethod]
     public void SavePlayerState_NewCursedWeapon_PersistsCurse()
     {
@@ -388,7 +388,7 @@ public class ItemPersistenceTests
 
         Assert.IsFalse(persisted.IsEquipped());
     }
-    
+
     [TestMethod]
     public void SavePlayerState_NewCursedArmor_PersistsCurse()
     {
@@ -423,7 +423,7 @@ public class ItemPersistenceTests
 
         Assert.IsFalse(persisted.IsEquipped());
     }
-    
+
     [TestMethod]
     public void SavePlayerState_ExistingWeaponBecomesCursed_PersistsCurse()
     {
@@ -461,7 +461,7 @@ public class ItemPersistenceTests
             _context.Items.AsNoTracking()
                 .Count(i => i.InventoryId == saved.Inventory.Id));
     }
-    
+
     [TestMethod]
     public void SavePlayerState_ExistingArmorBecomesCursed_PersistsCurse()
     {
@@ -499,7 +499,7 @@ public class ItemPersistenceTests
             _context.Items.AsNoTracking()
                 .Count(i => i.InventoryId == saved.Inventory.Id));
     }
-    
+
     [TestMethod]
     public void SavePlayerState_PurifiedWeapon_RemainsUncursedAfterReload()
     {
@@ -540,7 +540,7 @@ public class ItemPersistenceTests
         Assert.AreEqual(10, persisted.Durability);
         Assert.AreEqual(12, persisted.AttackPower);
     }
-    
+
     [TestMethod]
     public void SavePlayerState_PurifiedArmor_RemainsUncursedAfterReload()
     {
@@ -582,7 +582,7 @@ public class ItemPersistenceTests
         Assert.AreEqual(8, persisted.DefensePower);
         Assert.AreEqual(4, persisted.Resistance);
     }
-    
+
     [DataTestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -663,7 +663,7 @@ public class ItemPersistenceTests
                 break;
         }
     }
-    
+
     [TestMethod]
 public void SavePlayerState_MixedCursedAndUncursedEquipment_PreservesIndividualStates()
 {

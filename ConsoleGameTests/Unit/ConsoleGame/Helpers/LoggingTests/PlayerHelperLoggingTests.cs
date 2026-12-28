@@ -729,7 +729,7 @@ public class PlayerHelperLoggingTests
         Order(Request, CreationStart, ArchetypeCount, NameEntered, ArchetypeSelected,
             RuntimeArchetype, NewInitialized, Persisting, PersistenceError);
     }
-    
+
     [TestMethod]
     public void InitializePlayer_Campaign_NameCancelled_LogsCancellationWithoutPersisting()
     {
@@ -761,7 +761,7 @@ public class PlayerHelperLoggingTests
 
         _players.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void InitializePlayer_Campaign_InvalidNamesThenValidName_LogsOnlyAcceptedName()
     {
@@ -791,7 +791,7 @@ public class PlayerHelperLoggingTests
         _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(4));
         _players.Verify(x => x.AddPlayer(player), Times.Once);
     }
-    
+
     [TestMethod]
     public void InitializePlayer_Campaign_NameContainsSurroundingWhitespace_LogsNormalizedName()
     {
@@ -812,7 +812,7 @@ public class PlayerHelperLoggingTests
 
         _players.Verify(x => x.AddPlayer(player), Times.Once);
     }
-    
+
     [DataTestMethod]
     [DataRow("")]
     [DataRow("   ")]
@@ -840,7 +840,7 @@ public class PlayerHelperLoggingTests
         _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(2));
         _players.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void InitializePlayer_Adventure_SelectionCancelled_LogsCancellationWithoutLoading()
     {
@@ -867,7 +867,7 @@ public class PlayerHelperLoggingTests
         _players.Verify(x => x.GetAllPlayers(), Times.Once);
         _players.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void InitializePlayer_Adventure_CharacterUnavailableAfterSelection_LogsWarningWithoutInitializing()
     {
@@ -897,7 +897,7 @@ public class PlayerHelperLoggingTests
         _players.Verify(x => x.GetPlayerByIdNoTracking(11), Times.Once);
         _players.VerifyNoOtherCalls();
     }
-    
+
     [TestMethod]
     public void InitializePlayer_Campaign_NameInputThrows_PropagatesExceptionWithoutLoggingCancellation()
     {

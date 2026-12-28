@@ -67,7 +67,7 @@ public static class ColorfulToStringHelper
                $"Defense: {archetype.DefenseBonus}, Resistance: {archetype.ResistanceBonus}, Speed: {archetype.Speed}, " +
                $"{archetype.ResourceName}: {archetype.MaxResource}, Recovery: {archetype.RecoveryRate}]";
     }
-    
+
     public static string ArchetypeDefinitionToString(Archetype archetype)
     {
         var sb = new StringBuilder();
@@ -118,7 +118,7 @@ public static class ColorfulToStringHelper
 
         return sb.ToString();
     }
-    
+
     private static string GetSkillAssignment(Skill skill)
     {
         var hasArchetype = skill.ArchetypeId.HasValue || skill.Archetype != null;
@@ -154,7 +154,7 @@ public static class ColorfulToStringHelper
 
         return $"Monster (ID: {skill.MonsterId})";
     }
-    
+
     public static string SkillStatsString(Player player, Skill skill)
     {
         var waitingStats = WaitingStats(player, skill);
@@ -179,7 +179,7 @@ public static class ColorfulToStringHelper
         return
             $"{monster.Name} - {monster.Description}\n\t[threat level: {monster.ThreatLevel}, damage type: {monster.DamageType}, level: {monster.Level}, mythos: {monster.Mythos}, family: {monster.CreatureFamily}]";
     }
-    
+
     public static string MonsterDefinitionToString(Monster monster)
     {
         var sb = new StringBuilder();
@@ -359,7 +359,7 @@ public static class ColorfulToStringHelper
 
         return string.Join(" | ", parts);
     }
-    
+
     public static ConsoleColor GetRarityColor(RarityLevel rarity)
     {
         return rarity switch
@@ -373,7 +373,7 @@ public static class ColorfulToStringHelper
             _ => ConsoleColor.White
         };
     }
-    
+
     public static string RuneToString(InventoryRune ir, int availableQty = 0)
     {
         return RuneToString(ir.Rune, ir.Tier, RuneEffectivePower(ir.Rune, ir.Tier), availableQty);
@@ -424,7 +424,7 @@ public static class ColorfulToStringHelper
         return $"[{rune.Name}] - {RuneTypeString(rune)}{quantity}\n" +
                $"\tRarity: {rune.Rarity} | Element: {rune.Element} | Tier: {tier} | {powerLabel}: {power}";
     }
-    
+
     public static string RecipeToString(Recipe recipe, List<InventoryIngredient> availableIngredients)
     {
         var sb = new StringBuilder();
@@ -466,7 +466,7 @@ public static class ColorfulToStringHelper
 
         return sb.ToString();
     }
-    
+
     private static string GetItemCategory(Item item)
     {
         return item switch
@@ -478,7 +478,7 @@ public static class ColorfulToStringHelper
             _ => "Item"
         };
     }
-    
+
     private static string GetItemStatus(Item item)
     {
         var statuses = new List<string>();
@@ -496,7 +496,7 @@ public static class ColorfulToStringHelper
             ? ""
             : $" [{string.Join(" | ", statuses)}]";
     }
-    
+
     private static string GetEquippedRuneSummary(Item item)
     {
         if (item is not IEquippable equippable)
@@ -509,7 +509,7 @@ public static class ColorfulToStringHelper
 
         return $" | Rune: {rune.Name} ({rune.Rarity}, {rune.Element}, Tier {equippedRune.Tier})";
     }
-    
+
     private static string GetAssignedSkillsSummary(IEnumerable<Skill> skills)
     {
         var orderedSkills = skills

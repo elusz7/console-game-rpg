@@ -17,7 +17,7 @@ public class SkillManagement(IInputManager inputManager, IOutputManager outputMa
     private readonly ISkillDao _skillDao = skillDao ?? throw new ArgumentNullException(nameof(skillDao));
     private readonly IMonsterDao _monsterDao = monsterDao ?? throw new ArgumentNullException(nameof(monsterDao));
     private readonly IArchetypeDao _archetypeDao = archetypeDao ?? throw new ArgumentNullException(nameof(archetypeDao));
-    
+
     #region Creation
 
     public void CreateSkill()

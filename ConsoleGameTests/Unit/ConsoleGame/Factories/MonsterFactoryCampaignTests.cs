@@ -45,7 +45,7 @@ public class MonsterFactoryCampaignTests
         _randomProviderMock
             .Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
             .Returns((int min, int _) => min);
-        
+
         _loggerMock = new Mock<ILogger<MonsterFactory>>();
         _loggerMock.Setup(logger => logger.IsEnabled(LogLevel.Debug)).Returns(true);
         _loggerMock.Setup(logger => logger.IsEnabled(LogLevel.Trace)).Returns(true);

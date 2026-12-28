@@ -146,7 +146,7 @@ public DiagnosticReproducibilityHelper(int baseSeed, AdventureMode adventureMode
             SimulationConfiguration = SimulationConfiguration
         };
     }
-    
+
     public static void WriteResult(TextWriter writer, DiagnosticReproducibilityResult result)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -159,7 +159,7 @@ public DiagnosticReproducibilityHelper(int baseSeed, AdventureMode adventureMode
 
         writer.WriteLine(FormattableString.Invariant($"REPRODUCIBILITY | FingerprintVersion={result.FingerprintVersion} | SeedVersion={result.SeedVersion} | BaseSeed={result.BaseSeed} | Mode={result.AdventureMode} | ArchetypeId={result.ArchetypeId} | Policy={result.CombatPolicy} | IterationIndex={result.IterationIndex} | Seed={result.SimulationSeed} | Draws={result.RandomDrawCount} | FloorsCleared={result.FloorsCleared} | Outcome={result.Outcome} | Observations={result.ObservationCount} | SHA256={result.Fingerprint}"));
     }
-    
+
     private void AppendText(string value) => AppendBytes(Encoding.UTF8.GetBytes(value));
 
     private void AppendBytes(ReadOnlySpan<byte> value)

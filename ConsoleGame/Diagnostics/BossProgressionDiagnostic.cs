@@ -106,7 +106,7 @@ public static class BossProgressionDiagnostic
                 : "Shared boss contract: common generated population identity with archetype-specific scaled opponent statistics.");
             Console.WriteLine("Combat simulation and outcomes remain independent across archetypes.");
         }
-        
+
         PrintConfigurationSelection(config, configurations.Count, iterations);
 
         var bossLevels = 0;
@@ -511,7 +511,7 @@ public static class BossProgressionDiagnostic
                 shared.RecordGeneration(DiagnosticRandomDomain.OpponentGeneration, sharedObservation, completeObservation, false, 0);
             }
         }
-        
+
         var player = CreatePlayer(configuration.Archetype, level, shared);
 
         ValidateRuntimeScalingProfile(data.ScalingService, player, configuration.Archetype,

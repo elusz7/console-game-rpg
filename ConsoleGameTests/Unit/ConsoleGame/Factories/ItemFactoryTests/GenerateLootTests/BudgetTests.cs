@@ -287,7 +287,7 @@ public class BudgetTests : GenerateLootTestBase
         Assert.IsTrue(loot.All(item => item.Value == 9M), "Individual valuable prices should remain unchanged.");
         Assert.AreEqual(expectedValuableValue, loot.Sum(item => item.Value));
     }
-    
+
     [TestMethod]
     public void GenerateLoot_TotalLootValue_CanExceedHardValuableBudget()
     {

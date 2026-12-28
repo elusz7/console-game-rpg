@@ -26,7 +26,7 @@ public class CoverageTests : GenerateLootTestBase
         Assert.AreEqual(numMonsters, loot.Count);
         Assert.IsTrue(loot.All(item => item is Valuable));
     }
-    
+
     [DataTestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -285,7 +285,7 @@ public class CoverageTests : GenerateLootTestBase
             r => r.NextDouble(),
             Times.Exactly(2));
     }
-    
+
     [TestMethod]
     public void MissingEquipmentAllocation_TransfersSlotsToValuables()
     {

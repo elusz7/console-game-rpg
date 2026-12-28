@@ -47,7 +47,7 @@ public class CombatHelper(
         ArgumentNullException.ThrowIfNull(monsters);
 
         var roundNumber = 0;
-        
+
         var hasDisplayedResultsHeading = false;
 
         void DisplayPendingActions(List<Monster> participants)

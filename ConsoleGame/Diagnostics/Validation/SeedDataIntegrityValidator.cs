@@ -13,7 +13,7 @@ namespace ConsoleGame.Diagnostics.Validation;
 public static class SeedDataIntegrityValidator
 {
     private const int MinimumMonsterUltimateLevel = 7;
-    
+
     public static void ValidateMigrations(SeedDataAudit audit, IEnumerable<string> pendingMigrations)
     {
         foreach (var migration in pendingMigrations)

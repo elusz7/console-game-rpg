@@ -324,8 +324,8 @@ public class MoveValidationTests
                 "South",
                 [entrance, newParent]));
     }
-    
-    
+
+
     [TestMethod]
     public void FindRoomsDisconnectedByMove_TargetPositionOccupied_ThrowsInvalidOperationException()
     {
@@ -376,7 +376,7 @@ public class MoveValidationTests
         Assert.AreSame(roomToMove, entrance.North);
     }
 
-    
+
     [TestMethod]
     public void FindRoomsDisconnectedByMove_NewParentBecomesDisconnected_ThrowsInvalidOperationException()
     {

@@ -21,8 +21,8 @@ public class DiagnosticRecoveryHelper
 
         if (traceCombat)
             Console.WriteLine($"ENTRANCE REST: Restored {restored} HP. Health: {player.CurrentHealth}/{player.MaxHealth}");
-    } 
-    
+    }
+
     public static int Charges(Player player, ConsumableType type)
     {
         return player.Inventory.Items.OfType<Consumable>()

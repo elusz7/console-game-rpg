@@ -374,7 +374,7 @@ public class RecipeDaoTests
         Assert.AreEqual(1, recipes.Count);
         Assert.AreEqual(recipe.Id, recipes.Single().Id);
     }
-    
+
     private Player CreateAndSavePlayer(string name)
     {
         var archetype = CreateArchetype(name + " Archetype", ArchetypeType.Martial);

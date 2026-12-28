@@ -34,7 +34,7 @@ public class CombatRoundCoordinator(
     public event Action<Monster>? MonsterActionExecuting;
     public event Action<Monster>? MonsterTurnSkipped;
     public event Action<Monster>? MonsterTurnPreventedByDefeat;
-    
+
     /// <summary>
     /// Executes one complete combat round, including turn processing,
     /// support effect advancement, cooldown updates and resource recovery.

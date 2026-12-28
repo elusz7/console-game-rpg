@@ -17,7 +17,7 @@ public class OffensiveStrategy(IMonsterSkillSelector skillSelector) : DefaultStr
 
         ArgumentNullException.ThrowIfNull(monster);
         ArgumentNullException.ThrowIfNull(target);
-        
+
         return TryOffensiveBuff(monster, target)
                ?? TryOffensiveAllyBuff(context)
                ?? TryDamageAmplifyingDebuff(monster, target)

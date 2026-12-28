@@ -95,7 +95,7 @@ public static class DiagnosticLoadoutHelper
                 p.Archetype.ArchetypeType, w.DamageType));
 
         var weaponTemplate = Pick(compatibleWeapons, highest, selection);
-        
+
         if (weaponTemplate == null)
             throw new InvalidOperationException($"No compatible weapon: {p.Archetype.Name}, acquisition {acquisition}.");
 

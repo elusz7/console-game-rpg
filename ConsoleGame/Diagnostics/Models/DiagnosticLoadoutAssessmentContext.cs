@@ -84,7 +84,7 @@ public sealed class DiagnosticLoadoutAssessmentContext
         projections.Add(key, result);
         return result;
     }
-    
+
     public void ReleaseEnchantmentProjections(Item item)
     {
         ArgumentNullException.ThrowIfNull(item);

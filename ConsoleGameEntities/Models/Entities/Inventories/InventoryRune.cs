@@ -14,7 +14,7 @@ public class InventoryRune
 
     public int Tier { get; set; }
     public int Quantity { get; set; }
-    
+
     public virtual List<EquippedRune> EquippedRunes { get; set; } = [];
 
     public void AddEquippedRune(EquippedRune rune)
@@ -22,7 +22,7 @@ public class InventoryRune
         ValidateEquippedRune(rune);
         EquippedRunes.Add(rune);
     }
-    
+
     public void RemoveEquippedRune(EquippedRune rune)
     {
         ArgumentNullException.ThrowIfNull(rune);
@@ -38,12 +38,12 @@ public class InventoryRune
         EquippedRunes.Remove(rune);
         Quantity--;
     }
-    
+
     public int GetNumberOfUnequippedCopies()
     {
         return Quantity - EquippedRunes.Count;
     }
-    
+
     public void ValidateEquippedRune(EquippedRune rune)
     {
         ArgumentNullException.ThrowIfNull(rune);

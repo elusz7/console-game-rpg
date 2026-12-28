@@ -38,7 +38,7 @@ public class FloorFactoryIntegrationTests
     [TestInitialize]
     public void Initialize()
     {
-        //set up the randomizer 
+        //set up the randomizer
         var random = new Random(12345);
 
         _randomProviderMock
@@ -82,7 +82,7 @@ public class FloorFactoryIntegrationTests
         var mapFactory = new MapFactory(_roomDao, new MapHelper(_randomProviderMock.Object), NullLogger<MapFactory>.Instance);
         var monsterFactory = new MonsterFactory(_monsterDao, _skillDao, skillAssignment, new MonsterSkillSelector(), _randomProviderMock.Object, NullLogger<MonsterFactory>.Instance);
         var itemFactory = new ItemFactory(_itemDao, _randomProviderMock.Object, NullLogger<ItemFactory>.Instance);
-       
+
         _floorFactory = new FloorFactory(
             mapFactory,
             monsterFactory,
@@ -98,7 +98,7 @@ public class FloorFactoryIntegrationTests
 
         _context.ChangeTracker.Clear();
     }
-    
+
     private static MonsterScalingProfile CreateScalingProfile(int level)
     {
         var effectiveLevel = Math.Max(1, level);
@@ -107,7 +107,7 @@ public class FloorFactoryIntegrationTests
             BaseDamage: 10 + effectiveLevel * 3,
             MaxHealth: 25 + effectiveLevel * 5);
     }
-    
+
     private Floor CreateFloor(int level, bool campaign, bool randomMap)
     {
         return _floorFactory.CreateFloor(level, campaign, randomMap, CreateScalingProfile(level));
@@ -796,7 +796,7 @@ public class FloorFactoryIntegrationTests
 
     ///
     /// LOOT AND TREASURE ASSIGNMENT
-    /// 
+    ///
     [DataTestMethod]
     [DataRow(1, false)]
     [DataRow(5, false)]

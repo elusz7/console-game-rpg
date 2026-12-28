@@ -66,7 +66,7 @@ public class PlayerTakeDamageTests
             ArmorType = ArmorType.Head
         };
     }
-    
+
     private static ActiveEffect CreateBlindedEffect(int power)
     {
         return new ActiveEffect(
@@ -75,7 +75,7 @@ public class PlayerTakeDamageTests
             power: power,
             duration: 3);
     }
-    
+
     [TestMethod]
     public void TakeDamage_ActionLogShowsRemainingHealth()
     {
@@ -101,7 +101,7 @@ public class PlayerTakeDamageTests
             action => action.Contains(
                 "You've taken 10 damage! [90 / 100]")));
     }
-    
+
     [TestMethod]
     public void TakeDamage_MartialDamage_ReducesHealth()
     {
@@ -217,7 +217,7 @@ public class PlayerTakeDamageTests
     {
         var player = CreatePlayer();
         player.Archetype.DefenseBonus = 0;
-        
+
         var attack = new AttackDamage(250, DamageType.Magical, 0, null);
 
         var result = player.TakeDamage(attack);
@@ -394,7 +394,7 @@ public class PlayerTakeDamageTests
         // Blinded removed before attack, so no bonus — 10 damage
         Assert.AreEqual(90, player.CurrentHealth);
     }
-    
+
     [TestMethod]
     public void TakeDamage_NoDamageComponents_ThrowsArgumentOutOfRangeException()
     {
@@ -406,7 +406,7 @@ public class PlayerTakeDamageTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => player.TakeDamage(attack));
     }
-    
+
     [TestMethod]
     public void TakeDamage_Hybrid_DefenseHigher_DamagesDefenseArmor()
     {
@@ -526,7 +526,7 @@ public class PlayerTakeDamageTests
         Assert.IsTrue(headDamaged ^ chestDamaged,
             "Exactly one armor piece should lose durability.");
     }
-    
+
     private static ActiveEffect CreateStatusEffect(
         ElementalStatusEffectType status,
         int power)
@@ -537,7 +537,7 @@ public class PlayerTakeDamageTests
             power,
             duration: 3);
     }
-    
+
     [TestMethod]
     public void TakeDamage_Charred_ReducesEffectiveDefense_IncreasesDamageTaken()
     {

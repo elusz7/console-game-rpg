@@ -719,7 +719,7 @@ internal static class ArchetypeProgressionReporter
         Console.WriteLine($"    Average resource: {result.AverageResource:F2}");
         Console.WriteLine($"    Ending resource: {result.EndingResource:F2}");
         Console.WriteLine($"    Wasted recovery: {result.WastedResource:F2}");
-        
+
         Console.WriteLine($"    Opening resource: {result.OpeningResource:F2}");
         Console.WriteLine($"    Resource spent: {result.ResourceSpent:F2}");
         Console.WriteLine($"    Resource recovered: {result.ResourceRecovered:F2}");

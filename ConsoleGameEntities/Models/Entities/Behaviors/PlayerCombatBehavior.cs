@@ -89,7 +89,7 @@ public class PlayerCombatBehavior
 
         return (weapon, actualStandardDamage, actualElementalDamage);
     }
-    
+
     #endregion
 
     #region Defensive Combat

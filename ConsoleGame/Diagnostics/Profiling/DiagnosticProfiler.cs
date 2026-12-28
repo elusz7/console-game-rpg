@@ -167,7 +167,7 @@ public enum ProfileArea
     SurvivalSupplyInventory,
     SurvivalEquipmentRecovery,
     SurvivalHealthRecovery,
-    
+
     // Monster Generation
     MonsterTemplateLookup,
     MonsterTemplateSelection,
@@ -283,7 +283,7 @@ public enum ProfileCount
     SurvivalPlayerGrowthOperations,
     SurvivalLoadoutsPrepared,
     SurvivalServiceScopesCreated,
-    
+
     MonsterTemplateCacheHits,
     MonsterTemplateCacheMisses,
     MonsterSkillTemplateCacheHits,
@@ -396,7 +396,7 @@ public static class DiagnosticProfiler
         ProfileArea.SurvivalSupplyInventory or
         ProfileArea.SurvivalEquipmentRecovery or
         ProfileArea.SurvivalHealthRecovery or
-        
+
         // Monster Generation
         ProfileArea.MonsterTemplateLookup or
         ProfileArea.MonsterTemplateSelection or
@@ -406,7 +406,7 @@ public static class DiagnosticProfiler
         ProfileArea.MonsterSkillAssignment or
         ProfileArea.MonsterSkillTemplateLookup or
         ProfileArea.MonsterSkillSelection or
-        ProfileArea.MonsterSkillMaterialization or 
+        ProfileArea.MonsterSkillMaterialization or
         ProfileArea.MonsterThreatTemplateQuery or
         ProfileArea.MonsterNonBossTemplateQuery
         or ProfileArea.MonsterSkillEligibility
@@ -642,7 +642,7 @@ public sealed class DiagnosticProfileSession : IDisposable
                 WriteBucket(writer, entry.Value, elapsedMs, succeeded);
             }
         }
-        
+
         writer.WriteLine(
             "Monster and monster skill template caches are shared across diagnostic service scopes and reset before each report. Cache counters measure lookup requests; DAO query scopes measure actual materialized queries.");
         writer.WriteLine(

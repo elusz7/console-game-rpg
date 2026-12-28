@@ -56,7 +56,7 @@ public sealed class DiagnosticCanonicalJsonWriter : IDisposable
                 break;
         }
     }
-    
+
     private void WriteCanonicalNumber(JsonElement element)
     {
         if (element.TryGetInt64(out var integer))

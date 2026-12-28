@@ -499,7 +499,7 @@ public class MonsterTakeDamageTests
         Assert.IsFalse(monster.MoreMartialDamageTaken());
         Assert.AreEqual(170, monster.CurrentHealth);
     }
-    
+
     [TestMethod]
     public void TakeDamage_SuccessfulDodge_DoesNotReduceHealth()
     {
@@ -519,7 +519,7 @@ public class MonsterTakeDamageTests
         Assert.AreEqual(originalHealth, monster.CurrentHealth);
         Assert.IsTrue(monster.ActionItems.Values.Any(a => a.Contains("dodged the attack")));
     }
-    
+
     [TestMethod]
     public void TakeDamage_CombinedDamageDodged_PreventsStandardAndElementalDamage()
     {
@@ -537,7 +537,7 @@ public class MonsterTakeDamageTests
         Assert.AreEqual(0, result.FinalElementalDamage);
         Assert.AreEqual(200, monster.CurrentHealth);
     }
-    
+
     [TestMethod]
     public void TakeDamage_DodgedMartialAttack_DoesNotIncrementDamageRecord()
     {

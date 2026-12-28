@@ -173,7 +173,7 @@ public partial class RoomDao(GameContext context, IMapHelper? mapHelper = null) 
     {
         return [.._context.Rooms.Where(r => !r.IsCore && r.Name.ToUpper() != "ENTRANCE")];
     }
-    
+
     public List<Room> GetAllRoomsMaxConnections(int maxConnections)
     {
         var editableRooms = GetAllEditableRooms();

@@ -35,7 +35,7 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
             .Where(behavior => behavior != MonsterBehaviorType.Boss)
     ];
     private static readonly ElementType[] ElementTypes = Enum.GetValues<ElementType>();
-    
+
     private const decimal ElementalPowerMultiplier = 0.15M;
     private const int MinimumElementalPower = 1;
 
@@ -108,7 +108,7 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         var monsters = new List<Monster>();
 
         var monstersForLevel = GenerateMonstersForLevel(level);
-        
+
         _logger.LogDebug(
             "Generating campaign monsters for floor {FloorLevel}. Requested monster count: {RequestedMonsterCount}",
             level, monstersForLevel.Values.Sum());
@@ -254,7 +254,7 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         return monsters;
     }
 
-    
+
     private Monster CreateMonster(Monster monsterBase, int level, Dictionary<string, int> nameCounts, MonsterScalingProfile profile)
     {
         using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterRuntimeConstruction);
@@ -294,7 +294,7 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         return monster;
     }
 
-    
+
     private void SetElementalProperties(Monster monster)
     {
         using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterElementAssignment);
@@ -332,12 +332,12 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
     {
         return MonsterBehaviors[_randomProvider.Next(MonsterBehaviors.Length)];
     }
-    
+
     private ElementType GetRandomElement()
     {
         return ElementTypes[_randomProvider.Next(ElementTypes.Length)];
     }
-    
+
     private ElementType GetRandomElement(ElementType excludedElement)
     {
         var eligibleElements = ElementTypes.Where(element => element != excludedElement).ToArray();
@@ -458,7 +458,7 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         return baseWeight * threatMultiplier;
     }
 
-    
+
     private void SetMonsterSkills(int level, List<Monster> selectedMonsters)
     {
         List<Skill> skills;
@@ -473,8 +473,8 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
             _skillAssignmentService.AssignSkills(monster, skills);
         }
     }
-    
-    
+
+
     public Monster GenerateMonsterByThreat(int level, ThreatLevel threat, MonsterScalingProfile profile)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);

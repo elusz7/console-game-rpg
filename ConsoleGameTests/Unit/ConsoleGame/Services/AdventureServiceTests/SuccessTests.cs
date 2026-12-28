@@ -49,7 +49,7 @@ public partial class AdventureServiceSuccessTests
     private const string QuitAdventurePrompt = "ending the adventure and discarding this session's progress";
 
     private const string ReturnToMainMenu = "Return to Main Menu";
-    
+
     private const string AdvanceFloorPrompt = "advancing to the next floor";
     private const string CompleteCampaignPrompt = "completing the campaign";
 
@@ -75,7 +75,7 @@ public partial class AdventureServiceSuccessTests
         _lootService = new Mock<ILootService>();
 
         _floorMapChoices.Clear();
-        
+
         var archetype = new Archetype
         {
             Id = 1,
@@ -131,7 +131,7 @@ public partial class AdventureServiceSuccessTests
 
         _input.Setup(i => i.ConfirmAction(QuitCampaignPrompt)).Returns(true);
         _input.Setup(i => i.ConfirmAction(QuitAdventurePrompt)).Returns(true);
-        
+
         _input.Setup(i => i.ConfirmAction(AdvanceFloorPrompt)).Returns(true);
         _input.Setup(i => i.ConfirmAction(CompleteCampaignPrompt)).Returns(true);
     }
@@ -353,7 +353,7 @@ public partial class AdventureServiceSuccessTests
             return index;
         });
 }
-    
+
     private readonly Queue<int> _floorMapChoices = new();
 
     private void QueueFloorMapChoices(params int[] choices)

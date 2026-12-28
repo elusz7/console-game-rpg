@@ -32,7 +32,7 @@ public abstract class Skill : ISkill
     public int? MonsterId { get; set; }
     public virtual Monster? Monster { get; set; }
     [NotMapped] protected virtual bool AllowsAllyTargets => false;
-    
+
     protected const decimal PERCENTAGE_DIVISOR = 100M;
 
     /// <summary>
@@ -69,7 +69,7 @@ public abstract class Skill : ISkill
     {
         ArgumentNullException.ThrowIfNull(caster);
         ArgumentOutOfRangeException.ThrowIfNegative(Power);
-        
+
         if (MinimumThreatLevel.HasValue && !Enum.IsDefined(MinimumThreatLevel.Value))
             throw new InvalidSkillConfigurationException("Invalid minimum threat level.");
 
@@ -168,7 +168,7 @@ public abstract class Skill : ISkill
         if (target.GetStat(StatType.Health) <= 0)
             throw new InvalidTargetException("Defeated monsters cannot receive ally support.");
     }
-    
+
     private static void ValidateUniqueTargets(List<ITargetable> targets)
     {
         if (targets.Distinct(ReferenceEqualityComparer.Instance).Count() != targets.Count)
@@ -192,7 +192,7 @@ public abstract class Skill : ISkill
     {
         player.UseResource(Cost);
     }
-    
+
     protected void RefundPlayerResources(Player player)
     {
         player.RefundResource(Cost);

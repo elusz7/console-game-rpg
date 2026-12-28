@@ -60,7 +60,7 @@ public class PlayerEquipmentManager(IRandomProvider randomProvider)
 
         return player.Equipment.OfType<Weapon>().FirstOrDefault();
     }
-    
+
     public static bool IsWeaponDamageTypeCompatible(ArchetypeType archetypeType, DamageType damageType)
     {
         return archetypeType switch
@@ -299,7 +299,7 @@ public class PlayerEquipmentManager(IRandomProvider randomProvider)
     }
 
     #endregion
-    
+
     private static void ApplyEquipmentWear(Player player, Item item)
     {
         try

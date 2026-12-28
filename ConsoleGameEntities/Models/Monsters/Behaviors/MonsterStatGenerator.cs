@@ -153,7 +153,7 @@ public class MonsterStatGenerator(IRandomProvider randomProvider)
 
         return Math.Clamp(Math.Round(generatedStat, StatPrecision, MidpointRounding.AwayFromZero), min, max);
     }
-    
+
     private (decimal defense, decimal resistance) GenerateMitigationStats(DamageType damageType, decimal min, decimal max)
     {
         var totalMitigation = GenerateDecimalStat(min, max);
@@ -179,9 +179,9 @@ public class MonsterStatGenerator(IRandomProvider randomProvider)
     }
 
     #endregion
-    
+
     #region Health Multipliers
-    
+
     private static decimal GetHealthMultiplier(ThreatLevel threatLevel, int level)
     {
         if (threatLevel == ThreatLevel.Boss)
@@ -194,6 +194,6 @@ public class MonsterStatGenerator(IRandomProvider randomProvider)
                + earlyScalingLevels * EarlyHealthGrowthPerLevel
                + lateScalingLevels * LateHealthGrowthPerLevel;
     }
-    
+
     #endregion
 }

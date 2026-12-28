@@ -394,7 +394,7 @@ public class RoomDaoTests
         Assert.IsNotNull(dbRoom);
         Assert.IsTrue(dbRoom.IsCore);
     }
-    
+
     [TestMethod]
     public void DeleteRoom_DoesNotRemoveOtherRooms()
     {
@@ -844,7 +844,7 @@ public class RoomDaoTests
             new[] { room1.Id, room2.Id, room3.Id },
             rooms.Select(r => r.Id).ToArray());
     }
-    
+
     [TestMethod]
     public void GetAllRoomsMaxConnections_ExcludesRoomsAboveMaxConnections()
     {
@@ -873,7 +873,7 @@ public class RoomDaoTests
         Assert.AreEqual(1, rooms.Count);
         Assert.AreEqual(eligibleRoom.Id, rooms[0].Id);
     }
-    
+
     [TestMethod]
     public void GetAllRoomsMaxConnections_ExcludesEntranceRoom()
     {
@@ -896,7 +896,7 @@ public class RoomDaoTests
         Assert.AreEqual(room.Id, rooms[0].Id);
         Assert.IsFalse(rooms.Any(r => r.Id == 1));
     }
-    
+
     [TestMethod]
     public void GetAllRoomsMaxConnections_ReturnsRoomsWithNoConnectionsWhenMaxIsZero()
     {
@@ -927,7 +927,7 @@ public class RoomDaoTests
             new[] { room1.Id, room2.Id },
             rooms.Select(r => r.Id).ToArray());
     }
-    
+
     [TestMethod]
     public void GetAllRoomsMaxConnections_ReturnsAllEditableRoomsWhenMaxIsFour()
     {
@@ -977,7 +977,7 @@ public class RoomDaoTests
 
         Assert.IsFalse(rooms.Any(r => r.Id == 1));
     }
-    
+
     [TestMethod]
     public void GetAllRoomsMaxConnections_ReturnsEmptyListWhenNoRoomsMatch()
     {

@@ -22,7 +22,7 @@ public static class DiagnosticCombatSimulator
 {
     public const int MAXIMUM_ROUNDS = 250;
     public const int DEFAULT_WEAPONLESS_GRACE_ROUNDS = 5;
-    
+
     private readonly record struct TargetHealthObservation(Monster Target, int HealthBefore);
     private readonly record struct EquipmentDurabilityObservation(Item Item, int DurabilityBefore);
 

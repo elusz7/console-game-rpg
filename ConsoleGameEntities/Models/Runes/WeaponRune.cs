@@ -8,7 +8,7 @@ public class WeaponRune : Rune
 {
     [NotMapped]
     public virtual EquippedRune? EquippedRune { get; set; }
-    
+
     public int Duration { get; set; }
 
     public double StatusEffectChance => Rarity switch

@@ -124,7 +124,7 @@ public static class DiagnosticConsumableHelper
         if (consumable.Power < 0)
             throw new InvalidOperationException("Consumable has negative power.");
     }
-    
+
     public static ConsumableUseResult RestoreHealth(Player player, Consumable consumable, CombatEnduranceStats stats)
     {
         ArgumentNullException.ThrowIfNull(stats);
@@ -141,7 +141,7 @@ public static class DiagnosticConsumableHelper
 
         return result;
     }
-    
+
     public static ConsumableUseResult RestoreResource(Player player, Consumable consumable, CombatEnduranceStats stats)
     {
         ArgumentNullException.ThrowIfNull(stats);
@@ -175,7 +175,7 @@ public static class DiagnosticConsumableHelper
 
         return result;
     }
-    
+
     public static List<Consumable> GetHealthSupplies(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -186,7 +186,7 @@ public static class DiagnosticConsumableHelper
                 .Where(c => c.ConsumableType == ConsumableType.Health && c.Power > 0 && c.Durability > 0)
         ];
     }
-    
+
     public static int EffectiveHealingPower(Player player, Consumable consumable)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -196,12 +196,12 @@ public static class DiagnosticConsumableHelper
 
         return healing.Restored;
     }
-    
+
     public static HealthSupplySnapshot GetHealthSupplySnapshot(Player player)
     {
         return DiagnosticHealthSupplyHelper.GetHealthSupplySnapshot(player);
     }
-    
+
     public static List<Consumable> GetRepairSupplies(Player player)
     {
         return DiagnosticRepairSupplyHelper.GetRepairSupplies(player);
@@ -223,7 +223,7 @@ public static class DiagnosticConsumableHelper
 
         return (int)Math.Floor(Math.Max(3M, player.Inventory.Capacity * 0.10M));
     }
-    
+
     public static int GetConsumableItemCount(Player player, ConsumableType type)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -235,7 +235,7 @@ public static class DiagnosticConsumableHelper
     {
         return GetConsumableItemCount(player, type) < GetConsumableCapacity(player);
     }
-    
+
     private static long GetIntegralWaste(ConsumableUseResult result)
     {
         if (result.WastedPower < 0M || result.WastedPower != decimal.Truncate(result.WastedPower))

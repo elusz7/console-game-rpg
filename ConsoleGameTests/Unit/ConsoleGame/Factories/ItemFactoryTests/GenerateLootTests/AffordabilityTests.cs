@@ -211,7 +211,7 @@ public class AffordabilityTests : GenerateLootTestBase
             r => r.NextDouble(),
             Times.Exactly(24));
     }
-    
+
     [DataTestMethod]
     [DataRow(0, "First Valuable")]
     [DataRow(1, "Second Valuable")]

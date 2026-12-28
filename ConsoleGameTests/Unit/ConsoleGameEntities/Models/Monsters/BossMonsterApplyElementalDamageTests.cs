@@ -443,7 +443,7 @@ public class BossMonsterApplyElementalDamageTests
         Assert.AreEqual((int)Math.Round(originalMaxHealth * 0.50M + 0.20M, MidpointRounding.AwayFromZero), boss.MaxHealth);
         Assert.AreEqual(boss.MaxHealth, boss.CurrentHealth);
     }
-    
+
     [TestMethod]
     public void ApplyElementalDamage_ResilienceAndVulnerabilitySameElement_ResiliencePreventsPhaseChange()
     {

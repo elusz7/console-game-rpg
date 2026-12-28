@@ -16,10 +16,10 @@ public class DamageCalculatorTests
         var expectedDamage = 5M;
 
         var actualDamage = DamageCalculator.CalculateStandardDamage(power, damageType, defense, 0);
-        
+
         Assert.AreEqual(expectedDamage, actualDamage);
     }
-    
+
     [TestMethod]
     public void MagicDamage_UsesResistance()
     {
@@ -29,7 +29,7 @@ public class DamageCalculatorTests
         var expectedDamage = 5M;
 
         var actualDamage = DamageCalculator.CalculateStandardDamage(power, damageType, 0, resistance);
-        
+
         Assert.AreEqual(expectedDamage, actualDamage);
     }
 
@@ -43,7 +43,7 @@ public class DamageCalculatorTests
         var expectedDamage = 5M;
 
         var actualDamage = DamageCalculator.CalculateStandardDamage(power, damageType, defense, resistance);
-        
+
         Assert.AreEqual(expectedDamage, actualDamage);
     }
 
@@ -57,7 +57,7 @@ public class DamageCalculatorTests
         var expectedDamage = 5M;
 
         var actualDamage = DamageCalculator.CalculateStandardDamage(power, damageType, defense, resistance);
-        
+
         Assert.AreEqual(expectedDamage, actualDamage);
     }
 
@@ -70,7 +70,7 @@ public class DamageCalculatorTests
         var expectedDamage = 1M;
 
         var actualDamage = DamageCalculator.CalculateStandardDamage(power, damageType, 0, resistance);
-        
+
         Assert.AreEqual(expectedDamage, actualDamage);
     }
 
@@ -78,7 +78,7 @@ public class DamageCalculatorTests
     public void ZeroDamage_ThrowsArgumentOutOfRangeException()
     {
         var attack = new AttackDamage(0, DamageType.Magical, 0, null);
-        
+
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => DamageCalculator.ValidateInputs(attack));
     }
@@ -87,16 +87,16 @@ public class DamageCalculatorTests
     public void NegativeDamage_ThrowsArgumentOutOfRangeException()
     {
         var attack = new AttackDamage(-10, DamageType.Magical, 0, null);
-        
+
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => DamageCalculator.ValidateInputs(attack));
     }
-    
+
     [TestMethod]
     public void UndefinedDamageType_ThrowsArgumentOutOfRangeException()
     {
         var attack = new AttackDamage(10, (DamageType)999, 0, null);
-        
+
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => DamageCalculator.ValidateInputs(attack));
     }
@@ -262,7 +262,7 @@ public class DamageCalculatorTests
         var actual = DamageCalculator.CalculatePlayerPrimordialDamage(0, 5);
         Assert.AreEqual(0M, actual);
     }
-    
+
     [TestMethod]
     public void StandardDamageOnly_IsValid()
     {
@@ -286,7 +286,7 @@ public class DamageCalculatorTests
 
         DamageCalculator.ValidateInputs(attack);
     }
-    
+
     [TestMethod]
     public void ElementalDamageWithoutElement_ThrowsArgumentOutOfRangeException()
     {
@@ -295,7 +295,7 @@ public class DamageCalculatorTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => DamageCalculator.ValidateInputs(attack));
     }
-    
+
     [TestMethod]
     public void NegativeElementalDamage_ThrowsArgumentOutOfRangeException()
     {
@@ -304,7 +304,7 @@ public class DamageCalculatorTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(
             () => DamageCalculator.ValidateInputs(attack));
     }
-    
+
 
     // ── Standard damage precision and validation ──
 

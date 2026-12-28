@@ -69,7 +69,7 @@ public sealed class DoTCombatStats
 
     private static decimal Ratio(decimal numerator, decimal denominator)
         => denominator == 0M ? 0M : numerator / denominator;
-    
+
     public void Add(ActiveEffectDoTDamageResults results)
     {
         ArgumentNullException.ThrowIfNull(results);
@@ -124,7 +124,7 @@ public sealed class DoTCombatStats
     public void Merge(DoTCombatStats other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        
+
         if (ReferenceEquals(this, other))
             throw new ArgumentException("Cannot merge DoT combat statistics into themselves.", nameof(other));
 
@@ -199,7 +199,7 @@ public sealed class DoTCombatStats
 
         if (DamagingTicks == 0 && FinalDamage != 0)
             throw new InvalidOperationException("DoT damage recorded without damaging ticks.");
-        
+
         if (DamagePrevented > RawDamage + ValidationTolerance)
             throw new InvalidOperationException("Prevented DoT damage exceeds raw damage.");
 
@@ -229,14 +229,14 @@ public sealed class DoTCombatStats
 
         if (HealthAccountedTicks == Ticks && HealthAccountedDamage != FinalDamage)
             throw new InvalidOperationException("Complete DoT health accounting does not reconcile.");
-        
+
         if (HealthAccountedTicks == 0 && HealthAccountedDamage != 0)
             throw new InvalidOperationException("Accounted DoT damage recorded without accounted ticks.");
 
         if (UnaccountedDamage < 0)
             throw new InvalidOperationException("Invalid unaccounted DoT damage.");
     }
-    
+
     public void ValidateCompleteHealthAccounting()
     {
         Validate();

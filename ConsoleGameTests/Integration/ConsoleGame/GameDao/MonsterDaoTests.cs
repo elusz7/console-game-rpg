@@ -1120,7 +1120,7 @@ public class MonsterDaoTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             _monsterDao.GetMonstersByMaxLevelAndThreatLevel(-1, ThreatLevel.High));
     }
-    
+
     [TestMethod]
     public void AddMonster_DoesNotPersistRuntimeCombatProperties()
     {

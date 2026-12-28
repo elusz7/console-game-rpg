@@ -48,7 +48,7 @@ public class AvailableDirectionsTests
             result);
     }
 
-    
+
     [TestMethod]
     [DataRow("North")]
     [DataRow("South")]
@@ -106,7 +106,7 @@ public class AvailableDirectionsTests
             result);
     }
 
-    
+
     [TestMethod]
     public void GetAvailableDirectionsForRoom_AllAdjacentPositionsOccupied_ReturnsEmptyList()
     {
@@ -231,7 +231,7 @@ public class AvailableDirectionsTests
         Assert.IsTrue(result.ContainsKey(room1));
         Assert.IsTrue(result.ContainsKey(room2));
     }
-    
+
     [TestMethod]
     public void GetAvailableDirections2_RoomHasNoAvailableDirections_ExcludesRoom()
     {
@@ -303,7 +303,7 @@ public class AvailableDirectionsTests
         Assert.IsTrue(result.ContainsKey(room));
         Assert.IsTrue(result.ContainsKey(branch));
     }
-    
+
     [TestMethod]
     public void GetAvailableDirections2_EditingRoomHasMultiplePaths_DoesNotExcludeOtherRooms()
     {
@@ -341,8 +341,8 @@ public class AvailableDirectionsTests
         // Assert
         Assert.AreEqual(0, result.Count);
     }
-    
-    
+
+
     [TestMethod]
     public void GetAvailableDirectionsForRoom_InvalidMap_ThrowsInvalidOperationException()
     {

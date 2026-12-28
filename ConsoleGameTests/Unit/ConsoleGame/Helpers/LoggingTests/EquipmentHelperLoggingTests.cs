@@ -949,7 +949,7 @@ public class EquipmentHelperLoggingTests
         Assert.AreSame(replacement, item.EquippedRune!.InventoryRune);
         CheckOrder(RuneEval, Compatible, RuneSelected, Confirmation, RuneSuccess, RuneReplace);
     }
-    
+
     [TestMethod]
     public void ManageEquipment_EquipCancelledThenRetried_LogsCancellationAndSuccessInOrder()
     {
@@ -1025,7 +1025,7 @@ public class EquipmentHelperLoggingTests
 
         _output.Verify(x => x.Display(), Times.Once());
     }
-    
+
     [TestMethod]
     public void EquipRune_InitialApplication_DoesNotLogConfirmationOrReplacement()
     {
@@ -1060,7 +1060,7 @@ public class EquipmentHelperLoggingTests
 
         CheckOrder(RuneEval, Compatible, RuneSelected, RuneSuccess);
     }
-    
+
     [TestMethod]
     public void EquipRune_ConfirmationThrows_PropagatesWithoutLoggingOutcome()
     {
@@ -1099,7 +1099,7 @@ public class EquipmentHelperLoggingTests
 
         CheckOrder(RuneEval, Compatible, RuneSelected);
     }
-    
+
     [TestMethod]
     public void EquipItem_DisplayThrowsEquipmentException_DoesNotLogEquipmentFailure()
     {
@@ -1136,7 +1136,7 @@ public class EquipmentHelperLoggingTests
 
         CheckOrder(Eval, Selected, Equipped);
     }
-    
+
     [TestMethod]
     public void EquipRune_ReplacementOutputThrows_PreservesSuccessAndReplacementLogs()
     {

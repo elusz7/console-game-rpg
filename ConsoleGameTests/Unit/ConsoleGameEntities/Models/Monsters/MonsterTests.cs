@@ -16,7 +16,7 @@ namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Monsters;
 public class MonsterTests
 {
     private static readonly MonsterScalingProfile ScalingProfile = new(BaseDamage: 40, MaxHealth: 100);
-    
+
     private static (
         int Level,
         decimal Attack,
@@ -37,7 +37,7 @@ public class MonsterTests
             monster.CurrentHealth,
             monster.DodgeChance);
     }
-    
+
     private static Monster CreateMonster()
     {
         return new Monster
@@ -66,7 +66,7 @@ public class MonsterTests
             Durability = 1
         };
     }
-    
+
     private static Player CreateTestPlayer()
     {
         var archetype = CreateArchetype(
@@ -91,7 +91,7 @@ public class MonsterTests
             return result;
         }
     }
-    
+
 
     private static Monster CreateElementalMonster(int elementalPower)
     {
@@ -235,7 +235,7 @@ public class MonsterTests
         Assert.IsNotNull(loot.MonsterId);
         Assert.IsNotNull(monster.Treasure);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_RegistersDamageOverTime()
     {
@@ -252,7 +252,7 @@ public class MonsterTests
         Assert.AreEqual(3, effects[0].Duration);
         Assert.AreSame(monster, effects[0].SourceCaster);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_UsesQuarterElementalPowerForDoT()
     {
@@ -267,7 +267,7 @@ public class MonsterTests
 
         Assert.AreEqual(3M, effect.Power);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_LowElementalPower_UsesMinimumDoTPowerOfOne()
     {
@@ -282,7 +282,7 @@ public class MonsterTests
 
         Assert.AreEqual(1M, effect.Power);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_RegistersThreeTurnDoT()
     {
@@ -298,7 +298,7 @@ public class MonsterTests
         Assert.AreEqual(3, effect.Duration);
         Assert.AreEqual(3, effect.RemainingDuration);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_ElementalHit_UsesAttackElementForDoTIdentity()
     {
@@ -317,7 +317,7 @@ public class MonsterTests
             new ElementalDamageOverTimeEffectKey(ElementType.Ice),
             effect.EffectIdentityKey);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_DodgedAttack_DoesNotRegisterDamageOverTime()
     {
@@ -340,7 +340,7 @@ public class MonsterTests
 
         Assert.AreEqual(0, effects.Count);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_NegatedElementalDamage_DoesNotRegisterDamageOverTime()
     {
@@ -363,7 +363,7 @@ public class MonsterTests
 
         Assert.AreEqual(0, effects.Count);
     }
-    
+
     private sealed class TrackingPlayer : Player
     {
         public int DamageCalls { get; private set; }
@@ -376,7 +376,7 @@ public class MonsterTests
                 "TakeDamage should not be called.");
         }
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_NullTarget_ThrowsArgumentNullException()
     {
@@ -391,7 +391,7 @@ public class MonsterTests
         // Assert
         Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
     }
-    
+
     public static IEnumerable<object[]> InvalidAttackMultiplierData =>
     [
         [-1M],
@@ -412,7 +412,7 @@ public class MonsterTests
         Assert.AreEqual(originalHealth, player.CurrentHealth);
         Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
     }
-    
+
     [TestMethod]
     public void MakeBasicAttack_DamageOverflow_DoesNotModifyTarget()
     {
@@ -436,7 +436,7 @@ public class MonsterTests
         Assert.AreEqual(originalActionCount, monster.ActionItems.Count);
         Assert.AreEqual(decimal.MaxValue, monster.AttackPower);
     }
-    
+
     [TestMethod]
     public void ApplyElementalStatusEffect_NaN_ThrowsArgumentOutOfRangeException()
     {
@@ -466,7 +466,7 @@ public class MonsterTests
 
         Assert.AreEqual(originalStats, CaptureStats(monster));
     }
-    
+
     [TestMethod]
     public void SetLevel_StatOverflow_DoesNotModifyMonster()
     {
@@ -517,7 +517,7 @@ public class MonsterTests
 
         Assert.AreEqual(originalStats, CaptureStats(monster));
     }
-    
+
     [DataTestMethod]
     [DataRow(0, 100)]
     [DataRow(-1, 100)]
@@ -542,7 +542,7 @@ public class MonsterTests
 
         Assert.AreEqual(originalStats, CaptureStats(monster));
     }
-    
+
     [TestMethod]
     public void SetLevel_ReferenceDamageOverflow_DoesNotModifyMonster()
     {
@@ -559,7 +559,7 @@ public class MonsterTests
 
         Assert.AreEqual(originalStats, CaptureStats(monster));
     }
-    
+
     private static Monster CreateDeterministicMonster(ThreatLevel threat, DamageType damageType = DamageType.Martial, double roll = 0.0)
     {
         var random = new Mock<IRandomProvider>();
@@ -578,7 +578,7 @@ public class MonsterTests
             DamageType = damageType
         };
     }
-    
+
     [DataTestMethod]
     [DataRow(ThreatLevel.Low)]
     [DataRow(ThreatLevel.Medium)]
@@ -602,7 +602,7 @@ public class MonsterTests
         Assert.AreEqual(weaker.AggressionLevel, stronger.AggressionLevel);
         Assert.AreEqual(weaker.DodgeChance, stronger.DodgeChance);
     }
-    
+
     [DataTestMethod]
     [DataRow(ThreatLevel.Low)]
     [DataRow(ThreatLevel.Medium)]
@@ -626,7 +626,7 @@ public class MonsterTests
         Assert.AreEqual(weaker.AggressionLevel, stronger.AggressionLevel);
         Assert.AreEqual(weaker.DodgeChance, stronger.DodgeChance);
     }
-    
+
     [DataTestMethod]
     [DataRow(1)]
     [DataRow(5)]
@@ -654,7 +654,7 @@ public class MonsterTests
         Assert.IsTrue(monster.Resistance > 0);
         Assert.IsTrue(monster.AggressionLevel > 0);
     }
-    
+
     [TestMethod]
     public void SetLevel_PreviousCombatStatistics_DoNotAffectGeneratedStatistics()
     {
@@ -680,7 +680,7 @@ public class MonsterTests
 
         Assert.AreEqual(CaptureStats(first), CaptureStats(second));
     }
-    
+
     [TestMethod]
     public void SetLevel_RepeatedScaling_DoesNotCompoundStatistics()
     {
@@ -694,7 +694,7 @@ public class MonsterTests
 
         Assert.AreEqual(firstStats, CaptureStats(monster));
     }
-    
+
     [TestMethod]
     public void SetLevel_PreviouslyDamagedMonster_RestoresFullHealth()
     {
@@ -707,7 +707,7 @@ public class MonsterTests
         Assert.IsTrue(monster.MaxHealth > 0);
         Assert.AreEqual(monster.MaxHealth, monster.CurrentHealth);
     }
-    
+
     public static IEnumerable<object[]> ExpectedDodgeChanceData =>
     [
         [1, 0.003M],
@@ -729,7 +729,7 @@ public class MonsterTests
 
         Assert.AreEqual(expectedDodge, monster.DodgeChance, 0.000001M);
     }
-    
+
     [TestMethod]
     public void SetLevel_DoesNotModifyMonsterIdentity()
     {

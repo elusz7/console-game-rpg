@@ -54,7 +54,7 @@ public class MonsterMenu(
             }
         }
     }
-    
+
     private void BrowseMonsters()
     {
         DisplayMonsters(_monsterDao.GetAllMonsters(), "All Monsters");

@@ -1188,7 +1188,7 @@ public sealed class CombatSurvivalStats
 
         if (DiagnosticMonstersKilled.Sum > Attempts.Sum)
             throw new InvalidOperationException("Survival monster defeats exceed attempted encounters.");
-        
+
         if (BasicAttackResolvedDamage.Sum > DirectDamage.Sum)
             throw new InvalidOperationException("Survival basic attack damage exceeds total direct damage.");
     }

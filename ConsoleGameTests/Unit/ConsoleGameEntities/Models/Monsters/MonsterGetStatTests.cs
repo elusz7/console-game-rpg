@@ -24,7 +24,7 @@ public class MonsterGetStatTests
             DodgeChance = 0
         };
     }
-    
+
     private static ActiveEffect CreateStatusEffect(
         ElementalStatusEffectType statusType,
         decimal power,
@@ -36,7 +36,7 @@ public class MonsterGetStatTests
             power,
             duration);
     }
-    
+
     private static SupportSkill CreateSupportSkill(StatType stat, SupportEffectType effect)
     {
         return new SupportSkill
@@ -80,7 +80,7 @@ public class MonsterGetStatTests
 
         Assert.ThrowsException<StatTypeException>(() => monster.GetStat((StatType)999));
     }
-    
+
     [TestMethod]
     public void GetStat_ReturnsBaseDefense()
     {
@@ -113,7 +113,7 @@ public class MonsterGetStatTests
 
         Assert.AreEqual(75M, monster.GetStat(StatType.Health));
     }
-    
+
     [TestMethod]
     public void GetStat_Charred_ReducesDefense()
     {
@@ -146,7 +146,7 @@ public class MonsterGetStatTests
 
         Assert.AreEqual(6M, monster.GetStat(StatType.Speed));
     }
-    
+
     [TestMethod]
     public void GetStat_Charred_CannotReduceDefenseBelowZero()
     {
@@ -179,7 +179,7 @@ public class MonsterGetStatTests
 
         Assert.AreEqual(0M, monster.GetStat(StatType.Speed));
     }
-    
+
     [TestMethod]
     public void GetStat_AfterRemovingEffect_RestoresBaseStat()
     {
@@ -210,7 +210,7 @@ public class MonsterGetStatTests
 
         Assert.AreEqual(30M, monster.GetStat(StatType.Defense));
     }
-    
+
     [TestMethod]
     public void GetStat_Martial_UsesAttackModifier()
     {
@@ -266,7 +266,7 @@ public class MonsterGetStatTests
             power: 10,
             duration: 3,
             sourceSkill: attackSkill);
-        
+
         var magicSkill = CreateSupportSkill(StatType.Magic, SupportEffectType.Boost);
         var magicEffect = new ActiveEffect(
             ActiveEffectType.SupportStatModifier,
@@ -282,7 +282,7 @@ public class MonsterGetStatTests
         Assert.AreEqual(130M, monster.GetStat(StatType.Magic));
         Assert.AreEqual(120M, monster.GetEffectiveOffensiveStat(DamageType.Hybrid));
     }
-    
+
     [TestMethod]
     public void GetStat_SupportStatModifier_ZeroBaseSpeed_CannotBoost()
     {
@@ -291,19 +291,19 @@ public class MonsterGetStatTests
         monster.AggressionLevel = 0;
 
         var skill = CreateSupportSkill(StatType.Speed, SupportEffectType.Boost);
-        
+
         var effect = new ActiveEffect(
             ActiveEffectType.SupportStatModifier,
             new SupportSkillEffectKey(skill),
             power: 5,
             duration: 3,
             sourceSkill: skill);
-        
+
         monster.ActiveEffectManager.Register(effect);
 
         Assert.AreEqual(0M, monster.GetStat(StatType.Speed));
     }
-    
+
     [TestMethod]
     public void GetStat_SupportStatModifier_AppliesSpeedReduction()
     {
@@ -323,7 +323,7 @@ public class MonsterGetStatTests
 
         Assert.AreEqual(6M, monster.GetStat(StatType.Speed));
     }
-    
+
     [TestMethod]
     public void GetEffectiveOffensiveStat_Hybrid_CombinesAttackAndMagicBoostsAndReductions()
     {

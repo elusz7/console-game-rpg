@@ -31,7 +31,7 @@ public class MerchantHelper(
 
     private readonly IRecipeDao _recipeDao = recipeDao ?? throw new ArgumentNullException(nameof(recipeDao));
     private readonly ILogger<MerchantHelper> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    
+
     private enum MerchantOptions
     {
         Buy = 0,
