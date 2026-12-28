@@ -41,20 +41,34 @@ public class MerchantHelperLoggingTests
         _recipes.Setup(r => r.GetAllRecipes()).Returns(new List<Recipe>());
         _factory.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>())).Returns(new List<Item>());
         _factory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(() => new List<Item>());
-        _player = new Player { Id = 17, Name = Hero, Level = 5, Archetype = new Archetype { ArchetypeType = ArchetypeType.Martial }, Inventory = new Inventory
+        _player = new Player
+        {
+            Id = 17,
+            Name = Hero,
+            Level = 5,
+            Archetype = new Archetype
             {
-                Id = 9, Gold = 100m, Capacity = 100m
+                ArchetypeType = ArchetypeType.Martial
             }
         };
-        _player.Inventory.Player = _player;
+
+        _player.Inventory = new Inventory
+        {
+            Id = 9,
+            Gold = 100m,
+            Capacity = 100m,
+            Player = _player
+        };
+
+        Assert.AreSame(_player, _player.Inventory.Player);
         _floor = new Floor(_factory.Object, _random.Object) { Level = 5, HasMetMerchant = true };
         _helper = new MerchantHelper(_input.Object, _output.Object, _random.Object, _recipes.Object, _logger.Object);
         
         _input.Setup(i => i.ConfirmAction(It.IsAny<string>()))
             .Returns(true);
 
-        _input.Setup(i => i.ReadInt(
-                It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+        _input.Setup(i => i.ReadBoundedInt(
+                It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()))
             .Throws(new AssertFailedException("Unexpected legacy merchant menu prompt."));
         
         Menu();

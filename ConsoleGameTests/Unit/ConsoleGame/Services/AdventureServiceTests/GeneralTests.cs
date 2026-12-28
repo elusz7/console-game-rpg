@@ -323,52 +323,77 @@ public partial class AdventureServiceTests
     }
 
     private void QueueMenuActions(params string[] actions)
-    {
-        var pending = new Queue<string>(actions);
-        var displayedOptions = new Dictionary<string, int>(StringComparer.Ordinal);
+{
+    var pending = new Queue<string>(actions);
+    var displayedOptions = new Dictionary<string, int>();
+    var selectingFloorMap = false;
 
-        var selectingMap = false;
-
-        _output.Setup(o => o.WriteLine("\n=== Room Actions ===", ConsoleColor.Cyan))
-            .Callback(() =>
-            {
-                selectingMap = false;
-                displayedOptions.Clear();
-            });
-
-        _output.Setup(o => o.WriteLine("\n=== Next Floor Map ===", ConsoleColor.Cyan))
-            .Callback(() =>
-            {
-                selectingMap = true;
-                displayedOptions.Clear();
-            });
-
-        _output.Setup(o => o.WriteLine(It.IsAny<string>(), ConsoleColor.Yellow))
-            .Callback<string, ConsoleColor>((message, _) =>
-            {
-                var separator = message.IndexOf(". ", StringComparison.Ordinal);
-
-                if (separator <= 0)
-                    return;
-
-                if (!int.TryParse(message[..separator], out var index))
-                    return;
-
-                Assert.IsTrue(index >= 0, $"Invalid menu index: {index}");
-
-                if (index == 1)
-                    displayedOptions.Clear();
-
-                displayedOptions[message[(separator + 2)..]] = index;
-            });
-
-        int SelectAction(int maximum, bool allowBack)
+    // Detect the next-floor map selection menu.
+    _output.Setup(o => o.WriteLine("\n=== Next Floor Map ===", ConsoleColor.Cyan))
+        .Callback(() =>
         {
-            Assert.IsTrue(
-                pending.Count > 0,
-                $"Unexpected menu request. Available options: {string.Join(", ", displayedOptions.Keys)}");
+            selectingFloorMap = true;
+            displayedOptions.Clear();
+        });
 
-            var action = pending.Dequeue();
+    // Capture numbered adventure and combat menu options.
+    _output.Setup(o => o.WriteLine(It.IsAny<string>(), ConsoleColor.Yellow))
+        .Callback<string, ConsoleColor>((message, _) =>
+        {
+            if (selectingFloorMap)
+                return;
+
+            var separator = message.IndexOf(". ", StringComparison.Ordinal);
+
+            if (separator <= 0)
+                return;
+
+            if (!int.TryParse(message[..separator], out var index))
+                return;
+
+            if (index < 0)
+                return;
+
+            if (index == 1)
+                displayedOptions.Clear();
+
+            displayedOptions[message[(separator + 2)..]] = index;
+        });
+
+    _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()))
+        .Returns((int maximum, bool allowBack) =>
+        {
+            // Floor map selection uses its own independent input queue.
+            if (selectingFloorMap)
+            {
+                Assert.AreEqual(2, maximum, "Expected two map options.");
+                Assert.IsTrue(allowBack, "Map selection must allow cancellation.");
+
+                if (_floorMapChoices.Count == 0)
+                {
+                    throw new AssertFailedException(
+                        "Unexpected next-floor map selection request.");
+                }
+
+                var mapChoice = _floorMapChoices.Dequeue();
+
+                Assert.IsTrue(mapChoice >= 0 && mapChoice <= maximum);
+
+                selectingFloorMap = false;
+                displayedOptions.Clear();
+
+                return mapChoice;
+            }
+
+            // Normal adventure or combat menu selection.
+            if (pending.Count == 0)
+            {
+                throw new AssertFailedException(
+                    $"Unexpected menu request. Maximum: {maximum}, Allow back: {allowBack}. " +
+                    $"Displayed options: {string.Join(", ", displayedOptions.Keys)}");
+            }
+
+            var action = pending.Peek();
 
             Assert.IsTrue(
                 displayedOptions.TryGetValue(action, out var index),
@@ -378,41 +403,12 @@ public partial class AdventureServiceTests
             Assert.IsTrue(index >= (allowBack ? 0 : 1));
             Assert.IsTrue(index <= maximum);
 
+            pending.Dequeue();
             displayedOptions.Clear();
 
             return index;
-        }
-
-        // Room actions and next-floor map selection.
-        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
-            .Returns((int maximum, bool allowBack) =>
-            {
-                if (selectingMap)
-                {
-                    Assert.AreEqual(2, maximum);
-                    Assert.IsTrue(_floorMapChoices.Count > 0, "Unexpected next-floor map selection.");
-
-                    selectingMap = false;
-
-                    var choice = _floorMapChoices.Dequeue();
-
-                    Assert.IsTrue(choice >= 0 && choice <= maximum);
-
-                    return choice;
-                }
-
-                return SelectAction(maximum, allowBack);
-            });
-
-        // Legacy nested gameplay menus, including combat.
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
-            .Returns((string prompt, int? maximum, bool _) =>
-            {
-                Assert.IsTrue(maximum.HasValue, $"Expected a bounded menu: {prompt}");
-
-                return SelectAction(maximum.GetValueOrDefault(), false);
-            });
-    }
+        });
+}
 
     private void QueueFloorMapChoices(params int[] choices)
     {

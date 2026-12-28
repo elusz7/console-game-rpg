@@ -31,7 +31,7 @@ public class BuySellTests
     {
         _input = new Mock<IInputManager>();
         
-        _input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+        _input.Setup(i => i.ReadBoundedInt(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()))
             .Throws(new AssertFailedException("Unexpected legacy merchant menu prompt."));
 
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()))

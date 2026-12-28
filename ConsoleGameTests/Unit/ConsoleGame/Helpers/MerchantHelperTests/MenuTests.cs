@@ -377,8 +377,8 @@ public class MenuTests
         _input.Verify(i => i.ReadMenuChoice(
             It.IsAny<int>(), false), Times.Never());
 
-        _input.Verify(i => i.ReadInt(
-            It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()),
+        _input.Verify(i => i.ReadBoundedInt(
+            It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()),
             Times.Never());
     }
 

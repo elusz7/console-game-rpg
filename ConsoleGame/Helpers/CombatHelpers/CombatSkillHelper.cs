@@ -5,7 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace ConsoleGame.Helpers.CombatHelpers;
 
 /// <summary>
-/// Determines which skills a player can currently use during combat.
+/// Determines which skills a player can currently use during combat
+/// and provides contextual explanations for unavailable skills.
 /// </summary>
 public class CombatSkillHelper(ILogger<CombatSkillHelper> logger)
 {
@@ -28,17 +29,8 @@ public class CombatSkillHelper(ILogger<CombatSkillHelper> logger)
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(skill);
 
-        var allSkills = player.Archetype.Skills;
-
-        foreach (var runtimeSkill in allSkills)
-        {
-            if (!ReferenceEquals(runtimeSkill, skill))
-                continue;
-
-            return ClassifySkill(player, skill) == SkillAvailabilityState.Usable;
-        }
-
-        return false;
+        return OwnsSkill(player, skill) &&
+               ClassifySkill(player, skill) == SkillAvailabilityState.Usable;
     }
 
     /// <summary>
@@ -139,6 +131,98 @@ public class CombatSkillHelper(ILogger<CombatSkillHelper> logger)
         }
 
         return new CombatSkillAvailability(usableSkills, waitingSkills);
+    }
+
+    /// <summary>
+    /// Returns all currently unavailable skills for informational presentation,
+    /// including locked, waiting, and excluded skills.
+    /// These skills must not be offered as selectable combat actions.
+    /// </summary>
+    public List<Skill> GetUnavailableSkills(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+
+        return player.Archetype.Skills
+            .Where(skill => ClassifySkill(player, skill) != SkillAvailabilityState.Usable)
+            .OrderBy(skill => skill is UltimateSkill)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Explains why a runtime skill cannot currently be used.
+    /// Returns null when the skill is available.
+    /// This method does not modify combat state.
+    /// </summary>
+    public string? GetUnavailableSkillReason(Player player, Skill skill)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(skill);
+
+        if (!OwnsSkill(player, skill))
+            return "This skill does not belong to the player.";
+
+        var state = ClassifySkill(player, skill);
+
+        if (state == SkillAvailabilityState.Usable)
+            return null;
+
+        if (state == SkillAvailabilityState.Locked)
+            return $"Requires level {skill.RequiredLevel} (current level: {player.Level}).";
+
+        var reasons = new List<string>();
+
+        var currentResource = player.Archetype.CurrentResource;
+        var maxResource = player.Archetype.MaxResource;
+
+        var resourceName = string.IsNullOrWhiteSpace(player.Archetype.ResourceName)
+            ? "resources"
+            : player.Archetype.ResourceName;
+
+        var remainingTurns = Math.Max(0L, (long)skill.Cooldown - skill.ElapsedTime);
+
+        if (skill is UltimateSkill ultimateSkill)
+        {
+            if (!ultimateSkill.IsReady)
+            {
+                var turnLabel = remainingTurns == 1 ? "turn" : "turns";
+
+                reasons.Add($"Charging: {remainingTurns} {turnLabel} remaining.");
+            }
+        }
+        else if (skill.IsOnCooldown)
+        {
+            var turnLabel = remainingTurns == 1 ? "turn" : "turns";
+
+            reasons.Add($"Cooldown: {remainingTurns} {turnLabel} remaining.");
+        }
+
+        if (skill.Cost > maxResource)
+        {
+            reasons.Add($"Requires {skill.Cost} {resourceName} (maximum: {maxResource}).");
+        }
+        else if (skill.Cost > currentResource)
+        {
+            reasons.Add($"Requires {skill.Cost} {resourceName} (available: {currentResource}).");
+        }
+
+        return reasons.Count > 0
+            ? string.Join(" ", reasons)
+            : "This skill is currently unavailable.";
+    }
+
+    // -------------------------------------------------------
+    // Runtime ownership validation
+    // -------------------------------------------------------
+
+    private static bool OwnsSkill(Player player, Skill skill)
+    {
+        foreach (var runtimeSkill in player.Archetype.Skills)
+        {
+            if (ReferenceEquals(runtimeSkill, skill))
+                return true;
+        }
+
+        return false;
     }
 
     // -------------------------------------------------------

@@ -311,8 +311,6 @@ public class InventoryMenuTests
             It.Is<string>(message => message.Contains("Manage Items")),
             It.IsAny<ConsoleColor>()), Times.Never);
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
-
         VerifyChoices(1);
         VerifyMenuHeading(1);
 

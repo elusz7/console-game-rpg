@@ -66,23 +66,42 @@ public class CombatLootIntegrationTests
 
     private static CombatHelper CreateCombatHelper()
     {
-        var input = new Mock<IInputManager>();
-        input.Setup(i => i.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
-            .Returns(1); // Always choose Attack; exactly one target.
+        var input = new Mock<IInputManager>(MockBehavior.Strict);
+
+        const int maximumAttackAttempts = 10;
+        var attackAttempts = 0;
+
+        input.Setup(i => i.ReadMenuChoice(3, false))
+            .Returns(() =>
+            {
+                attackAttempts++;
+
+                Assert.IsTrue(
+                    attackAttempts <= maximumAttackAttempts,
+                    "Combat exceeded the expected number of attack attempts.");
+
+                return 1; // Always choose Attack; exactly one target.
+            });
+
         var output = Mock.Of<IOutputManager>();
 
-        var equipmentHelper = new EquipmentHelper(input.Object, output, NullLogger<EquipmentHelper>.Instance);
-        var consumableHelper = new CombatConsumableHelper(input.Object, output, NullLogger<CombatConsumableHelper>.Instance);
+        var equipmentHelper = new EquipmentHelper(
+            input.Object, output, NullLogger<EquipmentHelper>.Instance);
+
+        var consumableHelper = new CombatConsumableHelper(
+            input.Object, output, NullLogger<CombatConsumableHelper>.Instance);
 
         return new CombatHelper(
             input.Object,
             output,
             new CombatItemHelper(equipmentHelper, consumableHelper),
-            new CombatRoundCoordinator(new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
+            new CombatRoundCoordinator(
+                new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance),
                 NullLogger<CombatRoundCoordinator>.Instance,
                 NullLogger<DamageResolver>.Instance),
-            new CombatDisplayHelper(new CombatActionDisplayHelper(output),
-            new CombatMenuDisplayHelper(output)),
+            new CombatDisplayHelper(
+                new CombatActionDisplayHelper(output),
+                new CombatMenuDisplayHelper(output)),
             new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance),
             NullLogger<CombatHelper>.Instance);
     }

@@ -232,7 +232,7 @@ public class CraftingHelperTests
         });
 
         _recipeDaoMock.Setup(x => x.GetAllRecipes())
-            .Returns(new List<Recipe> { recipe });
+            .Returns([recipe]);
 
         return recipe;
     }
@@ -500,8 +500,8 @@ public class CraftingHelperTests
             "Leaving the crafting table.",
             It.IsAny<ConsoleColor>()), Times.Never());
 
-        _inputMock.Verify(x => x.ReadInt(
-            It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()),
+        _inputMock.Verify(x => x.ReadBoundedInt(
+            It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()),
             Times.Never());
     }
 

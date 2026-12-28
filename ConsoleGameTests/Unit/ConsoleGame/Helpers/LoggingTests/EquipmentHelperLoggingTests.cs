@@ -27,7 +27,7 @@ public class EquipmentHelperLoggingTests
     [TestInitialize]
     public void Setup()
     {
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+        _input.Setup(x => x.ReadBoundedInt(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()))
             .Throws(new AssertFailedException("Unexpected legacy menu prompt."));
 
         _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))

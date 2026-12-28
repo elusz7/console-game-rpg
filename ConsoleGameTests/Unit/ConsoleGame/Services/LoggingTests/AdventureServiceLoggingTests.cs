@@ -372,8 +372,6 @@ public class AdventureServiceLoggingTests
 
         AssertEnded(player, isCampaign, AdventureStatus.PlayerDead);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), isCampaign ? Times.Once() : Times.Never());
-        _inputManagerMock.Verify(input => input.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()),
-            Times.Never);
         _outputManagerMock.Verify(output => output.WriteLine(
             "\n=== Room Actions ===",
             ConsoleColor.Cyan), Times.Never());

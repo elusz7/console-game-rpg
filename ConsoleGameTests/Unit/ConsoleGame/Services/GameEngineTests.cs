@@ -190,7 +190,6 @@ public class GameEngineTests
         VerifyChoices(1);
 
         _input.Verify(i => i.ReadKey(), Times.Never);
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
         _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
 
         VerifyNoSessionInitialization();

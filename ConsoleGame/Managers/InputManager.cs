@@ -58,8 +58,6 @@ public class InputManager(IOutputManager outputManager, IConsoleTerminal termina
         _outputManager.Display();
     }
 
-    public int ReadMenuKey(int maxValue) => ReadMenuChoice(maxValue);
-
     public int ReadMenuChoice(int maxValue, bool allowBack = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxValue, 1);
@@ -78,13 +76,6 @@ public class InputManager(IOutputManager outputManager, IConsoleTerminal termina
             }
             Error($"\nInvalid selection. Please enter a number between {min} and {maxValue}.");
         }
-    }
-
-    public int ReadInt(string prompt, int? max = null, bool cancel = false)
-    {
-        int upper = max ?? int.MaxValue;
-        ArgumentOutOfRangeException.ThrowIfLessThan(upper, 1, nameof(max));
-        return ReadInteger(prompt, 1, upper, cancel, false);
     }
 
     public int ReadBoundedInt(string prompt, int min, int max = int.MaxValue)
@@ -117,8 +108,6 @@ public class InputManager(IOutputManager outputManager, IConsoleTerminal termina
             prompt = $"Invalid input. Enter an integer between {min} and {max}{cancel}: ";
         }
     }
-
-    public decimal ReadDecimal(string prompt) => ReadBoundedDecimal(prompt, 0M);
 
     public decimal ReadBoundedDecimal(string prompt, decimal min, decimal max = decimal.MaxValue)
     {
@@ -285,19 +274,20 @@ public class InputManager(IOutputManager outputManager, IConsoleTerminal termina
     {
         var values = Enum.GetValues(typeof(T)).Cast<T>().ToList();
 
-        if (values.Count == 0) throw new ArgumentException("Enum must contain at least one value.", nameof(T));
+        if (values.Count == 0)
+            throw new ArgumentException("Enum must contain at least one value.", nameof(T));
 
-        for (int i = 0; i < values.Count; i++)
-        {
-            _outputManager.WriteLine($"{i + 1}. {values[i]}");
-        }
+        RenderItems(values, value => value.ToString(), null);
 
-        var choice = ReadInt($"\n{prompt}: ", values.Count);
+        var choice = ReadBoundedInt($"\n{prompt}: ", 1, values.Count);
+
         return values[choice - 1];
     }
 
     public int DisplayEditMenu(List<string> properties)
     {
+        ArgumentNullException.ThrowIfNull(properties);
+
         for (int i = 0; i < properties.Count; i++)
         {
             _outputManager.WriteLine($"{i + 1}. Change {properties[i]}");
@@ -305,6 +295,6 @@ public class InputManager(IOutputManager outputManager, IConsoleTerminal termina
 
         _outputManager.WriteLine($"{properties.Count + 1}. Exit", ConsoleColor.Red);
 
-        return ReadInt("\nWhat property would you like to edit? ", properties.Count + 1);
+        return ReadBoundedInt("\nWhat property would you like to edit? ", 1, properties.Count + 1);
     }
 }

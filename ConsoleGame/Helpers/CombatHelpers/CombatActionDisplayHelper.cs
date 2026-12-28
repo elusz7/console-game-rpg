@@ -9,43 +9,35 @@ namespace ConsoleGame.Helpers.CombatHelpers;
 /// </summary>
 public class CombatActionDisplayHelper(IOutputManager outputManager)
 {
-    private readonly IOutputManager _outputManager = outputManager;
+    private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
 
     /// <summary>
     /// Displays pending action messages from the player and monsters
-    /// in chronological order, then clears their message collections.
+    /// in their original sequence order, then clears their message collections.
     /// </summary>
     public void DisplayActionItems(Player player, List<Monster> monsters)
     {
-        // SortedList orders messages by timestamp and avoids duplicate keys.
-        var actions = new SortedList<long, string>();
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(monsters);
 
-        // Collect player action messages.
-        foreach (var kvp in player.ActionItems)
-        {
-            long key = kvp.Key;
-            while (!actions.TryAdd(key, kvp.Value))
-                key++;
-        }
+        var actions = new List<KeyValuePair<long, string>>(player.ActionItems);
 
-        // Collect monster action messages.
         foreach (var monster in monsters)
         {
-            foreach (var kvp in monster.ActionItems)
-            {
-                long key = kvp.Key;
-                while (!actions.TryAdd(key, kvp.Value))
-                    key++;
-            }
+            actions.AddRange(monster.ActionItems);
         }
 
-        // Display all collected messages in timestamp order.
-        foreach (var action in actions)
+        if (actions.Count == 0)
+            return;
+
+        _outputManager.WriteLine("\n=== Combat Results ===", ConsoleColor.Cyan);
+
+        foreach (var action in actions.OrderBy(a => a.Key))
         {
             _outputManager.WriteLine(action.Value, ConsoleColor.Cyan);
         }
 
-        // Clear messages after they have been displayed.
+        // Clear pending messages only after all output succeeds.
         player.ClearActionItems();
 
         foreach (var monster in monsters)

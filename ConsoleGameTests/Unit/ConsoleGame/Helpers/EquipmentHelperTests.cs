@@ -27,7 +27,7 @@ public class EquipmentHelperTests
         _input = new Mock<IInputManager>(MockBehavior.Loose);
         _output = new Mock<IOutputManager>(MockBehavior.Loose);
 
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+        _input.Setup(x => x.ReadBoundedInt(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>()))
             .Throws(new AssertFailedException("Unexpected legacy menu prompt."));
 
         _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))
@@ -387,7 +387,7 @@ public class EquipmentHelperTests
 
         var chest = new Armor
         {
-            Name = "Unruned Chest",
+            Name = "Un-runed Chest",
             RequiredLevel = 1,
             Durability = 10,
             DefensePower = 7,
@@ -439,7 +439,7 @@ public class EquipmentHelperTests
             "The equipped helmet should display its category, status, statistics and rune.");
 
         Assert.IsTrue(messages.Any(message =>
-                message.Contains("Unruned Chest (Chest)") &&
+                message.Contains("Un-runed Chest (Chest)") &&
                 message.Contains("[Armor]") &&
                 message.Contains("EQUIPPED") &&
                 message.Contains("DUR: 10") &&

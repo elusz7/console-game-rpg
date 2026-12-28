@@ -306,13 +306,6 @@ public partial class AdventureServiceTests
 
         // A defeated player cannot interact with the menu.
         _input.Verify(
-            i => i.ReadInt(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>()),
-            Times.Never);
-
-        _input.Verify(
             i => i.ConfirmAction(It.IsAny<string>()),
             Times.Never);
 
@@ -372,13 +365,6 @@ public partial class AdventureServiceTests
             ConsoleColor.Cyan), Times.Never());
 
         _input.Verify(
-            i => i.ReadInt(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>()),
-            Times.Never);
-
-        _input.Verify(
             i => i.ConfirmAction(It.IsAny<string>()),
             Times.Never);
 
@@ -431,13 +417,6 @@ public partial class AdventureServiceTests
         _output.Verify(o => o.WriteLine(
             "\n=== Room Actions ===",
             ConsoleColor.Cyan), Times.Never());
-
-        _input.Verify(
-            i => i.ReadInt(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>()),
-            Times.Never);
 
         _input.Verify(
             i => i.ConfirmAction(It.IsAny<string>()),

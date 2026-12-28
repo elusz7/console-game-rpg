@@ -30,7 +30,7 @@ public class CombatHelper(
     private readonly CombatDisplayHelper _displayHelper = displayHelper ?? throw new ArgumentNullException(nameof(displayHelper));
     private readonly CombatSkillHelper _skillHelper = combatSkillHelper ?? throw new ArgumentNullException(nameof(combatSkillHelper));
     private readonly ILogger<CombatHelper> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    
+
     private enum CombatOptions
     {
         Attack = 0,
@@ -39,148 +39,180 @@ public class CombatHelper(
         SkipTurn = 3
     }
 
+    private const string FollowUpAttackPrompt = "making a follow-up attack";
+
     public void CombatRunner(Player player, List<Monster> monsters)
-{
-    ArgumentNullException.ThrowIfNull(player);
-    ArgumentNullException.ThrowIfNull(monsters);
-
-    var roundNumber = 0;
-
-    try
     {
-        _logger.LogInformation("Combat encounter started for player {PlayerName}. Level: {PlayerLevel}, Health: {CurrentHealth}, Living monsters: {LivingMonsterCount}",
-            player.Name, player.Level, player.CurrentHealth, monsters.Count(m => m.CurrentHealth > 0));
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(monsters);
 
-        _roundCoordinator.ConfigureDamageResolvers(player, monsters);
+        var roundNumber = 0;
 
-        var resourceBefore = player.Archetype.CurrentResource;
-
-        player.RecoverAllResourcePower();
-
-        _logger.LogDebug("Restored resources at encounter start for player {PlayerName}. Resource before: {ResourceBefore}, Resource after: {ResourceAfter}",
-            player.Name, resourceBefore, player.Archetype.CurrentResource);
-
-        while (player.CurrentHealth > 0)
+        try
         {
-            var aliveMonsters = monsters
-                .Where(m => m.CurrentHealth > 0)
-                .ToList();
+            _logger.LogInformation("Combat encounter started for player {PlayerName}. Level: {PlayerLevel}, Health: {CurrentHealth}, Living monsters: {LivingMonsterCount}",
+                player.Name, player.Level, player.CurrentHealth, monsters.Count(m => m.CurrentHealth > 0));
 
-            if (aliveMonsters.Count == 0)
-                break;
+            _roundCoordinator.ConfigureDamageResolvers(player, monsters);
 
-            roundNumber++;
+            var resourceBefore = player.Archetype.CurrentResource;
 
-            _logger.LogDebug("Starting combat round {RoundNumber} for player {PlayerName}. Health: {CurrentHealth}, Resource: {CurrentResource}, Living monsters: {LivingMonsterCount}",
-                roundNumber, player.Name, player.CurrentHealth, player.Archetype.CurrentResource, aliveMonsters.Count);
+            player.RecoverAllResourcePower();
 
-            _roundCoordinator.ExecuteRound(
-                player,
-                aliveMonsters,
-                () =>
-                {
-                    _outputManager.Display();
+            _logger.LogDebug("Restored resources at encounter start for player {PlayerName}. Resource before: {ResourceBefore}, Resource after: {ResourceAfter}",
+                player.Name, resourceBefore, player.Archetype.CurrentResource);
 
-                    try
+            while (player.CurrentHealth > 0)
+            {
+                var aliveMonsters = monsters
+                    .Where(m => m.CurrentHealth > 0)
+                    .ToList();
+
+                if (aliveMonsters.Count == 0)
+                    break;
+
+                roundNumber++;
+
+                _logger.LogDebug("Starting combat round {RoundNumber} for player {PlayerName}. Health: {CurrentHealth}, Resource: {CurrentResource}, Living monsters: {LivingMonsterCount}",
+                    roundNumber, player.Name, player.CurrentHealth, player.Archetype.CurrentResource, aliveMonsters.Count);
+
+                _roundCoordinator.ExecuteRound(
+                    player,
+                    aliveMonsters,
+                    () =>
                     {
-                        PlayerCombatTurn(player, aliveMonsters);
-                    }
-                    finally
-                    {
-                        _outputManager.Clear();
-                    }
-                },
-                LogMonsterTurnStats,
-                () => _displayHelper.DisplayActionItems(player, aliveMonsters)
-            );
-        }
+                        _outputManager.Display();
 
-        _displayHelper.DisplayActionItems(player, monsters);
+                        try
+                        {
+                            PlayerCombatTurn(player, aliveMonsters);
+                        }
+                        finally
+                        {
+                            _outputManager.Clear();
+                        }
+                    },
+                    LogMonsterTurnStats,
+                    () => _displayHelper.DisplayActionItems(player, aliveMonsters)
+                );
+            }
 
-        if (player.CurrentHealth <= 0)
-        {
-            _logger.LogInformation("Combat encounter ended in defeat for player {PlayerName}. Rounds started: {RoundCount}, Health: {CurrentHealth}, Remaining monsters: {LivingMonsterCount}",
-                player.Name, roundNumber, player.CurrentHealth, monsters.Count(m => m.CurrentHealth > 0));
+            _displayHelper.DisplayActionItems(player, monsters);
+
+            if (player.CurrentHealth <= 0)
+            {
+                _logger.LogInformation("Combat encounter ended in defeat for player {PlayerName}. Rounds started: {RoundCount}, Health: {CurrentHealth}, Remaining monsters: {LivingMonsterCount}",
+                    player.Name, roundNumber, player.CurrentHealth, monsters.Count(m => m.CurrentHealth > 0));
+            }
+            else
+            {
+                _logger.LogInformation("Combat encounter ended in victory for player {PlayerName}. Rounds started: {RoundCount}, Remaining health: {CurrentHealth}, Remaining resource: {CurrentResource}, Monsters defeated: {DefeatedMonsterCount}",
+                    player.Name, roundNumber, player.CurrentHealth, player.Archetype.CurrentResource, monsters.Count(m => m.CurrentHealth <= 0));
+            }
         }
-        else
+        finally
         {
-            _logger.LogInformation("Combat encounter ended in victory for player {PlayerName}. Rounds started: {RoundCount}, Remaining health: {CurrentHealth}, Remaining resource: {CurrentResource}, Monsters defeated: {DefeatedMonsterCount}",
-                player.Name, roundNumber, player.CurrentHealth, player.Archetype.CurrentResource, monsters.Count(m => m.CurrentHealth <= 0));
+            CleanupEncounter(player, monsters);
+
+            _logger.LogDebug("Completed combat encounter cleanup for player {PlayerName}. Monster effects cleared for {MonsterCount} monsters.",
+                player.Name, monsters.Count);
         }
     }
-    finally
-    {
-        CleanupEncounter(player, monsters);
-
-        _logger.LogDebug("Completed combat encounter cleanup for player {PlayerName}. Monster effects cleared for {MonsterCount} monsters.",
-            player.Name, monsters.Count);
-    }
-}
 
     /// <summary>
-    /// Runs the player's combat menu until an action successfully consumes the turn.
+    /// Runs the player's combat menu until an action successfully consumes
+    /// the turn or no living combat targets remain.
     /// </summary>
     private void PlayerCombatTurn(Player player, List<Monster> validTargets)
-{
-    var healthBeforeDoT = player.CurrentHealth;
-
-    var dotEffects = player.ActiveEffectManager.ProcessDoTTicks(player);
-
-    var died = dotEffects.EffectResults.Any(er => er.TargetDied);
-
-    _logger.LogTrace("Processed damage-over-time effects for player {PlayerName}. Health before: {HealthBefore}, Health after: {HealthAfter}, Target died: {TargetDied}",
-        player.Name, healthBeforeDoT, player.CurrentHealth, died);
-
-    if (died)
     {
-        _logger.LogDebug("Player {PlayerName} was defeated by damage-over-time effects before selecting a combat action.",
-            player.Name);
+        var healthBeforeDoT = player.CurrentHealth;
 
-        return;
-    }
+        var dotEffects = player.ActiveEffectManager.ProcessDoTTicks(player);
 
-    _outputManager.WriteLine(
-        $"\nYour turn! You have {player.CurrentHealth} health and {player.Archetype.CurrentResource} {player.Archetype.ResourceName}.\n",
-        ConsoleColor.Green);
+        var died = dotEffects.EffectResults.Any(er => er.TargetDied);
 
-    while (true)
-    {
-        var action = SelectCombatAction(player, validTargets);
+        _logger.LogTrace("Processed damage-over-time effects for player {PlayerName}. Health before: {HealthBefore}, Health after: {HealthAfter}, Target died: {TargetDied}",
+            player.Name, healthBeforeDoT, player.CurrentHealth, died);
 
-        if (action == null)
+        if (died)
         {
-            _logger.LogTrace("Combat action selection cancelled or unavailable for player {PlayerName}.",
+            _logger.LogDebug("Player {PlayerName} was defeated by damage-over-time effects before selecting a combat action.",
                 player.Name);
-
-            continue;
-        }
-
-        var result = ExecuteCombatAction(player, action, validTargets);
-
-        _logger.LogTrace("Combat action {ActionType} resolved for player {PlayerName}. Turn consumed: {TurnConsumed}, Defeated targets: {DeadTargetCount}",
-            action.GetType().Name, player.Name, result.TurnConsumed, result.DeadTargets.Count);
-
-        foreach (var deadMonster in result.DeadTargets)
-        {
-            CleanupDeadMonster(deadMonster, player, validTargets);
-
-            _logger.LogDebug("Completed combat death cleanup for monster {MonsterName} following player action {ActionType}.",
-                deadMonster.Name, action.GetType().Name);
-        }
-
-        if (result.TurnConsumed)
-        {
-            _logger.LogTrace("Combat turn consumed for player {PlayerName} by action {ActionType}.",
-                player.Name, action.GetType().Name);
 
             return;
         }
+
+        while (player.CurrentHealth > 0 && validTargets.Any(m => m.CurrentHealth > 0))
+        {
+            DisplayCombatStatus(player, validTargets);
+
+            var action = SelectCombatAction(player, validTargets);
+
+            if (action == null)
+            {
+                _logger.LogTrace("Combat action selection cancelled or unavailable for player {PlayerName}.",
+                    player.Name);
+
+                continue;
+            }
+
+            // No action should execute if the encounter ended during selection.
+            if (player.CurrentHealth <= 0 || !validTargets.Any(m => m.CurrentHealth > 0))
+                return;
+
+            var result = ExecuteCombatAction(player, action, validTargets);
+
+            _logger.LogTrace("Combat action {ActionType} resolved for player {PlayerName}. Turn consumed: {TurnConsumed}, Defeated targets: {DeadTargetCount}",
+                action.GetType().Name, player.Name, result.TurnConsumed, result.DeadTargets.Count);
+
+            foreach (var deadMonster in result.DeadTargets)
+            {
+                CleanupDeadMonster(deadMonster, player, validTargets);
+
+                _logger.LogDebug("Completed combat death cleanup for monster {MonsterName} following player action {ActionType}.",
+                    deadMonster.Name, action.GetType().Name);
+            }
+
+            if (result.TurnConsumed)
+            {
+                _logger.LogTrace("Combat turn consumed for player {PlayerName} by action {ActionType}.",
+                    player.Name, action.GetType().Name);
+
+                return;
+            }
+        }
     }
-}
-    
+
     /// <summary>
-    /// Displays the combat menu and creates the action selected by the player.
-    /// Returns null when the selection is canceled or unavailable.
+    /// Displays current player health, resources, and living enemies.
+    /// </summary>
+    private void DisplayCombatStatus(Player player, List<Monster> targets)
+    {
+        var resourceName = string.IsNullOrWhiteSpace(player.Archetype.ResourceName)
+            ? "Resources"
+            : player.Archetype.ResourceName;
+
+        _outputManager.WriteLine("\nYour turn!", ConsoleColor.Green);
+
+        _outputManager.WriteLine(
+            $"Health: {player.CurrentHealth}/{player.MaxHealth}",
+            ConsoleColor.Green);
+
+        _outputManager.WriteLine(
+            $"{resourceName}: {player.Archetype.CurrentResource}/{player.Archetype.MaxResource}",
+            ConsoleColor.Cyan);
+
+        _outputManager.WriteLine("\nLiving Enemies", ConsoleColor.Yellow);
+
+        foreach (var target in targets.Where(m => m.CurrentHealth > 0))
+        {
+            _outputManager.WriteLine(FormatTarget(target), ConsoleColor.White);
+        }
+    }
+
+    /// <summary>
+    /// Displays the combat menu and creates the selected combat action.
+    /// Returns null when selection is cancelled, invalid, or unavailable.
     /// </summary>
     private CombatAction? SelectCombatAction(Player player, List<Monster> validTargets)
     {
@@ -197,21 +229,38 @@ public class CombatHelper(
 
         _displayHelper.DisplayOptions(options.Keys);
 
-        var choice = options.ElementAt(
-            _inputManager.ReadInt("\tSelect an option: ", options.Count) - 1);
+        // Combat cannot be exited by cancelling the primary action menu.
+        var selection = _inputManager.ReadMenuChoice(options.Count, false);
+
+        if (selection < 1 || selection > options.Count)
+        {
+            _logger.LogDebug("Invalid combat menu choice {MenuChoice} for player {PlayerName}. Available options: {OptionCount}",
+                selection, player.Name, options.Count);
+
+            _outputManager.WriteLine("Invalid choice. Please try again.", ConsoleColor.Red);
+
+            return null;
+        }
+
+        var choice = options.ElementAt(selection - 1).Value;
 
         _logger.LogTrace("Player {PlayerName} selected combat option {CombatOption}. Available options: {OptionCount}",
-            player.Name, choice.Value, options.Count);
+            player.Name, choice, options.Count);
 
-        switch (choice.Value)
+        switch (choice)
         {
             case CombatOptions.Attack:
             {
-                var target = validTargets.Count == 1
-                    ? validTargets[0]
-                    : SelectTarget(validTargets, "attack");
+                var target = SelectTarget(validTargets, "attack");
 
-                return target == null ? null : new AttackAction(target);
+                if (target == null)
+                {
+                    _outputManager.WriteLine("Attack selection cancelled or unavailable.", ConsoleColor.Yellow);
+
+                    return null;
+                }
+
+                return new AttackAction(target);
             }
 
             case CombatOptions.UseSkill:
@@ -225,90 +274,95 @@ public class CombatHelper(
 
             default:
                 _outputManager.WriteLine("Invalid choice. Please try again.", ConsoleColor.Red);
+
                 return null;
         }
     }
-    
+
     /// <summary>
     /// Determines which skills are available and creates the selected skill action.
+    /// No skills are activated during selection.
     /// </summary>
     private CombatAction? SelectSkillAction(Player player, List<Monster> targets)
-{
-    var availability = _skillHelper.GetAvailableSkills(player);
-
-    var usableSkills = availability.UsableSkills;
-    var waitingSkills = availability.WaitingSkills;
-
-    _logger.LogTrace("Evaluated skill availability for player {PlayerName}. Usable skills: {UsableSkillCount}, Waiting skills: {WaitingSkillCount}, Current resource: {CurrentResource}",
-        player.Name, usableSkills.Count, waitingSkills.Count, player.Archetype.CurrentResource);
-
-    if (usableSkills.Count == 0)
     {
-        _logger.LogDebug("No usable combat skills available for player {PlayerName}. Waiting skills: {WaitingSkillCount}",
-            player.Name, waitingSkills.Count);
+        var availability = _skillHelper.GetAvailableSkills(player);
 
-        if (waitingSkills.Count != 0)
+        var usableSkills = availability.UsableSkills;
+        var waitingSkills = availability.WaitingSkills;
+        var unavailableSkills = _skillHelper.GetUnavailableSkills(player);
+
+        _logger.LogTrace("Evaluated skill availability for player {PlayerName}. Usable skills: {UsableSkillCount}, Waiting skills: {WaitingSkillCount}, Current resource: {CurrentResource}",
+            player.Name, usableSkills.Count, waitingSkills.Count, player.Archetype.CurrentResource);
+
+        if (usableSkills.Count == 0)
         {
-            _inputManager.Viewer(
-                waitingSkills,
-                s => ColorfulToStringHelper.SkillStatsString(player, s),
-                "",
-                _ => ConsoleColor.DarkRed);
-        }
+            _logger.LogDebug("No usable combat skills available for player {PlayerName}. Waiting skills: {WaitingSkillCount}",
+                player.Name, waitingSkills.Count);
 
-        _outputManager.WriteLine("No skills available to use currently.", ConsoleColor.Red);
-        return null;
-    }
+            if (unavailableSkills.Count > 0)
+            {
+                _outputManager.WriteLine("\n=== Combat Skills ===", ConsoleColor.Cyan);
 
-    var skill = SelectSkill(player, usableSkills, waitingSkills);
+                DisplayUnavailableSkills(player, unavailableSkills);
+            }
 
-    if (skill == null)
-    {
-        _logger.LogTrace("Skill selection cancelled for player {PlayerName}.", player.Name);
+            _outputManager.WriteLine("No skills available to use currently.", ConsoleColor.Red);
 
-        _outputManager.WriteLine("Skill selection cancelled.");
-        return null;
-    }
-
-    Monster? target = null;
-
-    if (skill.TargetType == TargetType.SingleEnemy)
-    {
-        _outputManager.WriteLine();
-
-        target = targets.Count == 1
-            ? targets[0]
-            : SelectTarget(targets, $"use {skill.Name} on");
-
-        if (target == null)
-        {
-            _logger.LogTrace("Target selection cancelled for skill {SkillName} by player {PlayerName}.",
-                skill.Name, player.Name);
-
-            _outputManager.WriteLine("\nSkill use cancelled.\n", ConsoleColor.Red);
             return null;
         }
+
+        var skill = SelectSkill(player, usableSkills, unavailableSkills);
+
+        if (skill == null)
+        {
+            _logger.LogTrace("Skill selection cancelled for player {PlayerName}.",
+                player.Name);
+
+            _outputManager.WriteLine("Skill selection cancelled.", ConsoleColor.Yellow);
+
+            return null;
+        }
+
+        Monster? target = null;
+
+        if (skill.TargetType == TargetType.SingleEnemy)
+        {
+            target = SelectTarget(targets, $"use {skill.Name} on");
+
+            if (target == null)
+            {
+                _logger.LogTrace("Target selection cancelled for skill {SkillName} by player {PlayerName}.",
+                    skill.Name, player.Name);
+
+                _outputManager.WriteLine("\nSkill use cancelled.\n", ConsoleColor.Red);
+
+                return null;
+            }
+        }
+
+        _logger.LogDebug("Player {PlayerName} selected skill {SkillName}. Target type: {TargetType}, Selected target: {TargetName}",
+            player.Name, skill.Name, skill.TargetType, target?.Name);
+
+        return new UseSkillAction(skill, target);
     }
 
-    _logger.LogDebug("Player {PlayerName} selected skill {SkillName}. Target type: {TargetType}, Selected target: {TargetName}",
-        player.Name, skill.Name, skill.TargetType, target?.Name);
-
-    return new UseSkillAction(skill, target);
-}
-    
     /// <summary>
-    /// Executes a selected combat action and returns its outcome.
+    /// Executes a previously selected combat action.
     /// </summary>
-    private CombatActionResult ExecuteCombatAction(
-        Player player,
-        CombatAction action,
-        List<Monster> targets)
+    private CombatActionResult ExecuteCombatAction(Player player, CombatAction action, List<Monster> targets)
     {
         switch (action)
         {
             case AttackAction attack:
+                if (!IsAvailableTarget(targets, attack.Target))
+                {
+                    _outputManager.WriteLine("The selected target is no longer available.", ConsoleColor.Red);
+
+                    return CombatActionResult.Failed();
+                }
+
                 return ExecuteAttack(player, attack.Target);
-    
+
             case UseSkillAction skill:
                 return ExecuteSkill(player, skill, targets);
 
@@ -319,14 +373,15 @@ public class CombatHelper(
                 _logger.LogDebug("Player {PlayerName} skipped their combat turn.", player.Name);
 
                 _outputManager.WriteLine("\nSkipping Turn...", ConsoleColor.DarkRed);
+
                 return CombatActionResult.Skipped();
-    
+
             default:
                 throw new InvalidOperationException(
                     $"Unsupported combat action: {action.GetType().Name}");
         }
     }
-    
+
     /// <summary>
     /// Executes an attack against a previously selected target.
     /// </summary>
@@ -358,114 +413,147 @@ public class CombatHelper(
             _outputManager.WriteLine("\nYou cannot attack with your bare hands!", ConsoleColor.Red);
 
             _itemHelper.EquipWeapon(player);
+
             _outputManager.WriteLine();
 
             return CombatActionResult.Failed();
         }
     }
-    
+
     /// <summary>
-    /// Activates a selected skill and handles any optional follow-up attack.
+    /// Revalidates and activates a selected skill, then handles any
+    /// optional follow-up attack.
     /// </summary>
     private CombatActionResult ExecuteSkill(Player player, UseSkillAction action, List<Monster> targets)
-{
-    var skill = action.Skill;
-    var killedMonsters = new List<Monster>();
-    var resourceBefore = player.Archetype.CurrentResource;
-
-    _logger.LogDebug("Player {PlayerName} is activating skill {SkillName}. Category: {SkillCategory}, Target type: {TargetType}, Resource before: {ResourceBefore}",
-        player.Name, skill.Name, skill.SkillCategory, skill.TargetType, resourceBefore);
-
-    try
     {
-        switch (skill.TargetType)
+        var skill = action.Skill;
+
+        // Availability may have changed since the skill was selected.
+        if (!_skillHelper.IsSkillUsable(player, skill))
         {
-            case TargetType.Self:
-                skill.Activate(player);
-                break;
+            var reason = _skillHelper.GetUnavailableSkillReason(player, skill)
+                         ?? "This skill is currently unavailable.";
 
-            case TargetType.SingleEnemy:
+            _logger.LogDebug("Selected skill {SkillName} is no longer available for player {PlayerName}. Reason: {Reason}",
+                skill.Name, player.Name, reason);
+
+            _outputManager.WriteLine($"{skill.Name}: {reason}", ConsoleColor.Red);
+
+            return CombatActionResult.Failed();
+        }
+
+        var killedMonsters = new List<Monster>();
+        var resourceBefore = player.Archetype.CurrentResource;
+
+        _logger.LogDebug("Player {PlayerName} is activating skill {SkillName}. Category: {SkillCategory}, Target type: {TargetType}, Resource before: {ResourceBefore}",
+            player.Name, skill.Name, skill.SkillCategory, skill.TargetType, resourceBefore);
+
+        try
+        {
+            switch (skill.TargetType)
             {
-                var singleEnemyResult = skill.Activate(player, singleEnemy: action.Target);
+                case TargetType.Self:
+                    skill.Activate(player);
+                    break;
 
-                if (singleEnemyResult.AttackResults.Any(ar => ar.TargetDied))
-                    killedMonsters.Add(action.Target!);
+                case TargetType.SingleEnemy:
+                {
+                    if (!IsAvailableTarget(targets, action.Target))
+                        throw new InvalidTargetException("The selected target is no longer available.");
 
-                break;
+                    var singleEnemyResult = skill.Activate(player, singleEnemy: action.Target);
+
+                    if (singleEnemyResult.AttackResults.Any(ar => ar.TargetDied))
+                        killedMonsters.Add(action.Target!);
+
+                    break;
+                }
+
+                case TargetType.AllEnemies:
+                {
+                    List<ITargetable> enemyTargets = [
+                        .. targets.Where(target => target.CurrentHealth > 0)
+                    ];
+
+                    if (enemyTargets.Count == 0)
+                        throw new InvalidTargetException("No living enemies are available.");
+
+                    var allEnemiesResult = skill.Activate(player, multipleEnemies: enemyTargets);
+
+                    List<Monster> resultingDeaths = allEnemiesResult.AttackResults
+                        .Select((attackResult, index) => new { attackResult, index })
+                        .Where(x => x.attackResult.TargetDied)
+                        .Select(x => (Monster)enemyTargets[x.index])
+                        .ToList();
+
+                    killedMonsters.AddRange(resultingDeaths);
+
+                    break;
+                }
+
+                default:
+                    throw new InvalidTargetException("Unsupported combat skill target type.");
+            }
+        }
+        catch (Exception ex) when (
+            ex is SkillCooldownException
+                or SkillResourceException
+                or InvalidTargetException
+                or InvalidSkillLevelException
+                or InvalidSkillConfigurationException)
+        {
+            if (ex is InvalidSkillConfigurationException or InvalidSkillLevelException)
+            {
+                _logger.LogWarning(ex, "Skill {SkillName} activation failed for player {PlayerName} because of invalid skill state.",
+                    skill.Name, player.Name);
+            }
+            else
+            {
+                _logger.LogDebug(ex, "Skill {SkillName} activation rejected for player {PlayerName}. Exception type: {ExceptionType}, Reason: {Reason}",
+                    skill.Name, player.Name, ex.GetType().Name, ex.Message);
             }
 
-            case TargetType.AllEnemies:
+            _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
+
+            return CombatActionResult.Failed() with
             {
-                List<ITargetable> enemyTargets = [.. targets];
-                var allEnemiesResult = skill.Activate(player, multipleEnemies: enemyTargets);
-
-                List<Monster> resultingDeaths = allEnemiesResult.AttackResults
-                    .Select((attackResult, index) => new { attackResult, index })
-                    .Where(x => x.attackResult.TargetDied)
-                    .Select(x => (Monster)enemyTargets[x.index])
-                    .ToList();
-
-                killedMonsters.AddRange(resultingDeaths);
-                break;
-            }
+                DeadTargets = killedMonsters
+            };
         }
-    }
-    catch (Exception ex) when (
-        ex is SkillCooldownException
-            or SkillResourceException
-            or InvalidTargetException
-            or InvalidSkillLevelException
-            or InvalidSkillConfigurationException)
-    {
-        if (ex is InvalidSkillConfigurationException or InvalidSkillLevelException)
+
+        _logger.LogDebug("Player {PlayerName} successfully activated skill {SkillName}. Resource before: {ResourceBefore}, Resource after: {ResourceAfter}, Defeated targets: {DeadTargetCount}",
+            player.Name, skill.Name, resourceBefore, player.Archetype.CurrentResource, killedMonsters.Count);
+
+        var livingTargets = targets
+            .Where(target => target.CurrentHealth > 0)
+            .ToList();
+
+        if (skill.SkillCategory == SkillCategory.Support && livingTargets.Count > 0)
         {
-            _logger.LogWarning(ex, "Skill {SkillName} activation failed for player {PlayerName} because of invalid skill state.",
-                skill.Name, player.Name);
-        }
-        else
-        {
-            _logger.LogDebug(ex, "Skill {SkillName} activation rejected for player {PlayerName}. Exception type: {ExceptionType}, Reason: {Reason}",
-                skill.Name, player.Name, ex.GetType().Name, ex.Message);
+            var result = OfferFollowUpAttack(player, livingTargets);
+
+            killedMonsters.AddRange(result.DeadTargets);
         }
 
-        _outputManager.WriteLine(ex.Message, ConsoleColor.Red);
-
-        return CombatActionResult.Failed() with
+        return CombatActionResult.Success() with
         {
             DeadTargets = killedMonsters
         };
     }
 
-    _logger.LogDebug("Player {PlayerName} successfully activated skill {SkillName}. Resource before: {ResourceBefore}, Resource after: {ResourceAfter}, Defeated targets: {DeadTargetCount}",
-        player.Name, skill.Name, resourceBefore, player.Archetype.CurrentResource, killedMonsters.Count);
-
-    var livingTargets = targets
-        .Where(target => target.CurrentHealth > 0)
-        .ToList();
-
-    if (skill.SkillCategory == SkillCategory.Support && livingTargets.Count > 0)
-    {
-        var result = OfferFollowUpAttack(player, livingTargets);
-
-        killedMonsters.AddRange(result.DeadTargets);
-    }
-
-    return CombatActionResult.Success() with { DeadTargets = killedMonsters };
-}
-
     /// <summary>
-    /// Selects a target and executes a follow-up or standalone attack.
+    /// Selects and executes a follow-up or standalone attack.
     /// </summary>
     private CombatActionResult Attack(Player player, List<Monster> targets)
     {
-        var target = targets.Count == 1
-            ? targets[0]
-            : SelectTarget(targets, "attack");
+        var target = SelectTarget(targets, "attack");
 
         if (target == null)
         {
             _logger.LogTrace("Attack target selection cancelled for player {PlayerName}.",
                 player.Name);
+
+            _outputManager.WriteLine("Attack selection cancelled or unavailable.", ConsoleColor.Yellow);
 
             return CombatActionResult.Cancelled();
         }
@@ -496,66 +584,138 @@ public class CombatHelper(
 
         var result = OfferFollowUpAttack(player, validTargets);
 
-        return CombatActionResult.Success() with { DeadTargets = result.DeadTargets };
+        return CombatActionResult.Success() with
+        {
+            DeadTargets = result.DeadTargets
+        };
     }
 
     /// <summary>
-    /// Prompts the player to select a monster for a combat action.
+    /// Selects a living monster for a combat action.
+    /// Automatically selects the target when only one living enemy remains.
     /// </summary>
     private Monster? SelectTarget(List<Monster> validTargets, string purpose)
     {
+        var livingTargets = validTargets
+            .Where(target => target.CurrentHealth > 0)
+            .ToList();
+
+        if (livingTargets.Count == 0)
+        {
+            _outputManager.WriteLine("No living targets are available.", ConsoleColor.Red);
+
+            return null;
+        }
+
+        if (livingTargets.Count == 1)
+            return livingTargets[0];
+
+        _outputManager.WriteLine("\n=== Select Target ===", ConsoleColor.Cyan);
+
         var target = _inputManager.Selector(
-            validTargets,
-            m => m.Name,
+            livingTargets,
+            FormatTarget,
             $"Select a target to {purpose}",
             _ => ConsoleColor.DarkRed
         );
 
+        // A returned target must have been offered and must remain alive.
+        if (target != null &&
+            (!IsAvailableTarget(livingTargets, target) ||
+             !IsAvailableTarget(validTargets, target)))
+        {
+            _outputManager.WriteLine("The selected target is no longer available.", ConsoleColor.Red);
+
+            target = null;
+        }
+
         _logger.LogTrace("Combat target selection for purpose {Purpose}. Available targets: {TargetCount}, Selected target: {TargetName}, Cancelled: {IsCancelled}",
-            purpose, validTargets.Count, target?.Name, target == null);
+            purpose, livingTargets.Count, target?.Name, target == null);
 
         return target;
     }
 
     /// <summary>
     /// Displays available skills and prompts the player to select one.
+    /// Unavailable skills are displayed without selection numbers.
     /// </summary>
-    private Skill? SelectSkill(Player player, List<Skill> usableSkills, List<Skill> waitingSkills)
+    private Skill? SelectSkill(Player player, List<Skill> usableSkills, List<Skill> unavailableSkills)
     {
-        _outputManager.WriteLine();
-        for (int i = 0; i < usableSkills.Count; i++)
+        _outputManager.WriteLine("\n=== Combat Skills ===", ConsoleColor.Cyan);
+        _outputManager.WriteLine("Available Skills", ConsoleColor.Yellow);
+
+        for (var i = 0; i < usableSkills.Count; i++)
         {
-            _outputManager.WriteLine($"{i + 1}. {ColorfulToStringHelper.SkillStatsString(player, usableSkills[i])}",
-                ColorfulToStringHelper.GetSkillColor(usableSkills[i]));
+            var skill = usableSkills[i];
+
+            _outputManager.WriteLine(
+                $"{i + 1}. {ColorfulToStringHelper.SkillStatsString(player, skill)}",
+                ColorfulToStringHelper.GetSkillColor(skill));
         }
 
-        
-        foreach (var waitingSkill in waitingSkills)
+        DisplayUnavailableSkills(player, unavailableSkills);
+
+        _outputManager.WriteLine("0. Back", ConsoleColor.Yellow);
+
+        while (true)
         {
-            _outputManager.WriteLine($"---{ColorfulToStringHelper.SkillStatsString(player, waitingSkill)}",
+            var selection = _inputManager.ReadMenuChoice(usableSkills.Count, true);
+
+            if (selection == 0)
+                return null;
+
+            if (selection >= 1 && selection <= usableSkills.Count)
+                return usableSkills[selection - 1];
+
+            _outputManager.WriteLine("Invalid skill selection. Please try again.", ConsoleColor.Red);
+        }
+    }
+
+    /// <summary>
+    /// Displays contextual availability reasons without offering
+    /// unavailable skills as selectable actions.
+    /// </summary>
+    private void DisplayUnavailableSkills(Player player, List<Skill> unavailableSkills)
+    {
+        if (unavailableSkills.Count == 0)
+            return;
+
+        _outputManager.WriteLine("\nUnavailable Skills", ConsoleColor.Yellow);
+
+        foreach (var skill in unavailableSkills)
+        {
+            var reason = _skillHelper.GetUnavailableSkillReason(player, skill);
+
+            if (reason == null)
+                continue;
+
+            _outputManager.WriteLine(
+                $"{skill.Name} [Unavailable: {reason}]",
                 ConsoleColor.DarkRed);
         }
-
-        int index = _inputManager.ReadInt("\tSelect a skill to use (-1 to cancel): ", usableSkills.Count, true) - 1;
-
-        if (index < 0)
-            return null;
-
-        return usableSkills[index];
     }
-    
+
     /// <summary>
-    /// Offers the player an optional follow-up attack after using
-    /// a support skill or consumable.
+    /// Offers an optional follow-up attack after successful use
+    /// of a support skill or consumable.
     /// </summary>
     private CombatActionResult OfferFollowUpAttack(Player player, List<Monster> targets)
     {
-        var answer = _inputManager.ReadString("\nYou may also make an attack if you wish (y/n): ", ["y", "n"]);
+        var livingTargets = targets
+            .Where(target => target.CurrentHealth > 0)
+            .ToList();
 
-        bool wantsToAttack = string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase);
+        if (player.CurrentHealth <= 0 || livingTargets.Count == 0)
+            return CombatActionResult.Cancelled();
+
+        _outputManager.WriteLine(
+            "\nYou may also make an attack if you wish.",
+            ConsoleColor.Yellow);
+
+        var wantsToAttack = _inputManager.ConfirmAction(FollowUpAttackPrompt);
 
         _logger.LogTrace("Player {PlayerName} responded to follow-up attack offer. Accepted: {FollowUpAccepted}, Available targets: {TargetCount}",
-            player.Name, wantsToAttack, targets.Count);
+            player.Name, wantsToAttack, livingTargets.Count);
 
         if (wantsToAttack)
         {
@@ -569,7 +729,19 @@ public class CombatHelper(
 
         return CombatActionResult.Skipped();
     }
-    
+
+    /// <summary>
+    /// Determines whether the runtime target remains alive
+    /// and belongs to the supplied combatant collection.
+    /// </summary>
+    private static bool IsAvailableTarget(IEnumerable<Monster> targets, Monster? target) =>
+        target != null &&
+        target.CurrentHealth > 0 &&
+        targets.Any(monster => ReferenceEquals(monster, target));
+
+    private static string FormatTarget(Monster monster) =>
+        $"{monster.Name} [Level: {monster.Level}, Health: {monster.CurrentHealth}/{monster.MaxHealth}, Damage: {monster.DamageType}]";
+
     /// <summary>
     /// Logs the monster's effective combat statistics before its attack.
     /// </summary>

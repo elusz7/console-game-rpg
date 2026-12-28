@@ -421,10 +421,6 @@ public class RecipeMenuTests
 
         RunMenu();
 
-        _input.Verify(i => i.ReadInt(
-            It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()),
-            Times.Never());
-
         _input.Verify(i => i.ReadMenuChoice(
             It.IsAny<int>(), false), Times.Never());
 

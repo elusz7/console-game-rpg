@@ -443,12 +443,16 @@ public class CombatRunnerElementalEffectTests
         var player = CreatePlayer(speed: 20);
         var monster = CreateMonster();
         monster.CurrentHealth = 5;
+
         player.ActiveEffectManager.Register(CreateStatus(ElementalStatusEffectType.Frozen, 2, 3, monster));
         monster.ActiveEffectManager.Register(CreateStatus(ElementalStatusEffectType.Charred, 2, 3, player));
         monster.ActiveEffectManager.Register(CreateDot(ElementType.Fire, 5, 3, player));
+
         var input = new Mock<IInputManager>(MockBehavior.Strict);
         var output = new Mock<IOutputManager>();
-        input.Setup(x => x.ReadInt(It.IsAny<string>(), 3, It.IsAny<bool>())).Returns(3);
+
+        input.Setup(x => x.ReadMenuChoice(3, false)).Returns(3);
+
         var combat = CreateCombatHelper(input.Object, output.Object);
 
         combat.CombatRunner(player, [monster]);
@@ -457,7 +461,9 @@ public class CombatRunnerElementalEffectTests
         Assert.AreEqual(100, player.CurrentHealth);
         Assert.AreEqual(0, player.ActiveEffectManager.ActiveEffects.Count);
         Assert.AreEqual(0, monster.ActiveEffectManager.ActiveEffects.Count);
-        input.Verify(x => x.ReadInt(It.IsAny<string>(), 3, It.IsAny<bool>()), Times.Once);
+
+        input.Verify(x => x.ReadMenuChoice(3, false), Times.Once);
+        input.VerifyNoOtherCalls();
     }
 
     [TestMethod]

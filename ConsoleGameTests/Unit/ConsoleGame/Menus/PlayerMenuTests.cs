@@ -249,8 +249,6 @@ public class PlayerMenuTests
             It.Is<string>(message => message.Contains("Manage Players")),
             It.IsAny<ConsoleColor>()), Times.Never);
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
-
         VerifyChoices(1);
         VerifyMenuHeading(1);
 

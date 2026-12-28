@@ -86,9 +86,18 @@ public class Consumable(IRandomProvider random) : Item(random)
             case ConsumableType.Durability:
                 throw new InvalidTargetException("You cannot use this consumable on a player.");
             case ConsumableType.Resource:
+            {
+                var resourceBefore = player.Archetype.CurrentResource;
+
                 player.RecoverResource(Power);
-                player.AddActionItem($"You recover {Power} {player.Archetype.ResourceName}!");
+
+                var recoveredResource = player.Archetype.CurrentResource - resourceBefore;
+
+                player.AddActionItem(
+                    $"You recover {recoveredResource} {player.Archetype.ResourceName}!");
+
                 break;
+            }
             default:
                 throw new InvalidTargetException($"{Name} cannot be used on {player.GetType().Name}.");
         }

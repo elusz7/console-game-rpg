@@ -221,8 +221,6 @@ public class AdminMenuTests
         // Assert
         _input.Verify(i => i.ReadMenuChoice(6, true), Times.Once);
 
-        _input.Verify(i => i.ReadMenuKey(It.IsAny<int>()), Times.Never);
-
         _output.Verify(o => o.WriteLine(
             It.Is<string>(message =>
                 message.Contains("7. Return to Main Menu")),

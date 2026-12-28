@@ -30,9 +30,12 @@ public class CombatHelperExceptionSafetyTests
     {
         _input = new Mock<IInputManager>();
         _output = new Mock<IOutputManager>();
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+        _input.Setup(x => x.ReadMenuChoice(
+                It.IsAny<int>(),
+                It.IsAny<bool>()))
             .Throws(new AssertFailedException("Unexpected combat menu prompt."));
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("n");
+        _input.Setup(x => x.ConfirmAction("making a follow-up attack"))
+            .Returns(false);
         var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
         var consumableHelper = new CombatConsumableHelper(_input.Object,
             _output.Object, NullLogger<CombatConsumableHelper>.Instance);
@@ -83,10 +86,8 @@ public class CombatHelperExceptionSafetyTests
 
     // Script the monster's outgoing action to finish the encounter, while
     // leaving its real incoming damage resolution intact.
-    private class EndsEncounterMonster : Monster
+    private class EndsEncounterMonster() : Monster(FixedRandom())
     {
-        public EndsEncounterMonster() : base(FixedRandom()) { }
-
         public int Attacks { get; private set; }
 
         public override AttackResolutionResult Attack(IPlayer target, IReadOnlyList<IMonster> allies)
@@ -179,12 +180,17 @@ public class CombatHelperExceptionSafetyTests
     private void Choices(params int[] values)
     {
         var pending = new Queue<int>(values);
-        _input.Setup(x => x.ReadInt(
-                It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()))
+
+        _input.Setup(x => x.ReadMenuChoice(
+                It.IsAny<int>(), It.IsAny<bool>()))
             .Returns(() => pending.Count > 0
                 ? pending.Dequeue()
                 : throw new AssertFailedException("Unexpected extra combat menu choice."));
     }
+
+    private void VerifyMenuReads(int count) =>
+        _input.Verify(x => x.ReadMenuChoice(
+            It.IsAny<int>(), It.IsAny<bool>()), Times.Exactly(count));
 
     private void AssertSkipOnce() =>
         _output.Verify(x => x.WriteLine(
@@ -198,15 +204,16 @@ public class CombatHelperExceptionSafetyTests
         var skill = DamageSkill();
         player.Archetype.Skills.Add(skill);
         var enemy = Monster();
-        // Use Skill, cancel at the skill prompt (-1), then Skip Turn.
-        Choices(2, -1, 3);
+        // Use Skill, cancel at the skill prompt (0), then Skip Turn.
+        Choices(2, 0, 3);
 
         _sut.CombatRunner(player, [enemy]);
 
         Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
         Assert.IsFalse(skill.IsOnCooldown);
         AssertSkipOnce();
-        _input.Verify(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(),
+        _input.Verify(x => x.ReadMenuChoice(
+            It.IsAny<int>(),
             It.IsAny<bool>()), Times.Exactly(3));
     }
 
@@ -281,8 +288,8 @@ public class CombatHelperExceptionSafetyTests
         GiveWeapon(player, equip: true);
         var enemy = Monster(health: 1);
         Choices(2, 1);
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))
-            .Returns("y");
+        _input.Setup(x => x.ConfirmAction("making a follow-up attack"))
+            .Returns(true);
 
         _sut.CombatRunner(player, [enemy]);
 
@@ -294,8 +301,8 @@ public class CombatHelperExceptionSafetyTests
         Assert.AreEqual(Math.Min(player.Archetype.MaxResource,
                 player.Archetype.MaxResource - skill.Cost + player.Archetype.RecoveryRate),
             player.Archetype.CurrentResource);
-        _input.Verify(x => x.ReadString(It.IsAny<string>(),
-            It.IsAny<string[]?>()), Times.Once);
+        _input.Verify(x => x.ConfirmAction(
+            "making a follow-up attack"), Times.Once);
     }
 
     [TestMethod]
@@ -341,7 +348,8 @@ public class CombatHelperExceptionSafetyTests
         Assert.IsTrue(player.Inventory.Items.Contains(potion));
         Assert.AreEqual(100, player.CurrentHealth);
         VerifyMenuReads(2);
-        _input.Verify(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()), Times.Never);
+        _input.Verify(x => x.ConfirmAction(
+            "making a follow-up attack"), Times.Never);
         AssertSkipOnce();
     }
 
@@ -357,8 +365,8 @@ public class CombatHelperExceptionSafetyTests
         _input.Setup(x => x.SelectItem(It.IsAny<string>(),
                 It.IsAny<List<Item>>(), It.IsAny<string?>()))
             .Returns(potion);
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()))
-            .Returns("y");
+        _input.Setup(x => x.ConfirmAction("making a follow-up attack"))
+            .Returns(true);
 
         _sut.CombatRunner(player, [enemy]);
 
@@ -369,8 +377,8 @@ public class CombatHelperExceptionSafetyTests
         Assert.IsTrue(enemy.CurrentHealth <= 0);
         Assert.AreEqual(0, enemy.Attacks);
         VerifyMenuReads(1);
-        _input.Verify(x => x.ReadString(It.IsAny<string>(),
-            It.IsAny<string[]?>()), Times.Once);
+        _input.Verify(x => x.ConfirmAction(
+            "making a follow-up attack"), Times.Once);
     }
 
     [TestMethod]
@@ -392,8 +400,9 @@ public class CombatHelperExceptionSafetyTests
         Assert.AreEqual(Item.MAX_DURABILITY - 1, weapon.Durability);
         _input.Verify(x => x.SelectItem(It.IsAny<string>(),
             It.IsAny<List<Item>>(), It.IsAny<string?>()), Times.Once);
-        _input.Verify(x => x.ReadInt(It.IsAny<string>(),
-            It.IsAny<int?>(), It.IsAny<bool>()), Times.Exactly(2));
+        _input.Verify(x => x.ReadMenuChoice(
+            It.IsAny<int>(),
+            It.IsAny<bool>()), Times.Exactly(2));
     }
 
     // This subclass models a programming fault inside Activate(), rather than
@@ -467,7 +476,8 @@ public class CombatHelperExceptionSafetyTests
         Choices(2, 1); // No extra choice is provided after the partial action.
 
         // A real damage skill applies 2.5 damage (rounded to 3) before the second target throws.
-        var actual = Assert.ThrowsException<InvalidOperationException>(() => _sut.CombatRunner(player, [first, second]));
+        var actual =
+            Assert.ThrowsException<InvalidOperationException>(() => _sut.CombatRunner(player, [first, second]));
 
         Assert.AreSame(second.Failure, actual);
         Assert.AreEqual(97, first.CurrentHealth, "The first target was already damaged.");
@@ -480,9 +490,6 @@ public class CombatHelperExceptionSafetyTests
         VerifyMenuReads(2);
         _output.Verify(x => x.Clear(), Times.Once);
     }
-
-    private void VerifyMenuReads(int count) =>
-        _input.Verify(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>()), Times.Exactly(count));
 
     private static void AssertEffectsCleared(Player player, params Monster[] monsters)
     {
@@ -504,7 +511,8 @@ public class CombatHelperExceptionSafetyTests
 
     private sealed class RejectedSkill(Exception failure) : MagicSkill
     {
-        public override SkillResolutionResult Activate(ITargetable caster, ITargetable? singleEnemy = null, List<ITargetable>? multipleEnemies = null)
+        public override SkillResolutionResult Activate(ITargetable caster, ITargetable? singleEnemy = null,
+            List<ITargetable>? multipleEnemies = null)
             => throw failure;
     }
 
@@ -537,7 +545,8 @@ public class CombatHelperExceptionSafetyTests
         AssertSkipOnce();
         VerifyMenuReads(3);
         _output.Verify(x => x.WriteLine(failure.Message, ConsoleColor.Red), Times.Once);
-        _input.Verify(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()), Times.Never);
+        _input.Verify(x => x.ConfirmAction(
+            "making a follow-up attack"), Times.Never);
     }
 
     [TestMethod]
@@ -558,7 +567,8 @@ public class CombatHelperExceptionSafetyTests
         Assert.AreEqual(1, enemy.Attacks);
         AssertSkipOnce();
         VerifyMenuReads(3);
-        _input.Verify(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>()), Times.Never);
+        _input.Verify(x => x.ConfirmAction(
+            "making a follow-up attack"), Times.Never);
     }
 
     [TestMethod]
@@ -569,7 +579,9 @@ public class CombatHelperExceptionSafetyTests
         player.ActiveEffectManager.Register(DoT());
         enemy.ActiveEffectManager.Register(DoT());
         var failure = new InvalidOperationException("Input failed");
-        _input.Setup(x => x.ReadInt(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<bool>())).Throws(failure);
+        _input.Setup(x => x.ReadMenuChoice(
+            It.IsAny<int>(),
+            It.IsAny<bool>())).Throws(failure);
 
         var actual = Assert.ThrowsException<InvalidOperationException>(() => _sut.CombatRunner(player, [enemy]));
 
@@ -593,7 +605,8 @@ public class CombatHelperExceptionSafetyTests
     public void Combat_UnexpectedMonsterAttackException_ClearsEffectsWithoutCompletingRound()
     {
         var player = Player();
-        var enemy = new ThrowsWhenAttackingMonster { Name = "Faulty enemy", Level = 1, MaxHealth = 100, CurrentHealth = 100, AggressionLevel = 0 };
+        var enemy = new ThrowsWhenAttackingMonster
+            { Name = "Faulty enemy", Level = 1, MaxHealth = 100, CurrentHealth = 100, AggressionLevel = 0 };
         var skill = DamageSkill();
         skill.Reset();
         player.Archetype.Skills.Add(skill);
@@ -616,16 +629,25 @@ public class CombatHelperExceptionSafetyTests
     {
         var player = Player();
         player.CurrentHealth = 50;
+
         var potion = GivePotion(player);
         var weapon = GiveWeapon(player, equip: true);
         var enemy = FaultyTarget();
+
         player.ActiveEffectManager.Register(DoT());
         enemy.ActiveEffectManager.Register(DoT());
-        Choices(3);
-        _input.Setup(x => x.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns(potion);
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("y");
 
-        var actual = Assert.ThrowsException<InvalidOperationException>(() => _sut.CombatRunner(player, [enemy]));
+        Choices(3);
+
+        _input.Setup(x => x.SelectItem(
+                It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>()))
+            .Returns(potion);
+
+        _input.Setup(x => x.ConfirmAction("making a follow-up attack"))
+            .Returns(true);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _sut.CombatRunner(player, [enemy]));
 
         Assert.AreSame(enemy.Failure, actual);
         Assert.AreEqual(69, player.CurrentHealth);
@@ -634,8 +656,13 @@ public class CombatHelperExceptionSafetyTests
         Assert.IsNull(potion.Inventory);
         Assert.IsNull(potion.InventoryId);
         Assert.AreEqual(Item.MAX_DURABILITY, weapon.Durability);
+
+        Assert.AreEqual(0, enemy.Attacks);
         AssertEffectsCleared(player, enemy);
+
         VerifyMenuReads(1);
+
+        _input.Verify(x => x.ConfirmAction("making a follow-up attack"), Times.Once);
     }
 
     [TestMethod]
@@ -643,23 +670,36 @@ public class CombatHelperExceptionSafetyTests
     {
         var player = Player();
         player.CurrentHealth = 80;
+
         var skill = HealingSkill();
         player.Archetype.Skills.Add(skill);
+
         GiveWeapon(player, equip: true);
+
         var enemy = FaultyTarget();
+
         player.ActiveEffectManager.Register(DoT());
         enemy.ActiveEffectManager.Register(DoT());
-        Choices(2, 1);
-        _input.Setup(x => x.ReadString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("y");
 
-        var actual = Assert.ThrowsException<InvalidOperationException>(() => _sut.CombatRunner(player, [enemy]));
+        Choices(2, 1);
+
+        _input.Setup(x => x.ConfirmAction("making a follow-up attack"))
+            .Returns(true);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _sut.CombatRunner(player, [enemy]));
 
         Assert.AreSame(enemy.Failure, actual);
         Assert.AreEqual(84, player.CurrentHealth);
         Assert.AreEqual(player.Archetype.MaxResource - skill.Cost, player.Archetype.CurrentResource);
         Assert.AreEqual(0, skill.ElapsedTime);
+
+        Assert.AreEqual(0, enemy.Attacks);
         AssertEffectsCleared(player, enemy);
+
         VerifyMenuReads(2);
+
+        _input.Verify(x => x.ConfirmAction("making a follow-up attack"), Times.Once);
     }
 
     [TestMethod]
@@ -677,7 +717,8 @@ public class CombatHelperExceptionSafetyTests
         third.ActiveEffectManager.Register(DoT());
         Choices(2, 1);
 
-        var actual = Assert.ThrowsException<InvalidOperationException>(() => _sut.CombatRunner(player, [first, second, third]));
+        var actual =
+            Assert.ThrowsException<InvalidOperationException>(() => _sut.CombatRunner(player, [first, second, third]));
 
         Assert.AreSame(second.Failure, actual);
         Assert.IsTrue(first.CurrentHealth <= 0);
@@ -691,4 +732,171 @@ public class CombatHelperExceptionSafetyTests
         AssertEffectsCleared(player, first, second, third);
         VerifyMenuReads(2);
     }
+
+    #region Standardized Input Exception Safety
+
+    [TestMethod]
+    public void Combat_SkillMenuInputThrows_ClearsEffectsWithoutActivatingSkill()
+    {
+        var player = Player();
+        var enemy = Monster();
+
+        var skill = DamageSkill();
+        var elapsedBefore = skill.ElapsedTime;
+
+        player.Archetype.Skills.Add(skill);
+
+        player.ActiveEffectManager.Register(DoT());
+        enemy.ActiveEffectManager.Register(DoT());
+
+        var expected = new InvalidOperationException("Skill menu input failed.");
+
+        _input.Setup(x => x.ReadMenuChoice(3, false)).Returns(2);
+        _input.Setup(x => x.ReadMenuChoice(1, true)).Throws(expected);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _sut.CombatRunner(player, [enemy]));
+
+        Assert.AreSame(expected, actual);
+
+        Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
+        Assert.AreEqual(elapsedBefore, skill.ElapsedTime);
+        Assert.AreEqual(0, enemy.Attacks);
+
+        AssertEffectsCleared(player, enemy);
+
+        _output.Verify(x => x.Clear(), Times.Once);
+    }
+
+    [TestMethod]
+    public void Combat_TargetSelectionThrows_DoesNotActivateSkillAndClearsEffects()
+    {
+        var player = Player();
+        var first = Monster(name: "First");
+        var second = Monster(name: "Second");
+
+        var skill = DamageSkill();
+        var elapsedBefore = skill.ElapsedTime;
+
+        player.Archetype.Skills.Add(skill);
+
+        player.ActiveEffectManager.Register(DoT());
+        first.ActiveEffectManager.Register(DoT());
+        second.ActiveEffectManager.Register(DoT());
+
+        Choices(2, 1);
+
+        var expected = new InvalidOperationException("Target selection failed.");
+
+        _input.Setup(x => x.Selector(
+                It.IsAny<List<Monster>>(),
+                It.IsAny<Func<Monster, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Monster, ConsoleColor>>()))
+            .Throws(expected);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _sut.CombatRunner(player, [first, second]));
+
+        Assert.AreSame(expected, actual);
+
+        Assert.AreEqual(player.Archetype.MaxResource, player.Archetype.CurrentResource);
+        Assert.AreEqual(elapsedBefore, skill.ElapsedTime);
+
+        Assert.AreEqual(0, first.Attacks);
+        Assert.AreEqual(0, second.Attacks);
+
+        AssertEffectsCleared(player, first, second);
+
+        _output.Verify(x => x.Clear(), Times.Once);
+    }
+
+    [TestMethod]
+    public void Combat_ConsumableFollowUpConfirmationThrows_DoesNotUndoConsumption()
+    {
+        var player = Player();
+        var enemy = Monster();
+
+        player.CurrentHealth = 50;
+
+        var potion = GivePotion(player);
+
+        player.ActiveEffectManager.Register(DoT());
+        enemy.ActiveEffectManager.Register(DoT());
+
+        Choices(3);
+
+        _input.Setup(x => x.SelectItem(
+            It.IsAny<string>(),
+            It.IsAny<List<Item>>(),
+            It.IsAny<string?>())).Returns(potion);
+
+        var expected = new InvalidOperationException("Follow-up confirmation failed.");
+
+        _input.Setup(x => x.ConfirmAction("making a follow-up attack"))
+            .Throws(expected);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _sut.CombatRunner(player, [enemy]));
+
+        Assert.AreSame(expected, actual);
+
+        // One DoT damage followed by twenty health restored.
+        Assert.AreEqual(69, player.CurrentHealth);
+
+        Assert.AreEqual(0, potion.Durability);
+        Assert.IsFalse(player.Inventory.Items.Contains(potion));
+
+        Assert.IsNull(potion.Inventory);
+        Assert.IsNull(potion.InventoryId);
+
+        Assert.AreEqual(0, enemy.Attacks);
+
+        AssertEffectsCleared(player, enemy);
+
+        VerifyMenuReads(1);
+    }
+
+    [TestMethod]
+    public void Combat_SupportFollowUpConfirmationThrows_DoesNotUndoSuccessfulSkill()
+    {
+        var player = Player();
+        var enemy = Monster();
+
+        player.CurrentHealth = 80;
+
+        var skill = HealingSkill();
+
+        player.Archetype.Skills.Add(skill);
+
+        player.ActiveEffectManager.Register(DoT());
+        enemy.ActiveEffectManager.Register(DoT());
+
+        Choices(2, 1);
+
+        var expected = new InvalidOperationException("Follow-up confirmation failed.");
+
+        _input.Setup(x => x.ConfirmAction("making a follow-up attack"))
+            .Throws(expected);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _sut.CombatRunner(player, [enemy]));
+
+        Assert.AreSame(expected, actual);
+
+        Assert.AreEqual(84, player.CurrentHealth);
+
+        Assert.AreEqual(
+            player.Archetype.MaxResource - skill.Cost,
+            player.Archetype.CurrentResource);
+
+        Assert.AreEqual(0, skill.ElapsedTime);
+        Assert.AreEqual(0, enemy.Attacks);
+
+        AssertEffectsCleared(player, enemy);
+
+        VerifyMenuReads(2);
+    }
+
+    #endregion
 }
