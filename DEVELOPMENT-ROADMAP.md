@@ -1057,38 +1057,38 @@ are explicit, predictable, and covered by tests.
 
 ## Step 16 --- Improve Console UI and Input Handling
 
-**Status: In Progress**
+**Status: Complete**
 
 **Goal:** Make the game easier and safer to navigate.
 
--   [ ] Review menu input validation.
--   [ ] Handle empty collections safely.
--   [ ] Standardize cancellation and back-navigation behavior.
--   [ ] Improve contextual help.
--   [ ] Avoid relying on color alone for important messages.
--   [ ] Handle unsupported terminal color and clear operations.
--   [ ] Review error and confirmation messages.
+-   [x] Review menu input validation.
+-   [x] Handle empty collections safely.
+-   [x] Standardize cancellation and back-navigation behavior.
+-   [x] Improve contextual help.
+-   [x] Avoid relying on color alone for important messages.
+-   [x] Handle unsupported terminal color and clear operations.
+-   [x] Review error and confirmation messages.
 
 **Completion criteria:** Players can navigate menus reliably and recover
 from invalid input.
 
 ## Step 17 --- Improve Developer Documentation
 
-**Status: Not started**
+**Status: Complete**
 
 **Goal:** Make the project easier to understand, maintain, and
 contribute to.
 
--   [ ] Document the overall architecture.
--   [ ] Document service responsibilities.
--   [ ] Document how to add a new item.
--   [ ] Document how to add a new skill.
--   [ ] Document how to add a monster and its behavior.
--   [ ] Document database configuration.
--   [ ] Document migration creation and application.
--   [ ] Document development database backup and reset procedures.
--   [ ] Add architecture decision records for major technical choices.
--   [ ] Review license and contribution documentation.
+-   [x] Document the overall architecture.
+-   [x] Document service responsibilities.
+-   [x] Document how to add a new item.
+-   [x] Document how to add a new skill.
+-   [x] Document how to add a monster and its behavior.
+-   [x] Document database configuration.
+-   [x] Document migration creation and application.
+-   [x] Document development database backup and reset procedures.
+-   [x] Add architecture decision records for major technical choices.
+-   [x] Review license and contribution documentation.
 
 **Completion criteria:** A developer can understand the architecture and
 make common changes without having to reverse-engineer the entire
