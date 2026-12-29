@@ -4,6 +4,7 @@ using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
+using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -41,7 +42,7 @@ public class RoomNavigationServiceTests
             {
                 Name = "Warrior",
                 HealthBase = 10,
-                ArchetypeType = ModelEnums.ArchetypeType.Martial
+                ArchetypeType = ArchetypeType.Martial
             }
         };
 
@@ -60,6 +61,68 @@ public class RoomNavigationServiceTests
             ],
             Level = 1
         };
+    }
+
+    private DungeonSession CreateDungeonNavigationSession(int level = 10)
+    {
+        var player = CreatePlayer();
+
+        while (player.Level < level)
+            player.LevelUp();
+
+        var entrance = new Room("Entrance", "The dungeon entrance.");
+        var north = new Room("North Room", "North");
+        var south = new Room("South Room", "South");
+        var east = new Room("East Room", "East");
+        var west = new Room("West Room", "West");
+
+        entrance.North = north;
+        entrance.South = south;
+        entrance.East = east;
+        entrance.West = west;
+
+        north.South = entrance;
+        south.North = entrance;
+        east.West = entrance;
+        west.East = entrance;
+
+        var dungeon = new Dungeon(_randomProvider.Object);
+
+        dungeon.SetParameters(level, DungeonSize.Small,
+            DungeonBalance.Balanced, MythosType.Olympian);
+
+        dungeon.Rooms = [entrance, north, south, east, west];
+        dungeon.Monsters = [];
+        dungeon.Merchant = _merchant;
+
+        player.CurrentRoom = entrance;
+
+        return new DungeonSession(player, dungeon);
+    }
+
+    private static Monster AddDungeonMonster(DungeonSession session, Room room,
+        int health = 0, bool ingredientsLooted = true, bool treasureLooted = true)
+    {
+        var monster = new Monster
+        {
+            Name = "Dungeon Goblin",
+            CurrentHealth = health,
+            IngredientsLooted = ingredientsLooted,
+            TreasureLooted = treasureLooted,
+            Room = room
+        };
+
+        room.Monsters.Add(monster);
+        session.Dungeon.Monsters.Add(monster);
+
+        return monster;
+    }
+
+    private static void AssertDungeonMonsterPresent(DungeonSession session, Room room, Monster monster)
+    {
+        Assert.IsTrue(room.Monsters.Any(m => ReferenceEquals(m, monster)));
+        Assert.IsTrue(session.Dungeon.Monsters.Any(m => ReferenceEquals(m, monster)));
+        Assert.AreSame(room, monster.Room);
     }
 
     [TestMethod]
@@ -154,7 +217,7 @@ public class RoomNavigationServiceTests
     public void ChangeCurrentRoom_NullSession_ThrowsArgumentNullException()
     {
         // Act
-        Assert.ThrowsException<ArgumentNullException>(() => _service.ChangeCurrentRoom(null!, "North"));
+        Assert.ThrowsException<ArgumentNullException>(() => _service.ChangeCurrentRoom((GameSession)null!, "North"));
 
         // Assert
         _itemFactoryMock.Verify(
@@ -434,7 +497,8 @@ public class RoomNavigationServiceTests
         var original = session.Player.CurrentRoom!;
         var monster = AddMonster(session, original);
 
-        var error = Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, direction));
+        var error = Assert.ThrowsException<InvalidOperationException>(() =>
+            _service.ChangeCurrentRoom(session, direction));
 
         Assert.AreEqual($"No room found in direction: {direction}", error.Message);
         Assert.AreSame(original, session.Player.CurrentRoom);
@@ -506,7 +570,8 @@ public class RoomNavigationServiceTests
         session.Player.CurrentRoom = original.Object;
         session.CurrentFloor.Rooms.Add(original.Object);
 
-        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North")));
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North")));
 
         Assert.AreSame(original.Object, session.Player.CurrentRoom);
         _itemFactoryMock.VerifyNoOtherCalls();
@@ -546,7 +611,8 @@ public class RoomNavigationServiceTests
     [DataRow(true, 0, true, false, false)]
     [DataRow(true, 0, false, true, false)]
     [DataRow(true, 1, true, true, false)]
-    public void CleanUpDeadMonsters_RegularOrElite_RequiresDefeatAndBothLootFlags(bool elite, int health, bool ingredients, bool treasure, bool shouldRemove)
+    public void CleanUpDeadMonsters_RegularOrElite_RequiresDefeatAndBothLootFlags(bool elite, int health,
+        bool ingredients, bool treasure, bool shouldRemove)
     {
         var session = CreateNavigationSession();
         var room = session.Player.CurrentRoom!;
@@ -577,7 +643,8 @@ public class RoomNavigationServiceTests
     [DataRow(0, true, false, true, false)]
     [DataRow(0, true, true, false, false)]
     [DataRow(0, false, false, false, false)]
-    public void CleanUpDeadMonsters_Boss_RequiresDefeatAndAllThreeLootFlags(int health, bool ingredients, bool treasure, bool gold, bool shouldRemove)
+    public void CleanUpDeadMonsters_Boss_RequiresDefeatAndAllThreeLootFlags(int health, bool ingredients, bool treasure,
+        bool gold, bool shouldRemove)
     {
         var session = CreateNavigationSession();
         var room = session.Player.CurrentRoom!;
@@ -651,7 +718,8 @@ public class RoomNavigationServiceTests
     {
         var session = CreateNavigationSession();
         var room = session.Player.CurrentRoom!;
-        var boss = new BossMonster { Name = "Boss", Level = 10, IngredientsLooted = true, TreasureLooted = true, GoldLooted = false };
+        var boss = new BossMonster
+            { Name = "Boss", Level = 10, IngredientsLooted = true, TreasureLooted = true, GoldLooted = false };
         AddToCollections(session, room, boss);
 
         _service.CleanUpDeadMonsters(session);
@@ -690,11 +758,13 @@ public class RoomNavigationServiceTests
         return new GameSession(player, floor, false);
     }
 
-    private static Monster AddMonster(GameSession session, Room room, int health = 0, bool ingredientsLooted = true, bool treasureLooted = true)
+    private static Monster AddMonster(GameSession session, Room room, int health = 0, bool ingredientsLooted = true,
+        bool treasureLooted = true)
     {
         var monster = new Monster
         {
-            Name = "Goblin", CurrentHealth = health, IngredientsLooted = ingredientsLooted, TreasureLooted = treasureLooted
+            Name = "Goblin", CurrentHealth = health, IngredientsLooted = ingredientsLooted,
+            TreasureLooted = treasureLooted
         };
         AddToCollections(session, room, monster);
         return monster;
@@ -718,4 +788,457 @@ public class RoomNavigationServiceTests
         Assert.IsFalse(room.Monsters.Any(m => ReferenceEquals(m, monster)));
         Assert.IsFalse(session.CurrentFloor.Monsters.Any(m => ReferenceEquals(m, monster)));
     }
+
+    #region Dungeon navigation
+
+    [TestMethod]
+    public void ChangeCurrentRoom_NullDungeonSession_ThrowsArgumentNullException()
+    {
+        var error = Assert.ThrowsException<ArgumentNullException>(() =>
+            _service.ChangeCurrentRoom((DungeonSession)null!, "North"));
+
+        Assert.AreEqual("session", error.ParamName);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow("North")]
+    [DataRow("South")]
+    [DataRow("East")]
+    [DataRow("West")]
+    public void ChangeCurrentRoom_DungeonConnectedDirection_MovesToCorrectRoom(string direction)
+    {
+        var session = CreateDungeonNavigationSession();
+        var original = session.Player.CurrentRoom!;
+        var expected = original.GetConnections()[direction];
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, direction));
+
+        Assert.AreSame(expected, session.Player.CurrentRoom);
+        Assert.AreEqual(4, original.GetConnections().Count);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("   ")]
+    [DataRow("\t")]
+    public void ChangeCurrentRoom_DungeonNullOrBlankDirection_RejectsWithoutMoving(string? direction)
+    {
+        var session = CreateDungeonNavigationSession();
+        var original = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session, original);
+
+        var error = direction is null
+            ? Assert.ThrowsException<ArgumentNullException>(() => _service.ChangeCurrentRoom(session, direction!))
+            : Assert.ThrowsException<ArgumentException>(() => _service.ChangeCurrentRoom(session, direction));
+
+        Assert.AreEqual("direction", error.ParamName);
+        Assert.AreSame(original, session.Player.CurrentRoom);
+
+        AssertDungeonMonsterPresent(session, original, monster);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow("Up")]
+    [DataRow("Down")]
+    [DataRow("north")]
+    [DataRow("North ")]
+    public void ChangeCurrentRoom_DungeonUnknownDirection_RejectsWithoutMoving(string direction)
+    {
+        var session = CreateDungeonNavigationSession();
+        var original = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session, original);
+
+        var error = Assert.ThrowsException<InvalidOperationException>(() =>
+            _service.ChangeCurrentRoom(session, direction));
+
+        Assert.AreEqual($"No room found in direction: {direction}", error.Message);
+        Assert.AreSame(original, session.Player.CurrentRoom);
+
+        AssertDungeonMonsterPresent(session, original, monster);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonDisconnectedDirection_RejectsWithoutMoving()
+    {
+        var session = CreateDungeonNavigationSession();
+        var original = session.Player.CurrentRoom!;
+        original.North = null;
+
+        var error =
+            Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreEqual("No room found in direction: North", error.Message);
+        Assert.AreSame(original, session.Player.CurrentRoom);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonNoCurrentRoom_RejectsWithoutChangingDungeon()
+    {
+        var session = CreateDungeonNavigationSession();
+        var dungeon = session.Dungeon;
+        var entrance = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session, entrance);
+
+        session.Player.CurrentRoom = null;
+
+        Assert.ThrowsException<InvalidOperationException>(() => _service.ChangeCurrentRoom(session, "North"));
+
+        Assert.IsNull(session.Player.CurrentRoom);
+        Assert.AreSame(dungeon, session.Dungeon);
+
+        AssertDungeonMonsterPresent(session, entrance, monster);
+    }
+
+    [TestMethod]
+    [DataRow("North", "South")]
+    [DataRow("South", "North")]
+    [DataRow("East", "West")]
+    [DataRow("West", "East")]
+    public void ChangeCurrentRoom_DungeonRoundTrip_ReturnsToOriginalRoom(string outbound, string inbound)
+    {
+        var session = CreateDungeonNavigationSession();
+        var original = session.Player.CurrentRoom!;
+        var destination = original.GetConnections()[outbound];
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, outbound));
+        Assert.AreSame(destination, session.Player.CurrentRoom);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, inbound));
+        Assert.AreSame(original, session.Player.CurrentRoom);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonMultipleMovements_UsesCurrentRoomConnections()
+    {
+        var session = CreateDungeonNavigationSession();
+
+        var entrance = session.Player.CurrentRoom!;
+        var north = entrance.North!;
+        var chamber = new Room("Hidden Chamber", "A chamber east of the north room.");
+
+        north.East = chamber;
+        chamber.West = north;
+
+        session.Dungeon.Rooms.Add(chamber);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+        Assert.AreSame(north, session.Player.CurrentRoom);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "East"));
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "West"));
+        Assert.AreSame(north, session.Player.CurrentRoom);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+    }
+
+    #endregion
+    
+    #region Dungeon navigation state isolation
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonMovement_PreservesPlayerState()
+{
+    var session = CreateDungeonNavigationSession();
+    var player = session.Player;
+
+    var inventory = player.Inventory;
+    var archetype = player.Archetype;
+    var level = player.Level;
+    var health = player.CurrentHealth;
+    var maxHealth = player.MaxHealth;
+    var gold = inventory.Gold;
+    var status = session.Status;
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    Assert.AreSame(inventory, player.Inventory);
+    Assert.AreSame(archetype, player.Archetype);
+
+    Assert.AreEqual(level, player.Level);
+    Assert.AreEqual(health, player.CurrentHealth);
+    Assert.AreEqual(maxHealth, player.MaxHealth);
+    Assert.AreEqual(gold, player.Inventory.Gold);
+    Assert.AreEqual(status, session.Status);
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonMovement_PreservesDungeonConfiguration()
+{
+    var session = CreateDungeonNavigationSession(level: 15);
+    var dungeon = session.Dungeon;
+
+    var level = dungeon.Level;
+    var size = dungeon.Size;
+    var balance = dungeon.Balance;
+    var mythos = dungeon.Mythos;
+    var family = dungeon.Family;
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    Assert.AreSame(dungeon, session.Dungeon);
+    Assert.AreEqual(level, dungeon.Level);
+    Assert.AreEqual(size, dungeon.Size);
+    Assert.AreEqual(balance, dungeon.Balance);
+    Assert.AreEqual(mythos, dungeon.Mythos);
+    Assert.AreEqual(family, dungeon.Family);
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonMovement_PreservesRoomCollectionsAndConnections()
+{
+    var session = CreateDungeonNavigationSession();
+    var dungeon = session.Dungeon;
+
+    var rooms = dungeon.Rooms.ToArray();
+    var connections = rooms.ToDictionary(room => room, room => room.GetConnections());
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    Assert.AreEqual(rooms.Length, dungeon.Rooms.Count);
+
+    for (var i = 0; i < rooms.Length; i++)
+    {
+        Assert.AreSame(rooms[i], dungeon.Rooms[i]);
+
+        var originalConnections = connections[rooms[i]];
+        var currentConnections = rooms[i].GetConnections();
+
+        Assert.AreEqual(originalConnections.Count, currentConnections.Count);
+
+        foreach (var connection in originalConnections)
+        {
+            Assert.IsTrue(currentConnections.TryGetValue(connection.Key, out var destination));
+            Assert.AreSame(connection.Value, destination);
+        }
+    }
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonReturningToEntrance_DoesNotRefreshMerchantStock()
+{
+    var session = CreateDungeonNavigationSession();
+    var entrance = session.Player.CurrentRoom!;
+    var merchant = session.Dungeon.Merchant;
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+
+    Assert.AreSame(entrance, session.Player.CurrentRoom);
+    Assert.AreSame(merchant, session.Dungeon.Merchant);
+
+    _itemFactoryMock.Verify(
+        factory => factory.CreateMerchantItems(It.IsAny<int>()),
+        Times.Never);
+
+    _itemFactoryMock.VerifyNoOtherCalls();
+    _randomProvider.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonNavigation_DoesNotAffectAnotherSession()
+{
+    var first = CreateDungeonNavigationSession();
+    var second = CreateDungeonNavigationSession();
+
+    var firstDestination = first.Player.CurrentRoom!.North;
+    var secondOrigin = second.Player.CurrentRoom;
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(first, "North"));
+
+    Assert.AreSame(firstDestination, first.Player.CurrentRoom);
+    Assert.AreSame(secondOrigin, second.Player.CurrentRoom);
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonNavigation_DoesNotAffectAdventureSession()
+{
+    var adventure = CreateNavigationSession();
+    var dungeon = CreateDungeonNavigationSession();
+
+    var adventureOrigin = adventure.Player.CurrentRoom!;
+    var adventureMonster = AddMonster(adventure, adventureOrigin);
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(dungeon, "North"));
+
+    Assert.AreSame(adventureOrigin, adventure.Player.CurrentRoom);
+    AssertPresent(adventure, adventureOrigin, adventureMonster);
+
+    // Confirm that Adventure still performs its existing cleanup.
+    Assert.IsTrue(_service.ChangeCurrentRoom(adventure, "North"));
+
+    AssertRemoved(adventure, adventureOrigin, adventureMonster);
+}
+
+#endregion
+
+#region Dungeon monster preservation
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonEnteringRoomWithLivingMonsters_AllowsMovement()
+{
+    var session = CreateDungeonNavigationSession();
+    var destination = session.Player.CurrentRoom!.North!;
+
+    var monster = AddDungeonMonster(session, destination, health: 50,
+        ingredientsLooted: false, treasureLooted: false);
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    Assert.AreSame(destination, session.Player.CurrentRoom);
+
+    AssertDungeonMonsterPresent(session, destination, monster);
+    Assert.AreEqual(50, monster.CurrentHealth);
+    Assert.IsFalse(monster.IngredientsLooted);
+    Assert.IsFalse(monster.TreasureLooted);
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonLeavingRoomWithLivingMonsters_AllowsMovement()
+{
+    var session = CreateDungeonNavigationSession();
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    var original = session.Player.CurrentRoom!;
+    var entrance = original.South!;
+
+    var monster = AddDungeonMonster(session, original, health: 50,
+        ingredientsLooted: false, treasureLooted: false);
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+
+    Assert.AreSame(entrance, session.Player.CurrentRoom);
+
+    AssertDungeonMonsterPresent(session, original, monster);
+    Assert.AreEqual(50, monster.CurrentHealth);
+}
+
+[TestMethod]
+[DataRow(0, true, true)]
+[DataRow(0, false, true)]
+[DataRow(0, true, false)]
+[DataRow(0, false, false)]
+[DataRow(30, false, false)]
+[DataRow(-5, true, true)]
+public void ChangeCurrentRoom_DungeonMovement_PreservesMonstersRegardlessOfLootState(
+    int health, bool ingredientsLooted, bool treasureLooted)
+{
+    var session = CreateDungeonNavigationSession();
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    var original = session.Player.CurrentRoom!;
+
+    var monster = AddDungeonMonster(session, original, health, ingredientsLooted, treasureLooted);
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+
+    AssertDungeonMonsterPresent(session, original, monster);
+
+    Assert.AreEqual(health, monster.CurrentHealth);
+    Assert.AreEqual(ingredientsLooted, monster.IngredientsLooted);
+    Assert.AreEqual(treasureLooted, monster.TreasureLooted);
+}
+
+[TestMethod]
+[DataRow(true)]
+[DataRow(false)]
+public void ChangeCurrentRoom_DungeonMovement_PreservesDefeatedBoss(bool goldLooted)
+{
+    var session = CreateDungeonNavigationSession();
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    var original = session.Player.CurrentRoom!;
+
+    var boss = new BossMonster
+    {
+        Name = "Dungeon Boss",
+        Level = 10,
+        CurrentHealth = 0,
+        IngredientsLooted = true,
+        TreasureLooted = true,
+        GoldLooted = goldLooted,
+        Room = original
+    };
+
+    original.Monsters.Add(boss);
+    session.Dungeon.Monsters.Add(boss);
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+
+    AssertDungeonMonsterPresent(session, original, boss);
+    Assert.AreEqual(goldLooted, boss.GoldLooted);
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonRoundTrip_PreservesMonstersInBothRooms()
+{
+    var session = CreateDungeonNavigationSession();
+
+    var original = session.Player.CurrentRoom!;
+    var destination = original.North!;
+
+    var first = AddDungeonMonster(session, original);
+    var second = AddDungeonMonster(session, destination);
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+    AssertDungeonMonsterPresent(session, original, first);
+    AssertDungeonMonsterPresent(session, destination, second);
+
+    Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+
+    AssertDungeonMonsterPresent(session, original, first);
+    AssertDungeonMonsterPresent(session, destination, second);
+
+    Assert.AreEqual(2, session.Dungeon.Monsters.Count);
+    Assert.AreEqual(1, original.Monsters.Count);
+    Assert.AreEqual(1, destination.Monsters.Count);
+}
+
+[TestMethod]
+public void ChangeCurrentRoom_DungeonInvalidMovement_PreservesAllMonsterCollections()
+{
+    var session = CreateDungeonNavigationSession();
+    var original = session.Player.CurrentRoom!;
+    var destination = original.North!;
+
+    var first = AddDungeonMonster(session, original);
+    var second = AddDungeonMonster(session, destination);
+
+    Assert.ThrowsException<InvalidOperationException>(
+        () => _service.ChangeCurrentRoom(session, "Up"));
+
+    Assert.AreSame(original, session.Player.CurrentRoom);
+
+    AssertDungeonMonsterPresent(session, original, first);
+    AssertDungeonMonsterPresent(session, destination, second);
+
+    Assert.AreEqual(2, session.Dungeon.Monsters.Count);
+}
+
+#endregion
 }

@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
@@ -18,37 +19,64 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
 
         var previousRoom = session.Player.CurrentRoom;
 
-        _logger.LogDebug("Player {PlayerName} requested room navigation on floor {FloorLevel}. Current room: {CurrentRoomName}, Direction: {Direction}", session.Player.Name, session.CurrentFloor.Level, previousRoom?.Name, direction);
+        _logger.LogDebug(
+            "Player {PlayerName} requested room navigation on floor {FloorLevel}. Current room: {CurrentRoomName}, Direction: {Direction}",
+            session.Player.Name, session.CurrentFloor.Level, previousRoom?.Name, direction);
 
-        // Resolve the destination before modifying anything.
-        var room = GetRoom(session, direction);
+        var room = GetRoom(session.Player, direction);
 
-        // Remove monsters whose loot collection is complete.
         CleanUpDeadMonsters(session);
 
-        // Commit movement last.
         session.Player.CurrentRoom = room;
 
-        _logger.LogDebug("Player {PlayerName} moved from room {PreviousRoomName} to room {CurrentRoomName} on floor {FloorLevel}. Direction: {Direction}", session.Player.Name, previousRoom?.Name, room.Name, session.CurrentFloor.Level, direction);
+        _logger.LogDebug(
+            "Player {PlayerName} moved from room {PreviousRoomName} to room {CurrentRoomName} on floor {FloorLevel}. Direction: {Direction}",
+            session.Player.Name, previousRoom?.Name, room.Name, session.CurrentFloor.Level, direction);
+
+        return true;
+    }
+    
+    public bool ChangeCurrentRoom(DungeonSession session, string direction)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentException.ThrowIfNullOrWhiteSpace(direction);
+
+        var previousRoom = session.Player.CurrentRoom;
+
+        _logger.LogDebug(
+            "Player {PlayerName} requested room navigation in dungeon {DungeonLevel}. Current room: {CurrentRoomName}, Direction: {Direction}",
+            session.Player.Name, session.Dungeon.Level, previousRoom?.Name, direction);
+
+        var room = GetRoom(session.Player, direction);
+
+        session.Player.CurrentRoom = room;
+
+        _logger.LogDebug(
+            "Player {PlayerName} moved from room {PreviousRoomName} to room {CurrentRoomName} in dungeon {DungeonLevel}. Direction: {Direction}",
+            session.Player.Name, previousRoom?.Name, room.Name, session.Dungeon.Level, direction);
 
         return true;
     }
 
     // Finds the room connected to the player's current room
     // in the given direction.
-    private Room GetRoom(GameSession session, string direction)
+    private Room GetRoom(IPlayer player, string direction)
     {
-        var currentRoom = session.Player.CurrentRoom;
+        var currentRoom = player.CurrentRoom;
         var connections = currentRoom?.GetConnections();
 
         if (connections == null || !connections.TryGetValue(direction, out var room))
         {
-            _logger.LogDebug("Room navigation rejected for player {PlayerName}. No room found in direction {Direction} from room {RoomName}.", session.Player.Name, direction, currentRoom?.Name);
+            _logger.LogDebug(
+                "Room navigation rejected for player {PlayerName}. No room found in direction {Direction} from room {RoomName}.",
+                player.Name, direction, currentRoom?.Name);
 
             throw new InvalidOperationException($"No room found in direction: {direction}");
         }
 
-        _logger.LogTrace("Resolved room navigation destination for player {PlayerName}. Current room: {CurrentRoomName}, Destination room: {DestinationRoomName}, Direction: {Direction}", session.Player.Name, currentRoom?.Name, room.Name, direction);
+        _logger.LogTrace(
+            "Resolved room navigation destination for player {PlayerName}. Current room: {CurrentRoomName}, Destination room: {DestinationRoomName}, Direction: {Direction}",
+            player.Name, currentRoom?.Name, room.Name, direction);
 
         return room;
     }
@@ -93,7 +121,7 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
 
         if (_logger.IsEnabled(LogLevel.Trace))
         {
-            foreach (var monster in monstersToRemove.OfType<ConsoleGameEntities.Interfaces.IMonster>())
+            foreach (var monster in monstersToRemove.OfType<IMonster>())
             {
                 _logger.LogTrace("Cleaned up fully looted monster {MonsterName} from room {RoomName} on floor {FloorLevel}.", monster.Name, currentRoom.Name, session.CurrentFloor.Level);
             }

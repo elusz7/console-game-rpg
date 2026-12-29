@@ -152,7 +152,9 @@ public static class Startup
         services.AddTransient<EquipmentHelper>();
         services.AddTransient<PlayerHelper>();
         services.AddTransient<IDungeonConfigurationHelper, DungeonConfigurationHelper>();
+        services.AddTransient<IRoomNavigationHelper, RoomNavigationHelper>();
 
+        services.AddSingleton<IIoManager, IoManager>();
         services.AddSingleton<IInputManager, InputManager>();
         services.AddSingleton<IOutputManager, OutputManager>();
         services.AddSingleton<IConsoleTerminal, ConsoleTerminal>();

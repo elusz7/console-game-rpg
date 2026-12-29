@@ -2,9 +2,12 @@ using ConsoleGame.Factories;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.Interfaces;
+using ConsoleGame.Managers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
+using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -27,15 +30,18 @@ namespace ConsoleGameTests.Integration.ConsoleGame.Services.DungeonServiceTests;
 public class SetUpIntegrationTests
 {
     private const int MinimumLevel = 10;
-    private const string EnteredMessage = "\nYou have successfully entered the dungeon!";
+    private const string EnteredMessagePrefix = "\nYou have successfully entered the level ";
     private const string ThemePrompt = "Select the dungeon theme";
 
     private SqliteConnection _connection = null!;
     private GameContext _context = null!;
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
+    private IIoManager _ioManager;
     private PlayerHelper _playerHelper = null!;
     private MonsterScalingProfileService _scaling = null!;
+    private IRoomNavigationService _navigationService = null!;
+    private IRoomNavigationHelper _navigationHelper = null!;
     private DungeonService _service = null!;
     private Archetype _definition = null!;
 
@@ -54,6 +60,7 @@ public class SetUpIntegrationTests
 
         _input = new Mock<IInputManager>(MockBehavior.Strict);
         _output = new Mock<IOutputManager>();
+        _ioManager = new IoManager(_input.Object, _output.Object);
         _generated.Clear();
         _generationAttempts = 0;
 
@@ -75,16 +82,19 @@ public class SetUpIntegrationTests
         var itemFactory = new ItemFactory(new ItemDao(_context), random, NullLogger<ItemFactory>.Instance);
         var dungeonFactory = new DungeonFactory(mapFactory, monsterFactory, itemFactory, random,
             NullLogger<DungeonFactory>.Instance);
-
+        var mapManager = new MapManager(_output.Object, _input.Object);
+        
         // Observe the real result of generation without accessing DungeonService._session.
         // Eligibility and generation both delegate to the real factory.
         var observingFactory = ObserveFactory(dungeonFactory);
 
         var configurationHelper = new DungeonConfigurationHelper(_input.Object, _output.Object,
             observingFactory, NullLogger<DungeonConfigurationHelper>.Instance);
-        _service = new DungeonService(_input.Object, _output.Object, _playerHelper, _scaling,
-            observingFactory, configurationHelper, NullLogger<DungeonService>.Instance);
-
+        _navigationService = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
+        _navigationHelper = new RoomNavigationHelper(_ioManager, mapManager);
+        _service = new DungeonService(_ioManager, _playerHelper, _scaling,
+            observingFactory, configurationHelper, _navigationService, _navigationHelper, NullLogger<DungeonService>.Instance);
+        
         SeedArchetype();
         SeedSkills();
         SeedMonsters();
@@ -550,19 +560,53 @@ public class SetUpIntegrationTests
         return generation;
     }
 
-    private int EntryCount() => _output.Invocations.Count(i => i.Method.Name == nameof(IOutputManager.WriteLine)
-        && i.Arguments.Count > 0 && Equals(i.Arguments[0], EnteredMessage));
+    private static bool IsEntryMessage(string message)
+    {
+        return message.StartsWith(EnteredMessagePrefix, StringComparison.Ordinal)
+               && message.EndsWith(" dungeon!", StringComparison.Ordinal);
+    }
 
-    private int DisplayCount() => _output.Invocations.Count(i => i.Method.Name == nameof(IOutputManager.Display));
+    private int EntryCount() => _output.Invocations.Count(i =>
+        i.Method.Name == nameof(IOutputManager.WriteLine)
+        && i.Arguments.Count > 0
+        && i.Arguments[0] is string message
+        && IsEntryMessage(message));
+
+    private int DisplayCount() => _output.Invocations.Count(i =>
+        i.Method.Name == nameof(IOutputManager.Display));
 
     private void AssertEntryAvailable()
     {
+        var dungeon = _generated[^1].Dungeon;
+
+        var theme = dungeon.Mythos?.ToString()
+                    ?? dungeon.Family?.ToString()
+                    ?? "Unthemed";
+
+        var expectedMessage =
+            $"\nYou have successfully entered the level {dungeon.Level} {theme} dungeon!";
+
         var entries = EntryCount();
         var displays = DisplayCount();
+
+        var matchingEntries = _output.Invocations.Count(i =>
+            i.Method.Name == nameof(IOutputManager.WriteLine)
+            && i.Arguments.Count > 0
+            && Equals(i.Arguments[0], expectedMessage));
+
+        // Configuration has already been confirmed.
+        // Return to the main menu when the navigation menu is displayed.
+        _input.Setup(i => i.ReadMenuChoice(1, true)).Returns(0);
+
         _service.EnterDungeon();
+
         Assert.AreEqual(entries + 1, EntryCount());
-        _output.Verify(o => o.WriteLine(EnteredMessage, ConsoleColor.Green), Times.Exactly(entries + 1));
-        Assert.AreEqual(displays + 1, DisplayCount());
+
+        _output.Verify(o => o.WriteLine(expectedMessage, ConsoleColor.Green),
+            Times.Exactly(matchingEntries + 1));
+
+        Assert.IsTrue(DisplayCount() > displays,
+            "Entering the dungeon should display console output.");
     }
 
     private void AssertEntryUnavailable()

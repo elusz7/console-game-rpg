@@ -26,6 +26,9 @@ public class SetUpLoggingTests
 {
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
+    private Mock<IIoManager> _io = null!;
+    private Mock<IRoomNavigationService> _navigationService = null!;
+    private Mock<IRoomNavigationHelper> _navigationHelper = null!;
     private Mock<IPlayerDao> _players = null!;
     private Mock<IArchetypeDao> _archetypes = null!;
     private Mock<IMonsterScalingProfileService> _scaling = null!;
@@ -53,11 +56,19 @@ public class SetUpLoggingTests
     {
         _input = new Mock<IInputManager>(MockBehavior.Strict);
         _output = new Mock<IOutputManager>();
+
+        _io = new Mock<IIoManager>();
+        _io.SetupGet(i => i.InputManager).Returns(_input.Object);
+        _io.SetupGet(i => i.OutputManager).Returns(_output.Object);
+
         _players = new Mock<IPlayerDao>(MockBehavior.Strict);
         _archetypes = new Mock<IArchetypeDao>(MockBehavior.Strict);
         _scaling = new Mock<IMonsterScalingProfileService>(MockBehavior.Strict);
         _factory = new Mock<IDungeonFactory>(MockBehavior.Strict);
         _configuration = new Mock<IDungeonConfigurationHelper>(MockBehavior.Strict);
+        _navigationService = new Mock<IRoomNavigationService>(MockBehavior.Strict);
+        _navigationHelper = new Mock<IRoomNavigationHelper>(MockBehavior.Strict);
+
         _logger = new Mock<ILogger<DungeonService>>();
         _logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
 
@@ -65,11 +76,18 @@ public class SetUpLoggingTests
         _players.Setup(d => d.GetAllPlayers()).Returns([_player]);
         _players.Setup(d => d.GetPlayerByIdNoTracking(_player.Id)).Returns(_player);
 
-        var helper = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object,
-            NullLogger<PlayerHelper>.Instance);
+        var helper = new PlayerHelper(_input.Object, _output.Object, _players.Object,
+            _archetypes.Object, NullLogger<PlayerHelper>.Instance);
 
-        _service = new DungeonService(_input.Object, _output.Object, helper, _scaling.Object,
-            _factory.Object, _configuration.Object, _logger.Object);
+        _service = new DungeonService(
+            _io.Object,
+            helper,
+            _scaling.Object,
+            _factory.Object,
+            _configuration.Object,
+            _navigationService.Object,
+            _navigationHelper.Object,
+            _logger.Object);
     }
 
     #region Initialization logs
@@ -352,8 +370,10 @@ public class SetUpLoggingTests
 
         CheckCreated(configuration);
         Absent(Entered);
-    }
 
+        _navigationService.VerifyNoOtherCalls();
+        _navigationHelper.VerifyNoOtherCalls();
+    }
     #endregion
 
     #region Fixtures

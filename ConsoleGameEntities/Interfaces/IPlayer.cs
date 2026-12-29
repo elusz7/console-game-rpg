@@ -19,6 +19,8 @@ public interface IPlayer : ITargetable
     void Equip(Item item);
     void Unequip(Item item);
     void LevelUp();
+    
+    Room? CurrentRoom { get; set; }
 
     PlayerDamageModifiers GetDamageModifiers(ElementType? element);
 }

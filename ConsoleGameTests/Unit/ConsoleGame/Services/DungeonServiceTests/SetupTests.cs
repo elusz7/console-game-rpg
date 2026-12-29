@@ -24,12 +24,16 @@ namespace ConsoleGameTests.Unit.ConsoleGame.Services.DungeonServiceTests;
 public class SetupTests
 {
     private const int MinimumLevel = 10;
-    private const string EnteredMessage = "\nYou have successfully entered the dungeon!";
+    private const string EnteredMessagePrefix =
+        "\nYou have successfully entered the level ";
     private const string GenerationFailureMessage =
         "Unable to generate a dungeon using the selected configuration. Please try another theme.";
 
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
+    private Mock<IIoManager> _io = null!;
+    private Mock<IRoomNavigationService> _navigationService = null!;
+    private Mock<IRoomNavigationHelper> _navigationHelper = null!;
     private Mock<IPlayerDao> _players = null!;
     private Mock<IArchetypeDao> _archetypes = null!;
     private Mock<IMonsterScalingProfileService> _scaling = null!;
@@ -45,37 +49,51 @@ public class SetupTests
     {
         _input = new Mock<IInputManager>(MockBehavior.Strict);
         _output = new Mock<IOutputManager>();
+
+        _io = new Mock<IIoManager>();
+        _io.SetupGet(i => i.InputManager).Returns(_input.Object);
+        _io.SetupGet(i => i.OutputManager).Returns(_output.Object);
+
         _players = new Mock<IPlayerDao>(MockBehavior.Strict);
         _archetypes = new Mock<IArchetypeDao>(MockBehavior.Strict);
         _scaling = new Mock<IMonsterScalingProfileService>(MockBehavior.Strict);
         _factory = new Mock<IDungeonFactory>(MockBehavior.Strict);
         _configuration = new Mock<IDungeonConfigurationHelper>(MockBehavior.Strict);
 
-        _playerHelper = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object,
+        _navigationService = new Mock<IRoomNavigationService>(MockBehavior.Strict);
+        _navigationHelper = new Mock<IRoomNavigationHelper>();
+
+        _playerHelper = new PlayerHelper(
+            _input.Object, _output.Object, _players.Object, _archetypes.Object,
             NullLogger<PlayerHelper>.Instance);
-        _service = new DungeonService(_input.Object, _output.Object, _playerHelper, _scaling.Object,
-            _factory.Object, _configuration.Object, NullLogger<DungeonService>.Instance);
+
+        _service = new DungeonService(
+            _io.Object, _playerHelper, _scaling.Object, _factory.Object,
+            _configuration.Object, _navigationService.Object, _navigationHelper.Object,
+            NullLogger<DungeonService>.Instance);
     }
 
     #region Constructor validation
 
     [TestMethod]
-    [DataRow("inputManager")]
-    [DataRow("outputManager")]
+    [DataRow("ioManager")]
     [DataRow("playerHelper")]
     [DataRow("monsterScalingProfileService")]
     [DataRow("dungeonFactory")]
     [DataRow("configurationHelper")]
+    [DataRow("roomNavigationService")]
+    [DataRow("roomNavigationHelper")]
     [DataRow("logger")]
     public void Constructor_NullDependency_ThrowsArgumentNullException(string parameter)
     {
         var exception = Assert.ThrowsException<ArgumentNullException>(() => new DungeonService(
-            parameter == "inputManager" ? null! : _input.Object,
-            parameter == "outputManager" ? null! : _output.Object,
+            parameter == "ioManager" ? null! : _io.Object,
             parameter == "playerHelper" ? null! : _playerHelper,
             parameter == "monsterScalingProfileService" ? null! : _scaling.Object,
             parameter == "dungeonFactory" ? null! : _factory.Object,
             parameter == "configurationHelper" ? null! : _configuration.Object,
+            parameter == "roomNavigationService" ? null! : _navigationService.Object,
+            parameter == "roomNavigationHelper" ? null! : _navigationHelper.Object,
             parameter == "logger" ? null! : NullLogger<DungeonService>.Instance));
 
         Assert.AreEqual(parameter, exception.ParamName);
@@ -681,18 +699,32 @@ public class SetupTests
         _players.Verify(d => d.UpdatePlayer(It.IsAny<Player>()), Times.Never);
     }
 
-    private int EntryMessageCount() => _output.Invocations.Count(i => i.Method.Name == nameof(IOutputManager.WriteLine)
-        && i.Arguments.Count > 0 && Equals(i.Arguments[0], EnteredMessage));
+    private int EntryMessageCount() => _output.Invocations.Count(i =>
+        i.Method.Name == nameof(IOutputManager.WriteLine) &&
+        i.Arguments.Count > 0 &&
+        i.Arguments[0] is string message &&
+        IsEntryMessage(message));
 
     private int DisplayCount() => _output.Invocations.Count(i => i.Method.Name == nameof(IOutputManager.Display));
 
     private void AssertAvailableSession()
     {
+        // Exit immediately after entering the dungeon.
+        // Navigation behavior is tested separately.
+        _input.Setup(i => i.ReadMenuChoice(1, true))
+            .Returns(0);
+
         var entryCount = EntryMessageCount();
         var displayCount = DisplayCount();
+
         _service.EnterDungeon();
+
         Assert.AreEqual(entryCount + 1, EntryMessageCount());
-        _output.Verify(o => o.WriteLine(EnteredMessage, ConsoleColor.Green), Times.Exactly(entryCount + 1));
+
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(message => IsEntryMessage(message)),
+            ConsoleColor.Green), Times.Exactly(entryCount + 1));
+
         Assert.AreEqual(displayCount + 1, DisplayCount());
     }
 
@@ -707,4 +739,10 @@ public class SetupTests
     }
 
     #endregion
+    
+    private static bool IsEntryMessage(string message)
+    {
+        return message.StartsWith(EnteredMessagePrefix, StringComparison.Ordinal)
+               && message.EndsWith(" dungeon!", StringComparison.Ordinal);
+    }
 }
