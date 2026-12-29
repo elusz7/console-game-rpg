@@ -138,6 +138,30 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         return connectedRooms;
     }
 
+    public List<Room> CreateDungeonMap(int roomCount, Room entrance, List<Room> availableRooms)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(roomCount, 2);
+        ArgumentNullException.ThrowIfNull(entrance);
+        ArgumentNullException.ThrowIfNull(availableRooms);
+
+        var availableRoomCount = availableRooms
+            .Where(r => !ReferenceEquals(r, entrance))
+            .Distinct<Room>(ReferenceEqualityComparer.Instance)
+            .Count() + 1;
+
+        if (availableRoomCount < roomCount)
+            throw new InvalidOperationException(
+                $"Insufficient rooms for dungeon generation. Required: {roomCount}, Available: {availableRoomCount}.");
+
+        var rooms = CreateCampaignMap(roomCount, entrance, availableRooms);
+
+        if (rooms.Count != roomCount)
+            throw new InvalidOperationException(
+                $"Dungeon map generation produced an incorrect number of rooms. Expected: {roomCount}, Actual: {rooms.Count}.");
+
+        return rooms;
+    }
+
     // Fisher-Yates shuffle helper method
     private void Shuffle<T>(List<T> list)
     {

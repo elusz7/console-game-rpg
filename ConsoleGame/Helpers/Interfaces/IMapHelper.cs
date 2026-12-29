@@ -5,6 +5,7 @@ namespace ConsoleGame.Helpers.Interfaces;
 public interface IMapHelper
 {
     List<Room> CreateCampaignMap(int totalRoomsAllowed, Room entrance, List<Room> availableRooms);
+    List<Room> CreateDungeonMap(int roomCount, Room entrance, List<Room> availableRooms);
     void UnlinkRoom(Room room);
     void UnlinkDirection(Room from, Room to, string direction);
     void LinkRooms(Room from, Room to, string direction);

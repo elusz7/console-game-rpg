@@ -196,4 +196,24 @@ public class MonsterDao(GameContext context) : IMonsterDao
 
         return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.ThreatLevel == threatLevel)];
     }
+    
+    public List<Monster> GetMonstersByMaxLevelAndFamily(int level, CreatureFamily family)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 5);
+        
+        if (!Enum.IsDefined(family))
+            throw new ArgumentOutOfRangeException(nameof(family));
+
+        return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.CreatureFamily == family)];
+    }
+    
+    public List<Monster> GetMonstersByMaxLevelAndMythos(int level, MythosType mythos)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 5);
+        
+        if (!Enum.IsDefined(mythos))
+            throw new ArgumentOutOfRangeException(nameof(mythos));
+
+        return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.Mythos == mythos)];
+    }
 }

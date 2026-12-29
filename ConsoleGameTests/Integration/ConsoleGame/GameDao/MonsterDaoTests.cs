@@ -1046,7 +1046,8 @@ public class MonsterDaoTests
     {
         // Arrange
         var eligibleMonster = CreateMonster("Goblin", ThreatLevel.High, DamageType.Martial, TestMonsterType.Common);
-        var highLevelMonster = CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
+        var highLevelMonster =
+            CreateMonster("Fire Drake", ThreatLevel.High, DamageType.Magical, TestMonsterType.Common);
 
         eligibleMonster.Level = 3;
         highLevelMonster.Level = 8;
@@ -1124,7 +1125,8 @@ public class MonsterDaoTests
     [TestMethod]
     public void AddMonster_DoesNotPersistRuntimeCombatProperties()
     {
-        var monster = CreateMonster("Runtime Test Monster", ThreatLevel.Low, DamageType.Martial, TestMonsterType.Common);
+        var monster = CreateMonster("Runtime Test Monster", ThreatLevel.Low, DamageType.Martial,
+            TestMonsterType.Common);
 
         monster.MaxHealth = 250;
         monster.CurrentHealth = 150;
@@ -1283,7 +1285,8 @@ public class MonsterDaoTests
     [DataRow(ThreatLevel.Low, ThreatLevel.Boss)]
     [DataRow(ThreatLevel.Elite, ThreatLevel.Boss)]
     [DataRow(ThreatLevel.Boss, ThreatLevel.Low)]
-    public void UpdateMonster_DifferentConcreteType_RejectsReplacement(ThreatLevel originalThreat, ThreatLevel replacementThreat)
+    public void UpdateMonster_DifferentConcreteType_RejectsReplacement(ThreatLevel originalThreat,
+        ThreatLevel replacementThreat)
     {
         var original = NewDefinition("Original monster", originalThreat);
         _monsterDao.AddMonster(original);
@@ -1331,7 +1334,8 @@ public class MonsterDaoTests
 
         core.Name = "Unauthorized rename";
 
-        Assert.ThrowsException<InvalidOperationException>(() => _monsterDao.AddMonster(NewDefinition("Custom monster")));
+        Assert.ThrowsException<InvalidOperationException>(() =>
+            _monsterDao.AddMonster(NewDefinition("Custom monster")));
 
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
@@ -1555,6 +1559,480 @@ public class MonsterDaoTests
         _context.SaveChanges();
         _context.ChangeTracker.Clear();
         Assert.IsFalse(_context.Monsters.Any());
+    }
+
+    #endregion
+
+
+    #region Dungeon generation queries
+
+    private static CreatureFamily GetAlternativeCreatureFamily()
+    {
+        return Enum.GetValues<CreatureFamily>()
+            .First(family => family != CreatureFamily.Beast);
+    }
+
+    private Monster CreateDungeonMonsterDefinition(string name, int level,
+        ThreatLevel threat, MythosType mythos, CreatureFamily family, bool isCore = false)
+    {
+        var monster = NewDefinition(name, threat);
+
+        monster.Level = level;
+        monster.Mythos = mythos;
+        monster.CreatureFamily = family;
+        monster.IsCore = isCore;
+
+        if (isCore)
+            SeedCoreMonster(monster);
+        else
+            _monsterDao.AddMonster(monster);
+
+        return monster;
+    }
+
+    [TestMethod]
+    public void GetMonstersByMaxLevelAndFamily_ReturnsMatchingMonstersAtOrBelowLevel()
+    {
+        // Arrange
+        var belowLevel = CreateDungeonMonsterDefinition(
+            "Lower Level Beast", 3, ThreatLevel.Low, MythosType.Primordial, CreatureFamily.Beast);
+
+        var exactLevel = CreateDungeonMonsterDefinition(
+            "Exact Level Beast", 5, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        CreateDungeonMonsterDefinition(
+            "Higher Level Beast", 6, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        CreateDungeonMonsterDefinition(
+            "Different Family", 4, ThreatLevel.Medium, MythosType.Primordial, GetAlternativeCreatureFamily());
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.AreEqual(2, monsters.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[] { belowLevel.Id, exactLevel.Id },
+            monsters.Select(m => m.Id).ToArray());
+
+        Assert.IsTrue(monsters.All(m => m.Level <= 5));
+        Assert.IsTrue(monsters.All(m => m.CreatureFamily == CreatureFamily.Beast));
+    }
+
+    [TestMethod]
+    public void GetMonstersByMaxLevelAndFamily_DoesNotFilterByMythos()
+    {
+        // Arrange
+        var primordial = CreateDungeonMonsterDefinition(
+            "Primordial Beast", 5, ThreatLevel.Low, MythosType.Primordial, CreatureFamily.Beast);
+
+        var sunborn = CreateDungeonMonsterDefinition(
+            "Sunborn Beast", 5, ThreatLevel.Medium, MythosType.Sunborn, CreatureFamily.Beast);
+
+        CreateDungeonMonsterDefinition(
+            "Different Family", 5, ThreatLevel.Low, MythosType.Primordial, GetAlternativeCreatureFamily());
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.AreEqual(2, monsters.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[] { primordial.Id, sunborn.Id },
+            monsters.Select(m => m.Id).ToArray());
+
+        Assert.IsTrue(monsters.Any(m => m.Mythos == MythosType.Primordial));
+        Assert.IsTrue(monsters.Any(m => m.Mythos == MythosType.Sunborn));
+    }
+
+    [TestMethod]
+    public void GetMonstersByMaxLevelAndMythos_ReturnsMatchingMonstersAtOrBelowLevel()
+    {
+        // Arrange
+        var belowLevel = CreateDungeonMonsterDefinition(
+            "Lower Level Primordial", 3, ThreatLevel.Low, MythosType.Primordial, CreatureFamily.Beast);
+
+        var exactLevel = CreateDungeonMonsterDefinition(
+            "Exact Level Primordial", 5, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        CreateDungeonMonsterDefinition(
+            "Higher Level Primordial", 6, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        CreateDungeonMonsterDefinition(
+            "Different Mythos", 4, ThreatLevel.Medium, MythosType.Sunborn, CreatureFamily.Beast);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial);
+
+        // Assert
+        Assert.AreEqual(2, monsters.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[] { belowLevel.Id, exactLevel.Id },
+            monsters.Select(m => m.Id).ToArray());
+
+        Assert.IsTrue(monsters.All(m => m.Level <= 5));
+        Assert.IsTrue(monsters.All(m => m.Mythos == MythosType.Primordial));
+    }
+
+    [TestMethod]
+    public void GetMonstersByMaxLevelAndMythos_DoesNotFilterByCreatureFamily()
+    {
+        // Arrange
+        var alternativeFamily = GetAlternativeCreatureFamily();
+
+        var beast = CreateDungeonMonsterDefinition(
+            "Primordial Beast", 5, ThreatLevel.Low, MythosType.Primordial, CreatureFamily.Beast);
+
+        var otherFamily = CreateDungeonMonsterDefinition(
+            "Other Primordial Family", 5, ThreatLevel.Medium, MythosType.Primordial, alternativeFamily);
+
+        CreateDungeonMonsterDefinition(
+            "Different Mythos", 5, ThreatLevel.Low, MythosType.Sunborn, CreatureFamily.Beast);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial);
+
+        // Assert
+        Assert.AreEqual(2, monsters.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[] { beast.Id, otherFamily.Id },
+            monsters.Select(m => m.Id).ToArray());
+
+        Assert.IsTrue(monsters.Any(m => m.CreatureFamily == CreatureFamily.Beast));
+        Assert.IsTrue(monsters.Any(m => m.CreatureFamily == alternativeFamily));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DungeonGenerationQueries_IncludeAllThreatLevels(bool queryByMythos)
+    {
+        // Arrange
+        var threats = new[]
+        {
+            ThreatLevel.Low,
+            ThreatLevel.Medium,
+            ThreatLevel.High,
+            ThreatLevel.Elite,
+            ThreatLevel.Boss
+        };
+
+        var expectedMonsters = new List<Monster>();
+
+        foreach (var threat in threats)
+        {
+            expectedMonsters.Add(CreateDungeonMonsterDefinition(
+                $"{threat} Monster", 5, threat, MythosType.Primordial, CreatureFamily.Beast));
+        }
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.AreEqual(5, monsters.Count);
+
+        CollectionAssert.AreEquivalent(
+            expectedMonsters.Select(m => m.Id).ToArray(),
+            monsters.Select(m => m.Id).ToArray());
+
+        CollectionAssert.AreEquivalent(
+            threats,
+            monsters.Select(m => m.ThreatLevel).ToArray());
+
+        Assert.IsInstanceOfType<EliteMonster>(
+            monsters.Single(m => m.ThreatLevel == ThreatLevel.Elite));
+
+        Assert.IsInstanceOfType<BossMonster>(
+            monsters.Single(m => m.ThreatLevel == ThreatLevel.Boss));
+
+        Assert.IsTrue(
+            monsters.Where(m => m.ThreatLevel is ThreatLevel.Low or ThreatLevel.Medium or ThreatLevel.High)
+                .All(m => m.GetType() == typeof(Monster)));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DungeonGenerationQueries_IncludeCoreAndCustomDefinitions(bool queryByMythos)
+    {
+        // Arrange
+        var core = CreateDungeonMonsterDefinition(
+            "Core Dungeon Monster", 5, ThreatLevel.Boss,
+            MythosType.Primordial, CreatureFamily.Beast, isCore: true);
+
+        var custom = CreateDungeonMonsterDefinition(
+            "Custom Dungeon Monster", 5, ThreatLevel.Elite,
+            MythosType.Primordial, CreatureFamily.Beast);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.AreEqual(2, monsters.Count);
+
+        Assert.IsTrue(monsters.Any(m => m.Id == core.Id && m.IsCore));
+        Assert.IsTrue(monsters.Any(m => m.Id == custom.Id && !m.IsCore));
+
+        Assert.IsFalse(_context.ChangeTracker.Entries<Monster>().Any());
+    }
+
+    [TestMethod]
+    public void GetMonstersByMaxLevelAndFamily_ReturnsEmptyWhenNoMatches()
+    {
+        // Arrange
+        CreateDungeonMonsterDefinition(
+            "Higher Level Beast", 6, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        CreateDungeonMonsterDefinition(
+            "Different Family", 5, ThreatLevel.Low, MythosType.Primordial, GetAlternativeCreatureFamily());
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.IsNotNull(monsters);
+        Assert.AreEqual(0, monsters.Count);
+    }
+
+    [TestMethod]
+    public void GetMonstersByMaxLevelAndMythos_ReturnsEmptyWhenNoMatches()
+    {
+        // Arrange
+        CreateDungeonMonsterDefinition(
+            "Higher Level Primordial", 6, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        CreateDungeonMonsterDefinition(
+            "Different Mythos", 5, ThreatLevel.Low, MythosType.Sunborn, CreatureFamily.Beast);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial);
+
+        // Assert
+        Assert.IsNotNull(monsters);
+        Assert.AreEqual(0, monsters.Count);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DungeonGenerationQueries_EmptyDatabase_ReturnsEmptyCollection(bool queryByMythos)
+    {
+        // Act
+        var monsters = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.IsNotNull(monsters);
+        Assert.AreEqual(0, monsters.Count);
+
+        Assert.IsFalse(_context.ChangeTracker.Entries<Monster>().Any());
+    }
+
+    [TestMethod]
+    [DataRow(int.MinValue)]
+    [DataRow(-1)]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(4)]
+    public void GetMonstersByMaxLevelAndFamily_LevelBelowMinimum_ThrowsArgumentOutOfRangeException(int level)
+    {
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            _monsterDao.GetMonstersByMaxLevelAndFamily(level, CreatureFamily.Beast));
+
+        Assert.AreEqual("level", exception.ParamName);
+    }
+
+    [TestMethod]
+    [DataRow(int.MinValue)]
+    [DataRow(-1)]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(4)]
+    public void GetMonstersByMaxLevelAndMythos_LevelBelowMinimum_ThrowsArgumentOutOfRangeException(int level)
+    {
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            _monsterDao.GetMonstersByMaxLevelAndMythos(level, MythosType.Primordial));
+
+        Assert.AreEqual("level", exception.ParamName);
+    }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
+    public void GetMonstersByMaxLevelAndFamily_InvalidFamily_ThrowsArgumentOutOfRangeException(int family)
+    {
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            _monsterDao.GetMonstersByMaxLevelAndFamily(5, (CreatureFamily)family));
+
+        Assert.AreEqual("family", exception.ParamName);
+    }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
+    public void GetMonstersByMaxLevelAndMythos_InvalidMythos_ThrowsArgumentOutOfRangeException(int mythos)
+    {
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            _monsterDao.GetMonstersByMaxLevelAndMythos(5, (MythosType)mythos));
+
+        Assert.AreEqual("mythos", exception.ParamName);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DungeonGenerationQueries_ReturnsDetachedMonsterDefinitions(bool queryByMythos)
+    {
+        // Arrange
+        var monster = CreateDungeonMonsterDefinition(
+            "Dungeon Monster", 5, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.AreEqual(1, monsters.Count);
+
+        var returnedMonster = monsters.Single();
+
+        Assert.AreEqual(monster.Id, returnedMonster.Id);
+        Assert.AreNotSame(monster, returnedMonster);
+
+        Assert.AreEqual(EntityState.Detached, _context.Entry(returnedMonster).State);
+        Assert.IsFalse(_context.ChangeTracker.Entries<Monster>().Any());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DungeonGenerationQueries_ModifyingReturnedDefinition_DoesNotPersistChanges(bool queryByMythos)
+    {
+        // Arrange
+        var monster = CreateDungeonMonsterDefinition(
+            "Original Dungeon Monster", 5, ThreatLevel.High, MythosType.Primordial, CreatureFamily.Beast);
+
+        var monsterId = monster.Id;
+
+        _context.ChangeTracker.Clear();
+
+        var monsters = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        var returnedMonster = monsters.Single();
+
+        // Act - simulate accidental modification of a runtime template.
+        returnedMonster.Name = "Modified Runtime Template";
+        returnedMonster.Level = 20;
+        returnedMonster.Mythos = MythosType.Sunborn;
+        returnedMonster.CreatureFamily = GetAlternativeCreatureFamily();
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        // Assert
+        var persisted = _context.Monsters.AsNoTracking()
+            .Single(m => m.Id == monsterId);
+
+        Assert.AreEqual("Original Dungeon Monster", persisted.Name);
+        Assert.AreEqual(5, persisted.Level);
+        Assert.AreEqual(ThreatLevel.High, persisted.ThreatLevel);
+        Assert.AreEqual(MythosType.Primordial, persisted.Mythos);
+        Assert.AreEqual(CreatureFamily.Beast, persisted.CreatureFamily);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DungeonGenerationQueries_RepeatedQueries_ReturnIndependentInstances(bool queryByMythos)
+    {
+        // Arrange
+        var monster = CreateDungeonMonsterDefinition(
+            "Dungeon Monster", 5, ThreatLevel.Low, MythosType.Primordial, CreatureFamily.Beast);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var firstResult = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        var secondResult = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(5, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(5, CreatureFamily.Beast);
+
+        // Assert
+        Assert.AreNotSame(firstResult, secondResult);
+
+        var firstMonster = firstResult.Single();
+        var secondMonster = secondResult.Single();
+
+        Assert.AreEqual(monster.Id, firstMonster.Id);
+        Assert.AreEqual(monster.Id, secondMonster.Id);
+
+        Assert.AreNotSame(firstMonster, secondMonster);
+
+        firstMonster.Name = "Modified First Result";
+
+        Assert.AreEqual("Dungeon Monster", secondMonster.Name);
+
+        Assert.IsFalse(_context.ChangeTracker.Entries<Monster>().Any());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DungeonGenerationQueries_MaximumIntegerLevel_ReturnsAllMatchingDefinitions(bool queryByMythos)
+    {
+        // Arrange
+        var lowerLevel = CreateDungeonMonsterDefinition(
+            "Low Level Monster", 1, ThreatLevel.Low, MythosType.Primordial, CreatureFamily.Beast);
+
+        var higherLevel = CreateDungeonMonsterDefinition(
+            "High Level Monster", 100, ThreatLevel.Boss, MythosType.Primordial, CreatureFamily.Beast);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var monsters = queryByMythos
+            ? _monsterDao.GetMonstersByMaxLevelAndMythos(int.MaxValue, MythosType.Primordial)
+            : _monsterDao.GetMonstersByMaxLevelAndFamily(int.MaxValue, CreatureFamily.Beast);
+
+        // Assert
+        Assert.AreEqual(2, monsters.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[] { lowerLevel.Id, higherLevel.Id },
+            monsters.Select(m => m.Id).ToArray());
     }
 
     #endregion

@@ -24,4 +24,7 @@ public interface IMonsterDao
     List<Monster> GetNonBossMonstersByMaxLevel(int level);
 
     List<Monster> GetMonstersByMaxLevelAndThreatLevel(int level, ThreatLevel threatLevel);
+
+    List<Monster> GetMonstersByMaxLevelAndFamily(int level, CreatureFamily family);
+    List<Monster> GetMonstersByMaxLevelAndMythos(int level, MythosType mythos);
 }

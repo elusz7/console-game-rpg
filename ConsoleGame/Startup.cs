@@ -114,6 +114,7 @@ public static class Startup
         services.AddTransient<RecipeMenu>();
 
         services.AddTransient<IFloorFactory, FloorFactory>();
+        services.AddTransient<IDungeonFactory, DungeonFactory>();
         services.AddTransient<IMonsterFactory, MonsterFactory>();
         services.AddTransient<IMonsterSkillAssignmentService, MonsterSkillAssignmentService>();
         services.AddTransient<IItemFactory, ItemFactory>();
