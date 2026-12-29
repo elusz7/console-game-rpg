@@ -151,6 +151,7 @@ public static class Startup
         services.AddTransient<MerchantHelper>();
         services.AddTransient<EquipmentHelper>();
         services.AddTransient<PlayerHelper>();
+        services.AddTransient<IDungeonConfigurationHelper, DungeonConfigurationHelper>();
 
         services.AddSingleton<IInputManager, InputManager>();
         services.AddSingleton<IOutputManager, OutputManager>();
