@@ -52,8 +52,6 @@ public class ConfigurationTests
     }
 
     [DataTestMethod]
-    [DataRow(5)]
-    [DataRow(6)]
     [DataRow(10)]
     [DataRow(20)]
     [DataRow(30)]
@@ -75,6 +73,8 @@ public class ConfigurationTests
     [DataRow(0)]
     [DataRow(1)]
     [DataRow(4)]
+    [DataRow(5)]
+    [DataRow(6)]
     public void SetParameters_LevelBelowMinimum_ThrowsArgumentOutOfRangeException(int level)
     {
         var dungeon = new Dungeon(_random.Object);
@@ -99,7 +99,7 @@ public class ConfigurationTests
         var dungeon = new Dungeon(_random.Object);
 
         var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            dungeon.SetParameters(5, (DungeonSize)size, DungeonBalance.Balanced, ValidMythos));
+            dungeon.SetParameters(10, (DungeonSize)size, DungeonBalance.Balanced, ValidMythos));
 
         Assert.AreEqual("size", exception.ParamName);
     }
@@ -114,7 +114,7 @@ public class ConfigurationTests
         var dungeon = new Dungeon(_random.Object);
 
         var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            dungeon.SetParameters(5, DungeonSize.Small, (DungeonBalance)balance, ValidMythos));
+            dungeon.SetParameters(10, DungeonSize.Small, (DungeonBalance)balance, ValidMythos));
 
         Assert.AreEqual("balance", exception.ParamName);
     }
@@ -126,7 +126,7 @@ public class ConfigurationTests
 
         var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             dungeon.SetParameters(
-                5, DungeonSize.Small, DungeonBalance.Balanced, (MythosType)int.MaxValue));
+                10, DungeonSize.Small, DungeonBalance.Balanced, (MythosType)int.MaxValue));
 
         Assert.AreEqual("mythos", exception.ParamName);
     }
@@ -138,7 +138,7 @@ public class ConfigurationTests
 
         var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             dungeon.SetParameters(
-                5, DungeonSize.Small, DungeonBalance.Balanced, null, (CreatureFamily)int.MaxValue));
+                10, DungeonSize.Small, DungeonBalance.Balanced, null, (CreatureFamily)int.MaxValue));
 
         Assert.AreEqual("family", exception.ParamName);
     }
@@ -148,7 +148,7 @@ public class ConfigurationTests
     {
         var dungeon = new Dungeon(_random.Object);
 
-        dungeon.SetParameters(5, DungeonSize.Small, DungeonBalance.Balanced, ValidMythos);
+        dungeon.SetParameters(10, DungeonSize.Small, DungeonBalance.Balanced, ValidMythos);
 
         Assert.AreEqual(ValidMythos, dungeon.Mythos);
         Assert.IsNull(dungeon.Family);
@@ -159,7 +159,7 @@ public class ConfigurationTests
     {
         var dungeon = new Dungeon(_random.Object);
 
-        dungeon.SetParameters(5, DungeonSize.Small, DungeonBalance.Balanced, family: ValidFamily);
+        dungeon.SetParameters(10, DungeonSize.Small, DungeonBalance.Balanced, family: ValidFamily);
 
         Assert.IsNull(dungeon.Mythos);
         Assert.AreEqual(ValidFamily, dungeon.Family);
@@ -171,7 +171,7 @@ public class ConfigurationTests
         var dungeon = new Dungeon(_random.Object);
 
         dungeon.SetParameters(
-            5, DungeonSize.Small, DungeonBalance.Balanced, ValidMythos, ValidFamily);
+            10, DungeonSize.Small, DungeonBalance.Balanced, ValidMythos, ValidFamily);
 
         Assert.AreEqual(ValidMythos, dungeon.Mythos);
         Assert.AreEqual(ValidFamily, dungeon.Family);
@@ -183,7 +183,7 @@ public class ConfigurationTests
         var dungeon = new Dungeon(_random.Object);
 
         var exception = Assert.ThrowsException<InvalidDungeonConfiguration>(() =>
-            dungeon.SetParameters(5, DungeonSize.Small, DungeonBalance.Balanced));
+            dungeon.SetParameters(10, DungeonSize.Small, DungeonBalance.Balanced));
 
         Assert.AreEqual(
             "Either mythos or creature family must be provided!",
@@ -199,7 +199,7 @@ public class ConfigurationTests
 
         var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             dungeon.SetParameters(
-                5, DungeonSize.Small, DungeonBalance.Balanced,
+                10, DungeonSize.Small, DungeonBalance.Balanced,
                 ValidMythos, (CreatureFamily)int.MaxValue));
 
         Assert.AreEqual("family", exception.ParamName);
@@ -212,7 +212,7 @@ public class ConfigurationTests
 
         var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             dungeon.SetParameters(
-                5, DungeonSize.Small, DungeonBalance.Balanced,
+                10, DungeonSize.Small, DungeonBalance.Balanced,
                 (MythosType)int.MaxValue, ValidFamily));
 
         Assert.AreEqual("mythos", exception.ParamName);

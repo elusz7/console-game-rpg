@@ -308,9 +308,9 @@ public class DungeonFactoryIntegrationTests
     [TestMethod]
     public void CreateDungeon_MinimumLevel_GeneratesPlayableDungeon()
     {
-        var dungeon = CreateDungeon(level: 5);
+        var dungeon = CreateDungeon(level: 10);
 
-        Assert.AreEqual(5, dungeon.Level);
+        Assert.AreEqual(10, dungeon.Level);
         Assert.AreEqual(11, dungeon.Rooms.Count);
         Assert.AreEqual(16, dungeon.Monsters.Count);
         Assert.IsNotNull(dungeon.GetEntrance());
@@ -498,11 +498,11 @@ public class DungeonFactoryIntegrationTests
     public void CreateDungeon_MonsterTemplatesAboveDungeonLevel_AreExcluded()
     {
         var eligibleTemplates = _context.Monsters.AsNoTracking()
-            .Where(m => m.Level <= 5 && m.Mythos == MythosType.Primordial)
+            .Where(m => m.Level <= 10 && m.Mythos == MythosType.Primordial)
             .Select(m => m.Name)
             .ToList();
 
-        var dungeon = CreateDungeon(level: 5);
+        var dungeon = CreateDungeon(level: 10);
 
         Assert.IsTrue(dungeon.Monsters.Count > 0);
 
@@ -513,7 +513,7 @@ public class DungeonFactoryIntegrationTests
                     monster.Name.StartsWith(name + " ", StringComparison.Ordinal)),
                 $"Monster '{monster.Name}' was generated from an ineligible template.");
 
-            Assert.IsTrue(monster.Level is >= 1 and <= 5);
+            Assert.IsTrue(monster.Level is >= 1 and <= 10);
         }
     }
 
@@ -753,7 +753,6 @@ public class DungeonFactoryIntegrationTests
     #region Merchant Generation
 
     [TestMethod]
-    [DataRow(5)]
     [DataRow(10)]
     [DataRow(15)]
     public void CreateDungeon_Merchant_IsInitializedWithEligibleStock(int level)

@@ -47,7 +47,6 @@ public class MonsterFactory(
     private const decimal ElementalPowerMultiplier = 0.15M;
     private const int MinimumElementalPower = 1;
 
-    private const int MinimumDungeonLevel = 5;
     private const decimal DungeonMonstersPerRoom = 1.50M;
     private const decimal DungeonOverrunMultiplier = 1.50M;
 
@@ -531,7 +530,7 @@ public class MonsterFactory(
     public List<Monster> GenerateMonstersForDungeon(int level, DungeonSize size, DungeonBalance balance,
         MonsterScalingProfile profile, MythosType? mythos, CreatureFamily? family)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(level, MinimumDungeonLevel);
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
 
         if (!Enum.IsDefined(size))
             throw new ArgumentOutOfRangeException(nameof(size));
@@ -733,5 +732,19 @@ public class MonsterFactory(
         }
 
         return monsters;
+    }
+    
+    public List<MythosType> GetEligibleDungeonMythos(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+
+        return _monsterDao.GetEligibleDungeonMythos(level);
+    }
+
+    public List<CreatureFamily> GetEligibleDungeonFamilies(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+
+        return _monsterDao.GetEligibleDungeonFamilies(level);
     }
 }

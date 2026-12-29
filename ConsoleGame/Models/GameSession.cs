@@ -10,8 +10,7 @@ public class GameSession(Player player, Floor currentFloor, bool isCampaign)
     public AdventureStatus Status { get; private set; } = AdventureStatus.Running;
 
     // A floor is cleared when no monsters on it are still alive.
-    public bool IsFloorCleared =>
-        !CurrentFloor.Monsters.Any(monster => monster.CurrentHealth > 0);
+    public bool IsFloorCleared => !CurrentFloor.Monsters.Any(monster => monster.CurrentHealth > 0);
 
     public void SetCurrentFloor(Floor floor)
     {

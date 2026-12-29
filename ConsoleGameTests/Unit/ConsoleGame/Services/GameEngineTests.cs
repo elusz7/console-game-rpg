@@ -11,19 +11,29 @@ public class GameEngineTests
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
     private Mock<IAdventureService> _adventureService = null!;
+    private Mock<IDungeonService> _dungeonService = null!;
     private GameEngine _engine = null!;
+
+    private const int Campaign = 1;
+    private const int Adventure = 2;
+    private const int Dungeon = 3;
+    private const int Exit = 0;
+    private const int MenuOptionCount = 3;
 
     private const string Welcome = "Welcome to the RPG Game!";
     private const string MenuHeading = "\n=== Main Menu ===";
     private const string CampaignOption = "1. Start Campaign";
     private const string AdventureOption = "2. Start Adventure";
+    private const string DungeonOption = "3. Start Dungeon";
     private const string ExitOption = "0. Exit Game";
 
     private const string CampaignDescription = "   Create a new character and save your progression.";
     private const string AdventureDescription = "   Play with an existing character without permanently changing their saved progression.";
+    private const string DungeonDescription = "   Create a new character or play with an existing character and tackle a themed dungeon. Progression saves.";
 
     private const string CampaignPrompt = "\nPress any key to begin the campaign!";
     private const string AdventurePrompt = "\nPress any key to begin your adventure!";
+    private const string DungeonPrompt = "\nPress any key to begin the dungeon!";
     private const string Farewell = "\nUntil next time, intrepid adventurer!";
 
     [TestInitialize]
@@ -32,8 +42,9 @@ public class GameEngineTests
         _input = new Mock<IInputManager>(MockBehavior.Strict);
         _output = new Mock<IOutputManager>();
         _adventureService = new Mock<IAdventureService>(MockBehavior.Strict);
+        _dungeonService = new Mock<IDungeonService>(MockBehavior.Strict);
 
-        _engine = new GameEngine(_input.Object, _output.Object, _adventureService.Object);
+        _engine = new GameEngine(_input.Object, _output.Object, _adventureService.Object, _dungeonService.Object);
     }
 
     #region Constructor Tests
@@ -42,15 +53,15 @@ public class GameEngineTests
     [DataRow("inputManager")]
     [DataRow("outputManager")]
     [DataRow("adventureService")]
+    [DataRow("dungeonService")]
     public void Constructor_NullDependency_ThrowsArgumentNullException(string parameter)
     {
-        // Act
         var exception = Assert.ThrowsException<ArgumentNullException>(() => new GameEngine(
             parameter == "inputManager" ? null! : _input.Object,
             parameter == "outputManager" ? null! : _output.Object,
-            parameter == "adventureService" ? null! : _adventureService.Object));
+            parameter == "adventureService" ? null! : _adventureService.Object,
+            parameter == "dungeonService" ? null! : _dungeonService.Object));
 
-        // Assert
         Assert.AreEqual(parameter, exception.ParamName);
     }
 
@@ -61,221 +72,110 @@ public class GameEngineTests
     [TestMethod]
     public void Run_ExitSelected_ReturnsImmediatelyWithoutStartingGame()
     {
-        // Arrange
-        SetupChoices(0);
+        SetupChoices(Exit);
 
-        // Act
         _engine.Run();
 
-        // Assert
-        VerifyChoices(1);
-        VerifyWelcome();
-        VerifyMenuHeading(1);
-        VerifyFarewell();
-
-        _output.Verify(o => o.Clear(), Times.Once);
-        _output.Verify(o => o.Display(), Times.Once);
-
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(menuCount: 1);
+        VerifyInteractions(menuReads: 1, keyReads: 0, initialized: [], played: []);
+        VerifyPrompts();
+        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
     }
 
     [TestMethod]
-    public void Run_DisplaysAllAvailableMenuOptions()
+    public void Run_DisplaysAllAvailableMenuOptionsAndDescriptions()
     {
-        // Arrange
-        SetupChoices(0);
+        SetupChoices(Exit);
 
-        // Act
         _engine.Run();
 
-        // Assert
         VerifyMessage(CampaignOption, ConsoleColor.Yellow);
         VerifyMessage(AdventureOption, ConsoleColor.Yellow);
+        VerifyMessage(DungeonOption, ConsoleColor.Yellow);
         VerifyMessage(ExitOption, ConsoleColor.Yellow);
-
-        VerifyChoices(1);
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_DisplaysContextualGameModeDescriptions()
-    {
-        // Arrange
-        SetupChoices(0);
-
-        // Act
-        _engine.Run();
-
-        // Assert
         VerifyMessage(CampaignDescription);
         VerifyMessage(AdventureDescription);
+        VerifyMessage(DungeonDescription);
 
-        VerifyChoices(1);
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoUnexpectedCalls();
+        VerifyInteractions(1, 0, [], []);
     }
 
     [TestMethod]
     public void Run_DisplaysMenuOptionsInExpectedOrder()
     {
-        // Arrange
-        SetupChoices(0);
+        SetupChoices(Exit);
 
-        // Act
         _engine.Run();
 
-        // Assert
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                Welcome,
-                MenuHeading,
-                CampaignOption,
-                CampaignDescription,
-                AdventureOption,
-                AdventureDescription,
-                ExitOption,
-                Farewell
-            },
-            WrittenMessages());
+        CollectionAssert.AreEqual(new[]
+        {
+            Welcome,
+            MenuHeading,
+            CampaignOption,
+            CampaignDescription,
+            AdventureOption,
+            AdventureDescription,
+            DungeonOption,
+            DungeonDescription,
+            ExitOption,
+            Farewell
+        }, WrittenMessages());
 
-        VerifyChoices(1);
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoUnexpectedCalls();
+        VerifyInteractions(1, 0, [], []);
     }
 
     [TestMethod]
     public void Run_DoesNotDisplayAdministrationOrLegacyStartMenu()
     {
-        // Arrange
-        SetupChoices(0);
+        SetupChoices(Exit);
 
-        // Act
         _engine.Run();
 
-        // Assert
         var messages = WrittenMessages();
 
-        Assert.IsFalse(messages.Any(message =>
-            message.Contains("Administration", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsFalse(messages.Any(message => message.Contains("Administration", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsFalse(messages.Any(message => message.Contains("Administrator", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsFalse(messages.Any(message => message.Contains("1. Start Game", StringComparison.OrdinalIgnoreCase)));
 
-        Assert.IsFalse(messages.Any(message =>
-            message.Contains("Administrator", StringComparison.OrdinalIgnoreCase)));
-
-        Assert.IsFalse(messages.Any(message =>
-            message.Contains("1. Start Game", StringComparison.OrdinalIgnoreCase)));
-
-        VerifyChoices(1);
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_ExitSelected_DoesNotRequestAdditionalInput()
-    {
-        // Arrange
-        SetupChoices(0);
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        VerifyChoices(1);
-
-        _input.Verify(i => i.ReadKey(), Times.Never);
-        _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Never);
-
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoUnexpectedCalls();
+        VerifyInteractions(1, 0, [], []);
     }
 
     #endregion
 
     #region Successful Game Initialization Tests
 
-    [TestMethod]
-    public void Run_CampaignSelected_InitializesCampaignAndStartsGameplay()
+    [DataTestMethod]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
+    public void Run_ModeSelected_InitializesAndStartsCorrectGameplay(int choice)
     {
-        // Arrange
-        SetupChoices(1, 0);
+        SetupChoices(choice, Exit);
+        SetupInitialization(choice, true);
+        SetupGameplay(choice);
 
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(true);
-        SetupGameplay();
-
-        // Act
         _engine.Run();
 
-        // Assert
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Once);
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Never);
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-
-        VerifyMessage(CampaignPrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(AdventurePrompt);
-
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_AdventureSelected_InitializesAdventureAndStartsGameplay()
-    {
-        // Arrange
-        SetupChoices(2, 0);
-
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(true);
-        SetupGameplay();
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Once);
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Never);
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-
-        VerifyMessage(AdventurePrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(CampaignPrompt);
-
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(menuCount: 2, gameplayCount: 1);
+        VerifyInteractions(2, 1, [choice], [choice]);
+        VerifyPrompts(choice);
     }
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
     public void Run_SuccessfulInitialization_DisplaysStartPromptBeforeReadingKey(int choice)
     {
-        // Arrange
-        SetupChoices(choice, 0);
+        SetupChoices(choice, Exit);
         SetupInitialization(choice, true);
 
-        var expectedPrompt = choice == 1 ? CampaignPrompt : AdventurePrompt;
         var operations = new List<string>();
 
-        _output.Setup(o => o.WriteLine(expectedPrompt, ConsoleColor.Cyan))
+        _output.Setup(o => o.WriteLine(GetPrompt(choice), ConsoleColor.Cyan))
             .Callback(() => operations.Add("Prompt"));
 
-        _output.Setup(o => o.Display())
-            .Callback(() => operations.Add("Display"));
+        _output.Setup(o => o.Display()).Callback(() => operations.Add("Display"));
 
         _input.Setup(i => i.ReadKey()).Returns(() =>
         {
@@ -283,401 +183,173 @@ public class GameEngineTests
             return default(ConsoleKeyInfo);
         });
 
-        _adventureService.Setup(s => s.Adventure())
-            .Callback(() => operations.Add("Gameplay"));
+        SetupGameplayCall(choice, () => operations.Add("Gameplay"));
 
-        // Act
         _engine.Run();
 
-        // Assert
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                "Prompt",
-                "Display",
-                "ReadKey",
-                "Gameplay",
-                "Display"
-            },
-            operations.ToArray());
+        CollectionAssert.AreEqual(new[] { "Prompt", "Display", "ReadKey", "Gameplay", "Display" }, operations.ToArray());
 
-        VerifyInitialization(choice, Times.Once());
-
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyChoices(2);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(2, 1);
+        VerifyInteractions(2, 1, [choice], [choice]);
+        VerifyPrompts(choice);
     }
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
     public void Run_SuccessfulInitialization_ExecutesOperationsInExpectedOrder(int choice)
     {
-        // Arrange
         var sequence = new MockSequence();
 
-        _input.InSequence(sequence)
-            .Setup(i => i.ReadMenuChoice(2, true))
-            .Returns(choice);
+        _input.InSequence(sequence).Setup(i => i.ReadMenuChoice(MenuOptionCount, true)).Returns(choice);
 
-        if (choice == 1)
+        switch (choice)
         {
-            _adventureService.InSequence(sequence)
-                .Setup(s => s.SetUpCampaign())
-                .Returns(true);
+            case Campaign:
+                _adventureService.InSequence(sequence).Setup(s => s.SetUpCampaign()).Returns(true);
+                break;
+            case Adventure:
+                _adventureService.InSequence(sequence).Setup(s => s.SetUpAdventure()).Returns(true);
+                break;
+            case Dungeon:
+                _dungeonService.InSequence(sequence).Setup(s => s.SetUpDungeon()).Returns(true);
+                break;
         }
+
+        _input.InSequence(sequence).Setup(i => i.ReadKey()).Returns(default(ConsoleKeyInfo));
+
+        if (choice == Dungeon)
+            _dungeonService.InSequence(sequence).Setup(s => s.EnterDungeon());
         else
-        {
-            _adventureService.InSequence(sequence)
-                .Setup(s => s.SetUpAdventure())
-                .Returns(true);
-        }
+            _adventureService.InSequence(sequence).Setup(s => s.Adventure());
 
-        _input.InSequence(sequence)
-            .Setup(i => i.ReadKey())
-            .Returns(default(ConsoleKeyInfo));
+        _input.InSequence(sequence).Setup(i => i.ReadMenuChoice(MenuOptionCount, true)).Returns(Exit);
 
-        _adventureService.InSequence(sequence)
-            .Setup(s => s.Adventure());
-
-        _input.InSequence(sequence)
-            .Setup(i => i.ReadMenuChoice(2, true))
-            .Returns(0);
-
-        // Act
         _engine.Run();
 
-        // Assert
-        VerifyInitialization(choice, Times.Once());
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(2, 1);
+        VerifyInteractions(2, 1, [choice], [choice]);
+        VerifyPrompts(choice);
     }
 
     #endregion
 
     #region Cancelled and Unavailable Initialization Tests
 
-    [TestMethod]
-    public void Run_CampaignInitializationCancelled_ReturnsToMainMenuWithoutGameplay()
+    [DataTestMethod]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
+    public void Run_InitializationCancelled_ReturnsToMainMenuWithoutGameplay(int choice)
     {
-        // Arrange
-        SetupChoices(1, 0);
+        SetupChoices(choice, Exit);
+        SetupInitialization(choice, false);
 
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(false);
-
-        // Act
         _engine.Run();
 
-        // Assert
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Once);
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Never);
-
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_AdventureInitializationCancelled_ReturnsToMainMenuWithoutGameplay()
-    {
-        // Arrange
-        SetupChoices(2, 0);
-
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(false);
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Once);
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Never);
-
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(menuCount: 2);
+        VerifyInteractions(2, 0, [choice], []);
+        VerifyPrompts();
     }
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
-    public void Run_InitializationReturnsFalse_DoesNotPauseForGameplay(int choice)
+    [DataRow(Campaign, "Character creation cancelled. Returning to the main menu.")]
+    [DataRow(Adventure, "No saved characters are available. Start a Campaign to create your first character.")]
+    [DataRow(Dungeon, "Dungeon configuration cancelled. Returning to the main menu.")]
+    public void Run_InitializationCancelled_PreservesContextualFeedbackBeforeNextMenu(int choice, string feedback)
     {
-        // Arrange
-        SetupChoices(choice, 0);
-        SetupInitialization(choice, false);
+        SetupChoices(choice, Exit);
 
-        // Act
-        _engine.Run();
-
-        // Assert
-        VerifyInitialization(choice, Times.Once());
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-
-        _output.Verify(o => o.Display(), Times.Once,
-            "Only the exit message should require an explicit display call from GameEngine.");
-
-        VerifyChoices(2);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_AdventureUnavailable_PreservesContextualFeedbackBeforeNextMenu()
-    {
-        // Arrange
-        const string feedback =
-            "No saved characters are available. Start a Campaign to create your first character.";
-
-        SetupChoices(2, 0);
-
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(() =>
+        SetupInitialization(choice, () =>
         {
             _output.Object.WriteLine(feedback, ConsoleColor.Yellow);
             return false;
         });
 
-        // Act
         _engine.Run();
 
-        // Assert
-        var messages = WrittenMessages();
-
-        var feedbackIndex = Array.IndexOf(messages, feedback);
-        var secondMenuIndex = Array.LastIndexOf(messages, MenuHeading);
-
-        Assert.IsTrue(feedbackIndex >= 0);
-        Assert.IsTrue(secondMenuIndex > feedbackIndex);
-
-        // GameEngine must not erase initialization feedback.
-        _output.Verify(o => o.Clear(), Times.Once);
-
+        AssertMessageBeforeNextMenu(feedback);
         VerifyMessage(feedback, ConsoleColor.Yellow);
 
-        VerifyInitialization(2, Times.Once());
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_CampaignCancelled_PreservesContextualFeedbackBeforeNextMenu()
-    {
-        // Arrange
-        const string feedback =
-            "Character creation cancelled. Returning to the main menu.";
-
-        SetupChoices(1, 0);
-
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(() =>
-        {
-            _output.Object.WriteLine(feedback, ConsoleColor.Yellow);
-            return false;
-        });
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        var messages = WrittenMessages();
-
-        var feedbackIndex = Array.IndexOf(messages, feedback);
-        var secondMenuIndex = Array.LastIndexOf(messages, MenuHeading);
-
-        Assert.IsTrue(feedbackIndex >= 0);
-        Assert.IsTrue(secondMenuIndex > feedbackIndex);
-
-        _output.Verify(o => o.Clear(), Times.Once);
-
-        VerifyMessage(feedback, ConsoleColor.Yellow);
-
-        VerifyInitialization(1, Times.Once());
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(2);
+        VerifyInteractions(2, 0, [choice], []);
+        VerifyPrompts();
     }
 
     [TestMethod]
     public void Run_MultipleCancelledInitializations_ContinuesDisplayingMainMenu()
     {
-        // Arrange
-        SetupChoices(1, 2, 1, 2, 0);
+        SetupChoices(Campaign, Adventure, Dungeon, Campaign, Adventure, Dungeon, Exit);
 
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(false);
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(false);
+        SetupInitialization(Campaign, false);
+        SetupInitialization(Adventure, false);
+        SetupInitialization(Dungeon, false);
 
-        // Act
         _engine.Run();
 
-        // Assert
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Exactly(2));
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Exactly(2));
-
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-
-        VerifyChoices(5);
-        VerifyMenuHeading(5);
-        VerifyWelcome();
-        VerifyFarewell();
-
-        _output.Verify(o => o.Clear(), Times.Once);
-
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(7);
+        VerifyInteractions(7, 0, [Campaign, Adventure, Dungeon, Campaign, Adventure, Dungeon], []);
+        VerifyPrompts();
     }
 
     #endregion
 
     #region Initialization Recovery Tests
 
-    [TestMethod]
-    public void Run_CampaignCancelledThenRetried_StartsGameplayAfterSuccessfulInitialization()
+    [DataTestMethod]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
+    public void Run_InitializationCancelledThenRetried_StartsGameplayOnlyAfterSuccess(int choice)
     {
-        // Arrange
-        SetupChoices(1, 1, 0);
+        SetupChoices(choice, choice, Exit);
 
-        _adventureService.SetupSequence(s => s.SetUpCampaign())
-            .Returns(false)
-            .Returns(true)
-            .Throws(new InvalidOperationException("Unexpected additional campaign initialization."));
+        var attempts = 0;
+        SetupInitialization(choice, () => ++attempts switch
+        {
+            1 => false,
+            2 => true,
+            _ => throw new InvalidOperationException("Unexpected additional initialization.")
+        });
 
-        SetupGameplay();
+        SetupGameplay(choice);
 
-        // Act
         _engine.Run();
 
-        // Assert
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Exactly(2));
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Never);
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
+        Assert.AreEqual(2, attempts);
 
-        _input.Verify(i => i.ReadKey(), Times.Once);
+        VerifyNormalExit(3, 1);
+        VerifyInteractions(3, 1, [choice, choice], [choice]);
+        VerifyPrompts(choice);
 
-        VerifyMessage(CampaignPrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(AdventurePrompt);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
+        var messages = WrittenMessages();
+        Assert.IsTrue(Array.IndexOf(messages, GetPrompt(choice)) > Array.IndexOf(messages, MenuHeading));
+        Assert.IsTrue(Array.IndexOf(messages, GetPrompt(choice)) < Array.LastIndexOf(messages, MenuHeading));
+        // The prompt must occur after the second menu heading, not during the cancelled attempt.
+        var secondMenuIndex = Array.IndexOf(messages, MenuHeading, Array.IndexOf(messages, MenuHeading) + 1);
+        Assert.IsTrue(Array.IndexOf(messages, GetPrompt(choice)) > secondMenuIndex);
     }
 
-    [TestMethod]
-    public void Run_AdventureCancelledThenRetried_StartsGameplayAfterSuccessfulInitialization()
+    [DataTestMethod]
+    [DataRow(Campaign, Adventure)]
+    [DataRow(Campaign, Dungeon)]
+    [DataRow(Adventure, Campaign)]
+    [DataRow(Adventure, Dungeon)]
+    [DataRow(Dungeon, Campaign)]
+    [DataRow(Dungeon, Adventure)]
+    public void Run_ModeCancelledThenDifferentModeSelected_StartsOnlySuccessfulMode(int firstChoice, int secondChoice)
     {
-        // Arrange
-        SetupChoices(2, 2, 0);
+        SetupChoices(firstChoice, secondChoice, Exit);
+        SetupInitialization(firstChoice, false);
+        SetupInitialization(secondChoice, true);
+        SetupGameplay(secondChoice);
 
-        _adventureService.SetupSequence(s => s.SetUpAdventure())
-            .Returns(false)
-            .Returns(true)
-            .Throws(new InvalidOperationException("Unexpected additional adventure initialization."));
-
-        SetupGameplay();
-
-        // Act
         _engine.Run();
 
-        // Assert
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Exactly(2));
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Never);
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyMessage(AdventurePrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(CampaignPrompt);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_AdventureUnavailableThenCampaignSelected_StartsCampaignSuccessfully()
-    {
-        // Arrange
-        SetupChoices(2, 1, 0);
-
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(false);
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(true);
-
-        SetupGameplay();
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Once);
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Once);
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyMessage(CampaignPrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(AdventurePrompt);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_CampaignCancelledThenAdventureSelected_StartsAdventureSuccessfully()
-    {
-        // Arrange
-        SetupChoices(1, 2, 0);
-
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(false);
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(true);
-
-        SetupGameplay();
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Once);
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Once);
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyMessage(AdventurePrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(CampaignPrompt);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(3, 1);
+        VerifyInteractions(3, 1, [firstChoice, secondChoice], [secondChoice]);
+        VerifyPrompts(secondChoice);
     }
 
     #endregion
@@ -685,57 +357,15 @@ public class GameEngineTests
     #region Multiple Session and Mode Switching Tests
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
     public void Run_SameModeSelectedTwice_InitializesEachSessionIndependently(int choice)
     {
-        // Arrange
-        SetupChoices(choice, choice, 0);
-        SetupInitialization(choice, true);
-        SetupGameplay();
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        VerifyInitialization(choice, Times.Exactly(2));
-
-        _adventureService.Verify(s => s.Adventure(), Times.Exactly(2));
-        _input.Verify(i => i.ReadKey(), Times.Exactly(2));
-
-        var expectedPrompt = choice == 1 ? CampaignPrompt : AdventurePrompt;
-
-        VerifyMessage(expectedPrompt, ConsoleColor.Cyan, 2);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [DataTestMethod]
-    [DataRow(1, 2)]
-    [DataRow(2, 1)]
-    public void Run_SwitchingGameModes_InitializesAndRunsCorrectSessionsInOrder(
-        int firstChoice, int secondChoice)
-    {
-        // Arrange
-        SetupChoices(firstChoice, secondChoice, 0);
+        SetupChoices(choice, choice, Exit);
 
         var operations = new List<string>();
-
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(() =>
-        {
-            operations.Add("Campaign");
-            return true;
-        });
-
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(() =>
-        {
-            operations.Add("Adventure");
-            return true;
-        });
+        SetupInitialization(choice, () => { operations.Add("Initialize"); return true; });
 
         _input.Setup(i => i.ReadKey()).Returns(() =>
         {
@@ -743,168 +373,154 @@ public class GameEngineTests
             return default(ConsoleKeyInfo);
         });
 
-        _adventureService.Setup(s => s.Adventure())
-            .Callback(() => operations.Add("Gameplay"));
+        SetupGameplayCall(choice, () => operations.Add("Gameplay"));
 
-        // Act
         _engine.Run();
 
-        // Assert
-        var firstMode = firstChoice == 1 ? "Campaign" : "Adventure";
-        var secondMode = secondChoice == 1 ? "Campaign" : "Adventure";
-
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                firstMode,
-                "ReadKey",
-                "Gameplay",
-                secondMode,
-                "ReadKey",
-                "Gameplay"
-            },
-            operations.ToArray());
-
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Once);
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Once);
-        _adventureService.Verify(s => s.Adventure(), Times.Exactly(2));
-
-        _input.Verify(i => i.ReadKey(), Times.Exactly(2));
-
-        VerifyMessage(CampaignPrompt, ConsoleColor.Cyan);
-        VerifyMessage(AdventurePrompt, ConsoleColor.Cyan);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyWelcome();
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_SuccessfulCampaignThenCancelledAdventure_DoesNotRestartPreviousGameplay()
-    {
-        // Arrange
-        SetupChoices(1, 2, 0);
-
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(true);
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(false);
-
-        SetupGameplay();
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Once);
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Once);
-
-        // Only the successfully initialized campaign may be executed.
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyMessage(CampaignPrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(AdventurePrompt);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_SuccessfulAdventureThenCancelledCampaign_DoesNotRestartPreviousGameplay()
-    {
-        // Arrange
-        SetupChoices(2, 1, 0);
-
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(true);
-        _adventureService.Setup(s => s.SetUpCampaign()).Returns(false);
-
-        SetupGameplay();
-
-        // Act
-        _engine.Run();
-
-        // Assert
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Once);
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Once);
-
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyMessage(AdventurePrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(CampaignPrompt);
-
-        VerifyChoices(3);
-        VerifyMenuHeading(3);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
-    }
-
-    [TestMethod]
-    public void Run_GameplayReturns_PreservesGameplayOutputBeforeDisplayingMainMenu()
-    {
-        // Arrange
-        const string gameplayResult = "Adventure completed.";
-
-        SetupChoices(2, 0);
-        _adventureService.Setup(s => s.SetUpAdventure()).Returns(true);
-        _input.Setup(i => i.ReadKey()).Returns(default(ConsoleKeyInfo));
-
-        _adventureService.Setup(s => s.Adventure()).Callback(() =>
+        CollectionAssert.AreEqual(new[]
         {
-            _output.Object.WriteLine(gameplayResult, ConsoleColor.Green);
+            "Initialize", "ReadKey", "Gameplay",
+            "Initialize", "ReadKey", "Gameplay"
+        }, operations.ToArray());
+
+        VerifyNormalExit(3, 2);
+        VerifyInteractions(3, 2, [choice, choice], [choice, choice]);
+        VerifyPrompts(choice, choice);
+    }
+
+    [DataTestMethod]
+    [DataRow(Campaign, Adventure)]
+    [DataRow(Campaign, Dungeon)]
+    [DataRow(Adventure, Campaign)]
+    [DataRow(Adventure, Dungeon)]
+    [DataRow(Dungeon, Campaign)]
+    [DataRow(Dungeon, Adventure)]
+    public void Run_SwitchingGameModes_InitializesAndRunsCorrectSessionsInOrder(int firstChoice, int secondChoice)
+    {
+        SetupChoices(firstChoice, secondChoice, Exit);
+
+        var operations = new List<string>();
+
+        foreach (var choice in new[] { firstChoice, secondChoice })
+        {
+            SetupInitialization(choice, () =>
+            {
+                operations.Add($"Initialize:{choice}");
+                return true;
+            });
+        }
+
+        _input.Setup(i => i.ReadKey()).Returns(() =>
+        {
+            operations.Add("ReadKey");
+            return default(ConsoleKeyInfo);
         });
 
-        // Act
+        _adventureService.Setup(s => s.Adventure()).Callback(() => operations.Add("AdventureGameplay"));
+        _dungeonService.Setup(s => s.EnterDungeon()).Callback(() => operations.Add("DungeonGameplay"));
+
         _engine.Run();
 
-        // Assert
-        var messages = WrittenMessages();
+        CollectionAssert.AreEqual(new[]
+        {
+            $"Initialize:{firstChoice}", "ReadKey", GameplayName(firstChoice),
+            $"Initialize:{secondChoice}", "ReadKey", GameplayName(secondChoice)
+        }, operations.ToArray());
 
-        var gameplayResultIndex = Array.IndexOf(messages, gameplayResult);
-        var secondMenuIndex = Array.LastIndexOf(messages, MenuHeading);
+        VerifyNormalExit(3, 2);
+        VerifyInteractions(3, 2, [firstChoice, secondChoice], [firstChoice, secondChoice]);
+        VerifyPrompts(firstChoice, secondChoice);
+    }
 
-        Assert.IsTrue(gameplayResultIndex >= 0);
-        Assert.IsTrue(secondMenuIndex > gameplayResultIndex);
+    [TestMethod]
+    public void Run_AllThreeModesSelected_RunsEachSessionAndReturnsToMainMenu()
+    {
+        SetupChoices(Campaign, Adventure, Dungeon, Exit);
+        SetupInitialization(Campaign, true);
+        SetupInitialization(Adventure, true);
+        SetupInitialization(Dungeon, true);
+        SetupGameplay(Campaign, Adventure, Dungeon);
 
-        // Only the initial entry into GameEngine clears the console.
-        _output.Verify(o => o.Clear(), Times.Once);
+        _engine.Run();
 
-        VerifyInitialization(2, Times.Once());
+        VerifyNormalExit(4, 3);
+        VerifyInteractions(4, 3, [Campaign, Adventure, Dungeon], [Campaign, Adventure, Dungeon]);
+        VerifyPrompts(Campaign, Adventure, Dungeon);
+    }
 
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-        _input.Verify(i => i.ReadKey(), Times.Once);
+    [DataTestMethod]
+    [DataRow(Campaign, Campaign)]
+    [DataRow(Campaign, Adventure)]
+    [DataRow(Campaign, Dungeon)]
+    [DataRow(Adventure, Campaign)]
+    [DataRow(Adventure, Adventure)]
+    [DataRow(Adventure, Dungeon)]
+    [DataRow(Dungeon, Campaign)]
+    [DataRow(Dungeon, Adventure)]
+    [DataRow(Dungeon, Dungeon)]
+    public void Run_SuccessfulSessionThenCancelledSession_DoesNotRestartPreviousGameplay(int firstChoice, int secondChoice)
+    {
+        SetupChoices(firstChoice, secondChoice, Exit);
 
-        VerifyChoices(2);
-        VerifyMenuHeading(2);
-        VerifyFarewell();
-        VerifyNoUnexpectedCalls();
+        if (firstChoice == secondChoice)
+        {
+            var attempts = 0;
+            SetupInitialization(firstChoice, () => ++attempts switch
+            {
+                1 => true,
+                2 => false,
+                _ => throw new InvalidOperationException("Unexpected additional initialization.")
+            });
+        }
+        else
+        {
+            SetupInitialization(firstChoice, true);
+            SetupInitialization(secondChoice, false);
+        }
+
+        SetupGameplay(firstChoice);
+
+        _engine.Run();
+
+        VerifyNormalExit(3, 1);
+        VerifyInteractions(3, 1, [firstChoice, secondChoice], [firstChoice]);
+        VerifyPrompts(firstChoice);
+    }
+
+    [DataTestMethod]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
+    public void Run_GameplayReturns_PreservesGameplayOutputBeforeDisplayingMainMenu(int choice)
+    {
+        const string gameplayResult = "Session completed.";
+
+        SetupChoices(choice, Exit);
+        SetupInitialization(choice, true);
+        _input.Setup(i => i.ReadKey()).Returns(default(ConsoleKeyInfo));
+        SetupGameplayCall(choice, () => _output.Object.WriteLine(gameplayResult, ConsoleColor.Green));
+
+        _engine.Run();
+
+        AssertMessageBeforeNextMenu(gameplayResult);
+        VerifyMessage(gameplayResult, ConsoleColor.Green);
+
+        VerifyNormalExit(2, 1);
+        VerifyInteractions(2, 1, [choice], [choice]);
+        VerifyPrompts(choice);
     }
 
     [TestMethod]
     public void Run_CalledAgainAfterExit_PresentsNewMainMenu()
     {
-        // Arrange
-        SetupChoices(0, 0);
+        SetupChoices(Exit, Exit);
 
-        // Act
         _engine.Run();
         _engine.Run();
 
-        // Assert
-        VerifyChoices(2);
-        VerifyWelcome(2);
-        VerifyMenuHeading(2);
-        VerifyFarewell(2);
-
-        _output.Verify(o => o.Clear(), Times.Exactly(2));
-        _output.Verify(o => o.Display(), Times.Exactly(2));
-
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoUnexpectedCalls();
+        VerifyNormalExit(menuCount: 2, runCount: 2);
+        VerifyInteractions(2, 0, [], []);
+        VerifyPrompts();
     }
 
     #endregion
@@ -912,126 +528,80 @@ public class GameEngineTests
     #region Exception Propagation Tests
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
     public void Run_UnexpectedInitializationFailure_PropagatesWithoutStartingGameplay(int choice)
     {
-        // Arrange
         SetupChoices(choice);
-
         var expected = new InvalidOperationException("Unexpected game initialization failure.");
+        SetupInitialization(choice, () => throw expected);
 
-        if (choice == 1)
-            _adventureService.Setup(s => s.SetUpCampaign()).Throws(expected);
-        else
-            _adventureService.Setup(s => s.SetUpAdventure()).Throws(expected);
-
-        // Act
         var actual = Assert.ThrowsException<InvalidOperationException>(() => _engine.Run());
 
-        // Assert
         Assert.AreSame(expected, actual);
 
-        VerifyInitialization(choice, Times.Once());
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-        VerifyMessageNotWritten(Farewell);
-
-        VerifyChoices(1);
-        VerifyMenuHeading(1);
-        VerifyNoUnexpectedCalls();
+        VerifyAbortedRun(displayCount: 0);
+        VerifyInteractions(1, 0, [choice], []);
+        VerifyPrompts();
     }
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
     public void Run_UnexpectedGameplayFailure_PropagatesWithoutRestartingSession(int choice)
     {
-        // Arrange
         SetupChoices(choice);
         SetupInitialization(choice, true);
-
         _input.Setup(i => i.ReadKey()).Returns(default(ConsoleKeyInfo));
 
         var expected = new InvalidOperationException("Unexpected gameplay failure.");
+        SetupGameplayCall(choice, () => throw expected);
 
-        _adventureService.Setup(s => s.Adventure()).Throws(expected);
-
-        // Act
         var actual = Assert.ThrowsException<InvalidOperationException>(() => _engine.Run());
 
-        // Assert
         Assert.AreSame(expected, actual);
 
-        VerifyInitialization(choice, Times.Once());
-
-        _adventureService.Verify(s => s.Adventure(), Times.Once);
-        _input.Verify(i => i.ReadKey(), Times.Once);
-
-        VerifyChoices(1);
-        VerifyMenuHeading(1);
-
-        VerifyMessageNotWritten(Farewell);
-        VerifyNoUnexpectedCalls();
+        VerifyAbortedRun(displayCount: 1);
+        VerifyInteractions(1, 1, [choice], [choice]);
+        VerifyPrompts(choice);
     }
 
     [TestMethod]
     public void Run_MainMenuInputFailure_PropagatesWithoutInitializingSession()
     {
-        // Arrange
         var expected = new InvalidOperationException("Unable to read main menu input.");
+        _input.Setup(i => i.ReadMenuChoice(MenuOptionCount, true)).Throws(expected);
 
-        _input.Setup(i => i.ReadMenuChoice(2, true)).Throws(expected);
-
-        // Act
         var actual = Assert.ThrowsException<InvalidOperationException>(() => _engine.Run());
 
-        // Assert
         Assert.AreSame(expected, actual);
 
-        VerifyChoices(1);
-        VerifyWelcome();
-        VerifyMenuHeading(1);
-
-        VerifyNoSessionInitialization();
-        VerifyNoGameplay();
-        VerifyNoStartPrompts();
-        VerifyMessageNotWritten(Farewell);
-        VerifyNoUnexpectedCalls();
+        VerifyAbortedRun(displayCount: 0);
+        VerifyInteractions(1, 0, [], []);
+        VerifyPrompts();
     }
 
     [DataTestMethod]
-    [DataRow(1)]
-    [DataRow(2)]
+    [DataRow(Campaign)]
+    [DataRow(Adventure)]
+    [DataRow(Dungeon)]
     public void Run_StartPromptInputFailure_PropagatesWithoutExecutingGameplay(int choice)
     {
-        // Arrange
         SetupChoices(choice);
         SetupInitialization(choice, true);
 
         var expected = new InvalidOperationException("Unable to read start confirmation key.");
-
         _input.Setup(i => i.ReadKey()).Throws(expected);
 
-        // Act
         var actual = Assert.ThrowsException<InvalidOperationException>(() => _engine.Run());
 
-        // Assert
         Assert.AreSame(expected, actual);
 
-        VerifyInitialization(choice, Times.Once());
-
-        _input.Verify(i => i.ReadKey(), Times.Once);
-        _adventureService.Verify(s => s.Adventure(), Times.Never);
-
-        var expectedPrompt = choice == 1 ? CampaignPrompt : AdventurePrompt;
-
-        VerifyMessage(expectedPrompt, ConsoleColor.Cyan);
-        VerifyMessageNotWritten(Farewell);
-
-        VerifyChoices(1);
-        VerifyMenuHeading(1);
-        VerifyNoUnexpectedCalls();
+        VerifyAbortedRun(displayCount: 1);
+        VerifyInteractions(1, 1, [choice], []);
+        VerifyPrompts(choice);
     }
 
     #endregion
@@ -1040,7 +610,7 @@ public class GameEngineTests
 
     private void SetupChoices(params int[] choices)
     {
-        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(2, true));
+        var sequence = _input.SetupSequence(i => i.ReadMenuChoice(MenuOptionCount, true));
 
         foreach (var choice in choices)
             sequence.Returns(choice);
@@ -1048,110 +618,137 @@ public class GameEngineTests
         sequence.Throws(new InvalidOperationException("Unexpected additional main menu input."));
     }
 
-    private void SetupInitialization(int choice, bool success)
+    private void SetupInitialization(int choice, bool success) => SetupInitialization(choice, () => success);
+
+    private void SetupInitialization(int choice, Func<bool> initialize)
     {
         switch (choice)
         {
-            case 1:
-                _adventureService.Setup(s => s.SetUpCampaign()).Returns(success);
+            case Campaign:
+                _adventureService.Setup(s => s.SetUpCampaign()).Returns(initialize);
                 break;
-
-            case 2:
-                _adventureService.Setup(s => s.SetUpAdventure()).Returns(success);
+            case Adventure:
+                _adventureService.Setup(s => s.SetUpAdventure()).Returns(initialize);
                 break;
-
+            case Dungeon:
+                _dungeonService.Setup(s => s.SetUpDungeon()).Returns(initialize);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(choice));
         }
     }
 
-    private void SetupGameplay()
+    private void SetupGameplay(params int[] choices)
     {
         _input.Setup(i => i.ReadKey()).Returns(default(ConsoleKeyInfo));
-        _adventureService.Setup(s => s.Adventure());
+
+        if (choices.Any(choice => choice is Campaign or Adventure))
+            _adventureService.Setup(s => s.Adventure());
+
+        if (choices.Contains(Dungeon))
+            _dungeonService.Setup(s => s.EnterDungeon());
     }
 
-    private void VerifyInitialization(int choice, Times times)
+    private void SetupGameplayCall(int choice, Action gameplay)
     {
-        switch (choice)
+        if (choice == Dungeon)
+            _dungeonService.Setup(s => s.EnterDungeon()).Callback(gameplay);
+        else if (choice is Campaign or Adventure)
+            _adventureService.Setup(s => s.Adventure()).Callback(gameplay);
+        else
+            throw new ArgumentOutOfRangeException(nameof(choice));
+    }
+
+    private void VerifyInteractions(int menuReads, int keyReads, int[] initialized, int[] played)
+    {
+        _input.Verify(i => i.ReadMenuChoice(MenuOptionCount, true), Times.Exactly(menuReads));
+        _input.Verify(i => i.ReadKey(), Times.Exactly(keyReads));
+
+        _adventureService.Verify(s => s.SetUpCampaign(), Times.Exactly(initialized.Count(c => c == Campaign)));
+        _adventureService.Verify(s => s.SetUpAdventure(), Times.Exactly(initialized.Count(c => c == Adventure)));
+        _adventureService.Verify(s => s.Adventure(), Times.Exactly(played.Count(c => c is Campaign or Adventure)));
+
+        _dungeonService.Verify(s => s.SetUpDungeon(), Times.Exactly(initialized.Count(c => c == Dungeon)));
+        _dungeonService.Verify(s => s.EnterDungeon(), Times.Exactly(played.Count(c => c == Dungeon)));
+
+        _input.VerifyNoOtherCalls();
+        _adventureService.VerifyNoOtherCalls();
+        _dungeonService.VerifyNoOtherCalls();
+    }
+
+    private void VerifyNormalExit(int menuCount, int gameplayCount = 0, int runCount = 1)
+    {
+        VerifyMessage(Welcome, ConsoleColor.Yellow, runCount);
+        VerifyMessage(MenuHeading, ConsoleColor.Cyan, menuCount);
+        VerifyMessage(Farewell, ConsoleColor.Cyan, runCount);
+
+        _output.Verify(o => o.Clear(), Times.Exactly(runCount));
+        _output.Verify(o => o.Display(), Times.Exactly(gameplayCount + runCount));
+    }
+
+    private void VerifyAbortedRun(int displayCount)
+    {
+        VerifyMessage(Welcome, ConsoleColor.Yellow);
+        VerifyMessage(MenuHeading, ConsoleColor.Cyan);
+        _output.Verify(o => o.WriteLine(Farewell, It.IsAny<ConsoleColor>()), Times.Never);
+        _output.Verify(o => o.Clear(), Times.Once);
+        _output.Verify(o => o.Display(), Times.Exactly(displayCount));
+    }
+
+    private void VerifyPrompts(params int[] played)
+    {
+        foreach (var choice in new[] { Campaign, Adventure, Dungeon })
         {
-            case 1:
-                _adventureService.Verify(s => s.SetUpCampaign(), times);
-                _adventureService.Verify(s => s.SetUpAdventure(), Times.Never);
-                break;
+            var prompt = GetPrompt(choice);
+            var count = played.Count(c => c == choice);
 
-            case 2:
-                _adventureService.Verify(s => s.SetUpAdventure(), times);
-                _adventureService.Verify(s => s.SetUpCampaign(), Times.Never);
-                break;
-
-            default:
-                throw new ArgumentOutOfRangeException(nameof(choice));
+            if (count == 0)
+                _output.Verify(o => o.WriteLine(prompt, It.IsAny<ConsoleColor>()), Times.Never);
+            else
+                VerifyMessage(prompt, ConsoleColor.Cyan, count);
         }
+
+        var actualPrompts = WrittenMessages()
+            .Where(message => message is CampaignPrompt or AdventurePrompt or DungeonPrompt)
+            .ToArray();
+
+        CollectionAssert.AreEqual(played.Select(GetPrompt).ToArray(), actualPrompts);
     }
 
-    private void VerifyChoices(int count)
+    private static string GetPrompt(int choice) => choice switch
     {
-        _input.Verify(i => i.ReadMenuChoice(2, true), Times.Exactly(count));
-    }
+        Campaign => CampaignPrompt,
+        Adventure => AdventurePrompt,
+        Dungeon => DungeonPrompt,
+        _ => throw new ArgumentOutOfRangeException(nameof(choice))
+    };
 
-    private void VerifyWelcome(int count = 1)
-    {
-        VerifyMessage(Welcome, ConsoleColor.Yellow, count);
-    }
-
-    private void VerifyMenuHeading(int count)
-    {
-        VerifyMessage(MenuHeading, ConsoleColor.Cyan, count);
-    }
-
-    private void VerifyFarewell(int count = 1)
-    {
-        VerifyMessage(Farewell, ConsoleColor.Cyan, count);
-    }
+    private static string GameplayName(int choice) => choice == Dungeon ? "DungeonGameplay" : "AdventureGameplay";
 
     private void VerifyMessage(string message, ConsoleColor color = ConsoleColor.White, int count = 1)
     {
         _output.Verify(o => o.WriteLine(message, color), Times.Exactly(count));
     }
 
-    private void VerifyMessageNotWritten(string message)
+    private void AssertMessageBeforeNextMenu(string message)
     {
-        _output.Verify(o => o.WriteLine(message, It.IsAny<ConsoleColor>()), Times.Never);
-    }
+        var messages = WrittenMessages();
+        var messageIndex = Array.IndexOf(messages, message);
+        var secondMenuIndex = Array.LastIndexOf(messages, MenuHeading);
 
-    private void VerifyNoStartPrompts()
-    {
-        VerifyMessageNotWritten(CampaignPrompt);
-        VerifyMessageNotWritten(AdventurePrompt);
-    }
-
-    private void VerifyNoSessionInitialization()
-    {
-        _adventureService.Verify(s => s.SetUpCampaign(), Times.Never);
-        _adventureService.Verify(s => s.SetUpAdventure(), Times.Never);
-    }
-
-    private void VerifyNoGameplay()
-    {
-        _adventureService.Verify(s => s.Adventure(), Times.Never);
-        _input.Verify(i => i.ReadKey(), Times.Never);
+        Assert.IsTrue(messageIndex >= 0);
+        Assert.IsTrue(secondMenuIndex > messageIndex);
     }
 
     private string[] WrittenMessages()
     {
-        return _output.Invocations
-            .Where(invocation =>
-                invocation.Method.Name == nameof(IOutputManager.WriteLine) &&
-                invocation.Arguments.Count == 2)
-            .Select(invocation => (string)invocation.Arguments[0])
-            .ToArray();
-    }
-
-    private void VerifyNoUnexpectedCalls()
-    {
-        _input.VerifyNoOtherCalls();
-        _adventureService.VerifyNoOtherCalls();
+        return
+        [
+            .. _output.Invocations
+                .Where(invocation => invocation.Method.Name == nameof(IOutputManager.WriteLine) &&
+                                     invocation.Arguments.Count == 2)
+                .Select(invocation => (string)invocation.Arguments[0])
+        ];
     }
 
     #endregion

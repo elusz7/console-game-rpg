@@ -30,7 +30,7 @@ public class GenerateMonstersForDungeonTests
     private List<Monster> _templates = null!;
     private List<Skill> _skillTemplates = null!;
 
-    private const int DungeonLevel = 5;
+    private const int DungeonLevel = 10;
 
     private const MythosType Mythos = MythosType.Primordial;
     private const CreatureFamily Family = CreatureFamily.Beast;
@@ -696,9 +696,9 @@ public class GenerateMonstersForDungeonTests
     }
 
     [DataTestMethod]
-    [DataRow(5)]
-    [DataRow(6)]
     [DataRow(10)]
+    [DataRow(12)]
+    [DataRow(15)]
     [DataRow(20)]
     [DataRow(30)]
     public void GenerateMonstersForDungeon_ValidLevel_ScalesAllMonstersToRequestedLevel(int level)
@@ -720,10 +720,10 @@ public class GenerateMonstersForDungeonTests
     }
 
     [DataTestMethod]
-    [DataRow(5)]
     [DataRow(10)]
     [DataRow(20)]
     [DataRow(30)]
+    [DataRow(40)]
     public void GenerateMonstersForDungeon_LevelDoesNotChangePopulation(int level)
     {
         var monsters = Generate(level: level);
@@ -1241,4 +1241,357 @@ public class GenerateMonstersForDungeonTests
     }
 
     #endregion
+    
+    #region Theme eligibility
+
+[DataTestMethod]
+[DataRow(10)]
+[DataRow(15)]
+[DataRow(20)]
+[DataRow(30)]
+[DataRow(int.MaxValue)]
+public void GetEligibleDungeonMythos_ValidLevel_ReturnsDaoResults(int level)
+{
+    // Arrange
+    var expected = new List<MythosType>
+    {
+        MythosType.Primordial,
+        MythosType.Sunborn,
+        MythosType.Olympian
+    };
+
+    _monsters.Setup(d => d.GetEligibleDungeonMythos(level))
+        .Returns(expected);
+
+    // Act
+    var result = _factory.GetEligibleDungeonMythos(level);
+
+    // Assert
+    Assert.IsNotNull(result);
+
+    CollectionAssert.AreEqual(expected, result);
+
+    _monsters.Verify(d => d.GetEligibleDungeonMythos(level), Times.Once);
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[DataTestMethod]
+[DataRow(10)]
+[DataRow(15)]
+[DataRow(20)]
+[DataRow(30)]
+[DataRow(int.MaxValue)]
+public void GetEligibleDungeonFamilies_ValidLevel_ReturnsDaoResults(int level)
+{
+    // Arrange
+    var alternativeFamily = Enum.GetValues<CreatureFamily>()
+        .First(family => family != Family);
+
+    var expected = new List<CreatureFamily>
+    {
+        Family,
+        alternativeFamily
+    };
+
+    _monsters.Setup(d => d.GetEligibleDungeonFamilies(level))
+        .Returns(expected);
+
+    // Act
+    var result = _factory.GetEligibleDungeonFamilies(level);
+
+    // Assert
+    Assert.IsNotNull(result);
+
+    CollectionAssert.AreEqual(expected, result);
+
+    _monsters.Verify(d => d.GetEligibleDungeonFamilies(level), Times.Once);
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[DataTestMethod]
+[DataRow(int.MinValue)]
+[DataRow(-1)]
+[DataRow(0)]
+[DataRow(1)]
+[DataRow(4)]
+public void GetEligibleDungeonMythos_LevelBelowMinimum_ThrowsBeforeAccessingDependencies(int level)
+{
+    // Act
+    var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+        _factory.GetEligibleDungeonMythos(level));
+
+    // Assert
+    Assert.AreEqual("level", exception.ParamName);
+
+    VerifyNoGenerationCalls();
+}
+
+[DataTestMethod]
+[DataRow(int.MinValue)]
+[DataRow(-1)]
+[DataRow(0)]
+[DataRow(1)]
+[DataRow(4)]
+public void GetEligibleDungeonFamilies_LevelBelowMinimum_ThrowsBeforeAccessingDependencies(int level)
+{
+    // Act
+    var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+        _factory.GetEligibleDungeonFamilies(level));
+
+    // Assert
+    Assert.AreEqual("level", exception.ParamName);
+
+    VerifyNoGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonMythos_NoEligibleThemes_ReturnsEmptyCollection()
+{
+    // Arrange
+    _monsters.Setup(d => d.GetEligibleDungeonMythos(DungeonLevel))
+        .Returns([]);
+
+    // Act
+    var result = _factory.GetEligibleDungeonMythos(DungeonLevel);
+
+    // Assert
+    Assert.IsNotNull(result);
+    Assert.AreEqual(0, result.Count);
+
+    _monsters.Verify(d => d.GetEligibleDungeonMythos(DungeonLevel), Times.Once);
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonFamilies_NoEligibleThemes_ReturnsEmptyCollection()
+{
+    // Arrange
+    _monsters.Setup(d => d.GetEligibleDungeonFamilies(DungeonLevel))
+        .Returns([]);
+
+    // Act
+    var result = _factory.GetEligibleDungeonFamilies(DungeonLevel);
+
+    // Assert
+    Assert.IsNotNull(result);
+    Assert.AreEqual(0, result.Count);
+
+    _monsters.Verify(d => d.GetEligibleDungeonFamilies(DungeonLevel), Times.Once);
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonMythos_DaoThrows_PropagatesOriginalException()
+{
+    // Arrange
+    var expectedException = new InvalidOperationException(
+        "Mythos eligibility query failed.");
+
+    _monsters.Setup(d => d.GetEligibleDungeonMythos(DungeonLevel))
+        .Throws(expectedException);
+
+    // Act
+    var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+        _factory.GetEligibleDungeonMythos(DungeonLevel));
+
+    // Assert
+    Assert.AreSame(expectedException, exception);
+
+    _monsters.Verify(d => d.GetEligibleDungeonMythos(DungeonLevel), Times.Once);
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonFamilies_DaoThrows_PropagatesOriginalException()
+{
+    // Arrange
+    var expectedException = new InvalidOperationException(
+        "Creature family eligibility query failed.");
+
+    _monsters.Setup(d => d.GetEligibleDungeonFamilies(DungeonLevel))
+        .Throws(expectedException);
+
+    // Act
+    var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+        _factory.GetEligibleDungeonFamilies(DungeonLevel));
+
+    // Assert
+    Assert.AreSame(expectedException, exception);
+
+    _monsters.Verify(d => d.GetEligibleDungeonFamilies(DungeonLevel), Times.Once);
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonMythos_DifferentLevels_ForwardsEachRequestedLevel()
+{
+    // Arrange
+    _monsters.Setup(d => d.GetEligibleDungeonMythos(15))
+        .Returns([MythosType.Primordial]);
+
+    _monsters.Setup(d => d.GetEligibleDungeonMythos(10))
+        .Returns([MythosType.Primordial, MythosType.Sunborn]);
+
+    // Act
+    var levelFifteen = _factory.GetEligibleDungeonMythos(15);
+    var levelTen = _factory.GetEligibleDungeonMythos(10);
+
+    // Assert
+    CollectionAssert.AreEqual(
+        new[] { MythosType.Primordial },
+        levelFifteen);
+
+    CollectionAssert.AreEqual(
+        new[] { MythosType.Primordial, MythosType.Sunborn },
+        levelTen);
+
+    _monsters.Verify(d => d.GetEligibleDungeonMythos(15), Times.Once);
+    _monsters.Verify(d => d.GetEligibleDungeonMythos(10), Times.Once);
+
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonFamilies_DifferentLevels_ForwardsEachRequestedLevel()
+{
+    // Arrange
+    var alternativeFamily = Enum.GetValues<CreatureFamily>()
+        .First(family => family != Family);
+
+    _monsters.Setup(d => d.GetEligibleDungeonFamilies(10))
+        .Returns([Family]);
+
+    _monsters.Setup(d => d.GetEligibleDungeonFamilies(15))
+        .Returns([Family, alternativeFamily]);
+
+    // Act
+    var levelTen = _factory.GetEligibleDungeonFamilies(10);
+    var levelFifteen = _factory.GetEligibleDungeonFamilies(15);
+
+    // Assert
+    CollectionAssert.AreEqual(
+        new[] { Family },
+        levelTen);
+
+    CollectionAssert.AreEqual(
+        new[] { Family, alternativeFamily },
+        levelFifteen);
+
+    _monsters.Verify(d => d.GetEligibleDungeonFamilies(10), Times.Once);
+    _monsters.Verify(d => d.GetEligibleDungeonFamilies(15), Times.Once);
+
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonMythos_RepeatedCalls_UsesCurrentDaoResults()
+{
+    // Arrange
+    _monsters.SetupSequence(d => d.GetEligibleDungeonMythos(DungeonLevel))
+        .Returns([MythosType.Primordial])
+        .Returns([MythosType.Primordial, MythosType.Sunborn]);
+
+    // Act
+    var firstResult = _factory.GetEligibleDungeonMythos(DungeonLevel);
+    var secondResult = _factory.GetEligibleDungeonMythos(DungeonLevel);
+
+    // Assert
+    CollectionAssert.AreEqual(
+        new[] { MythosType.Primordial },
+        firstResult);
+
+    CollectionAssert.AreEqual(
+        new[] { MythosType.Primordial, MythosType.Sunborn },
+        secondResult);
+
+    _monsters.Verify(
+        d => d.GetEligibleDungeonMythos(DungeonLevel),
+        Times.Exactly(2));
+
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void GetEligibleDungeonFamilies_RepeatedCalls_UsesCurrentDaoResults()
+{
+    // Arrange
+    var alternativeFamily = Enum.GetValues<CreatureFamily>()
+        .First(family => family != Family);
+
+    _monsters.SetupSequence(d => d.GetEligibleDungeonFamilies(DungeonLevel))
+        .Returns([Family])
+        .Returns([Family, alternativeFamily]);
+
+    // Act
+    var firstResult = _factory.GetEligibleDungeonFamilies(DungeonLevel);
+    var secondResult = _factory.GetEligibleDungeonFamilies(DungeonLevel);
+
+    // Assert
+    CollectionAssert.AreEqual(
+        new[] { Family },
+        firstResult);
+
+    CollectionAssert.AreEqual(
+        new[] { Family, alternativeFamily },
+        secondResult);
+
+    _monsters.Verify(
+        d => d.GetEligibleDungeonFamilies(DungeonLevel),
+        Times.Exactly(2));
+
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+[TestMethod]
+public void DungeonEligibilityQueries_QueryIndependentlyWithoutInterference()
+{
+    // Arrange
+    _monsters.Setup(d => d.GetEligibleDungeonMythos(DungeonLevel))
+        .Returns([MythosType.Primordial]);
+
+    _monsters.Setup(d => d.GetEligibleDungeonFamilies(DungeonLevel))
+        .Returns([Family]);
+
+    // Act
+    var eligibleMythos = _factory.GetEligibleDungeonMythos(DungeonLevel);
+    var eligibleFamilies = _factory.GetEligibleDungeonFamilies(DungeonLevel);
+
+    // Assert
+    CollectionAssert.AreEqual(
+        new[] { MythosType.Primordial },
+        eligibleMythos);
+
+    CollectionAssert.AreEqual(
+        new[] { Family },
+        eligibleFamilies);
+
+    _monsters.Verify(d => d.GetEligibleDungeonMythos(DungeonLevel), Times.Once);
+    _monsters.Verify(d => d.GetEligibleDungeonFamilies(DungeonLevel), Times.Once);
+
+    _monsters.VerifyNoOtherCalls();
+
+    VerifyNoRuntimeGenerationCalls();
+}
+
+#endregion
 }

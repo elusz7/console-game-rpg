@@ -6,11 +6,13 @@ namespace ConsoleGame.Services;
 public class GameEngine(
     IInputManager inputManager,
     IOutputManager outputManager,
-    IAdventureService adventureService)
+    IAdventureService adventureService,
+    IDungeonService dungeonService)
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
     private readonly IAdventureService _adventureService = adventureService ?? throw new ArgumentNullException(nameof(adventureService));
+    private readonly IDungeonService _dungeonService = dungeonService ?? throw new ArgumentNullException(nameof(dungeonService));
 
     public void Run()
     {
@@ -21,7 +23,7 @@ public class GameEngine(
         {
             DisplayMainMenu();
 
-            switch (_inputManager.ReadMenuChoice(2, allowBack: true))
+            switch (_inputManager.ReadMenuChoice(3, allowBack: true))
             {
                 case 1:
                     StartCampaign();
@@ -29,6 +31,10 @@ public class GameEngine(
 
                 case 2:
                     StartAdventure();
+                    break;
+                
+                case 3:
+                    StartDungeon();
                     break;
 
                 case 0:
@@ -48,6 +54,9 @@ public class GameEngine(
 
         _outputManager.WriteLine("2. Start Adventure", ConsoleColor.Yellow);
         _outputManager.WriteLine("   Play with an existing character without permanently changing their saved progression.");
+        
+        _outputManager.WriteLine("3. Start Dungeon", ConsoleColor.Yellow);
+        _outputManager.WriteLine("   Create a new character or play with an existing character and tackle a themed dungeon. Progression saves.");
 
         _outputManager.WriteLine("0. Exit Game", ConsoleColor.Yellow);
     }
@@ -68,6 +77,14 @@ public class GameEngine(
         BeginGameplay("Press any key to begin your adventure!");
     }
 
+    private void StartDungeon()
+    {
+        if (!_dungeonService.SetUpDungeon())
+            return;
+        
+        BeginDungeon("Press any key to begin the dungeon!");
+    }
+
     private void BeginGameplay(string message)
     {
         _outputManager.WriteLine($"\n{message}", ConsoleColor.Cyan);
@@ -76,5 +93,15 @@ public class GameEngine(
         _inputManager.ReadKey();
 
         _adventureService.Adventure();
+    }
+
+    private void BeginDungeon(string message)
+    {
+        _outputManager.WriteLine($"\n{message}", ConsoleColor.Cyan);
+        _outputManager.Display();
+
+        _inputManager.ReadKey();
+
+        _dungeonService.EnterDungeon();
     }
 }

@@ -27,4 +27,7 @@ public interface IMonsterDao
 
     List<Monster> GetMonstersByMaxLevelAndFamily(int level, CreatureFamily family);
     List<Monster> GetMonstersByMaxLevelAndMythos(int level, MythosType mythos);
+    
+    List<MythosType> GetEligibleDungeonMythos(int level);
+    List<CreatureFamily> GetEligibleDungeonFamilies(int level);
 }

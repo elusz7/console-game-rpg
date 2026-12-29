@@ -84,4 +84,18 @@ public class DungeonFactory(IMapFactory mapFactory, IMonsterFactory monsterFacto
 
         return dungeon;
     }
+
+    public List<MythosType> GetEligibleDungeonMythos(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 5);
+
+        return _monsterFactory.GetEligibleDungeonMythos(level);
+    }
+
+    public List<CreatureFamily> GetEligibleDungeonFamilies(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 5);
+
+        return _monsterFactory.GetEligibleDungeonFamilies(level);
+    }
 }

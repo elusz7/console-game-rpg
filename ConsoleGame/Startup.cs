@@ -122,6 +122,7 @@ public static class Startup
         services.AddSingleton<IRandomProvider, RandomProvider>();
         
         services.AddTransient<IAdventureService, AdventureService>();
+        services.AddTransient<IDungeonService, DungeonService>();
         // Handles player leveling, automatic loot, and floor transitions.
         services.AddTransient<FloorProgressionService>();
         // Handles monster treasure collection and monster cleanup.

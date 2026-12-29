@@ -306,6 +306,35 @@ public class PlayerHelperTestsWithDao
                ?? throw new AssertFailedException("Adventure initialization returned null.");
     }
 
+    private Player CreateDungeonCharacter(int archetypeId, string name)
+    {
+        _context.ChangeTracker.Clear();
+
+        _inputManager.Setup(x => x.ReadMenuChoice(2, true))
+            .Returns(1);
+
+        _inputManager.Setup(x => x.ReadOptionalString(CharacterNamePrompt, null))
+            .Returns(name);
+
+        SelectArchetype(archetypeId);
+
+        return _playerHelper.InitializeDungeonPlayer()
+               ?? throw new AssertFailedException("Dungeon character creation returned null.");
+    }
+
+    private Player LoadDungeonCharacter(int playerId)
+    {
+        _context.ChangeTracker.Clear();
+
+        _inputManager.Setup(x => x.ReadMenuChoice(2, true))
+            .Returns(2);
+
+        SelectAdventurePlayer(playerId);
+
+        return _playerHelper.InitializeDungeonPlayer()
+               ?? throw new AssertFailedException("Dungeon character selection returned null.");
+    }
+
     [TestMethod]
     public void InitializePlayer_Campaign_PersistsPlayerUsingExistingArchetypeDefinition()
     {
@@ -1250,4 +1279,302 @@ public class PlayerHelperTestsWithDao
         _outputManager.Verify(o => o.WriteLine(
             message, ConsoleColor.Yellow), Times.Once);
     }
+
+    #region Dungeon Initialization and Persistence
+
+    [TestMethod]
+    public void InitializeDungeonPlayer_NewCharacter_PersistsCompleteTenProgression()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var expectedArchetype = definition.CreateRuntimeArchetype(10);
+
+        // Act
+        var player = CreateDungeonCharacter(definition.Id, "Dungeon Hero");
+
+        // Assert runtime state.
+        Assert.IsTrue(player.Id > 0);
+        Assert.IsTrue(player.Inventory.Id > 0);
+
+        Assert.AreEqual(10, player.Level);
+        Assert.AreEqual(definition.Id, player.ArchetypeId);
+
+        Assert.IsTrue(player.MaxHealth > 25);
+        Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
+
+        Assert.AreEqual(
+            player.Archetype.MaxResource,
+            player.Archetype.CurrentResource);
+
+        Assert.AreSame(player, player.Inventory.Player);
+
+        Assert.AreEqual(expectedArchetype.AttackBonus, player.Archetype.AttackBonus);
+        Assert.AreEqual(expectedArchetype.MagicBonus, player.Archetype.MagicBonus);
+        Assert.AreEqual(expectedArchetype.DefenseBonus, player.Archetype.DefenseBonus);
+        Assert.AreEqual(expectedArchetype.ResistanceBonus, player.Archetype.ResistanceBonus);
+        Assert.AreEqual(expectedArchetype.Speed, player.Archetype.Speed);
+        Assert.AreEqual(expectedArchetype.MaxResource, player.Archetype.MaxResource);
+        Assert.AreEqual(expectedArchetype.RecoveryRate, player.Archetype.RecoveryRate);
+
+        // Verify that initialization itself persisted the complete
+        // level-ten state without requiring SavePlayer().
+        using var db = NewContext();
+
+        var persisted = db.Players.AsNoTracking()
+            .Include(p => p.Inventory)
+            .Single(p => p.Id == player.Id);
+
+        Assert.AreEqual("Dungeon Hero", persisted.Name);
+        Assert.AreEqual(10, persisted.Level);
+        Assert.AreEqual(definition.Id, persisted.ArchetypeId);
+
+        Assert.AreEqual(player.MaxHealth, persisted.MaxHealth);
+        Assert.AreEqual(player.Inventory.Gold, persisted.Inventory.Gold);
+        Assert.AreEqual(player.Inventory.Capacity, persisted.Inventory.Capacity);
+
+        Assert.AreEqual(player.Inventory.Id, persisted.Inventory.Id);
+        Assert.AreEqual(player.Id, persisted.Inventory.PlayerId);
+
+        // No duplicated archetype definitions or skills.
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void InitializeDungeonPlayer_NewCharacter_ReloadReconstructsLevelTenProgression()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+        var created = CreateDungeonCharacter(definition.Id, "Returning Dungeon Hero");
+
+        var expectedHealth = created.MaxHealth;
+        var expectedGold = created.Inventory.Gold;
+        var expectedCapacity = created.Inventory.Capacity;
+
+        var expectedAttack = created.Archetype.AttackBonus;
+        var expectedMagic = created.Archetype.MagicBonus;
+        var expectedDefense = created.Archetype.DefenseBonus;
+        var expectedResistance = created.Archetype.ResistanceBonus;
+        var expectedSpeed = created.Archetype.Speed;
+        var expectedResource = created.Archetype.MaxResource;
+        var expectedRecovery = created.Archetype.RecoveryRate;
+
+        // Act
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        // Assert
+        Assert.AreNotSame(created, loaded);
+        Assert.AreNotSame(created.Archetype, loaded.Archetype);
+        Assert.AreNotSame(created.Inventory, loaded.Inventory);
+        Assert.AreNotSame(created.Archetype.Skills, loaded.Archetype.Skills);
+
+        Assert.AreEqual(created.Id, loaded.Id);
+        Assert.AreEqual(created.Name, loaded.Name);
+        Assert.AreEqual(created.ArchetypeId, loaded.ArchetypeId);
+        Assert.AreEqual(created.Inventory.Id, loaded.Inventory.Id);
+
+        Assert.AreEqual(10, loaded.Level);
+
+        // Player progression must be preserved, not reapplied.
+        Assert.AreEqual(expectedHealth, loaded.MaxHealth);
+        Assert.AreEqual(expectedHealth, loaded.CurrentHealth);
+
+        Assert.AreEqual(expectedGold, loaded.Inventory.Gold);
+        Assert.AreEqual(expectedCapacity, loaded.Inventory.Capacity);
+
+        Assert.AreEqual(expectedAttack, loaded.Archetype.AttackBonus);
+        Assert.AreEqual(expectedMagic, loaded.Archetype.MagicBonus);
+        Assert.AreEqual(expectedDefense, loaded.Archetype.DefenseBonus);
+        Assert.AreEqual(expectedResistance, loaded.Archetype.ResistanceBonus);
+        Assert.AreEqual(expectedSpeed, loaded.Archetype.Speed);
+        Assert.AreEqual(expectedResource, loaded.Archetype.MaxResource);
+        Assert.AreEqual(expectedRecovery, loaded.Archetype.RecoveryRate);
+
+        Assert.AreEqual(expectedResource, loaded.Archetype.CurrentResource);
+        Assert.AreSame(loaded, loaded.Inventory.Player);
+
+        // All archetype skill definitions should be reconstructed.
+        CollectionAssert.AreEquivalent(
+            new[] { "Strike", "Final Strike", "Future Strike" },
+            loaded.Archetype.Skills.Select(s => s.Name).ToArray());
+
+        var basic = loaded.Archetype.Skills.Single(s => s.Name == "Strike");
+        var ultimate = loaded.Archetype.Skills.OfType<UltimateSkill>().Single();
+        var future = loaded.Archetype.Skills.Single(s => s.Name == "Future Strike");
+
+        Assert.AreEqual(basic.Cooldown + 1, basic.ElapsedTime);
+        Assert.IsFalse(basic.IsOnCooldown);
+
+        Assert.AreEqual(0, ultimate.ElapsedTime);
+        Assert.IsFalse(ultimate.IsReady);
+        Assert.IsTrue(ultimate.RequiredLevel <= loaded.Level);
+
+        Assert.AreEqual(8, future.RequiredLevel);
+        Assert.IsTrue(future.RequiredLevel <= loaded.Level);
+        Assert.AreEqual(future.Cooldown + 1, future.ElapsedTime);
+        Assert.IsFalse(future.IsOnCooldown);
+
+        foreach (var skill in loaded.Archetype.Skills)
+        {
+            var originalSkill = created.Archetype.Skills.Single(s => s.Name == skill.Name);
+
+            Assert.AreNotSame(originalSkill, skill);
+        }
+
+        // Dungeon character loading must return detached runtime state.
+        Assert.IsFalse(_context.ChangeTracker.Entries<Player>()
+            .Any(e => ReferenceEquals(e.Entity, loaded)));
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void SavePlayer_DungeonCharacter_PersistsProgressionAcrossReloads()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+        var created = CreateDungeonCharacter(definition.Id, "Dungeon Veteran");
+
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        Assert.AreEqual(10, loaded.Level);
+
+        // Simulate progression during a dungeon.
+        loaded.LevelUp();
+        loaded.LevelUp();
+
+        loaded.Inventory.Gold += 50M;
+
+        var weapon = NewWeapon("Dungeon Reward Sword");
+
+        loaded.Inventory.AddItem(weapon);
+        loaded.Equip(weapon);
+
+        var expectedLevel = loaded.Level;
+        var expectedHealth = loaded.MaxHealth;
+        var expectedGold = loaded.Inventory.Gold;
+        var expectedCapacity = loaded.Inventory.Capacity;
+
+        var expectedAttack = loaded.Archetype.AttackBonus;
+        var expectedDefense = loaded.Archetype.DefenseBonus;
+        var expectedResistance = loaded.Archetype.ResistanceBonus;
+        var expectedSpeed = loaded.Archetype.Speed;
+        var expectedResource = loaded.Archetype.MaxResource;
+        var expectedRecovery = loaded.Archetype.RecoveryRate;
+
+        // Before an explicit save, the database must still contain level ten.
+        using (var db = NewContext())
+        {
+            var persistedBeforeSave = db.Players.AsNoTracking()
+                .Include(p => p.Inventory)
+                .Single(p => p.Id == created.Id);
+
+            Assert.AreEqual(10, persistedBeforeSave.Level);
+            Assert.AreEqual(created.Inventory.Gold, persistedBeforeSave.Inventory.Gold);
+
+            Assert.IsFalse(db.Items.Any(i => i.Name == "Dungeon Reward Sword"));
+        }
+
+        // Act
+        _playerHelper.SavePlayer(loaded);
+
+        var reloaded = LoadDungeonCharacter(created.Id);
+
+        // Assert
+        Assert.AreEqual(created.Id, reloaded.Id);
+        Assert.AreEqual(created.Inventory.Id, reloaded.Inventory.Id);
+
+        Assert.AreEqual(12, expectedLevel);
+        Assert.AreEqual(expectedLevel, reloaded.Level);
+
+        Assert.AreEqual(expectedHealth, reloaded.MaxHealth);
+        Assert.AreEqual(expectedHealth, reloaded.CurrentHealth);
+        Assert.AreEqual(expectedGold, reloaded.Inventory.Gold);
+        Assert.AreEqual(expectedCapacity, reloaded.Inventory.Capacity);
+
+        Assert.AreEqual(expectedAttack, reloaded.Archetype.AttackBonus);
+        Assert.AreEqual(expectedDefense, reloaded.Archetype.DefenseBonus);
+        Assert.AreEqual(expectedResistance, reloaded.Archetype.ResistanceBonus);
+        Assert.AreEqual(expectedSpeed, reloaded.Archetype.Speed);
+        Assert.AreEqual(expectedResource, reloaded.Archetype.MaxResource);
+        Assert.AreEqual(expectedRecovery, reloaded.Archetype.RecoveryRate);
+
+        Assert.AreEqual(1, reloaded.Inventory.Items.Count);
+
+        var persistedWeapon = reloaded.Inventory.Items.OfType<Weapon>().Single();
+
+        Assert.IsTrue(weapon.Id > 0);
+        Assert.AreEqual(weapon.Id, persistedWeapon.Id);
+        Assert.AreEqual("Dungeon Reward Sword", persistedWeapon.Name);
+
+        Assert.AreSame(reloaded.Inventory, persistedWeapon.Inventory);
+        Assert.AreSame(persistedWeapon, reloaded.Equipment.Single());
+        Assert.IsTrue(persistedWeapon.IsEquipped());
+
+        AssertDatabaseCounts(players: 1, inventories: 1, archetypes: 1, skills: 3);
+
+        Assert.AreEqual(1, _context.Items.Count());
+
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void InitializeDungeonPlayer_SharedArchetype_DoesNotModifyCampaignCharactersOrDefinitions()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var firstCampaign = CreateCampaign(definition.Id, "Original Campaign Hero");
+
+        var originalCampaignHealth = firstCampaign.MaxHealth;
+        var originalCampaignGold = firstCampaign.Inventory.Gold;
+        var originalCampaignCapacity = firstCampaign.Inventory.Capacity;
+
+        // Act
+        var dungeon = CreateDungeonCharacter(definition.Id, "Dungeon Hero");
+
+        // Create another campaign character after dungeon initialization.
+        var secondCampaign = CreateCampaign(definition.Id, "New Campaign Hero");
+
+        // Assert
+        Assert.AreEqual(1, firstCampaign.Level);
+        Assert.AreEqual(10, dungeon.Level);
+        Assert.AreEqual(1, secondCampaign.Level);
+
+        Assert.AreEqual(definition.Id, firstCampaign.ArchetypeId);
+        Assert.AreEqual(definition.Id, dungeon.ArchetypeId);
+        Assert.AreEqual(definition.Id, secondCampaign.ArchetypeId);
+
+        Assert.AreNotSame(firstCampaign.Archetype, dungeon.Archetype);
+        Assert.AreNotSame(firstCampaign.Archetype, secondCampaign.Archetype);
+        Assert.AreNotSame(dungeon.Archetype, secondCampaign.Archetype);
+
+        Assert.AreEqual(definition.AttackBonus, firstCampaign.Archetype.AttackBonus);
+        Assert.AreEqual(definition.AttackBonus, secondCampaign.Archetype.AttackBonus);
+
+        Assert.IsTrue(dungeon.Archetype.AttackBonus > definition.AttackBonus);
+
+        // The original campaign character must remain unchanged in the database.
+        var reloadedCampaign = LoadAdventure(firstCampaign.Id);
+
+        Assert.AreEqual(1, reloadedCampaign.Level);
+        Assert.AreEqual(originalCampaignHealth, reloadedCampaign.MaxHealth);
+        Assert.AreEqual(originalCampaignGold, reloadedCampaign.Inventory.Gold);
+        Assert.AreEqual(originalCampaignCapacity, reloadedCampaign.Inventory.Capacity);
+
+        Assert.AreEqual(definition.AttackBonus, reloadedCampaign.Archetype.AttackBonus);
+        Assert.AreEqual(definition.DefenseBonus, reloadedCampaign.Archetype.DefenseBonus);
+        Assert.AreEqual(definition.MaxResource, reloadedCampaign.Archetype.MaxResource);
+
+        AssertDatabaseCounts(players: 3, inventories: 3, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    #endregion
 }

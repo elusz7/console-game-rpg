@@ -1,5 +1,7 @@
 using ConsoleGame.Exceptions;
 using ConsoleGame.Models.Characters;
+using ConsoleGame.Models.Interfaces;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -7,13 +9,12 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Models;
 
-public class Dungeon(IRandomProvider randomProvider)
+public class Dungeon(IRandomProvider randomProvider) : IDungeon
 {
     private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
     public Dungeon() : this(new RandomProvider()) { }
 
-    private const int MinimumDungeonLevel = 5;
     private const int MaximumMonstersPerRoom = 3;
 
     public int Level { get; set; }
@@ -30,7 +31,7 @@ public class Dungeon(IRandomProvider randomProvider)
     public void SetParameters(int level, DungeonSize size, DungeonBalance balance,
         MythosType? mythos = null, CreatureFamily? family = null)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(level, MinimumDungeonLevel);
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
 
         if (!Enum.IsDefined(size))
             throw new ArgumentOutOfRangeException(nameof(size));
