@@ -38,11 +38,12 @@ public class RoomNavigationHelperTests
         _move = new Mock<Func<string, bool>>(MockBehavior.Strict);
 
         _entrance = new Room("Entrance", "The dungeon entrance.");
+        _entrance.Visit();
         _north = new Room("North Room", "A room to the north.");
         _south = new Room("South Room", "A room to the south.");
         _east = new Room("East Room", "A room to the east.");
         _west = new Room("West Room", "A room to the west.");
-
+        
         _entrance.North = _north;
         _entrance.South = _south;
         _entrance.East = _east;
@@ -245,7 +246,7 @@ public class RoomNavigationHelperTests
             CollectionAssert.AreEquivalent(new[] { "North", "South", "East", "West" }, options);
             CollectionAssert.AreEquivalent(new[]
             {
-                "North - North Room", "South - South Room", "East - East Room", "West - West Room"
+                "North - ???", "South - ???", "East - ???", "West - ???"
             }, options.Select(display).ToArray());
 
             return direction;
@@ -277,7 +278,7 @@ public class RoomNavigationHelperTests
         Select((options, display) =>
         {
             CollectionAssert.AreEquivalent(new[] { "South", "East" }, options);
-            CollectionAssert.AreEquivalent(new[] { "South - South Room", "East - East Room" },
+            CollectionAssert.AreEquivalent(new[] { "South - ???", "East - ???" },
                 options.Select(display).ToArray());
             return "East";
         });
@@ -342,6 +343,9 @@ public class RoomNavigationHelperTests
 
         VerifyWarning("Unable to move North. You remain in Entrance.");
         _map.VerifyNoOtherCalls();
+        
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsFalse(_north.Visited());
     }
 
     [TestMethod]
@@ -359,6 +363,10 @@ public class RoomNavigationHelperTests
         _move.VerifyNoOtherCalls();
         _output.VerifyNoOtherCalls();
         _map.VerifyNoOtherCalls();
+        
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsFalse(_north.Visited());
     }
 
     #endregion
@@ -416,6 +424,9 @@ public class RoomNavigationHelperTests
         Assert.AreSame(_entrance, _player.Object.CurrentRoom);
         Assert.AreSame(replacement, _entrance.North);
         VerifyRejectedDirection("North");
+        
+        Assert.IsFalse(_north.Visited());
+        Assert.IsFalse(replacement.Visited());
     }
 
     [TestMethod]
@@ -528,6 +539,8 @@ public class RoomNavigationHelperTests
         _move.VerifyNoOtherCalls();
         _output.VerifyNoOtherCalls();
         _map.VerifyNoOtherCalls();
+        
+        Assert.IsFalse(_north.Visited());
     }
 
     [TestMethod]
@@ -631,4 +644,240 @@ public class RoomNavigationHelperTests
     }
 
     #endregion
+    
+    #region Room discovery and visibility
+
+[TestMethod]
+public void TryMoveRoom_AllDestinationsVisited_DisplaysAllRoomNames()
+{
+    _north.Visit();
+    _south.Visit();
+    _east.Visit();
+    _west.Visit();
+
+    Select((options, display) =>
+    {
+        CollectionAssert.AreEquivalent(new[]
+        {
+            "North - North Room",
+            "South - South Room",
+            "East - East Room",
+            "West - West Room"
+        }, options.Select(display).ToArray());
+
+        return null;
+    });
+
+    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+    VerifySelection();
+    VerifyWarning("Movement cancelled. You remain in Entrance.");
+
+    _move.VerifyNoOtherCalls();
+    _map.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void TryMoveRoom_MixedVisitedDestinations_RevealsOnlyVisitedRoomNames()
+{
+    _north.Visit();
+    _east.Visit();
+
+    Select((options, display) =>
+    {
+        CollectionAssert.AreEquivalent(new[]
+        {
+            "North - North Room",
+            "South - ???",
+            "East - East Room",
+            "West - ???"
+        }, options.Select(display).ToArray());
+
+        return null;
+    });
+
+    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+    Assert.IsTrue(_north.Visited());
+    Assert.IsTrue(_east.Visited());
+    Assert.IsFalse(_south.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    VerifySelection();
+    VerifyWarning("Movement cancelled. You remain in Entrance.");
+
+    _move.VerifyNoOtherCalls();
+    _map.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+[DataRow(true)]
+[DataRow(false)]
+public void TryMoveRoom_DestinationVisibility_DoesNotAffectMovement(bool visited)
+{
+    if (visited)
+        _north.Visit();
+
+    Select((options, display) =>
+    {
+        CollectionAssert.Contains(options, "North");
+
+        Assert.AreEqual(
+            visited ? "North - North Room" : "North - ???",
+            display("North"));
+
+        return "North";
+    });
+
+    _move.Setup(m => m("North")).Returns(() =>
+    {
+        _north.Visit();
+        _player.Object.CurrentRoom = _north;
+        return true;
+    });
+
+    Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+    Assert.AreSame(_north, _player.Object.CurrentRoom);
+    Assert.IsTrue(_north.Visited());
+
+    VerifySelection();
+
+    _move.Verify(m => m("North"), Times.Once);
+    _move.VerifyNoOtherCalls();
+
+    _output.VerifyNoOtherCalls();
+    _map.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void TryMoveRoom_SuccessfulVisit_RevealsDestinationOnSubsequentSelection()
+{
+    var selectionCount = 0;
+
+    Select((options, display) =>
+    {
+        selectionCount++;
+
+        switch (selectionCount)
+        {
+            case 1:
+                Assert.AreEqual("North - ???", display("North"));
+                return "North";
+
+            case 2:
+                Assert.AreEqual("South - Entrance", display("South"));
+                return "South";
+
+            case 3:
+                Assert.AreEqual("North - North Room", display("North"));
+                Assert.AreEqual("East - ???", display("East"));
+                Assert.AreEqual("West - ???", display("West"));
+                Assert.AreEqual("South - ???", display("South"));
+                return null;
+
+            default:
+                throw new AssertFailedException("Unexpected direction selection.");
+        }
+    });
+
+    _move.Setup(m => m("North")).Returns(() =>
+    {
+        _north.Visit();
+        _player.Object.CurrentRoom = _north;
+        return true;
+    });
+
+    _move.Setup(m => m("South")).Returns(() =>
+    {
+        _entrance.Visit();
+        _player.Object.CurrentRoom = _entrance;
+        return true;
+    });
+
+    Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
+    Assert.AreSame(_north, _player.Object.CurrentRoom);
+
+    Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+    Assert.AreEqual(3, selectionCount);
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsTrue(_north.Visited());
+    Assert.IsFalse(_south.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    VerifySelection(3);
+
+    _move.Verify(m => m("North"), Times.Once);
+    _move.Verify(m => m("South"), Times.Once);
+    _move.VerifyNoOtherCalls();
+
+    VerifyWarning("Movement cancelled. You remain in Entrance.");
+    _map.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void TryMoveRoom_DisplayingAvailableDestinations_DoesNotMarkRoomsVisited()
+{
+    Select((options, display) =>
+    {
+        // Evaluate every label to simulate displaying the complete menu.
+        var labels = options.Select(display).ToArray();
+
+        CollectionAssert.AreEquivalent(new[]
+        {
+            "North - ???",
+            "South - ???",
+            "East - ???",
+            "West - ???"
+        }, labels);
+
+        Assert.IsFalse(_north.Visited());
+        Assert.IsFalse(_south.Visited());
+        Assert.IsFalse(_east.Visited());
+        Assert.IsFalse(_west.Visited());
+
+        return null;
+    });
+
+    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsFalse(_north.Visited());
+    Assert.IsFalse(_south.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    VerifySelection();
+    VerifyWarning("Movement cancelled. You remain in Entrance.");
+
+    _move.VerifyNoOtherCalls();
+    _map.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void DisplayCurrentRoom_UnvisitedRoom_DoesNotModifyVisitationState()
+{
+    Assert.IsFalse(_north.Visited());
+
+    _helper.DisplayCurrentRoom(_north);
+
+    Assert.IsFalse(_north.Visited());
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+    VerifyRoomDisplay(_north);
+
+    _map.VerifyNoOtherCalls();
+    _output.VerifyNoOtherCalls();
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+}
+
+#endregion
 }

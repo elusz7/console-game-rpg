@@ -73,6 +73,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         var nextFloor = _floorFactory.CreateFloor(nextLevel, session.IsCampaign, generateRandomMap, profile);
 
         var entrance = nextFloor.GetEntrance();
+        entrance.Visit();
 
         _logger.LogDebug("Prepared floor {NextFloorLevel} for player {PlayerName}. Entrance: {RoomName}", nextFloor.Level, player.Name, entrance.Name);
 
@@ -88,7 +89,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         // Commit progression.
         player.LevelUp();
 
-        player.CurrentRoom = entrance;
+        session.Player.CurrentRoom = entrance;
         session.SetCurrentFloor(nextFloor);
 
         _logger.LogInformation("Player {PlayerName} advanced from floor {PreviousFloorLevel} to floor {CurrentFloorLevel}. Player level: {PreviousPlayerLevel} -> {CurrentPlayerLevel}", player.Name, currentFloor.Level, nextFloor.Level, previousPlayerLevel, player.Level);

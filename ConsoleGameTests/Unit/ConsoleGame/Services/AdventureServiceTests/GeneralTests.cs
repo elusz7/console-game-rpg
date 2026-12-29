@@ -1682,7 +1682,7 @@ public partial class AdventureServiceTests
             {
                 CollectionAssert.AreEquivalent(new[] { "East" }, directions.ToArray());
 
-                Assert.AreEqual("East - Eastern Chamber", display("East"));
+                Assert.AreEqual("East - ???", display("East"));
 
                 return "East";
             });

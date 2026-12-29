@@ -87,8 +87,9 @@ public class MapManager(IOutputManager outputManager, IInputManager inputManager
         _outputManager.WriteLine();
 
         var legend = browsing ? "Viewed room" : "Current room";
+        var visibleName = GetVisibleRoomName(focusRoom);
 
-        _outputManager.WriteLine($"* {legend}: {GetRoomName(focusRoom)}", ConsoleColor.Green);
+        _outputManager.WriteLine($"* {legend}: {visibleName}", ConsoleColor.Green);
     }
 
     private static Dictionary<Room, (int Row, int Col)> PlaceRooms(Room focusRoom, Room?[,] roomGrid)
@@ -181,7 +182,7 @@ public class MapManager(IOutputManager outputManager, IInputManager inputManager
 
     private static string FormatRoom(Room room, bool isCurrentRoom)
     {
-        var name = GetRoomName(room);
+        var name = GetVisibleRoomName(room);
 
         var abbreviatedName = name.Length > RoomNameLength
             ? name[..RoomNameLength]
@@ -247,5 +248,10 @@ public class MapManager(IOutputManager outputManager, IInputManager inputManager
 
         _outputManager.WriteLine($"\n{NavigationControls}", ConsoleColor.Cyan);
         _outputManager.Display();
+    }
+    
+    private static string GetVisibleRoomName(Room room)
+    {
+        return room.Visited() ? GetRoomName(room) : "?";
     }
 }

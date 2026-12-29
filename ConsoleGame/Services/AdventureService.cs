@@ -168,7 +168,10 @@ public class AdventureService(
         var floor = _floorFactory.CreateFloor(
             player.Level, isCampaign, generateRandomMap, profile);
 
-        player.CurrentRoom = floor.GetEntrance();
+        var entrance = floor.GetEntrance();
+        entrance.Visit();
+
+        player.CurrentRoom = entrance;
 
         _session = new GameSession(player, floor, isCampaign);
 
@@ -498,8 +501,8 @@ public class AdventureService(
         }
 
         var direction = _inputManager.Selector(
-            connections.Keys.ToList(),
-            key => $"{key} - {connections[key].Name}",
+            [.. connections.Keys],
+            key => $"{key} - {(connections[key].Visited() ? connections[key].Name : "???")}",
             "Select a direction to move");
 
         if (direction == null)

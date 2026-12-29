@@ -108,7 +108,10 @@ public class DungeonService(
                 configuration.Mythos,
                 configuration.Family);
 
-            player.CurrentRoom = dungeon.GetEntrance();
+            var entrance = dungeon.GetEntrance();
+            entrance.Visit();
+
+            player.CurrentRoom = entrance;
             _session = new DungeonSession(player, dungeon);
 
             _logger.LogInformation(

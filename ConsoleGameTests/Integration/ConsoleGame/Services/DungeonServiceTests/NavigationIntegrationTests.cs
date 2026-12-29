@@ -54,6 +54,7 @@ public class NavigationIntegrationTests
     private Room _west = null!;
 
     private readonly List<string[]> _offeredDirections = [];
+    private readonly List<string[]> _offeredLabels = [];
     private readonly Queue<int> _menus = new();
     private readonly Queue<Func<List<string>, string?>> _selections = new();
 
@@ -189,6 +190,13 @@ public class NavigationIntegrationTests
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+        Assert.IsTrue(_entrance.Visited());
+
+        Assert.IsFalse(_north.Visited());
+        Assert.IsFalse(_east.Visited());
+        Assert.IsFalse(_west.Visited());
+
+        Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
         Assert.AreEqual(EntityState.Detached, _context.Entry(_runtimePlayer).State);
 
         _input.Reset();
@@ -199,6 +207,7 @@ public class NavigationIntegrationTests
         _itemFactory.Invocations.Clear();
 
         _offeredDirections.Clear();
+        _offeredLabels.Clear();
         _menus.Clear();
         _selections.Clear();
 
@@ -208,21 +217,61 @@ public class NavigationIntegrationTests
             return _menus.Dequeue();
         });
 
-        _input.Setup(i => i.Selector(It.IsAny<List<string>>(), It.IsAny<Func<string, string>>(),
-            DirectionPrompt, It.IsAny<Func<string, ConsoleColor>?>()))
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<string>>(),
+                It.IsAny<Func<string, string>>(),
+                DirectionPrompt,
+                It.IsAny<Func<string, ConsoleColor>?>()))
             .Returns((List<string> options, Func<string, string> display, string prompt,
                 Func<string, ConsoleColor>? color) =>
             {
                 var room = _runtimePlayer.CurrentRoom!;
                 var connections = room.GetConnections();
+                var labels = options.Select(display).ToArray();
+
                 CollectionAssert.AreEquivalent(connections.Keys.ToArray(), options.ToArray());
-                CollectionAssert.AreEquivalent(connections.Select(c => $"{c.Key} - {c.Value.Name}").ToArray(),
-                    options.Select(display).ToArray());
+
+                CollectionAssert.AreEquivalent(
+                    connections.Select(c => $"{c.Key} - {(c.Value.Visited() ? c.Value.Name : "???")}").ToArray(),
+                    labels);
 
                 _offeredDirections.Add(options.ToArray());
+                _offeredLabels.Add(labels);
+
                 Assert.IsTrue(_selections.Count > 0, "Unexpected direction selection.");
+
                 return _selections.Dequeue()(options);
             });
+    }
+    
+    private List<string[]> RenderedMapRoomCells()
+    {
+        var frames = new List<string[]>();
+        var pending = new List<string>();
+
+        foreach (var invocation in _output.Invocations)
+        {
+            if (invocation.Arguments.Count == 0 ||
+                invocation.Arguments[0] is not string text)
+            {
+                continue;
+            }
+
+            if (invocation.Method.Name == nameof(IOutputManager.Write) &&
+                text.StartsWith("[", StringComparison.Ordinal))
+            {
+                pending.Add(text);
+            }
+
+            if (invocation.Method.Name == nameof(IOutputManager.WriteLine) &&
+                text.StartsWith("* Current room: ", StringComparison.Ordinal))
+            {
+                frames.Add(pending.ToArray());
+                pending.Clear();
+            }
+        }
+
+        return frames;
     }
 
     private void QueueRoute(params string?[] directions)
@@ -359,6 +408,8 @@ public class NavigationIntegrationTests
         CollectionAssert.AreEquivalent(new[] { "West" }, _offeredDirections[2]);
         CollectionAssert.AreEquivalent(new[] { "East" }, _offeredDirections[5]);
         Assert.AreEqual(6, _offeredDirections.Count);
+        
+        Assert.IsTrue(_dungeon.Rooms.All(r => r.Visited()));
     }
 
     [TestMethod]
@@ -427,6 +478,12 @@ public class NavigationIntegrationTests
         AssertMenuCount(3);
         _output.Verify(o => o.WriteLine("The selected direction (North) is no longer available.", ConsoleColor.Yellow),
             Times.Once);
+        
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsTrue(_west.Visited());
+
+        Assert.IsFalse(_north.Visited());
+        Assert.IsFalse(_east.Visited());
     }
 
     [TestMethod]
@@ -482,6 +539,11 @@ public class NavigationIntegrationTests
         Assert.AreEqual(before, ReadSavedState());
         Assert.AreEqual(EntityState.Detached, _context.Entry(_runtimePlayer).State);
         Assert.IsFalse(_context.ChangeTracker.HasChanges());
+        
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsTrue(_north.Visited());
+        Assert.IsFalse(_east.Visited());
+        Assert.IsFalse(_west.Visited());
     }
 
     [TestMethod]
@@ -501,6 +563,8 @@ public class NavigationIntegrationTests
         _output.Verify(o => o.WriteLine("You have died! Your dungeon expedition is over.", ConsoleColor.Red), Times.Once);
         Assert.AreEqual(before, ReadSavedState());
         Assert.IsFalse(_context.ChangeTracker.HasChanges());
+        
+        Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
     }
 
     [TestMethod]
@@ -532,4 +596,287 @@ public class NavigationIntegrationTests
     }
 
     #endregion
+    
+    #region Room Discovery Integration
+
+[TestMethod]
+public void SetUpDungeon_Success_OnlyEntranceIsDiscovered()
+{
+    StartSession();
+
+    Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsFalse(_north.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
+}
+
+[TestMethod]
+public void EnterDungeon_InitialMap_ConcealsAllUnvisitedRoomNames()
+{
+    StartSession();
+    QueueRoute();
+
+    EnterAndAssertInputConsumed();
+
+    var frames = RenderedMapRoomCells();
+
+    Assert.AreEqual(1, frames.Count);
+
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "[Entra]*",
+        "[?    ] ",
+        "[?    ] ",
+        "[?    ] "
+    }, frames[0]);
+
+    AssertDisplayedRooms(_entrance);
+    Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
+}
+
+[TestMethod]
+public void EnterDungeon_SuccessfulMovement_DiscoversOnlyEnteredRoom()
+{
+    StartSession();
+    QueueRoute("North");
+
+    EnterAndAssertInputConsumed();
+
+    Assert.AreSame(_north, _runtimePlayer.CurrentRoom);
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsTrue(_north.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    Assert.AreEqual(2, _dungeon.Rooms.Count(r => r.Visited()));
+
+    var frames = RenderedMapRoomCells();
+
+    Assert.AreEqual(2, frames.Count);
+
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "[Entra]*",
+        "[?    ] ",
+        "[?    ] ",
+        "[?    ] "
+    }, frames[0]);
+
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "[Entra] ",
+        "[North]*",
+        "[?    ] ",
+        "[?    ] "
+    }, frames[1]);
+}
+
+[TestMethod]
+public void EnterDungeon_ReturningThroughDiscoveredRooms_PreservesDiscoveryState()
+{
+    StartSession();
+
+    QueueRoute("North", "East", "West", "South");
+
+    EnterAndAssertInputConsumed();
+
+    Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsTrue(_north.Visited());
+    Assert.IsTrue(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    Assert.AreEqual(3, _dungeon.Rooms.Count(r => r.Visited()));
+
+    var frames = RenderedMapRoomCells();
+
+    Assert.AreEqual(5, frames.Count);
+
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "[Entra]*",
+        "[North] ",
+        "[East ] ",
+        "[?    ] "
+    }, frames[^1]);
+
+    AssertDisplayedRooms(_entrance, _north, _east, _north, _entrance);
+}
+
+[TestMethod]
+public void EnterDungeon_FullyExploredDungeon_RevealsAllRoomNames()
+{
+    StartSession();
+
+    QueueRoute("North", "East", "West", "South", "West", "East");
+
+    EnterAndAssertInputConsumed();
+
+    Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+    Assert.IsTrue(_dungeon.Rooms.All(r => r.Visited()));
+
+    var frames = RenderedMapRoomCells();
+
+    Assert.AreEqual(7, frames.Count);
+
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "[Entra]*",
+        "[North] ",
+        "[East ] ",
+        "[West ] "
+    }, frames[^1]);
+
+    Assert.IsFalse(frames[^1].Any(cell => cell.Contains('?')));
+}
+
+[TestMethod]
+public void EnterDungeon_DirectionLabels_UpdateAsRoomsAreDiscovered()
+{
+    StartSession();
+
+    QueueRoute("North", "East", "West", "South", "West", "East");
+
+    EnterAndAssertInputConsumed();
+
+    Assert.AreEqual(6, _offeredLabels.Count);
+
+    // Entrance: neither adjacent destination has been visited.
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "North - ???",
+        "West - ???"
+    }, _offeredLabels[0]);
+
+    // North: entrance is known, east is unknown.
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "South - Entrance",
+        "East - ???"
+    }, _offeredLabels[1]);
+
+    // East: north has already been discovered.
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "West - North Room"
+    }, _offeredLabels[2]);
+
+    // North again: both destinations are now known.
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "South - Entrance",
+        "East - East Room"
+    }, _offeredLabels[3]);
+
+    // Entrance again: north is known, west is still unknown.
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "North - North Room",
+        "West - ???"
+    }, _offeredLabels[4]);
+
+    // West: the entrance remains known.
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "East - Entrance"
+    }, _offeredLabels[5]);
+}
+
+[TestMethod]
+public void EnterDungeon_CancelledMovement_DoesNotDiscoverDestination()
+{
+    StartSession();
+    QueueRoute((string?)null);
+
+    EnterAndAssertInputConsumed();
+
+    Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsFalse(_north.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
+
+    var frames = RenderedMapRoomCells();
+
+    Assert.AreEqual(2, frames.Count);
+
+    CollectionAssert.AreEqual(frames[0], frames[1]);
+}
+
+[TestMethod]
+public void EnterDungeon_RejectedMovement_DoesNotDiscoverInvalidDestination()
+{
+    StartSession();
+
+    QueueRoute("South");
+
+    EnterAndAssertInputConsumed();
+
+    Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+    Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
+
+    Assert.IsFalse(_north.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    _output.Verify(o => o.WriteLine(
+        "The selected direction (South) is no longer available.",
+        ConsoleColor.Yellow), Times.Once);
+}
+
+[TestMethod]
+public void EnterDungeon_NewSession_ResetsAllPreviousExplorationProgress()
+{
+    StartSession();
+
+    QueueRoute("North", "East", "West", "South", "West", "East");
+
+    EnterAndAssertInputConsumed();
+
+    var firstDungeon = _dungeon;
+    var firstRooms = firstDungeon.Rooms.ToArray();
+
+    Assert.IsTrue(firstRooms.All(r => r.Visited()));
+
+    StartSession();
+
+    Assert.AreNotSame(firstDungeon, _dungeon);
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsFalse(_north.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
+
+    // Starting a new session must not mutate the old session's room state.
+    Assert.IsTrue(firstRooms.All(r => r.Visited()));
+
+    QueueRoute();
+
+    EnterAndAssertInputConsumed();
+
+    var frames = RenderedMapRoomCells();
+
+    Assert.AreEqual(1, frames.Count);
+
+    CollectionAssert.AreEquivalent(new[]
+    {
+        "[Entra]*",
+        "[?    ] ",
+        "[?    ] ",
+        "[?    ] "
+    }, frames[0]);
+}
+
+#endregion
 }

@@ -1,4 +1,5 @@
-﻿using ConsoleGameEntities.Interfaces;
+﻿using System.ComponentModel.DataAnnotations.Schema;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGameEntities.Models.Entities;
@@ -20,6 +21,10 @@ public class Room : IRoom
     public virtual Room? East { get; set; }
     public virtual List<Monster> Monsters { get; set; } = [];
 
+    [NotMapped] private bool _hasBeenVisited;
+    
+    public bool Visited() => _hasBeenVisited;
+
     public Room()
     {
     }
@@ -30,6 +35,11 @@ public class Room : IRoom
         Description = description;
     }
 
+    public void Visit()
+    {
+        _hasBeenVisited = true;
+    }
+    
     public Room Clone()
     {
         return new Room
@@ -37,7 +47,8 @@ public class Room : IRoom
             Id = Id,
             Name = Name,
             Description = Description,
-            IsCore = IsCore
+            IsCore = IsCore,
+            _hasBeenVisited = false
         };
     }
 

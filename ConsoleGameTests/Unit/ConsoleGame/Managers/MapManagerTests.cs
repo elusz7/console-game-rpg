@@ -95,8 +95,7 @@ public class MapManagerTests
     [TestMethod]
     public void UpdateCurrentRoom_NullRoom_ThrowsArgumentNullException()
     {
-        var exception = Assert.ThrowsException<ArgumentNullException>(
-            () => _manager.UpdateCurrentRoom(null!));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => _manager.UpdateCurrentRoom(null!));
 
         Assert.AreEqual("currentRoom", exception.ParamName);
 
@@ -107,8 +106,7 @@ public class MapManagerTests
     [TestMethod]
     public void TraverseMap_NullRoom_ThrowsArgumentNullException()
     {
-        var exception = Assert.ThrowsException<ArgumentNullException>(
-            () => _manager.TraverseMap(null!));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => _manager.TraverseMap(null!));
 
         Assert.AreEqual("currentRoom", exception.ParamName);
 
@@ -156,8 +154,7 @@ public class MapManagerTests
         _manager.UpdateCurrentRoom(room);
 
         // Act
-        Assert.ThrowsException<ArgumentNullException>(
-            () => _manager.UpdateCurrentRoom(null!));
+        Assert.ThrowsException<ArgumentNullException>(() => _manager.UpdateCurrentRoom(null!));
 
         _manager.DisplayMap();
 
@@ -1075,7 +1072,8 @@ public class MapManagerTests
         {
             AssertMessage(frame, $"\n{Controls}", ConsoleColor.Cyan);
             Assert.IsTrue(frame.Messages.Any(message =>
-                message.Text.StartsWith("* Viewed room: ", StringComparison.Ordinal) && message.Color == ConsoleColor.Green));
+                message.Text.StartsWith("* Viewed room: ", StringComparison.Ordinal) &&
+                message.Color == ConsoleColor.Green));
             AssertSingleCurrentRoomMarker(frame);
         }
 
@@ -1313,8 +1311,7 @@ public class MapManagerTests
         _input.Setup(i => i.ReadKey()).Throws(expected);
 
         // Act
-        var actual = Assert.ThrowsException<InvalidOperationException>(
-            () => _manager.TraverseMap(room));
+        var actual = Assert.ThrowsException<InvalidOperationException>(() => _manager.TraverseMap(room));
 
         // Assert
         Assert.AreSame(expected, actual);
@@ -1342,8 +1339,7 @@ public class MapManagerTests
             .Throws(expected);
 
         // Act
-        var actual = Assert.ThrowsException<InvalidOperationException>(
-            () => _manager.TraverseMap(entrance));
+        var actual = Assert.ThrowsException<InvalidOperationException>(() => _manager.TraverseMap(entrance));
 
         Assert.AreSame(expected, actual);
 
@@ -1416,12 +1412,12 @@ public class MapManagerTests
                 message.Text.StartsWith("* Current room: ", StringComparison.Ordinal) ||
                 message.Text.StartsWith("* Viewed room: ", StringComparison.Ordinal)).ToArray();
 
-            Assert.AreEqual(1, legends.Length, "Each map must render exactly one full-name legend.");
+            Assert.AreEqual(1, legends.Length, "Each map must render exactly one room legend.");
             Assert.AreEqual(ConsoleColor.Green, legends[0].Color);
             Assert.IsFalse(frame.Messages.Any(message =>
-                message.Text.StartsWith("\nCurrent room:", StringComparison.Ordinal) ||
-                message.Text.StartsWith("\nViewing room:", StringComparison.Ordinal) ||
-                message.Text is "* Current room" or "* Viewed room"),
+                    message.Text.StartsWith("\nCurrent room:", StringComparison.Ordinal) ||
+                    message.Text.StartsWith("\nViewing room:", StringComparison.Ordinal) ||
+                    message.Text is "* Current room" or "* Viewed room"),
                 "The obsolete separate heading and legend must not be rendered.");
 
             AssertSingleCurrentRoomMarker(frame);
@@ -1487,7 +1483,7 @@ public class MapManagerTests
     private static void AssertMessage(RenderedFrame frame, string message, ConsoleColor color)
     {
         Assert.IsTrue(frame.Messages.Any(entry =>
-            entry.Text == message && entry.Color == color),
+                entry.Text == message && entry.Color == color),
             $"Expected rendered message: '{message}'.");
     }
 
@@ -1533,12 +1529,17 @@ public class MapManagerTests
 
     #region Room Graph Helpers
 
-    private static Room CreateRoom(string name, int id = 0)
+    private static Room CreateRoom(string name, int id = 0, bool visited = true)
     {
-        return new Room(name, $"Description for {name}.")
+        var room = new Room(name, $"Description for {name}.")
         {
             Id = id
         };
+
+        if (visited)
+            room.Visit();
+
+        return room;
     }
 
     private static void Connect(Room from, Room to, string direction)
@@ -1600,7 +1601,8 @@ public class MapManagerTests
         int? NorthId,
         int? SouthId,
         int? EastId,
-        int? WestId) Snapshot(Room room)
+        int? WestId,
+        bool Visited) Snapshot(Room room)
     {
         return (
             room.Id,
@@ -1614,8 +1616,484 @@ public class MapManagerTests
             room.NorthId,
             room.SouthId,
             room.EastId,
-            room.WestId);
+            room.WestId,
+            room.Visited());
     }
 
     #endregion
+
+    #region Room Discovery and Fog of War
+
+    [TestMethod]
+    public void DisplayMap_UnvisitedAdjacentRoom_ConcealsRoomName()
+    {
+        var entrance = CreateRoom("Entrance");
+        var hidden = CreateRoom("Secret Vault", visited: false);
+
+        Connect(entrance, hidden, "East");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        var frame = SingleMapFrame();
+
+        AssertCell(frame, 0, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 1, "  ----  ");
+        AssertCell(frame, 0, 2, "[?    ] ", ConsoleColor.White);
+
+        AssertMessage(frame, "* Current room: Entrance", ConsoleColor.Green);
+
+        Assert.IsTrue(entrance.Visited());
+        Assert.IsFalse(hidden.Visited());
+
+        _input.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void DisplayMap_MixedVisitationState_DisplaysOnlyDiscoveredRoomNames()
+    {
+        var entrance = CreateRoom("Entrance");
+        var north = CreateRoom("North");
+        var south = CreateRoom("South", visited: false);
+        var east = CreateRoom("East");
+        var west = CreateRoom("West", visited: false);
+
+        Connect(entrance, north, "North");
+        Connect(entrance, south, "South");
+        Connect(entrance, east, "East");
+        Connect(entrance, west, "West");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        var frame = SingleMapFrame();
+
+        AssertCell(frame, 2, 2, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 2, "[North] ");
+        AssertCell(frame, 4, 2, "[?    ] ");
+        AssertCell(frame, 2, 4, "[East ] ");
+        AssertCell(frame, 2, 0, "[?    ] ");
+
+        Assert.AreEqual(5, RoomCells(frame).Length);
+        Assert.AreEqual(2, RoomCells(frame).Count(c => c.Text == "[?    ] "));
+
+        AssertSingleCurrentRoomMarker(frame);
+
+        Assert.IsTrue(north.Visited());
+        Assert.IsTrue(east.Visited());
+        Assert.IsFalse(south.Visited());
+        Assert.IsFalse(west.Visited());
+    }
+
+    [TestMethod]
+    public void DisplayMap_UnvisitedCurrentRoom_ConcealsNameInCellAndLegend()
+    {
+        var room = CreateRoom("Secret Vault", visited: false);
+
+        _manager.UpdateCurrentRoom(room);
+        _manager.DisplayMap();
+
+        var frame = SingleMapFrame();
+
+        AssertCell(frame, 0, 0, "[?    ]*", ConsoleColor.Green);
+        AssertMessage(frame, "* Current room: ?", ConsoleColor.Green);
+
+        Assert.IsFalse(room.Visited());
+
+        AssertSingleCurrentRoomMarker(frame);
+    }
+
+    [TestMethod]
+    public void DisplayMap_RoomVisitedBetweenRenders_RevealsRoomName()
+    {
+        var entrance = CreateRoom("Entrance");
+        var vault = CreateRoom("Vault", visited: false);
+
+        Connect(entrance, vault, "East");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        vault.Visit();
+
+        _manager.DisplayMap();
+
+        var frames = MapFrames();
+
+        Assert.AreEqual(2, frames.Length);
+
+        AssertCell(frames[0], 0, 2, "[?    ] ");
+        AssertCell(frames[1], 0, 2, "[Vault] ");
+
+        AssertCell(frames[0], 0, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frames[1], 0, 0, "[Entra]*", ConsoleColor.Green);
+
+        Assert.IsTrue(vault.Visited());
+    }
+
+    [TestMethod]
+    public void DisplayMap_PreviouslyVisitedRoom_RemainsVisibleAfterMovement()
+    {
+        var entrance = CreateRoom("Entrance");
+        var hall = CreateRoom("Hall", visited: false);
+        var vault = CreateRoom("Vault", visited: false);
+
+        Connect(entrance, hall, "East");
+        Connect(hall, vault, "East");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        // Simulate successful gameplay movement.
+        hall.Visit();
+        _manager.UpdateCurrentRoom(hall);
+        _manager.DisplayMap();
+
+        vault.Visit();
+        _manager.UpdateCurrentRoom(vault);
+        _manager.DisplayMap();
+
+        // Return to an already discovered room.
+        _manager.UpdateCurrentRoom(hall);
+        _manager.DisplayMap();
+
+        var frames = MapFrames();
+
+        Assert.AreEqual(4, frames.Length);
+
+        AssertCell(frames[0], 0, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frames[0], 0, 2, "[?    ] ");
+        AssertCell(frames[0], 0, 4, "[?    ] ");
+
+        AssertCell(frames[1], 0, 0, "[Entra] ");
+        AssertCell(frames[1], 0, 2, "[Hall ]*", ConsoleColor.Green);
+        AssertCell(frames[1], 0, 4, "[?    ] ");
+
+        AssertCell(frames[2], 0, 0, "[Entra] ");
+        AssertCell(frames[2], 0, 2, "[Hall ] ");
+        AssertCell(frames[2], 0, 4, "[Vault]*", ConsoleColor.Green);
+
+        AssertCell(frames[3], 0, 0, "[Entra] ");
+        AssertCell(frames[3], 0, 2, "[Hall ]*", ConsoleColor.Green);
+        AssertCell(frames[3], 0, 4, "[Vault] ");
+
+        Assert.IsTrue(entrance.Visited());
+        Assert.IsTrue(hall.Visited());
+        Assert.IsTrue(vault.Visited());
+    }
+
+    [TestMethod]
+    public void DisplayMap_RoomsWithSameIdAndName_MaintainIndependentVisitationState()
+    {
+        var entrance = CreateRoom("Entrance");
+        var visited = CreateRoom("Vault", id: 42);
+        var unvisited = CreateRoom("Vault", id: 42, visited: false);
+
+        Connect(entrance, visited, "North");
+        Connect(entrance, unvisited, "South");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        var frame = SingleMapFrame();
+
+        AssertCell(frame, 0, 0, "[Vault] ");
+        AssertCell(frame, 2, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 4, 0, "[?    ] ");
+
+        Assert.IsTrue(visited.Visited());
+        Assert.IsFalse(unvisited.Visited());
+
+        Assert.AreEqual(3, RoomCells(frame).Length);
+    }
+
+    [TestMethod]
+    public void DisplayMap_UnvisitedRooms_PreserveVisibleConnections()
+    {
+        var entrance = CreateRoom("Entrance");
+        var hall = CreateRoom("Hall", visited: false);
+        var vault = CreateRoom("Vault", visited: false);
+
+        Connect(entrance, hall, "East");
+        Connect(hall, vault, "East");
+
+        _manager.UpdateCurrentRoom(entrance);
+        _manager.DisplayMap();
+
+        var frame = SingleMapFrame();
+
+        Assert.AreEqual(1, frame.RowCount);
+        Assert.AreEqual(5, frame.ColumnCount);
+
+        AssertCell(frame, 0, 0, "[Entra]*", ConsoleColor.Green);
+        AssertCell(frame, 0, 1, "  ----  ");
+        AssertCell(frame, 0, 2, "[?    ] ");
+        AssertCell(frame, 0, 3, "  ----  ");
+        AssertCell(frame, 0, 4, "[?    ] ");
+
+        Assert.IsFalse(hall.Visited());
+        Assert.IsFalse(vault.Visited());
+    }
+
+    [TestMethod]
+    public void DisplayMap_RepeatedRendering_DoesNotDiscoverUnvisitedRooms()
+    {
+        var entrance = CreateRoom("Entrance");
+        var hall = CreateRoom("Hall", visited: false);
+        var vault = CreateRoom("Vault", visited: false);
+
+        Connect(entrance, hall, "North");
+        Connect(hall, vault, "East");
+
+        var rooms = new[] { entrance, hall, vault };
+        var before = rooms.Select(Snapshot).ToArray();
+
+        _manager.UpdateCurrentRoom(entrance);
+
+        _manager.DisplayMap();
+        _manager.DisplayMap();
+
+        var frames = MapFrames();
+
+        Assert.AreEqual(2, frames.Length);
+
+        CollectionAssert.AreEqual(frames[0].Cells, frames[1].Cells);
+        CollectionAssert.AreEqual(frames[0].Messages, frames[1].Messages);
+        CollectionAssert.AreEqual(before, rooms.Select(Snapshot).ToArray());
+
+        Assert.IsFalse(hall.Visited());
+        Assert.IsFalse(vault.Visited());
+    }
+
+    #endregion
+    
+    #region Browsing and Discovery Isolation
+
+[TestMethod]
+[DataRow(ConsoleKey.UpArrow, "North")]
+[DataRow(ConsoleKey.DownArrow, "South")]
+[DataRow(ConsoleKey.LeftArrow, "West")]
+[DataRow(ConsoleKey.RightArrow, "East")]
+public void TraverseMap_UnvisitedDestination_ConcealsCellAndLegend(
+    ConsoleKey key, string direction)
+{
+    var entrance = CreateRoom("Entrance");
+    var hidden = CreateRoom("Secret Vault", visited: false);
+
+    Connect(entrance, hidden, direction);
+
+    SetupKeys(Key(key), ExitKey());
+
+    _manager.TraverseMap(entrance);
+
+    var frames = MapFrames();
+
+    Assert.AreEqual(2, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+
+    AssertMessage(frames[0], "* Viewed room: Entrance", ConsoleColor.Green);
+    AssertMessage(frames[1], "* Viewed room: ?", ConsoleColor.Green);
+
+    Assert.IsFalse(frames.SelectMany(f => f.Cells).Any(c =>
+        c.Text.Contains("Secre", StringComparison.Ordinal)));
+
+    Assert.IsFalse(frames.SelectMany(f => f.Messages).Any(m =>
+        m.Text.Contains("Secret Vault", StringComparison.Ordinal)));
+
+    Assert.IsFalse(hidden.Visited());
+
+    VerifyKeyReads(2);
+}
+
+[TestMethod]
+public void TraverseMap_MultipleUnvisitedRooms_AllowsBrowsingWithoutDiscovery()
+{
+    var entrance = CreateRoom("Entrance");
+    var hall = CreateRoom("Hall", visited: false);
+    var vault = CreateRoom("Vault", visited: false);
+
+    Connect(entrance, hall, "North");
+    Connect(hall, vault, "East");
+
+    var rooms = new[] { entrance, hall, vault };
+    var before = rooms.Select(Snapshot).ToArray();
+
+    SetupKeys(Key(ConsoleKey.UpArrow), Key(ConsoleKey.RightArrow), ExitKey());
+
+    _manager.TraverseMap(entrance);
+
+    var frames = MapFrames();
+
+    Assert.AreEqual(3, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+    AssertFocusedRoom(frames[2], "[?    ]*");
+
+    CollectionAssert.AreEqual(new[]
+    {
+        "* Viewed room: Entrance",
+        "* Viewed room: ?",
+        "* Viewed room: ?"
+    }, ViewedRoomLegends());
+
+    CollectionAssert.AreEqual(before, rooms.Select(Snapshot).ToArray());
+
+    Assert.IsFalse(hall.Visited());
+    Assert.IsFalse(vault.Visited());
+
+    VerifyKeyReads(3);
+}
+
+[TestMethod]
+public void TraverseMap_ReturningToVisitedRoom_RevealsNameWithoutDiscovery()
+{
+    var entrance = CreateRoom("Entrance");
+    var hidden = CreateRoom("Vault", visited: false);
+
+    Connect(entrance, hidden, "North");
+
+    SetupKeys(Key(ConsoleKey.UpArrow), Key(ConsoleKey.DownArrow), ExitKey());
+
+    _manager.TraverseMap(entrance);
+
+    var frames = MapFrames();
+
+    Assert.AreEqual(3, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+    AssertFocusedRoom(frames[2], "[Entra]*");
+
+    CollectionAssert.AreEqual(new[]
+    {
+        "* Viewed room: Entrance",
+        "* Viewed room: ?",
+        "* Viewed room: Entrance"
+    }, ViewedRoomLegends());
+
+    CollectionAssert.AreEqual(frames[0].Cells, frames[2].Cells);
+
+    Assert.IsTrue(entrance.Visited());
+    Assert.IsFalse(hidden.Visited());
+
+    VerifyKeyReads(3);
+}
+
+[TestMethod]
+public void TraverseMap_UnvisitedRoomThenExit_PreservesGameplayLocationAndFogOfWar()
+{
+    var entrance = CreateRoom("Entrance");
+    var hidden = CreateRoom("Vault", visited: false);
+
+    Connect(entrance, hidden, "North");
+
+    _manager.UpdateCurrentRoom(entrance);
+
+    SetupKeys(Key(ConsoleKey.UpArrow), ExitKey());
+
+    _manager.TraverseMap(entrance);
+    _manager.DisplayMap();
+
+    var frames = MapFrames();
+
+    Assert.AreEqual(3, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+    AssertFocusedRoom(frames[2], "[Entra]*");
+
+    AssertMessage(frames[1], "* Viewed room: ?", ConsoleColor.Green);
+    AssertMessage(frames[2], "* Current room: Entrance", ConsoleColor.Green);
+
+    AssertCell(frames[2], 0, 0, "[?    ] ");
+
+    Assert.IsTrue(entrance.Visited());
+    Assert.IsFalse(hidden.Visited());
+
+    VerifyKeyReads(2);
+}
+
+[TestMethod]
+public void TraverseMap_PreviouslyBrowsedRoomAfterActualVisit_RevealsRoomName()
+{
+    var entrance = CreateRoom("Entrance");
+    var vault = CreateRoom("Vault", visited: false);
+
+    Connect(entrance, vault, "North");
+
+    SetupKeys(
+        Key(ConsoleKey.UpArrow),
+        ExitKey(),
+        Key(ConsoleKey.UpArrow),
+        ExitKey());
+
+    _manager.TraverseMap(entrance);
+
+    Assert.IsFalse(vault.Visited());
+
+    // Simulate the room being physically entered between browsing sessions.
+    vault.Visit();
+
+    _manager.TraverseMap(entrance);
+
+    var frames = MapFrames();
+
+    Assert.AreEqual(4, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+    AssertFocusedRoom(frames[2], "[Entra]*");
+    AssertFocusedRoom(frames[3], "[Vault]*");
+
+    AssertMessage(frames[1], "* Viewed room: ?", ConsoleColor.Green);
+    AssertMessage(frames[3], "* Viewed room: Vault", ConsoleColor.Green);
+
+    Assert.IsTrue(vault.Visited());
+
+    VerifyKeyReads(4);
+}
+
+[TestMethod]
+public void TraverseMap_InputFailureAfterBrowsingUnvisitedRoom_DoesNotDiscoverRoom()
+{
+    var entrance = CreateRoom("Entrance");
+    var hidden = CreateRoom("Vault", visited: false);
+
+    Connect(entrance, hidden, "North");
+
+    _manager.UpdateCurrentRoom(entrance);
+
+    var expected = new InvalidOperationException("Map input failed.");
+
+    _input.SetupSequence(i => i.ReadKey())
+        .Returns(Key(ConsoleKey.UpArrow))
+        .Throws(expected);
+
+    var actual = Assert.ThrowsException<InvalidOperationException>(
+        () => _manager.TraverseMap(entrance));
+
+    Assert.AreSame(expected, actual);
+    Assert.IsFalse(hidden.Visited());
+
+    _manager.DisplayMap();
+
+    var frames = MapFrames();
+
+    Assert.AreEqual(3, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+    AssertFocusedRoom(frames[2], "[Entra]*");
+
+    AssertCell(frames[2], 0, 0, "[?    ] ");
+
+    Assert.IsFalse(hidden.Visited());
+
+    VerifyKeyReads(2);
+}
+
+#endregion
 }

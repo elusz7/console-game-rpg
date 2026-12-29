@@ -27,6 +27,7 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
 
         CleanUpDeadMonsters(session);
 
+        room.Visit();
         session.Player.CurrentRoom = room;
 
         _logger.LogDebug(
@@ -49,8 +50,9 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
 
         var room = GetRoom(session.Player, direction);
 
+        room.Visit();
         session.Player.CurrentRoom = room;
-
+        
         _logger.LogDebug(
             "Player {PlayerName} moved from room {PreviousRoomName} to room {CurrentRoomName} in dungeon {DungeonLevel}. Direction: {Direction}",
             session.Player.Name, previousRoom?.Name, room.Name, session.Dungeon.Level, direction);
