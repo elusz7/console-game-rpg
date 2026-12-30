@@ -4,8 +4,8 @@ using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
-using ConsoleGame.Models.Characters;
 using ConsoleGame.Services.Interfaces;
+using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.Extensions.Logging;
@@ -21,6 +21,8 @@ public class DungeonService(
     IRoomNavigationService roomNavigationService,
     IRoomNavigationHelper roomNavigationHelper,
     MerchantHelper merchantHelper,
+    CraftingHelper craftingHelper,
+    EquipmentHelper equipmentHelper,
     ILogger<DungeonService> logger) : IDungeonService
 {
     private readonly IIoManager _ioManager = ioManager ?? throw new ArgumentNullException(nameof(ioManager));
@@ -31,6 +33,8 @@ public class DungeonService(
     private readonly IRoomNavigationService _roomNavigationService = roomNavigationService ?? throw new ArgumentNullException(nameof(roomNavigationService));
     private readonly IRoomNavigationHelper _roomNavigationHelper = roomNavigationHelper ?? throw new ArgumentNullException(nameof(roomNavigationHelper));
     private readonly MerchantHelper _merchantHelper = merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
+    private readonly CraftingHelper _craftingHelper = craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
+    private readonly EquipmentHelper _equipmentHelper = equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
     private readonly ILogger<DungeonService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private DungeonSession? _session;
@@ -164,6 +168,7 @@ public class DungeonService(
                 HandlePlayerDeath();
                 return;
             }
+            CheckDungeonCompletion();
 
             DisplayCurrentRoom();
 
@@ -204,7 +209,14 @@ public class DungeonService(
                 case MenuOptions.Merchant:
                     Merchant();
                     break;
+                
+                case MenuOptions.Craft:
+                    Crafting();
+                    break;
                     
+                case MenuOptions.Equipment:
+                    ManageEquipment();
+                    break;
 
                 case MenuOptions.Quit:
                     Session.End(ExplorationStatus.Quit);
@@ -316,6 +328,31 @@ public class DungeonService(
             _ioManager.OutputManager.WriteLine("\nPress any key to continue...", ConsoleColor.Gray);
             _ioManager.OutputManager.Display();
             _ioManager.InputManager.ReadKey();
+        }
+
+        _ioManager.OutputManager.Clear();
+    }
+
+    private void Crafting()
+    {
+        _ioManager.OutputManager.Clear();
+        
+        _craftingHelper.CraftingTable((Player)Session.Player);
+        
+        _ioManager.OutputManager.Clear();
+    }
+
+    private void ManageEquipment()
+    {
+        _ioManager.OutputManager.Clear();
+        
+        try
+        {
+            _equipmentHelper.ManageEquipment((Player)Session.Player);
+        }
+        catch (PlayerDeathException)
+        {
+            // The normal post-switch health check handles death.
         }
 
         _ioManager.OutputManager.Clear();

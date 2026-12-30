@@ -6,6 +6,7 @@ using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Menus;
 using ConsoleGame.Models;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
@@ -106,10 +107,22 @@ public void Initialize()
     // Merchant interactions are covered separately.
     var merchantHelper = new MerchantHelper(_input.Object, _output.Object, random,
         _recipes.Object, NullLogger<MerchantHelper>.Instance);
+    
+    var craftingRecipes = new Mock<IRecipeDao>(MockBehavior.Strict);
+    var craftingService = new Mock<ICraftingService>(MockBehavior.Strict);
+
+    var recipeMenu = new RecipeMenu(
+        craftingRecipes.Object, _input.Object, _output.Object);
+
+    var craftingHelper = new CraftingHelper(
+        _output.Object, _input.Object, craftingRecipes.Object,
+        craftingService.Object, recipeMenu);
+    
+    var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
 
     _service = new DungeonService(_ioManager, _playerHelper, _scaling,
         observingFactory, configurationHelper, _navigationService, _navigationHelper,
-        merchantHelper, NullLogger<DungeonService>.Instance);
+        merchantHelper, craftingHelper, equipmentHelper, NullLogger<DungeonService>.Instance);
 
     SeedArchetype();
     SeedSkills();

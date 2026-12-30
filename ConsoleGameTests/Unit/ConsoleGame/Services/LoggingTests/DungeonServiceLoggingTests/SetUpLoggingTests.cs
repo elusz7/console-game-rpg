@@ -4,6 +4,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Menus;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
@@ -85,6 +86,18 @@ public class SetUpLoggingTests
             new Mock<IRecipeDao>(MockBehavior.Strict).Object,
             NullLogger<MerchantHelper>.Instance);
         
+        var craftingRecipes = new Mock<IRecipeDao>(MockBehavior.Strict);
+        var craftingService = new Mock<ICraftingService>(MockBehavior.Strict);
+
+        var recipeMenu = new RecipeMenu(
+            craftingRecipes.Object, _input.Object, _output.Object);
+
+        var craftingHelper = new CraftingHelper(
+            _output.Object, _input.Object, craftingRecipes.Object,
+            craftingService.Object, recipeMenu);
+        
+        var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
+        
         _service = new DungeonService(
             _io.Object,
             helper,
@@ -94,6 +107,8 @@ public class SetUpLoggingTests
             _navigationService.Object,
             _navigationHelper.Object,
             merchantHelper,
+            craftingHelper,
+            equipmentHelper,
             _logger.Object);
     }
 

@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Menus;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
@@ -75,9 +76,21 @@ public class NavigationTests
             Mock.Of<IRandomProvider>(),
             new Mock<IRecipeDao>(MockBehavior.Strict).Object,
             NullLogger<MerchantHelper>.Instance);
+        
+        var craftingRecipes = new Mock<IRecipeDao>(MockBehavior.Strict);
+        var craftingService = new Mock<ICraftingService>(MockBehavior.Strict);
+
+        var recipeMenu = new RecipeMenu(
+            craftingRecipes.Object, _input.Object, _output.Object);
+
+        var craftingHelper = new CraftingHelper(
+            _output.Object, _input.Object, craftingRecipes.Object,
+            craftingService.Object, recipeMenu);
+        
+        var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
 
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, _logger.Object);
 
         _displayedRooms.Clear();
         _observedSession = null;
@@ -85,6 +98,18 @@ public class NavigationTests
         _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
             .Callback<Room>(room => _displayedRooms.Add(room));
         _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
+    }
+    
+    private Monster AddLivingMonster(Room room)
+    {
+        var monster = MonsterDefinitionRules.Create(ThreatLevel.Low);
+        monster.CurrentHealth = 50;
+        monster.Room = room;
+
+        room.Monsters.Add(monster);
+        _dungeon.Monsters.Add(monster);
+
+        return monster;
     }
 
     private void StartSession(bool familyTheme = false, int level = Level, int playerId = 42)
@@ -291,17 +316,22 @@ public class NavigationTests
     public void EnterDungeon_UsesActualDungeonLevelAndTheme(bool familyTheme, int level, string theme)
     {
         StartSession(familyTheme, level);
+        AddLivingMonster(_north);
         QueueMenu(MenuOptions.Quit);
 
         _service.EnterDungeon();
 
-        _output.Verify(o => o.WriteLine($"\nYou have successfully entered the level {level} {theme} dungeon!",
+        _output.Verify(o => o.WriteLine(
+            $"\nYou have successfully entered the level {level} {theme} dungeon!",
             ConsoleColor.Green), Times.Once);
+
         _output.Verify(o => o.Display(), Times.Once);
+
         VerifyRoomSequence(_entrance);
         VerifyEntranceCount(1);
         VerifyMenuCount(1);
         VerifyMoveCount(0);
+
         _navigation.VerifyNoOtherCalls();
         VerifyNoSetupOrPersistence();
     }
@@ -335,6 +365,8 @@ public class NavigationTests
     public void EnterDungeon_EntryMessageDisplayedBeforeRoomAndMenu()
     {
         StartSession();
+        AddLivingMonster(_north);
+
         var events = new List<string>();
 
         _output.Setup(o => o.WriteLine("\nYou have successfully entered the level 10 Olympian dungeon!", ConsoleColor.Green))
@@ -354,7 +386,9 @@ public class NavigationTests
 
         _service.EnterDungeon();
 
-        CollectionAssert.AreEqual(new[] { "Entry", "Display", "Room", "Entrance", "Menu", "Input" }, events);
+        CollectionAssert.AreEqual(
+            new[] { "Entry", "Display", "Room", "Entrance", "Menu", "Input" },
+            events);
     }
 
     #endregion
@@ -661,4 +695,58 @@ public class NavigationTests
     }
 
     #endregion
+    
+    [TestMethod]
+    public void EnterDungeon_ClearedDungeon_DisplaysCompletionNoticeOnlyOnce()
+    {
+        StartSession();
+
+        QueueMenu(MenuOptions.Move, MenuOptions.Move, MenuOptions.Quit);
+        ArrangeMoves(new Move("North"), new Move("South"));
+
+        _service.EnterDungeon();
+
+        _output.Verify(o => o.WriteLine(
+            "You have cleared the dungeon of monsters. Congratulations!",
+            ConsoleColor.Green), Times.Once);
+
+        _output.Verify(o => o.WriteLine(
+            "Return to the entrance when you are ready to exit the dungeon.",
+            ConsoleColor.Cyan), Times.Once);
+
+        _output.Verify(o => o.Display(), Times.Exactly(2));
+
+        Assert.IsNotNull(_observedSession);
+        Assert.IsTrue(_observedSession.DungeonCompletionNotice);
+        Assert.AreEqual(ExplorationStatus.Quit, _observedSession.Status);
+
+        VerifyRoomSequence(_entrance, _north, _entrance);
+        VerifyNoSetupOrPersistence();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_LivingMonstersRemain_DoesNotDisplayCompletionNotice()
+    {
+        StartSession();
+        AddLivingMonster(_north);
+
+        QueueMenu(MenuOptions.Move, MenuOptions.Quit);
+        ArrangeMoves(new Move("North"));
+
+        _service.EnterDungeon();
+
+        _output.Verify(o => o.WriteLine(
+            "You have cleared the dungeon of monsters. Congratulations!",
+            ConsoleColor.Green), Times.Never);
+
+        _output.Verify(o => o.WriteLine(
+            "Return to the entrance when you are ready to exit the dungeon.",
+            ConsoleColor.Cyan), Times.Never);
+
+        Assert.IsNotNull(_observedSession);
+        Assert.IsFalse(_observedSession.DungeonCompletionNotice);
+
+        VerifyRoomSequence(_entrance, _north);
+        VerifyNoSetupOrPersistence();
+    }
 }

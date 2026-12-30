@@ -5,9 +5,11 @@ using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Menus;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
+using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
@@ -95,9 +97,22 @@ public class NavigationIntegrationTests
         var merchantHelper = new MerchantHelper(
             _input.Object, _output.Object, _random.Object, _recipes.Object,
             NullLogger<MerchantHelper>.Instance);
+        
+        var craftingRecipes = new Mock<IRecipeDao>(MockBehavior.Strict);
+        var craftingService = new Mock<ICraftingService>(MockBehavior.Strict);
+
+        var recipeMenu = new RecipeMenu(
+            craftingRecipes.Object, _input.Object, _output.Object);
+
+        var craftingHelper = new CraftingHelper(
+            _output.Object, _input.Object, craftingRecipes.Object,
+            craftingService.Object, recipeMenu);
+        
+        
+        var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
 
         _service = new DungeonService(io.Object, _playerHelper, scaling, _factory.Object,
-            _configuration.Object, navigation, navigationHelper, merchantHelper,
+            _configuration.Object, navigation, navigationHelper, merchantHelper, craftingHelper, equipmentHelper,
             NullLogger<DungeonService>.Instance);
 
         SeedCharacter();

@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Menus;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
@@ -74,9 +75,21 @@ public class NavigationLoggingTests
             Mock.Of<IRandomProvider>(),
             new Mock<IRecipeDao>(MockBehavior.Strict).Object,
             NullLogger<MerchantHelper>.Instance);
+        
+        var craftingRecipes = new Mock<IRecipeDao>(MockBehavior.Strict);
+        var craftingService = new Mock<ICraftingService>(MockBehavior.Strict);
+
+        var recipeMenu = new RecipeMenu(
+            craftingRecipes.Object, _input.Object, _output.Object);
+
+        var craftingHelper = new CraftingHelper(
+            _output.Object, _input.Object, craftingRecipes.Object,
+            craftingService.Object, recipeMenu);
+        
+        var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
 
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, _logger.Object);
 
         _displayedRooms.Clear();
         _observedSession = null;
