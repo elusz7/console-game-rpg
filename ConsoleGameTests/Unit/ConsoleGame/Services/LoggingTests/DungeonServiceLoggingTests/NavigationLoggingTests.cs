@@ -44,6 +44,7 @@ public class NavigationLoggingTests
     private Room _east = null!;
     private DungeonSession? _observedSession;
     private readonly List<Room> _displayedRooms = [];
+
     private record Move(string Direction, bool Succeeded = true);
 
     [TestInitialize]
@@ -67,9 +68,15 @@ public class NavigationLoggingTests
 
         var playerHelper = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object,
             NullLogger<PlayerHelper>.Instance);
+        var merchantHelper = new MerchantHelper(
+            _input.Object,
+            _output.Object,
+            Mock.Of<IRandomProvider>(),
+            new Mock<IRecipeDao>(MockBehavior.Strict).Object,
+            NullLogger<MerchantHelper>.Instance);
 
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, _logger.Object);
 
         _displayedRooms.Clear();
         _observedSession = null;
@@ -145,14 +152,58 @@ public class NavigationLoggingTests
         _observedSession = null;
     }
 
-    private void QueueMenu(params int[] choices)
+    private void QueueMenu(params MenuOptions[] choices)
     {
-        var queue = new Queue<int>(choices);
-        _input.Setup(i => i.ReadMenuChoice(1, true)).Returns(() =>
-        {
-            Assert.IsTrue(queue.Count > 0, "Unexpected additional navigation menu.");
-            return queue.Dequeue();
-        });
+        var queue = new Queue<MenuOptions>(choices);
+
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int optionCount, bool _) =>
+            {
+                Assert.IsTrue(queue.Count > 0, "Unexpected additional navigation menu.");
+
+                var choice = queue.Dequeue();
+
+                var lines = _output.Invocations
+                    .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0)
+                    .Select(i => i.Arguments[0])
+                    .OfType<string>()
+                    .ToArray();
+
+                var menuStart = Array.FindLastIndex(lines, line => line == "\n=== Room Actions ===");
+
+                Assert.IsTrue(menuStart >= 0, "No navigation menu was displayed.");
+
+                var menuLines = lines.Skip(menuStart + 1).ToArray();
+
+                if (choice == MenuOptions.Quit)
+                {
+                    CollectionAssert.Contains(menuLines, "0. Return to Main Menu");
+                    return 0;
+                }
+
+                var label = choice switch
+                {
+                    MenuOptions.Move => "Move to Another Room",
+                    MenuOptions.Rest => "Rest",
+                    MenuOptions.Attack => "Fight Monsters",
+                    MenuOptions.Examine => "Examine Monsters",
+                    MenuOptions.Merchant => "Speak To Merchant",
+                    MenuOptions.Equipment => "Manage Equipment",
+                    MenuOptions.Craft => "Craft Runes",
+                    MenuOptions.ViewMap => "View Map",
+                    MenuOptions.CompleteDungeon => "Exit Dungeon",
+                    _ => throw new ArgumentOutOfRangeException(nameof(choice), choice, "Unsupported menu action.")
+                };
+
+                var matchingSelections = Enumerable.Range(1, optionCount)
+                    .Where(index => menuLines.Contains($"{index}. {label}"))
+                    .ToArray();
+
+                Assert.AreEqual(1, matchingSelections.Length,
+                    $"Expected exactly one available menu option for {choice}.");
+
+                return matchingSelections.Single();
+            });
     }
 
     private void ArrangeMoves(params Move[] moves)
@@ -173,7 +224,7 @@ public class NavigationLoggingTests
             {
                 Assert.AreSame(_player, session.Player);
                 Assert.AreSame(_dungeon, session.Dungeon);
-                Assert.AreEqual(AdventureStatus.Running, session.Status);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
                 Assert.IsTrue(results.Count > 0);
                 var move = results.Dequeue();
                 Assert.AreEqual(move.Direction, direction);
@@ -196,8 +247,13 @@ public class NavigationLoggingTests
     }
 
     private const string Entered = "Entering initialized dungeon session.";
-    private const string Ended = "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
-    private const string Created = "Dungeon session created for player {PlayerName}. Player ID: {PlayerId}, Dungeon level: {DungeonLevel}, Rooms: {RoomCount}, Monsters: {MonsterCount}";
+
+    private const string Ended =
+        "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
+
+    private const string Created =
+        "Dungeon session created for player {PlayerName}. Player ID: {PlayerId}, Dungeon level: {DungeonLevel}, Rooms: {RoomCount}, Monsters: {MonsterCount}";
+
     private const string Requested = "Dungeon setup requested.";
 
     [TestMethod]
@@ -214,12 +270,12 @@ public class NavigationLoggingTests
     public void EnterDungeon_ImmediateQuit_LogsEntryThenTerminalStatus(bool familyTheme, int level)
     {
         StartSession(familyTheme, level);
-        QueueMenu(0);
+        QueueMenu(MenuOptions.Quit);
 
         _service.EnterDungeon();
 
         CheckEntry();
-        CheckEnd(AdventureStatus.Quit);
+        CheckEnd(ExplorationStatus.Quit);
         AssertSequence(Entered, Ended);
     }
 
@@ -227,15 +283,21 @@ public class NavigationLoggingTests
     public void EnterDungeon_MoveThenQuit_LogsSingleEntryAndSingleEnd()
     {
         StartSession();
-        QueueMenu(1, 1, 0);
+        QueueMenu(MenuOptions.Move, MenuOptions.Move, MenuOptions.Quit);
         ArrangeMoves(new Move("North"), new Move("East"));
 
         _service.EnterDungeon();
+        
+        _helper.Verify(h => h.TryMoveRoom(_player, It.IsAny<Func<string, bool>>()), Times.Exactly(2));
+
+        _navigation.Verify(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "North"), Times.Once);
+
+        _navigation.Verify(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "East"), Times.Once);
 
         Assert.AreSame(_east, _player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, _observedSession!.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, _observedSession!.Status);
         CheckEntry();
-        CheckEnd(AdventureStatus.Quit);
+        CheckEnd(ExplorationStatus.Quit);
         AssertSequence(Entered, Ended);
     }
 
@@ -243,7 +305,7 @@ public class NavigationLoggingTests
     public void EnterDungeon_CancelledMovement_DoesNotLogPrematureSessionEnd()
     {
         StartSession();
-        QueueMenu(1, 0);
+        QueueMenu(MenuOptions.Move, MenuOptions.Quit);
         _helper.Setup(h => h.TryMoveRoom(_player, It.IsAny<Func<string, bool>>()))
             .Returns(() =>
             {
@@ -253,8 +315,14 @@ public class NavigationLoggingTests
             });
 
         _service.EnterDungeon();
+        
+        _helper.Verify(h => h.TryMoveRoom(_player, It.IsAny<Func<string, bool>>()), Times.Once);
 
-        CheckEnd(AdventureStatus.Quit);
+        _navigation.Verify(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), It.IsAny<string>()), Times.Never);
+
+        Assert.AreSame(_entrance, _player.CurrentRoom);
+
+        CheckEnd(ExplorationStatus.Quit);
         AssertSequence(Entered, Ended);
     }
 
@@ -262,13 +330,17 @@ public class NavigationLoggingTests
     public void EnterDungeon_RejectedMovement_DoesNotLogPrematureSessionEnd()
     {
         StartSession();
-        QueueMenu(1, 0);
+        QueueMenu(MenuOptions.Move, MenuOptions.Quit);
         ArrangeMoves(new Move("North", false));
 
         _service.EnterDungeon();
+        
+        _helper.Verify(h => h.TryMoveRoom(_player, It.IsAny<Func<string, bool>>()), Times.Once);
 
+        _navigation.Verify(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "North"), Times.Once);
+        
         CheckEntry();
-        CheckEnd(AdventureStatus.Quit);
+        CheckEnd(ExplorationStatus.Quit);
         AssertSequence(Entered, Ended);
         Assert.AreSame(_entrance, _player.CurrentRoom);
     }
@@ -285,9 +357,9 @@ public class NavigationLoggingTests
         _service.EnterDungeon();
 
         CheckEntry();
-        CheckEnd(AdventureStatus.PlayerDead);
+        CheckEnd(ExplorationStatus.PlayerDead);
         AssertSequence(Entered, Ended);
-        _input.Verify(i => i.ReadMenuChoice(1, true), Times.Never);
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
         VerifyNoSetupOrPersistence();
     }
 
@@ -295,7 +367,7 @@ public class NavigationLoggingTests
     public void EnterDungeon_DeathDuringMovement_LogsTerminalStateBeforeDeathFeedback()
     {
         StartSession();
-        QueueMenu(1);
+        QueueMenu(MenuOptions.Move);
         ArrangeMoves(new Move("North"));
         _navigation.Setup(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "North"))
             .Returns((DungeonSession session, string _) =>
@@ -309,15 +381,19 @@ public class NavigationLoggingTests
 
         _output.Setup(o => o.WriteLine(DeathMessage, ConsoleColor.Red)).Callback(() =>
         {
-            Assert.AreEqual(AdventureStatus.PlayerDead, _observedSession!.Status);
-            CheckEnd(AdventureStatus.PlayerDead);
+            Assert.AreEqual(ExplorationStatus.PlayerDead, _observedSession!.Status);
+            CheckEnd(ExplorationStatus.PlayerDead);
         });
         _input.Setup(i => i.ReadKey()).Returns(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false));
 
         _service.EnterDungeon();
 
+        _navigation.Verify(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "North"), Times.Once);
+
+        _output.Verify(o => o.WriteLine(DeathMessage, ConsoleColor.Red), Times.Once);
+        
         CheckEntry();
-        CheckEnd(AdventureStatus.PlayerDead);
+        CheckEnd(ExplorationStatus.PlayerDead);
         AssertSequence(Entered, Ended);
     }
 
@@ -325,8 +401,9 @@ public class NavigationLoggingTests
     public void EnterDungeon_EntryLogOccursBeforeConsoleFeedback()
     {
         StartSession();
-        QueueMenu(0);
-        _output.Setup(o => o.WriteLine("\nYou have successfully entered the level 10 Olympian dungeon!", ConsoleColor.Green))
+        QueueMenu(MenuOptions.Quit);
+        _output.Setup(o =>
+                o.WriteLine("\nYou have successfully entered the level 10 Olympian dungeon!", ConsoleColor.Green))
             .Callback(() =>
             {
                 CheckEntry();
@@ -335,6 +412,8 @@ public class NavigationLoggingTests
 
         _service.EnterDungeon();
 
+        _output.Verify(o => o.WriteLine("\nYou have successfully entered the level 10 Olympian dungeon!", ConsoleColor.Green), Times.Once);
+        
         AssertSequence(Entered, Ended);
     }
 
@@ -366,10 +445,10 @@ public class NavigationLoggingTests
                 _helper.Setup(h => h.DisplayCurrentRoom(_entrance)).Throws(error);
                 break;
             case "menu":
-                _input.Setup(i => i.ReadMenuChoice(1, true)).Throws(error);
+                _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Throws(error);
                 break;
             case "movement":
-                QueueMenu(1);
+                QueueMenu(MenuOptions.Move);
                 ArrangeMoves(new Move("North"));
                 _navigation.Setup(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "North")).Throws(error);
                 break;
@@ -388,26 +467,30 @@ public class NavigationLoggingTests
     public void EnterDungeon_NewSetupAfterQuit_LogsNewPlayerSessionContext()
     {
         StartSession();
-        QueueMenu(1, 0);
+        QueueMenu(MenuOptions.Move, MenuOptions.Quit);
         ArrangeMoves(new Move("North"));
 
         _service.EnterDungeon();
 
-        CheckEnd(AdventureStatus.Quit);
+        CheckEnd(ExplorationStatus.Quit);
         AssertSequence(Entered, Ended);
 
         StartSession(familyTheme: true, level: 15, playerId: 43);
-        QueueMenu(0);
+        QueueMenu(MenuOptions.Quit);
         _service.EnterDungeon();
 
         CheckEntry();
-        CheckEnd(AdventureStatus.Quit);
+        CheckEnd(ExplorationStatus.Quit);
         AssertSequence(Entered, Ended);
     }
 
     #region Structured log assertions
 
-    private sealed record LogEntry(LogLevel Level, string Template, Dictionary<string, object?> Properties, Exception? Exception);
+    private sealed record LogEntry(
+        LogLevel Level,
+        string Template,
+        Dictionary<string, object?> Properties,
+        Exception? Exception);
 
     private List<LogEntry> Logs() => _logger.Invocations
         .Where(i => i.Method.Name == nameof(ILogger.Log))
@@ -439,7 +522,7 @@ public class NavigationLoggingTests
 
     private void CheckEntry() => Check(Entered, LogLevel.Information);
 
-    private void CheckEnd(AdventureStatus status)
+    private void CheckEnd(ExplorationStatus status)
         => Check(Ended, LogLevel.Information,
             ("PlayerName", _player.Name),
             ("PlayerId", _player.Id),

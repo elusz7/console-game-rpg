@@ -180,7 +180,7 @@ public class FloorProgressionServiceTests
                     player.CurrentRoom);
 
                 Assert.AreEqual(
-                    AdventureStatus.Running,
+                    ExplorationStatus.Running,
                     session.Status);
             })
             .Returns(nextFloor);
@@ -200,7 +200,7 @@ public class FloorProgressionServiceTests
         Assert.AreSame(nextFloor, session.CurrentFloor);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _floorFactoryMock.Verify(
@@ -309,7 +309,7 @@ public class FloorProgressionServiceTests
             player.Level);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _floorFactoryMock.Verify(
@@ -391,7 +391,7 @@ public class FloorProgressionServiceTests
         Assert.AreEqual(originalLevel + 1, player.Level);
         Assert.AreSame(nextFloor, session.CurrentFloor);
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, originalLevel + 1), Times.Once());
         _scalingServiceMock.VerifyNoOtherCalls();
@@ -463,7 +463,7 @@ public class FloorProgressionServiceTests
         Assert.AreEqual(originalLevel + 1, player.Level);
         Assert.AreSame(nextFloor, session.CurrentFloor);
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, originalLevel + 1), Times.Once());
         _scalingServiceMock.VerifyNoOtherCalls();
@@ -590,7 +590,7 @@ public class FloorProgressionServiceTests
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
 
         Assert.AreEqual(originalLevel + 1, player.Level);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         foreach (var monster in monsters)
         {
@@ -717,7 +717,7 @@ public class FloorProgressionServiceTests
             Times.Once);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.IsTrue(
@@ -899,7 +899,7 @@ public class FloorProgressionServiceTests
             Times.Once);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, originalLevel + 1), Times.Once());
@@ -1004,7 +1004,7 @@ public class FloorProgressionServiceTests
         Assert.AreEqual(1, lootAttempts);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         // Assert - the player was not leveled up.
@@ -1073,7 +1073,7 @@ public class FloorProgressionServiceTests
         var originalInventory = player.Inventory;
 
         Assert.IsTrue(session.IsFloorCleared);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         // Act
         _service.AdvanceToNextFloor(
@@ -1082,7 +1082,7 @@ public class FloorProgressionServiceTests
 
         // Assert - campaign completed successfully.
         Assert.AreEqual(
-            AdventureStatus.Completed,
+            ExplorationStatus.Completed,
             session.Status);
 
         // Player remains at level 20.
@@ -1191,7 +1191,7 @@ public class FloorProgressionServiceTests
             currentFloor,
             isCampaign: true);
 
-        session.End(AdventureStatus.Completed);
+        session.End(ExplorationStatus.Completed);
 
         var originalLevel = player.Level;
         var originalHealth = player.CurrentHealth;
@@ -1216,7 +1216,7 @@ public class FloorProgressionServiceTests
 
         // Session remains completed.
         Assert.AreEqual(
-            AdventureStatus.Completed,
+            ExplorationStatus.Completed,
             session.Status);
 
         Assert.AreSame(currentFloor, session.CurrentFloor);
@@ -1251,12 +1251,12 @@ public class FloorProgressionServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.PlayerDead, true)]
-    [DataRow(AdventureStatus.PlayerDead, false)]
-    [DataRow(AdventureStatus.Quit, true)]
-    [DataRow(AdventureStatus.Quit, false)]
+    [DataRow(ExplorationStatus.PlayerDead, true)]
+    [DataRow(ExplorationStatus.PlayerDead, false)]
+    [DataRow(ExplorationStatus.Quit, true)]
+    [DataRow(ExplorationStatus.Quit, false)]
     public void AdvanceToNextFloor_NonRunningSession_ThrowsInvalidOperationException(
-        AdventureStatus status,
+        ExplorationStatus status,
         bool isCampaign)
     {
         // Arrange
@@ -1358,7 +1358,7 @@ public class FloorProgressionServiceTests
         var originalTreasure = monster.Treasure;
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.IsTrue(session.IsFloorCleared);
@@ -1388,7 +1388,7 @@ public class FloorProgressionServiceTests
 
         // The progression service does not end the session itself.
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         // No outstanding rewards were collected.
@@ -1454,7 +1454,7 @@ public class FloorProgressionServiceTests
         Assert.IsFalse(session.IsFloorCleared);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         // Act
@@ -1481,7 +1481,7 @@ public class FloorProgressionServiceTests
 
         // Campaign must not be completed prematurely.
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         // Both monsters remain present.
@@ -1601,7 +1601,7 @@ public class FloorProgressionServiceTests
         // Even campaign floor 20 cannot be completed
         // from an incorrect room.
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         // Monster and outstanding treasure remain available.
@@ -1683,7 +1683,7 @@ public class FloorProgressionServiceTests
         Assert.AreSame(player, session.Player);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         // No monsters were removed or looted.
@@ -1759,7 +1759,7 @@ public class FloorProgressionServiceTests
 
         // Reaching floor 20 does not complete the campaign.
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         // Outstanding rewards from floor 19 were processed.
@@ -1852,7 +1852,7 @@ public class FloorProgressionServiceTests
                 // Rewards must be collected before
                 // the campaign is marked completed.
                 Assert.AreEqual(
-                    AdventureStatus.Running,
+                    ExplorationStatus.Running,
                     session.Status);
 
                 Assert.AreSame(
@@ -1875,7 +1875,7 @@ public class FloorProgressionServiceTests
             .Callback(() =>
             {
                 Assert.AreEqual(
-                    AdventureStatus.Running,
+                    ExplorationStatus.Running,
                     session.Status);
 
                 monster.IngredientsLooted = true;
@@ -1892,7 +1892,7 @@ public class FloorProgressionServiceTests
 
         // Assert - campaign completed.
         Assert.AreEqual(
-            AdventureStatus.Completed,
+            ExplorationStatus.Completed,
             session.Status);
 
         // The simulated boss reward was retained.
@@ -2000,7 +2000,7 @@ public class FloorProgressionServiceTests
 
         // Adventure mode must continue beyond level 20.
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.IsFalse(session.IsCampaign);
@@ -2100,7 +2100,7 @@ public class FloorProgressionServiceTests
                 player.CurrentRoom);
 
             Assert.AreEqual(
-                AdventureStatus.Running,
+                ExplorationStatus.Running,
                 session.Status);
 
             Assert.IsFalse(session.IsCampaign);
@@ -2208,7 +2208,7 @@ public class FloorProgressionServiceTests
             player.Level);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _floorFactoryMock.Verify(
@@ -2298,7 +2298,7 @@ public class FloorProgressionServiceTests
             session.IsCampaign);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _lootService.VerifyNoOtherCalls();
@@ -2381,7 +2381,7 @@ public class FloorProgressionServiceTests
                     player.Inventory.Capacity);
 
                 Assert.AreEqual(
-                    AdventureStatus.Running,
+                    ExplorationStatus.Running,
                     currentSession.Status);
 
                 monstersProcessed++;
@@ -2405,7 +2405,7 @@ public class FloorProgressionServiceTests
             player.CurrentRoom);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _lootService.Verify(
@@ -2547,7 +2547,7 @@ public class FloorProgressionServiceTests
         Assert.AreEqual(11, session.CurrentFloor.Level);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _lootService.Verify(
@@ -2738,7 +2738,7 @@ public class FloorProgressionServiceTests
             player.Inventory.Items.Count);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _floorFactoryMock.Verify(
@@ -2938,7 +2938,7 @@ public class FloorProgressionServiceTests
         Assert.AreSame(entrance, player.CurrentRoom);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.IsTrue(session.IsFloorCleared);
@@ -3048,7 +3048,7 @@ public class FloorProgressionServiceTests
 
         // Campaign must remain retryable.
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.IsTrue(session.IsCampaign);
@@ -3226,7 +3226,7 @@ public class FloorProgressionServiceTests
 
         // Campaign remains running.
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.AreEqual(originalLevel, player.Level);
@@ -3247,7 +3247,7 @@ public class FloorProgressionServiceTests
 
         // Assert - campaign completed successfully.
         Assert.AreEqual(
-            AdventureStatus.Completed,
+            ExplorationStatus.Completed,
             session.Status);
 
         Assert.IsTrue(session.IsCampaign);
@@ -3314,7 +3314,7 @@ public class FloorProgressionServiceTests
             inventoryIngredient.Quantity);
 
         Assert.AreEqual(
-            AdventureStatus.Completed,
+            ExplorationStatus.Completed,
             session.Status);
 
         // One failed lookup and one successful lookup.
@@ -3387,7 +3387,7 @@ public class FloorProgressionServiceTests
         Assert.AreSame(originalInventory, player.Inventory);
         Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(currentFloor, session.CurrentFloor);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         Assert.IsTrue(currentFloor.Monsters.Contains(monster));
         Assert.IsFalse(monster.IngredientsLooted);
         Assert.IsFalse(monster.TreasureLooted);
@@ -3401,7 +3401,7 @@ public class FloorProgressionServiceTests
         Assert.AreSame(nextFloor, session.CurrentFloor);
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
         Assert.AreSame(originalInventory, player.Inventory);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, 2), Times.Exactly(2));
         _floorFactoryMock.Verify(f => f.CreateFloor(2, false, false, _scalingProfile), Times.Once());
         _lootService.Verify(l => l.LootMonster(session, monster, false), Times.Once());
@@ -3512,7 +3512,7 @@ public class FloorProgressionServiceTests
 
         _service.AdvanceToNextFloor(session, true);
 
-        Assert.AreEqual(AdventureStatus.Completed, session.Status);
+        Assert.AreEqual(ExplorationStatus.Completed, session.Status);
         Assert.AreEqual(21, player.Level);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
@@ -3546,7 +3546,7 @@ public class FloorProgressionServiceTests
         Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(entrance, player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, 2), Times.Once());
         _floorFactoryMock.Verify(f => f.CreateFloor(2, false, false, _scalingProfile), Times.Once());
         _lootService.Verify(l => l.LootMonster(session, monster, false), Times.Once());
@@ -3626,7 +3626,7 @@ public class FloorProgressionServiceTests
         Assert.AreEqual(6, player.Level);
         Assert.AreSame(nextFloor, session.CurrentFloor);
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(player, 6), Times.Once());
         _floorFactoryMock.Verify(f => f.CreateFloor(6, false, false, _scalingProfile), Times.Once());

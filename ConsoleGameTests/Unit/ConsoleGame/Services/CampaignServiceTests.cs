@@ -33,7 +33,7 @@ public class CampaignServiceTests
         _service = new CampaignService(_playerHelper, NullLogger<CampaignService>.Instance);
     }
 
-    private GameSession CreateSession(bool campaign = true, AdventureStatus status = AdventureStatus.Running)
+    private GameSession CreateSession(bool campaign = true, ExplorationStatus status = ExplorationStatus.Running)
     {
         var player = new Player
         {
@@ -61,7 +61,7 @@ public class CampaignServiceTests
         player.CurrentRoom = floor.GetEntrance();
 
         var session = new GameSession(player, floor, campaign);
-        if (status != AdventureStatus.Running) session.End(status);
+        if (status != ExplorationStatus.Running) session.End(status);
         return session;
     }
 
@@ -167,15 +167,15 @@ public class CampaignServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(false, AdventureStatus.Running, 0)]
-    [DataRow(false, AdventureStatus.Quit, 0)]
-    [DataRow(false, AdventureStatus.PlayerDead, 0)]
-    [DataRow(false, AdventureStatus.Completed, 0)]
-    [DataRow(true, AdventureStatus.Running, 0)]
-    [DataRow(true, AdventureStatus.Quit, 1)]
-    [DataRow(true, AdventureStatus.PlayerDead, 1)]
-    [DataRow(true, AdventureStatus.Completed, 1)]
-    public void SaveIfCampaign_SessionModeAndStatus_SavesOnlyTerminalCampaigns(bool campaign, AdventureStatus status, int expectedCount)
+    [DataRow(false, ExplorationStatus.Running, 0)]
+    [DataRow(false, ExplorationStatus.Quit, 0)]
+    [DataRow(false, ExplorationStatus.PlayerDead, 0)]
+    [DataRow(false, ExplorationStatus.Completed, 0)]
+    [DataRow(true, ExplorationStatus.Running, 0)]
+    [DataRow(true, ExplorationStatus.Quit, 1)]
+    [DataRow(true, ExplorationStatus.PlayerDead, 1)]
+    [DataRow(true, ExplorationStatus.Completed, 1)]
+    public void SaveIfCampaign_SessionModeAndStatus_SavesOnlyTerminalCampaigns(bool campaign, ExplorationStatus status, int expectedCount)
     {
         var session = CreateSession(campaign, status);
         var assertUnchanged = CaptureState(session);
@@ -187,15 +187,15 @@ public class CampaignServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(false, AdventureStatus.Running, 0)]
-    [DataRow(false, AdventureStatus.Quit, 0)]
-    [DataRow(false, AdventureStatus.PlayerDead, 0)]
-    [DataRow(false, AdventureStatus.Completed, 0)]
-    [DataRow(true, AdventureStatus.Running, 1)]
-    [DataRow(true, AdventureStatus.Quit, 0)]
-    [DataRow(true, AdventureStatus.PlayerDead, 0)]
-    [DataRow(true, AdventureStatus.Completed, 0)]
-    public void Checkpoint_SessionModeAndStatus_SavesOnlyActiveCampaigns(bool campaign, AdventureStatus status, int expectedCount)
+    [DataRow(false, ExplorationStatus.Running, 0)]
+    [DataRow(false, ExplorationStatus.Quit, 0)]
+    [DataRow(false, ExplorationStatus.PlayerDead, 0)]
+    [DataRow(false, ExplorationStatus.Completed, 0)]
+    [DataRow(true, ExplorationStatus.Running, 1)]
+    [DataRow(true, ExplorationStatus.Quit, 0)]
+    [DataRow(true, ExplorationStatus.PlayerDead, 0)]
+    [DataRow(true, ExplorationStatus.Completed, 0)]
+    public void Checkpoint_SessionModeAndStatus_SavesOnlyActiveCampaigns(bool campaign, ExplorationStatus status, int expectedCount)
     {
         var session = CreateSession(campaign, status);
         var assertUnchanged = CaptureState(session);
@@ -207,11 +207,11 @@ public class CampaignServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(false, AdventureStatus.Quit)]
-    [DataRow(false, AdventureStatus.PlayerDead)]
-    [DataRow(false, AdventureStatus.Completed)]
-    [DataRow(true, AdventureStatus.Running)]
-    public void PersistenceFailure_PropagatesOriginalExceptionWithoutRetryOrStateChange(bool checkpoint, AdventureStatus status)
+    [DataRow(false, ExplorationStatus.Quit)]
+    [DataRow(false, ExplorationStatus.PlayerDead)]
+    [DataRow(false, ExplorationStatus.Completed)]
+    [DataRow(true, ExplorationStatus.Running)]
+    public void PersistenceFailure_PropagatesOriginalExceptionWithoutRetryOrStateChange(bool checkpoint, ExplorationStatus status)
     {
         var session = CreateSession(true, status);
         var assertUnchanged = CaptureState(session);
@@ -226,11 +226,11 @@ public class CampaignServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(false, AdventureStatus.Quit)]
-    [DataRow(false, AdventureStatus.PlayerDead)]
-    [DataRow(false, AdventureStatus.Completed)]
-    [DataRow(true, AdventureStatus.Running)]
-    public void PersistenceFailureThenExplicitRetry_SavesSamePlayerAndPreservesSession(bool checkpoint, AdventureStatus status)
+    [DataRow(false, ExplorationStatus.Quit)]
+    [DataRow(false, ExplorationStatus.PlayerDead)]
+    [DataRow(false, ExplorationStatus.Completed)]
+    [DataRow(true, ExplorationStatus.Running)]
+    public void PersistenceFailureThenExplicitRetry_SavesSamePlayerAndPreservesSession(bool checkpoint, ExplorationStatus status)
     {
         var session = CreateSession(true, status);
         var assertUnchanged = CaptureState(session);
@@ -255,12 +255,12 @@ public class CampaignServiceTests
     [TestMethod]
     public void SaveIfCampaign_DefeatedPlayer_PersistsActualZeroHealthPlayer()
     {
-        var session = CreateSession(true, AdventureStatus.PlayerDead);
+        var session = CreateSession(true, ExplorationStatus.PlayerDead);
         session.Player.CurrentHealth = 0;
         _playerDao.Setup(d => d.SavePlayerState(session.Player)).Callback(() =>
         {
             Assert.AreEqual(0, session.Player.CurrentHealth);
-            Assert.AreEqual(AdventureStatus.PlayerDead, session.Status);
+            Assert.AreEqual(ExplorationStatus.PlayerDead, session.Status);
         });
 
         _service.SaveIfCampaign(session);
@@ -286,13 +286,13 @@ public class CampaignServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
-    [DataRow(AdventureStatus.Completed)]
-    public void CampaignLifecycle_CheckpointThenEnd_SavesOnlyAtAppropriateStages(AdventureStatus status)
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Completed)]
+    public void CampaignLifecycle_CheckpointThenEnd_SavesOnlyAtAppropriateStages(ExplorationStatus status)
     {
         var session = CreateSession();
-        var savedStatuses = new List<AdventureStatus>();
+        var savedStatuses = new List<ExplorationStatus>();
         _playerDao.Setup(d => d.SavePlayerState(session.Player)).Callback(() => savedStatuses.Add(session.Status));
 
         _service.SaveIfCampaign(session); // Running: skip terminal save.
@@ -302,7 +302,7 @@ public class CampaignServiceTests
         _service.SaveIfCampaign(session); // Terminal: save.
 
         VerifySave(session, 2);
-        CollectionAssert.AreEqual(new[] { AdventureStatus.Running, status }, savedStatuses.ToArray());
+        CollectionAssert.AreEqual(new[] { ExplorationStatus.Running, status }, savedStatuses.ToArray());
         Assert.AreEqual(status, session.Status);
     }
 

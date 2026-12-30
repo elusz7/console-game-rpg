@@ -23,7 +23,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
 
         _logger.LogDebug("Attempting floor advancement for player {PlayerName}. Current floor: {FloorLevel}, Campaign: {Campaign}, Random map: {RandomMap}", player.Name, currentFloor.Level, session.IsCampaign, generateRandomMap);
 
-        if (session.Status != AdventureStatus.Running)
+        if (session.Status != ExplorationStatus.Running)
         {
             _logger.LogDebug("Floor advancement rejected for player {PlayerName}: Session status {SessionStatus} is not running.", player.Name, session.Status);
             throw new InvalidOperationException("The adventure is no longer running.");
@@ -54,7 +54,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
 
             CollectRemainingRewards(session);
 
-            session.End(AdventureStatus.Completed);
+            session.End(ExplorationStatus.Completed);
 
             _logger.LogInformation("Player {PlayerName} completed the campaign on floor {FloorLevel}. Player level: {PlayerLevel}", player.Name, currentFloor.Level, player.Level);
 

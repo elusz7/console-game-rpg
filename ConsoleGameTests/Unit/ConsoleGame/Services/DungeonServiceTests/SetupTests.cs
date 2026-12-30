@@ -66,10 +66,16 @@ public class SetupTests
         _playerHelper = new PlayerHelper(
             _input.Object, _output.Object, _players.Object, _archetypes.Object,
             NullLogger<PlayerHelper>.Instance);
+        var merchantHelper = new MerchantHelper(
+            _input.Object,
+            _output.Object,
+            Mock.Of<IRandomProvider>(),
+            new Mock<IRecipeDao>(MockBehavior.Strict).Object,
+            NullLogger<MerchantHelper>.Instance);
 
         _service = new DungeonService(
             _io.Object, _playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigationService.Object, _navigationHelper.Object,
+            _configuration.Object, _navigationService.Object, _navigationHelper.Object, merchantHelper,
             NullLogger<DungeonService>.Instance);
     }
 
@@ -83,6 +89,7 @@ public class SetupTests
     [DataRow("configurationHelper")]
     [DataRow("roomNavigationService")]
     [DataRow("roomNavigationHelper")]
+    [DataRow("merchantHelper")]
     [DataRow("logger")]
     public void Constructor_NullDependency_ThrowsArgumentNullException(string parameter)
     {
@@ -94,6 +101,12 @@ public class SetupTests
             parameter == "configurationHelper" ? null! : _configuration.Object,
             parameter == "roomNavigationService" ? null! : _navigationService.Object,
             parameter == "roomNavigationHelper" ? null! : _navigationHelper.Object,
+            parameter == "merchantHelper" ? null! : new MerchantHelper(
+                _input.Object,
+                _output.Object,
+                Mock.Of<IRandomProvider>(),
+                new Mock<IRecipeDao>(MockBehavior.Strict).Object,
+                NullLogger<MerchantHelper>.Instance),
             parameter == "logger" ? null! : NullLogger<DungeonService>.Instance));
 
         Assert.AreEqual(parameter, exception.ParamName);
@@ -709,9 +722,9 @@ public class SetupTests
 
     private void AssertAvailableSession()
     {
-        // Exit immediately after entering the dungeon.
-        // Navigation behavior is tested separately.
-        _input.Setup(i => i.ReadMenuChoice(1, true))
+        // The dungeon entrance has more than two available actions.
+        // Preserve the two-option character initialization menu for subsequent setups.
+        _input.Setup(i => i.ReadMenuChoice(It.Is<int>(count => count > 2), true))
             .Returns(0);
 
         var entryCount = EntryMessageCount();

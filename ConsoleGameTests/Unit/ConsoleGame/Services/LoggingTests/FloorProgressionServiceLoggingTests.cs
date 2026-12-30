@@ -239,10 +239,10 @@ public class FloorProgressionServiceLoggingTests
     }
 
     [TestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
-    [DataRow(AdventureStatus.Completed)]
-    public void AdvanceToNextFloor_InactiveSession_LogsRejection(AdventureStatus status)
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Completed)]
+    public void AdvanceToNextFloor_InactiveSession_LogsRejection(ExplorationStatus status)
     {
         var session = CreateSession();
         session.End(status);
@@ -434,7 +434,7 @@ public class FloorProgressionServiceLoggingTests
         Assert.AreSame(nextFloor, session.CurrentFloor);
         Assert.AreSame(nextFloor.GetEntrance(), session.Player.CurrentRoom);
         Assert.AreEqual(6, session.Player.Level);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         AssertLog(LogLevel.Information, Advanced, Times.Once(), ("PlayerName", session.Player.Name),
             ("PreviousFloorLevel", 5), ("CurrentFloorLevel", 6), ("PreviousPlayerLevel", 5), ("CurrentPlayerLevel", 6));
     }
@@ -450,7 +450,7 @@ public class FloorProgressionServiceLoggingTests
         {
             AssertLog(LogLevel.Debug, FinalAttempt, Times.Once(), ("PlayerName", session.Player.Name));
             AssertNoSuccessLogging();
-            Assert.AreEqual(AdventureStatus.Running, session.Status);
+            Assert.AreEqual(ExplorationStatus.Running, session.Status);
         });
 
         _service.AdvanceToNextFloor(session, false);
@@ -467,7 +467,7 @@ public class FloorProgressionServiceLoggingTests
 
         _service.AdvanceToNextFloor(session, false);
 
-        Assert.AreEqual(AdventureStatus.Completed, session.Status);
+        Assert.AreEqual(ExplorationStatus.Completed, session.Status);
         Assert.AreEqual(20, session.Player.Level);
         Assert.AreSame(originalFloor, session.CurrentFloor);
         AssertLog(LogLevel.Information, CampaignComplete, Times.Once(), ("PlayerName", session.Player.Name),
@@ -489,7 +489,7 @@ public class FloorProgressionServiceLoggingTests
         AssertLog(LogLevel.Debug, Preparing, Times.Never());
         AssertLog(LogLevel.Debug, Prepared, Times.Never());
         AssertLog(LogLevel.Debug, Transferred, Times.Never());
-        Assert.AreEqual(AdventureStatus.Completed, session.Status);
+        Assert.AreEqual(ExplorationStatus.Completed, session.Status);
 
         AssertNoScalingCalls();
     }
@@ -517,7 +517,7 @@ public class FloorProgressionServiceLoggingTests
         Assert.AreEqual(1, session.Player.Level);
         Assert.AreSame(originalFloor, session.CurrentFloor);
         Assert.AreSame(originalRoom, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(session.Player, 2), Times.Once());
         _scalingServiceMock.VerifyNoOtherCalls();
     }
@@ -543,7 +543,7 @@ public class FloorProgressionServiceLoggingTests
         Assert.AreEqual(1, session.Player.Level);
         Assert.AreSame(originalFloor, session.CurrentFloor);
         Assert.AreSame(originalRoom, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(session.Player, 2), Times.Once());
         _scalingServiceMock.VerifyNoOtherCalls();
     }
@@ -570,7 +570,7 @@ public class FloorProgressionServiceLoggingTests
         Assert.AreEqual(1, session.Player.Level);
         Assert.AreSame(originalFloor, session.CurrentFloor);
         Assert.AreSame(originalRoom, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(session.Player, 2), Times.Once());
         _scalingServiceMock.VerifyNoOtherCalls();
     }
@@ -594,7 +594,7 @@ public class FloorProgressionServiceLoggingTests
         AssertLog(LogLevel.Debug, RewardsComplete, Times.Never());
         AssertNoSuccessLogging();
         AssertNoFloorCalls();
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         Assert.AreEqual(20, session.Player.Level);
         Assert.AreSame(originalFloor, session.CurrentFloor);
         Assert.AreSame(originalRoom, session.Player.CurrentRoom);
@@ -651,7 +651,7 @@ public class FloorProgressionServiceLoggingTests
         Assert.AreSame(originalRoom, session.Player.CurrentRoom);
         Assert.AreSame(originalInventory, session.Player.Inventory);
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         _scalingServiceMock.Verify(s => s.CreateProfileAtLevel(session.Player, 2), Times.Once());
     }

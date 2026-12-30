@@ -194,10 +194,10 @@ public class CampaignLifecycleIntegrationTests
             Assert.AreEqual(3, savedQuantity);
 
             // Quit persists the latest state even without a second checkpoint.
-            session.End(AdventureStatus.Quit);
+            session.End(ExplorationStatus.Quit);
             Campaign(dao).SaveIfCampaign(session);
 
-            Assert.AreEqual(AdventureStatus.Quit, session.Status);
+            Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
             factory.Verify(f => f.CreateFloor(2, true, false, levelTwoProfile), Times.Once);
             factory.Verify(f => f.CreateFloor(3, true, false, levelThreeProfile), Times.Once);
@@ -218,7 +218,7 @@ public class CampaignLifecycleIntegrationTests
 
             var session = StartSession(loaded, CreateFloor(loaded.Level, metMerchant: true));
 
-            Assert.AreEqual(AdventureStatus.Running, session.Status);
+            Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
             var originalInventory = loaded.Inventory;
             var (progression, factory, scalingService) = Progression(restarted);
@@ -311,7 +311,7 @@ public class CampaignLifecycleIntegrationTests
                 "Unsaved level progression affected the persisted player's scaling profile.");
         }
 
-        session.End(AdventureStatus.Quit);
+        session.End(ExplorationStatus.Quit);
         Campaign(dao).SaveIfCampaign(session);
 
         using var finalContext = NewContext();

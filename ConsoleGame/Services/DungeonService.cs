@@ -4,8 +4,10 @@ using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Models.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
@@ -18,6 +20,7 @@ public class DungeonService(
     IDungeonConfigurationHelper configurationHelper,
     IRoomNavigationService roomNavigationService,
     IRoomNavigationHelper roomNavigationHelper,
+    MerchantHelper merchantHelper,
     ILogger<DungeonService> logger) : IDungeonService
 {
     private readonly IIoManager _ioManager = ioManager ?? throw new ArgumentNullException(nameof(ioManager));
@@ -27,17 +30,15 @@ public class DungeonService(
     private readonly IDungeonConfigurationHelper _configurationHelper = configurationHelper ?? throw new ArgumentNullException(nameof(configurationHelper));
     private readonly IRoomNavigationService _roomNavigationService = roomNavigationService ?? throw new ArgumentNullException(nameof(roomNavigationService));
     private readonly IRoomNavigationHelper _roomNavigationHelper = roomNavigationHelper ?? throw new ArgumentNullException(nameof(roomNavigationHelper));
+    private readonly MerchantHelper _merchantHelper = merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
     private readonly ILogger<DungeonService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private DungeonSession? _session;
     private DungeonSession Session => _session ?? throw new InvalidOperationException("No active game session.");
     
-    private bool _dungeonCompletionNotice;
-
     public bool SetUpDungeon()
     {
         _session = null;
-        _dungeonCompletionNotice = false;
 
         _logger.LogDebug("Dungeon setup requested.");
 
@@ -113,6 +114,7 @@ public class DungeonService(
 
             player.CurrentRoom = entrance;
             _session = new DungeonSession(player, dungeon);
+            _session.Initialize();
 
             _logger.LogInformation(
                 "Dungeon session created for player {PlayerName}. Player ID: {PlayerId}, Dungeon level: {DungeonLevel}, Rooms: {RoomCount}, Monsters: {MonsterCount}",
@@ -155,7 +157,7 @@ public class DungeonService(
 
         _ioManager.OutputManager.Display();
 
-        while (Session.Status == AdventureStatus.Running)
+        while (Session.Status == ExplorationStatus.Running)
         {
             if (Session.Player.CurrentHealth <= 0)
             {
@@ -164,13 +166,61 @@ public class DungeonService(
             }
 
             DisplayCurrentRoom();
-            DisplayNavigationMenu();
+
+            var options = MenuHelper.GetMenuOptions(Session);
+
+            _ioManager.OutputManager.WriteLine(
+                "\n=== Room Actions ===",
+                ConsoleColor.Cyan);
+
+            for (var index = 0; index < options.Count; index++)
+            {
+                _ioManager.OutputManager.WriteLine(
+                    $"{index + 1}. {options[index].Label}",
+                    ConsoleColor.Yellow);
+            }
+
+            _ioManager.OutputManager.WriteLine(
+                "0. Return to Main Menu",
+                ConsoleColor.Yellow);
+
+            var selection = _ioManager.InputManager.ReadMenuChoice(
+                options.Count, allowBack: true);
+
+            var choice = selection == 0
+                ? MenuOptions.Quit
+                : options[selection - 1].Action;
+
+            switch (choice)
+            {
+                case MenuOptions.Move:
+                    MoveRoom();
+                    break;
+                
+                case MenuOptions.Rest:
+                    Rest();
+                    break;
+                
+                case MenuOptions.Merchant:
+                    Merchant();
+                    break;
+                    
+
+                case MenuOptions.Quit:
+                    Session.End(ExplorationStatus.Quit);
+                    LogSessionEnd();
+                    return;
+                
+                default: 
+                    _ioManager.OutputManager.WriteLine("Not implemented yet!");
+                    break;
+            }
         }
     }
     
     private void HandlePlayerDeath()
     {
-        Session.End(AdventureStatus.PlayerDead);
+        Session.End(ExplorationStatus.PlayerDead);
         LogSessionEnd();
 
         _ioManager.OutputManager.WriteLine(
@@ -194,40 +244,23 @@ public class DungeonService(
             Session.Player.Level, Session.Player.CurrentHealth);
     }
     
-    //Only save the player if the dungeon is completed
-    public void SaveDungeonCompletion(GameSession session)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-
-        // Only persist sessions that have ended.
-        if (session.Status is not (AdventureStatus.Quit or AdventureStatus.PlayerDead or AdventureStatus.Completed))
-        {
-            _logger.LogDebug("Skipping terminal dungeon save: Session status {SessionStatus} is not terminal.", session.Status);
-            return;
-        }
-
-        _logger.LogDebug("Saving terminal dungeon for player {PlayerName}. Session status: {SessionStatus}", session.Player.Name, session.Status);
-
-        _playerHelper.SavePlayer(session.Player);
-
-        _logger.LogInformation("Saved terminal dungeon for player {PlayerName}. Session status: {SessionStatus}", session.Player.Name, session.Status);
-    }
-    
     // Checks whether the current floor has been cleared and handles the console feedback.
     private void CheckDungeonCompletion()
     {
-        if (!Session.IsDungeonCleared || _dungeonCompletionNotice)
+        if (!Session.IsDungeonCleared || Session.DungeonCompletionNotice)
             return;
 
         _ioManager.OutputManager.WriteLine(
-            "You have cleared the floor of monsters. Congratulations!",
+            "You have cleared the dungeon of monsters. Congratulations!",
             ConsoleColor.Green);
 
-        _ioManager.OutputManager.WriteLine("Return to the entrance when you are ready to exit the dungeon.", ConsoleColor.Cyan);
+        _ioManager.OutputManager.WriteLine(
+            "Return to the entrance when you are ready to exit the dungeon.",
+            ConsoleColor.Cyan);
 
         _ioManager.OutputManager.Display();
 
-        _dungeonCompletionNotice = true;
+        Session.NotifyComplete();
     }
 
     private void DisplayCurrentRoom()
@@ -244,36 +277,47 @@ public class DungeonService(
         }
     }
     
-    private void DisplayNavigationMenu()
+    private void MoveRoom()
     {
-        _ioManager.OutputManager.WriteLine(
-            "\n=== Dungeon Navigation ===",
-            ConsoleColor.Cyan);
-
-        _ioManager.OutputManager.WriteLine(
-            "1. Move to Another Room",
-            ConsoleColor.Yellow);
-
-        _ioManager.OutputManager.WriteLine(
-            "0. Return to Main Menu",
-            ConsoleColor.Yellow);
-
-        var choice = _ioManager.InputManager.ReadMenuChoice(1, allowBack: true);
-
-        if (choice == 0)
-        {
-            Session.End(AdventureStatus.Quit);
-            LogSessionEnd();
-            return;
-        }
-
         var roomChanged = _roomNavigationHelper.TryMoveRoom(
             Session.Player,
             direction => _roomNavigationService.ChangeCurrentRoom(Session, direction));
 
-        if (roomChanged)
+        if (!roomChanged)
+            return;
+
+        Session.ResetRestStatus();
+        _ioManager.OutputManager.Clear();
+    }
+
+    private void Rest()
+    {
+        Session.Rest();
+
+        _ioManager.OutputManager.Clear();
+
+        _ioManager.OutputManager.WriteLine("\nYou lay down on the soft moss next to the gently bubbling fountain and fall asleep.", ConsoleColor.Gray);
+        _ioManager.OutputManager.WriteLine("You wake up feeling refreshed and ready to take on the world!", ConsoleColor.Green);
+        _ioManager.OutputManager.WriteLine($"Rests remaining: {Session.MaxRestCount - Session.RestCount}/{Session.MaxRestCount}", ConsoleColor.Cyan);
+
+        _ioManager.OutputManager.Display();
+    }
+
+    private void Merchant()
+    {
+        var isFirstMeeting = !Session.Dungeon.Merchant.HasMetMerchant;
+
+        _ioManager.OutputManager.Clear();
+
+        _merchantHelper.Meeting(Session.Dungeon, (Player)Session.Player);
+
+        if (isFirstMeeting)
         {
-            _ioManager.OutputManager.Clear();
+            _ioManager.OutputManager.WriteLine("\nPress any key to continue...", ConsoleColor.Gray);
+            _ioManager.OutputManager.Display();
+            _ioManager.InputManager.ReadKey();
         }
+
+        _ioManager.OutputManager.Clear();
     }
 }

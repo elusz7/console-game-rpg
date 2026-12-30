@@ -177,16 +177,23 @@ public class FirstVisitTests
     {
         var gift = GiftWeapon("Ordinary Gift");
         GivePhysicalGifts(gift);
-        // Setup already supplies an empty recipe list.
 
         _merchantHelper.Meeting(_floor, _player);
 
         Assert.IsTrue(_floor.Merchant.HasMetMerchant);
-        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
+
         CollectionAssert.Contains(_player.Inventory.Items, gift);
+
         Assert.AreEqual(0, _player.Inventory.Runes.Count);
         Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
+        Assert.AreEqual(50m, _player.AvailableGold());
+
         _recipes.Verify(r => r.GetAllRecipes(), Times.Once);
+        _items.Verify(f => f.GetMerchantGifts(ArchetypeType.Martial, _player.Level), Times.Once);
+        _random.Verify(r => r.Next(It.IsAny<int>()), Times.Never);
+
+        _input.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -234,21 +241,36 @@ public class FirstVisitTests
     [TestMethod]
     public void Meeting_FirstVisit_OverweightGift_SkipsItemAndContinues()
     {
+        var (recipe, rune, ingredient) = CommonRecipe();
+        GiveRecipes(recipe);
+
         _player.Inventory.Capacity = 2m;
+
         var tooHeavy = GiftWeapon("Heavy Gift", weight: 5m);
         var fits = GiftWeapon("Light Gift", weight: 1m);
+
         GivePhysicalGifts(tooHeavy, fits);
 
         _merchantHelper.Meeting(_floor, _player);
 
         Assert.IsTrue(_floor.Merchant.HasMetMerchant);
         Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
+
         CollectionAssert.DoesNotContain(_player.Inventory.Items, tooHeavy);
         CollectionAssert.Contains(_player.Inventory.Items, fits);
+
         Assert.IsNull(tooHeavy.Inventory);
         Assert.AreSame(_player.Inventory, fits.Inventory);
-        Assert.IsTrue(_messages.Any(m => m.Contains("cannot carry Heavy Gift",
-            StringComparison.OrdinalIgnoreCase)));
+
+        Assert.AreEqual(1, _player.Inventory.Runes.Single(r => r.RuneId == rune.Id).Quantity);
+        Assert.AreEqual(1, _player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity);
+
+        Assert.IsTrue(_messages.Any(m => m.Contains(
+            "cannot carry Heavy Gift", StringComparison.OrdinalIgnoreCase)));
+
+        Assert.AreEqual(50m, _player.AvailableGold());
+
+        _input.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -454,10 +476,7 @@ public class FirstVisitTests
     [TestMethod]
     public void Meeting_FirstVisit_OnlyRareRecipes_SkipsStarterPack()
     {
-        // Arrange
         var (recipe, rune, _) = CommonRecipe();
-
-        // A recipe exists, but its rune is not Common.
         rune.Rarity = RarityLevel.Rare;
 
         GiveRecipes(recipe);
@@ -465,39 +484,22 @@ public class FirstVisitTests
         var physicalGift = GiftWeapon("Rare Recipe Test Sword");
         GivePhysicalGifts(physicalGift);
 
-        // Act
         _merchantHelper.Meeting(_floor, _player);
 
-        // Assert
         Assert.IsTrue(_floor.Merchant.HasMetMerchant);
-        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
 
-        Assert.AreEqual(
-            0,
-            _player.Inventory.Runes.Count);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+        Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
+        Assert.AreEqual(50m, _player.AvailableGold());
 
-        Assert.AreEqual(
-            0,
-            _player.Inventory.Ingredients.Count);
+        CollectionAssert.Contains(_player.Inventory.Items, physicalGift);
 
-        CollectionAssert.Contains(
-            _player.Inventory.Items,
-            physicalGift);
+        _recipes.Verify(r => r.GetAllRecipes(), Times.Once);
+        _items.Verify(f => f.GetMerchantGifts(ArchetypeType.Martial, _player.Level), Times.Once);
+        _random.Verify(r => r.Next(It.IsAny<int>()), Times.Never);
 
-        _recipes.Verify(
-            r => r.GetAllRecipes(),
-            Times.Once);
-
-        _items.Verify(
-            f => f.GetMerchantGifts(
-                _player.Archetype.ArchetypeType,
-                _player.Level),
-            Times.Once);
-
-        // No starter-rune selection should occur.
-        _random.Verify(
-            r => r.Next(It.IsAny<int>()),
-            Times.Never);
+        _input.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -562,22 +564,53 @@ public class FirstVisitTests
     [TestMethod]
     public void Meeting_FirstVisit_ConsumableCapacityReached_SkipsGiftAndContinues()
     {
+        var (recipe, rune, ingredient) = CommonRecipe();
+        GiveRecipes(recipe);
+
         _player.Inventory.Capacity = 10m;
+
         for (var i = 0; i < 3; i++)
+        {
             _player.Inventory.AddItem(new Consumable
-                { Name = $"Health Potion {i}", ConsumableType = ConsumableType.Health, Durability = 1 });
-        var potion = new Consumable { Name = "Gift Potion", ConsumableType = ConsumableType.Health, Durability = 1 };
+            {
+                Name = $"Health Potion {i}",
+                ConsumableType = ConsumableType.Health,
+                Durability = 1
+            });
+        }
+
+        var potion = new Consumable
+        {
+            Name = "Gift Potion",
+            ConsumableType = ConsumableType.Health,
+            Durability = 1
+        };
+
         var sword = GiftWeapon("Welcome Sword");
+
         GivePhysicalGifts(potion, sword);
 
         _merchantHelper.Meeting(_floor, _player);
 
         Assert.IsTrue(_floor.Merchant.HasMetMerchant);
         Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
+
         Assert.IsFalse(_player.Inventory.Items.Contains(potion));
         Assert.IsNull(potion.Inventory);
+
         Assert.IsTrue(_player.Inventory.Items.Contains(sword));
-        Assert.IsTrue(_messages.Any(m => m.Contains("cannot carry Gift Potion", StringComparison.OrdinalIgnoreCase)));
+        Assert.AreSame(_player.Inventory, sword.Inventory);
+
+        Assert.AreEqual(3, _player.Inventory.Items.OfType<Consumable>().Count());
+        Assert.AreEqual(1, _player.Inventory.Runes.Single(r => r.RuneId == rune.Id).Quantity);
+        Assert.AreEqual(1, _player.Inventory.Ingredients.Single(i => i.IngredientId == ingredient.Id).Quantity);
+
+        Assert.IsTrue(_messages.Any(m => m.Contains(
+            "cannot carry Gift Potion", StringComparison.OrdinalIgnoreCase)));
+
+        Assert.AreEqual(50m, _player.AvailableGold());
+
+        _input.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -651,6 +684,88 @@ public class FirstVisitTests
         _output.Verify(o => o.WriteLine(
             $"Hello, {_player.Name}. I am A Mysterious Stranger.",
             ConsoleColor.White), Times.Never);
+
+        _input.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void Meeting_FirstVisit_NoEligibleRecipesThenGiftFailure_RetryCanAwardStarterPack()
+    {
+        var (recipe, rune, ingredient) = CommonRecipe();
+        var gift = GiftWeapon("Welcome Sword");
+
+        GiveRecipes();
+
+        _items.SetupSequence(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>()))
+            .Throws(new InvalidOperationException("Physical gift generation failed."))
+            .Returns([gift]);
+
+        // First encounter: no recipes are available and physical gift
+        // generation fails before the encounter completes.
+        Assert.ThrowsException<InvalidOperationException>(
+            () => _merchantHelper.Meeting(_floor, _player));
+
+        Assert.IsFalse(_floor.Merchant.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
+
+        Assert.AreEqual(0, _player.Inventory.Items.Count);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+        Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
+
+        // Eligible recipes become available before retrying.
+        GiveRecipes(recipe);
+
+        _merchantHelper.Meeting(_floor, _player);
+
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasReceivedStarterPack);
+
+        Assert.AreSame(gift, _player.Inventory.Items.Single());
+        Assert.AreEqual(rune.Id, _player.Inventory.Runes.Single().RuneId);
+        Assert.AreEqual(1, _player.Inventory.Runes.Single().Quantity);
+        Assert.AreEqual(ingredient.Id, _player.Inventory.Ingredients.Single().IngredientId);
+        Assert.AreEqual(1, _player.Inventory.Ingredients.Single().Quantity);
+
+        Assert.AreEqual(50m, _player.AvailableGold());
+
+        _recipes.Verify(r => r.GetAllRecipes(), Times.Exactly(2));
+        _items.Verify(f => f.GetMerchantGifts(ArchetypeType.Martial, _player.Level), Times.Exactly(2));
+
+        _input.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void Meeting_FirstVisit_NoEligibleRecipes_SubsequentVisitOpensStandardMenu()
+    {
+        GiveRecipes();
+
+        _merchantHelper.Meeting(_floor, _player);
+
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
+
+        var (recipe, _, _) = CommonRecipe();
+        GiveRecipes(recipe);
+
+        // The introduction has already completed.
+        // Subsequent meetings should open the standard merchant menu.
+        _merchantHelper.Meeting(_floor, _player);
+
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
+        Assert.IsFalse(_floor.Merchant.HasReceivedStarterPack);
+
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+        Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
+        Assert.AreEqual(50m, _player.AvailableGold());
+
+        _recipes.Verify(r => r.GetAllRecipes(), Times.Once);
+
+        _items.Verify(f => f.GetMerchantGifts(ArchetypeType.Martial, _player.Level), Times.Once);
+
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), true), Times.Once);
+
+        _output.Verify(o => o.WriteLine(
+            "\n=== Merchant ===", ConsoleColor.Cyan), Times.Once);
 
         _input.VerifyNoOtherCalls();
     }

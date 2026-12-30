@@ -1,5 +1,6 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
@@ -26,12 +27,14 @@ namespace ConsoleGameTests.Integration.ConsoleGame.Services.DungeonServiceTests;
 // RoomNavigationHelper, RoomNavigationService, and MapManager. A fixed dungeon
 // and confirmed configuration replace procedural generation and its menus,
 // which are exercised by the setup/factory integration suites.
+// MerchantHelper is supplied as a real dependency, but merchant interactions
+// are exercised separately by the merchant integration suite.
 [TestClass]
 public class NavigationIntegrationTests
 {
     private const int Level = 10;
     private const string DirectionPrompt = "Select a direction to move";
-    private const string NavigationMenu = "\n=== Dungeon Navigation ===";
+    private const string NavigationMenu = "\n=== Room Actions ===";
     private const string Fountain = "\tThere is a water fountain with a patch of moss next to it.";
 
     private SqliteConnection _connection = null!;
@@ -42,6 +45,7 @@ public class NavigationIntegrationTests
     private Mock<IDungeonConfigurationHelper> _configuration = null!;
     private Mock<IItemFactory> _itemFactory = null!;
     private Mock<IRandomProvider> _random = null!;
+    private Mock<IRecipeDao> _recipes = null!;
     private PlayerHelper _playerHelper = null!;
     private DungeonService _service = null!;
     private Player _runtimePlayer = null!;
@@ -55,7 +59,7 @@ public class NavigationIntegrationTests
 
     private readonly List<string[]> _offeredDirections = [];
     private readonly List<string[]> _offeredLabels = [];
-    private readonly Queue<int> _menus = new();
+    private readonly Queue<MenuOptions> _menus = new();
     private readonly Queue<Func<List<string>, string?>> _selections = new();
 
     [TestInitialize]
@@ -72,12 +76,14 @@ public class NavigationIntegrationTests
         _configuration = new Mock<IDungeonConfigurationHelper>(MockBehavior.Strict);
         _itemFactory = new Mock<IItemFactory>();
         _random = new Mock<IRandomProvider>();
+        _recipes = new Mock<IRecipeDao>(MockBehavior.Strict);
 
         var io = new Mock<IIoManager>(MockBehavior.Strict);
         io.SetupGet(i => i.InputManager).Returns(_input.Object);
         io.SetupGet(i => i.OutputManager).Returns(_output.Object);
 
         var archetypeDao = new ArchetypeDao(_context);
+
         _playerHelper = new PlayerHelper(_input.Object, _output.Object, new PlayerDao(_context),
             archetypeDao, NullLogger<PlayerHelper>.Instance);
 
@@ -86,8 +92,13 @@ public class NavigationIntegrationTests
         var navigation = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
         var navigationHelper = new RoomNavigationHelper(io.Object, map);
 
+        var merchantHelper = new MerchantHelper(
+            _input.Object, _output.Object, _random.Object, _recipes.Object,
+            NullLogger<MerchantHelper>.Instance);
+
         _service = new DungeonService(io.Object, _playerHelper, scaling, _factory.Object,
-            _configuration.Object, navigation, navigationHelper, NullLogger<DungeonService>.Instance);
+            _configuration.Object, navigation, navigationHelper, merchantHelper,
+            NullLogger<DungeonService>.Instance);
 
         SeedCharacter();
     }
@@ -205,17 +216,20 @@ public class NavigationIntegrationTests
         _configuration.Invocations.Clear();
         _random.Invocations.Clear();
         _itemFactory.Invocations.Clear();
+        _recipes.Invocations.Clear();
 
         _offeredDirections.Clear();
         _offeredLabels.Clear();
         _menus.Clear();
         _selections.Clear();
 
-        _input.Setup(i => i.ReadMenuChoice(1, true)).Returns(() =>
-        {
-            Assert.IsTrue(_menus.Count > 0, "Unexpected additional navigation menu.");
-            return _menus.Dequeue();
-        });
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int optionCount, bool _) =>
+            {
+                Assert.IsTrue(_menus.Count > 0, "Unexpected additional navigation menu.");
+
+                return ResolveMenuSelection(_menus.Dequeue(), optionCount);
+            });
 
         _input.Setup(i => i.Selector(
                 It.IsAny<List<string>>(),
@@ -242,6 +256,50 @@ public class NavigationIntegrationTests
 
                 return _selections.Dequeue()(options);
             });
+    }
+    
+    private int ResolveMenuSelection(MenuOptions choice, int optionCount)
+    {
+        var messages = WrittenLines();
+
+        var menuStart = messages.FindLastIndex(message =>
+            message.Text == NavigationMenu && message.Color == ConsoleColor.Cyan);
+
+        Assert.IsTrue(menuStart >= 0, "No navigation menu was displayed.");
+
+        var menuLines = messages.Skip(menuStart + 1)
+            .Where(message => message.Color == ConsoleColor.Yellow)
+            .Select(message => message.Text)
+            .ToArray();
+
+        if (choice == MenuOptions.Quit)
+        {
+            CollectionAssert.Contains(menuLines, "0. Return to Main Menu");
+            return 0;
+        }
+
+        var label = choice switch
+        {
+            MenuOptions.Move => "Move to Another Room",
+            MenuOptions.Rest => "Rest",
+            MenuOptions.Attack => "Fight Monsters",
+            MenuOptions.Examine => "Examine Monsters",
+            MenuOptions.Merchant => "Speak To Merchant",
+            MenuOptions.Equipment => "Manage Equipment",
+            MenuOptions.Craft => "Craft Runes",
+            MenuOptions.ViewMap => "View Map",
+            MenuOptions.CompleteDungeon => "Exit Dungeon",
+            _ => throw new ArgumentOutOfRangeException(nameof(choice), choice, "Unsupported menu action.")
+        };
+
+        var matchingSelections = Enumerable.Range(1, optionCount)
+            .Where(index => menuLines.Contains($"{index}. {label}"))
+            .ToArray();
+
+        Assert.AreEqual(1, matchingSelections.Length,
+            $"Expected exactly one available menu option for {choice}.");
+
+        return matchingSelections.Single();
     }
     
     private List<string[]> RenderedMapRoomCells()
@@ -278,10 +336,11 @@ public class NavigationIntegrationTests
     {
         foreach (var direction in directions)
         {
-            _menus.Enqueue(1);
+            _menus.Enqueue(MenuOptions.Move);
             _selections.Enqueue(_ => direction);
         }
-        _menus.Enqueue(0);
+
+        _menus.Enqueue(MenuOptions.Quit);
     }
 
     private void EnterAndAssertInputConsumed()
@@ -295,6 +354,7 @@ public class NavigationIntegrationTests
         _configuration.VerifyNoOtherCalls();
         _itemFactory.VerifyNoOtherCalls();
         _random.VerifyNoOtherCalls();
+        _recipes.VerifyNoOtherCalls();
     }
 
     private void AssertDisplayedRooms(params Room[] expected)
@@ -335,8 +395,9 @@ public class NavigationIntegrationTests
 
     private void AssertMenuCount(int count)
     {
-        _input.Verify(i => i.ReadMenuChoice(1, true), Times.Exactly(count));
+        _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), true), Times.Exactly(count));
         _output.Verify(o => o.WriteLine(NavigationMenu, ConsoleColor.Cyan), Times.Exactly(count));
+        _output.Verify(o => o.WriteLine("0. Return to Main Menu", ConsoleColor.Yellow), Times.Exactly(count));
     }
 
     private Monster AddMonster(Room room, string name, int health, bool fullyLooted)
@@ -429,7 +490,7 @@ public class NavigationIntegrationTests
     }
 
     [TestMethod]
-    public void EnterDungeon_DisconnectedRoom_DisplaysNoExitsAndAllowsQuit()
+    public void EnterDungeon_DisconnectedRoom_OmitsMovementOptionAndAllowsQuit()
     {
         StartSession();
 
@@ -439,25 +500,36 @@ public class NavigationIntegrationTests
         _north.South = null;
         _west.East = null;
 
-        _menus.Enqueue(1);
-        _menus.Enqueue(0);
+        QueueRoute();
 
         EnterAndAssertInputConsumed();
 
-        AssertDisplayedRooms(_entrance, _entrance);
+        AssertDisplayedRooms(_entrance);
         Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
-        AssertMenuCount(2);
+        Assert.AreEqual(0, _entrance.GetConnections().Count);
+
+        AssertMenuCount(1);
+        AssertEntranceDisplays(1);
         Assert.AreEqual(0, _offeredDirections.Count);
-        _output.Verify(o => o.WriteLine("There are no available exits from this room.", ConsoleColor.Yellow), Times.Once);
+        Assert.AreEqual(0, _offeredLabels.Count);
+
+        _output.Verify(o => o.WriteLine(
+            It.Is<string>(line => line.EndsWith(". Move to Another Room", StringComparison.Ordinal)),
+            ConsoleColor.Yellow), Times.Never);
+
+        _output.Verify(o => o.Clear(), Times.Never);
+
+        Assert.AreEqual(1, _dungeon.Rooms.Count(r => r.Visited()));
     }
 
     [TestMethod]
     public void EnterDungeon_StaleSelection_RejectsMovementAndAllowsRetry()
     {
         StartSession();
-        _menus.Enqueue(1);
-        _menus.Enqueue(1);
-        _menus.Enqueue(0);
+
+        _menus.Enqueue(MenuOptions.Move);
+        _menus.Enqueue(MenuOptions.Move);
+        _menus.Enqueue(MenuOptions.Quit);
 
         _selections.Enqueue(_ =>
         {
@@ -465,6 +537,7 @@ public class NavigationIntegrationTests
             _north.South = null;
             return "North";
         });
+
         _selections.Enqueue(options =>
         {
             CollectionAssert.AreEqual(new[] { "West" }, options.ToArray());
@@ -476,9 +549,10 @@ public class NavigationIntegrationTests
         Assert.AreSame(_west, _runtimePlayer.CurrentRoom);
         AssertDisplayedRooms(_entrance, _entrance, _west);
         AssertMenuCount(3);
-        _output.Verify(o => o.WriteLine("The selected direction (North) is no longer available.", ConsoleColor.Yellow),
-            Times.Once);
-        
+
+        _output.Verify(o => o.WriteLine("The selected direction (North) is no longer available.",
+            ConsoleColor.Yellow), Times.Once);
+
         Assert.IsTrue(_entrance.Visited());
         Assert.IsTrue(_west.Visited());
 

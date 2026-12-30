@@ -352,7 +352,7 @@ public class SessionInventoryPersistenceTests
 
         var campaign = Campaign();
         campaign.Checkpoint(session); // Should ignore an adventure checkpoint.
-        session.End(AdventureStatus.Quit);
+        session.End(ExplorationStatus.Quit);
         campaign.SaveIfCampaign(session); // Should ignore an adventure exit.
 
         Assert.AreEqual(1, player.Inventory.Runes.Count);

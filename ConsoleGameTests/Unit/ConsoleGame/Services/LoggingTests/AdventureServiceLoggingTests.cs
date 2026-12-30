@@ -316,7 +316,7 @@ public class AdventureServiceLoggingTests
             ("MonsterName", monster.Name));
         _lootServiceMock.Verify(service => service.LootMonster(It.IsAny<GameSession>(), monster, true), Times.Once);
         _outputManagerMock.Verify(output => output.WriteLine($"\n{exception.Message}", ConsoleColor.Red), Times.Once);
-        AssertEnded(_existingPlayer, false, AdventureStatus.Quit);
+        AssertEnded(_existingPlayer, false, ExplorationStatus.Quit);
         AssertAllMenuChoicesUsed();
     }
 
@@ -354,7 +354,7 @@ public class AdventureServiceLoggingTests
 
         _service.Adventure();
 
-        AssertEnded(player, isCampaign, AdventureStatus.Quit);
+        AssertEnded(player, isCampaign, ExplorationStatus.Quit);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), isCampaign ? Times.Once() : Times.Never());
         AssertNoWarningOrError();
         AssertAllMenuChoicesUsed();
@@ -371,7 +371,7 @@ public class AdventureServiceLoggingTests
         // The gameplay loop recognizes defeat before requesting menu input.
         _service.Adventure();
 
-        AssertEnded(player, isCampaign, AdventureStatus.PlayerDead);
+        AssertEnded(player, isCampaign, ExplorationStatus.PlayerDead);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), isCampaign ? Times.Once() : Times.Never());
         _outputManagerMock.Verify(output => output.WriteLine(
             "\n=== Room Actions ===",
@@ -396,7 +396,7 @@ public class AdventureServiceLoggingTests
 
         _service.Adventure();
 
-        AssertEnded(player, true, AdventureStatus.Completed);
+        AssertEnded(player, true, ExplorationStatus.Completed);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), Times.Once);
         _floorFactoryMock.Verify(
             factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(),
@@ -724,7 +724,7 @@ public class AdventureServiceLoggingTests
             dao => dao.SavePlayerState(It.IsAny<Player>()),
             Times.Never());
 
-        AssertEnded(_existingPlayer, false, AdventureStatus.Quit);
+        AssertEnded(_existingPlayer, false, ExplorationStatus.Quit);
 
         AssertSequence(
             InitializationRequested,
@@ -752,7 +752,7 @@ public class AdventureServiceLoggingTests
         AssertOrder(InitializationRequested, SessionInitialized);
     }
 
-    private void AssertEnded(Player player, bool isCampaign, AdventureStatus status)
+    private void AssertEnded(Player player, bool isCampaign, ExplorationStatus status)
     {
         AssertLog(LogLevel.Information, SessionEnded, null,
             ("PlayerName", player.Name),
@@ -914,7 +914,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         Assert.AreEqual(2, confirmations);
-        AssertEnded(player, true, AdventureStatus.Quit);
+        AssertEnded(player, true, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
         AssertAllMenuChoicesUsed();
@@ -930,7 +930,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
         _service.Adventure();
 
-        AssertEnded(player, true, AdventureStatus.Quit);
+        AssertEnded(player, true, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
         AssertAllMenuChoicesUsed();
@@ -943,7 +943,7 @@ public class AdventureServiceLoggingTests
         var error = new InvalidOperationException("Terminal save failed.");
         _playerDaoMock.Setup(d => d.SavePlayerState(player)).Callback(() =>
         {
-            AssertEnded(player, true, AdventureStatus.Quit);
+            AssertEnded(player, true, ExplorationStatus.Quit);
             throw error;
         });
         QueueMenuChoices(_ => 0);
@@ -951,7 +951,7 @@ public class AdventureServiceLoggingTests
 
         Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.Adventure()));
 
-        AssertEnded(player, true, AdventureStatus.Quit);
+        AssertEnded(player, true, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
         AssertAllMenuChoicesUsed();
@@ -972,7 +972,7 @@ public class AdventureServiceLoggingTests
         AssertLog(LogLevel.Warning, FloorAdvancementFailed, error,
             ("PlayerName", player.Name), ("PlayerId", player.Id), ("FloorLevel", 1),
             ("IsCampaign", false), ("CompletingCampaign", false), ("RandomMap", true));
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, FloorAdvancementFailed, SessionEnded);
         AssertAllMenuChoicesUsed();
     }
@@ -1003,7 +1003,7 @@ public class AdventureServiceLoggingTests
         AssertLog(LogLevel.Warning, FloorAdvancementFailed, error,
             ("PlayerName", player.Name), ("PlayerId", player.Id), ("FloorLevel", 20),
             ("IsCampaign", true), ("CompletingCampaign", true), ("RandomMap", false));
-        AssertEnded(player, true, AdventureStatus.Completed);
+        AssertEnded(player, true, ExplorationStatus.Completed);
         AssertSequence(InitializationRequested, SessionInitialized, FloorAdvancementFailed, SessionEnded);
         _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
         _scalingProfileMock.Verify(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
@@ -1023,7 +1023,7 @@ public class AdventureServiceLoggingTests
 
         AssertLog(LogLevel.Information, SessionEnded, null,
             ("PlayerName", player.Name), ("PlayerId", player.Id), ("IsCampaign", true),
-            ("SessionStatus", AdventureStatus.Quit), ("FloorLevel", 2), ("PlayerLevel", 2),
+            ("SessionStatus", ExplorationStatus.Quit), ("FloorLevel", 2), ("PlayerLevel", 2),
             ("CurrentHealth", player.CurrentHealth));
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
@@ -1422,7 +1422,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, isCampaign, AdventureStatus.Quit);
+        AssertEnded(player, isCampaign, ExplorationStatus.Quit);
 
         AssertNoLog(FloorAdvancementFailed);
         AssertNoWarningOrError();
@@ -1483,7 +1483,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
 
         AssertNoLog(FloorAdvancementFailed);
         AssertNoLog(InitializationMapCancelled);
@@ -1551,7 +1551,7 @@ public class AdventureServiceLoggingTests
         // Assert
         Assert.AreEqual(2, confirmations);
 
-        AssertEnded(player, true, AdventureStatus.Completed);
+        AssertEnded(player, true, ExplorationStatus.Completed);
 
         AssertNoLog(FloorAdvancementFailed);
         AssertNoWarningOrError();
@@ -1636,7 +1636,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
 
         AssertNoLog(TreasureCollectionFailed);
         AssertNoWarningOrError();
@@ -1700,7 +1700,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
 
         AssertNoWarningOrError();
 

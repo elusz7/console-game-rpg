@@ -1,7 +1,9 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Models;
 using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.Extensions.Logging;
 
@@ -447,7 +449,7 @@ public class PlayerHelper(
             player.Name, player.Id, player.Archetype.Skills.Count);
     }
 
-    public void SavePlayer(Player player)
+    public void SavePlayer(IPlayer player)
     {
         ArgumentNullException.ThrowIfNull(player);
 
@@ -456,10 +458,36 @@ public class PlayerHelper(
             player.Name, player.Id, player.Level, player.Inventory.Gold,
             player.Inventory.Items.Count);
 
-        _playerDao.SavePlayerState(player);
+        if (player is Player p)
+            _playerDao.SavePlayerState(p);
 
         _logger.LogDebug(
             "Successfully saved player state for {PlayerName}. Player ID: {PlayerId}",
             player.Name, player.Id);
+    }
+    
+    //Only save the player if the dungeon is completed
+    public void SaveDungeonCompletion(DungeonSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        if (session.Status != ExplorationStatus.Completed)
+        {
+            _logger.LogDebug(
+                "Skipping dungeon save: Session status {SessionStatus} is not completed.",
+                session.Status);
+
+            return;
+        }
+
+        _logger.LogDebug(
+            "Saving completed dungeon for player {PlayerName}.",
+            session.Player.Name);
+
+        SavePlayer(session.Player);
+
+        _logger.LogInformation(
+            "Saved completed dungeon for player {PlayerName}.",
+            session.Player.Name);
     }
 }

@@ -1,6 +1,7 @@
 using ConsoleGame.Factories;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
+using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
@@ -37,7 +38,8 @@ public class SetUpIntegrationTests
     private GameContext _context = null!;
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
-    private IIoManager _ioManager;
+    private Mock<IRecipeDao> _recipes = null!;
+    private IIoManager _ioManager = null!;
     private PlayerHelper _playerHelper = null!;
     private MonsterScalingProfileService _scaling = null!;
     private IRoomNavigationService _navigationService = null!;
@@ -51,57 +53,72 @@ public class SetUpIntegrationTests
     private sealed record GeneratedDungeon(DungeonConfiguration Configuration, MonsterScalingProfile Profile, Dungeon Dungeon);
 
     [TestInitialize]
-    public void Initialize()
-    {
-        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
-        _connection.Open();
-        _context = NewContext();
-        _context.Database.EnsureCreated();
+public void Initialize()
+{
+    _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+    _connection.Open();
+    _context = NewContext();
+    _context.Database.EnsureCreated();
 
-        _input = new Mock<IInputManager>(MockBehavior.Strict);
-        _output = new Mock<IOutputManager>();
-        _ioManager = new IoManager(_input.Object, _output.Object);
-        _generated.Clear();
-        _generationAttempts = 0;
+    _input = new Mock<IInputManager>(MockBehavior.Strict);
+    _output = new Mock<IOutputManager>();
+    _recipes = new Mock<IRecipeDao>(MockBehavior.Strict);
 
-        var random = CreateRandomProvider();
-        var archetypeDao = new ArchetypeDao(_context);
+    _ioManager = new IoManager(_input.Object, _output.Object);
+    _generated.Clear();
+    _generationAttempts = 0;
 
-        _playerHelper = new PlayerHelper(_input.Object, _output.Object,
-            new PlayerDao(_context), archetypeDao, NullLogger<PlayerHelper>.Instance);
+    var random = CreateRandomProvider();
+    var archetypeDao = new ArchetypeDao(_context);
 
-        // Weight zero exercises the shared scaling profile using actual archetype definitions.
-        _scaling = new MonsterScalingProfileService(archetypeDao, new(0M));
+    _playerHelper = new PlayerHelper(_input.Object, _output.Object,
+        new PlayerDao(_context), archetypeDao, NullLogger<PlayerHelper>.Instance);
 
-        var mapFactory = new MapFactory(new RoomDao(_context),
-            new MapHelper(random), NullLogger<MapFactory>.Instance);
-        var skillAssignment = new MonsterSkillAssignmentService(random,
-            NullLogger<MonsterSkillAssignmentService>.Instance);
-        var monsterFactory = new MonsterFactory(new MonsterDao(_context), new SkillDao(_context),
-            skillAssignment, new MonsterSkillSelector(), random, NullLogger<MonsterFactory>.Instance);
-        var itemFactory = new ItemFactory(new ItemDao(_context), random, NullLogger<ItemFactory>.Instance);
-        var dungeonFactory = new DungeonFactory(mapFactory, monsterFactory, itemFactory, random,
-            NullLogger<DungeonFactory>.Instance);
-        var mapManager = new MapManager(_output.Object, _input.Object);
-        
-        // Observe the real result of generation without accessing DungeonService._session.
-        // Eligibility and generation both delegate to the real factory.
-        var observingFactory = ObserveFactory(dungeonFactory);
+    // Weight zero exercises the shared scaling profile using actual archetype definitions.
+    _scaling = new MonsterScalingProfileService(archetypeDao, new(0M));
 
-        var configurationHelper = new DungeonConfigurationHelper(_input.Object, _output.Object,
-            observingFactory, NullLogger<DungeonConfigurationHelper>.Instance);
-        _navigationService = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
-        _navigationHelper = new RoomNavigationHelper(_ioManager, mapManager);
-        _service = new DungeonService(_ioManager, _playerHelper, _scaling,
-            observingFactory, configurationHelper, _navigationService, _navigationHelper, NullLogger<DungeonService>.Instance);
-        
-        SeedArchetype();
-        SeedSkills();
-        SeedMonsters();
-        SeedItems();
-        SeedRooms();
-        _context.ChangeTracker.Clear();
-    }
+    var mapFactory = new MapFactory(new RoomDao(_context),
+        new MapHelper(random), NullLogger<MapFactory>.Instance);
+
+    var skillAssignment = new MonsterSkillAssignmentService(random,
+        NullLogger<MonsterSkillAssignmentService>.Instance);
+
+    var monsterFactory = new MonsterFactory(new MonsterDao(_context), new SkillDao(_context),
+        skillAssignment, new MonsterSkillSelector(), random, NullLogger<MonsterFactory>.Instance);
+
+    var itemFactory = new ItemFactory(new ItemDao(_context), random, NullLogger<ItemFactory>.Instance);
+
+    var dungeonFactory = new DungeonFactory(mapFactory, monsterFactory, itemFactory, random,
+        NullLogger<DungeonFactory>.Instance);
+
+    var mapManager = new MapManager(_output.Object, _input.Object);
+
+    // Observe the real result of generation without accessing DungeonService._session.
+    // Eligibility and generation both delegate to the real factory.
+    var observingFactory = ObserveFactory(dungeonFactory);
+
+    var configurationHelper = new DungeonConfigurationHelper(_input.Object, _output.Object,
+        observingFactory, NullLogger<DungeonConfigurationHelper>.Instance);
+
+    _navigationService = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
+    _navigationHelper = new RoomNavigationHelper(_ioManager, mapManager);
+
+    // Merchant interactions are covered separately.
+    var merchantHelper = new MerchantHelper(_input.Object, _output.Object, random,
+        _recipes.Object, NullLogger<MerchantHelper>.Instance);
+
+    _service = new DungeonService(_ioManager, _playerHelper, _scaling,
+        observingFactory, configurationHelper, _navigationService, _navigationHelper,
+        merchantHelper, NullLogger<DungeonService>.Instance);
+
+    SeedArchetype();
+    SeedSkills();
+    SeedMonsters();
+    SeedItems();
+    SeedRooms();
+
+    _context.ChangeTracker.Clear();
+}
 
     [TestCleanup]
     public void Cleanup()
@@ -551,6 +568,8 @@ public class SetUpIntegrationTests
         Assert.AreEqual(0, dungeon.Rooms.Single(r => r.Name == "Entrance").Monsters.Count);
         Assert.AreEqual(dungeon.Monsters.Count, dungeon.Rooms.Sum(r => r.Monsters.Count));
         Assert.IsTrue(dungeon.Merchant.GetMerchantItems().Any());
+        Assert.IsFalse(dungeon.Merchant.HasMetMerchant);
+        Assert.IsFalse(dungeon.Merchant.HasReceivedStarterPack);
 
         if (mythos.HasValue)
             Assert.IsTrue(dungeon.Monsters.All(m => m.Mythos == mythos.Value));
@@ -583,8 +602,7 @@ public class SetUpIntegrationTests
                     ?? dungeon.Family?.ToString()
                     ?? "Unthemed";
 
-        var expectedMessage =
-            $"\nYou have successfully entered the level {dungeon.Level} {theme} dungeon!";
+        var expectedMessage = $"\nYou have successfully entered the level {dungeon.Level} {theme} dungeon!";
 
         var entries = EntryCount();
         var displays = DisplayCount();
@@ -594,9 +612,10 @@ public class SetUpIntegrationTests
             && i.Arguments.Count > 0
             && Equals(i.Arguments[0], expectedMessage));
 
-        // Configuration has already been confirmed.
-        // Return to the main menu when the navigation menu is displayed.
-        _input.Setup(i => i.ReadMenuChoice(1, true)).Returns(0);
+        // Exit immediately after entering the dungeon without overriding
+        // the character initialization or configuration confirmation menus.
+        _input.Setup(i => i.ReadMenuChoice(It.Is<int>(count => count > 2), true))
+            .Returns(0);
 
         _service.EnterDungeon();
 
@@ -607,6 +626,10 @@ public class SetUpIntegrationTests
 
         Assert.IsTrue(DisplayCount() > displays,
             "Entering the dungeon should display console output.");
+        
+        Assert.IsFalse(dungeon.Merchant.HasMetMerchant);
+        Assert.IsFalse(dungeon.Merchant.HasReceivedStarterPack);
+        _recipes.VerifyNoOtherCalls();
     }
 
     private void AssertEntryUnavailable()
@@ -617,6 +640,8 @@ public class SetUpIntegrationTests
         Assert.AreEqual("A dungeon session must be initialized before entering the dungeon.", exception.Message);
         Assert.AreEqual(entries, EntryCount());
         Assert.AreEqual(displays, DisplayCount());
+        
+        _recipes.VerifyNoOtherCalls();
     }
 
     private (int Id, string Name, int Level, int MaxHealth, int ArchetypeId, int InventoryId, decimal Gold,

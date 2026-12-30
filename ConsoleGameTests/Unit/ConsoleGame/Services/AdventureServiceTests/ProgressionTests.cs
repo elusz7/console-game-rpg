@@ -76,7 +76,7 @@ public partial class AdventureServiceTests
 
         // Gameplay continued and the player successfully quit.
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         _floorFactory.Verify(
@@ -218,7 +218,7 @@ public partial class AdventureServiceTests
         _input.Verify(i => i.ReadKey(), Times.Never);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         AssertNoProjectedScalingCalls();
@@ -333,7 +333,7 @@ public partial class AdventureServiceTests
         _input.Verify(i => i.ReadKey(), Times.Never);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         AssertProjectedScalingCalls(player, 2, Times.Once());
@@ -411,7 +411,7 @@ public partial class AdventureServiceTests
         _lootService.VerifyNoOtherCalls();
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             adventure.Status);
 
         AssertNoProjectedScalingCalls();
@@ -487,7 +487,7 @@ public partial class AdventureServiceTests
         _lootService.VerifyNoOtherCalls();
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         AssertProjectedScalingCalls(session.Player, 2, Times.Once());
@@ -652,7 +652,7 @@ public partial class AdventureServiceTests
         Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.IsTrue(session.IsFloorCleared);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         AssertProjectedScalingCalls(player, 2, Times.Once());
         _scalingService.VerifyNoOtherCalls();
@@ -676,7 +676,7 @@ public partial class AdventureServiceTests
 
         Assert.AreSame(error, Assert.ThrowsException<NotSupportedException>(() => _service.Adventure()));
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreEqual(1, session.Player.Level);
         _output.Verify(o => o.WriteLine(It.Is<string>(m => m.Contains("You have advanced to Floor")), ConsoleColor.Green), Times.Never());
@@ -725,7 +725,7 @@ public partial class AdventureServiceTests
 
         // Assert
         Assert.AreEqual(2, calls);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(otherRoom, session.Player.CurrentRoom);
@@ -832,7 +832,7 @@ public partial class AdventureServiceSuccessTests
         Assert.IsFalse(session.IsFloorCleared);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         _floorFactory.Verify(
@@ -950,7 +950,7 @@ public partial class AdventureServiceSuccessTests
 
         _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
 
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         AssertProjectedScalingCalls(session.Player, 2, Times.Once());
 
         _mapManager.Verify(
@@ -1302,7 +1302,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(nextFloor, session.CurrentFloor);
         Assert.AreSame(nextFloor.GetEntrance(), session.Player.CurrentRoom);
         Assert.AreEqual(2, session.Player.Level);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         AssertProjectedScalingCalls(session.Player, 2, Times.Once());
     }
@@ -1534,7 +1534,7 @@ public partial class AdventureServiceSuccessTests
 
         Assert.AreEqual(2, session.Player.Level);
         Assert.IsTrue(monster.TreasureLooted);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         AssertProjectedScalingCalls(session.Player, 2, Times.Once());
     }
@@ -1642,7 +1642,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(nextFloor, session.CurrentFloor);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         _output.Verify(o => o.WriteLine(
@@ -1710,7 +1710,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(nextFloor, session.CurrentFloor);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
@@ -1828,7 +1828,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(nextFloor, session.CurrentFloor);
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
         Assert.AreSame(originalInventory, player.Inventory);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _scalingService.Verify(s => s.CreateProfile(player), Times.Once());
         AssertProjectedScalingCalls(player, 2, Times.Exactly(2));
@@ -1880,7 +1880,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(3, player.Level);
         Assert.AreSame(thirdFloor, session.CurrentFloor);
         Assert.AreSame(thirdFloor.GetEntrance(), player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _scalingService.Verify(s => s.CreateProfile(player), Times.Once());
         AssertProjectedScalingCalls(player, 2, Times.Once());
@@ -1952,7 +1952,7 @@ public void Adventure_StandardAdvancementDeclined_PreservesCurrentFloorAndPlayer
     Assert.IsFalse(monster.IngredientsLooted);
 
     Assert.IsTrue(session.IsFloorCleared);
-    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
     _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Once());
     _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Never());
@@ -2016,7 +2016,7 @@ public void Adventure_StandardAdvancementDeclined_DoesNotResetFloorSpecificState
 
     Assert.AreEqual(1, player.Level);
     Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
-    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
     _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Exactly(2));
 
@@ -2133,7 +2133,7 @@ public void Adventure_NextFloorMapSelectionCancelled_PreservesCurrentFloorAndRew
     Assert.IsTrue(floor.Monsters.Contains(boss));
     Assert.IsTrue(entrance.Monsters.Contains(boss));
 
-    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    Assert.AreEqual(ExplorationStatus.Quit, session.Status);
     Assert.IsFalse(session.IsCampaign);
 
     _input.Verify(i => i.ConfirmAction(expectedPrompt), Times.Once());
@@ -2193,7 +2193,7 @@ public void Adventure_NextFloorMapSelectionCancelled_DoesNotResetRestOrFloorNoti
 
     Assert.AreEqual(1, player.Level);
     Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
-    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
     _output.Verify(o => o.WriteLine(
         It.Is<string>(message => message.EndsWith(". Rest", StringComparison.Ordinal)),
@@ -2333,7 +2333,7 @@ public void Adventure_NextFloorMapSelectionCancelledThenRetried_AdvancesExactlyO
     Assert.AreSame(treasure, boss.Treasure);
     Assert.IsFalse(player.Inventory.Items.Contains(treasure));
 
-    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
     _input.Verify(i => i.ConfirmAction(AdvanceWithTreasurePrompt), Times.Exactly(2));
     _input.Verify(i => i.ConfirmAction(AdvanceFloorPrompt), Times.Never());

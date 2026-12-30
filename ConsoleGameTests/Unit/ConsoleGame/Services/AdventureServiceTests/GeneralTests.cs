@@ -290,7 +290,7 @@ public partial class AdventureServiceTests
         Assert.IsTrue(session.IsCampaign);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.AreSame(
@@ -624,7 +624,7 @@ public partial class AdventureServiceTests
         Assert.IsTrue(session.IsCampaign);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _floorFactory.Verify(
@@ -686,7 +686,7 @@ public partial class AdventureServiceTests
         Assert.IsFalse(session.IsCampaign);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         Assert.AreSame(floor, session.CurrentFloor);
@@ -881,7 +881,7 @@ public partial class AdventureServiceTests
         var firstFloor = CreateFloor();
         var firstSession = StartCampaign(firstFloor);
 
-        firstSession.End(AdventureStatus.Quit);
+        firstSession.End(ExplorationStatus.Quit);
 
         var secondFloor = CreateFloor();
 
@@ -904,11 +904,11 @@ public partial class AdventureServiceTests
             secondSession.Player.CurrentRoom);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             secondSession.Status);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             firstSession.Status);
 
         _floorFactory.Verify(
@@ -931,7 +931,7 @@ public partial class AdventureServiceTests
         Assert.IsFalse(result);
         Assert.IsNull(GetSession());
 
-        Assert.AreEqual(AdventureStatus.Running, previousSession.Status);
+        Assert.AreEqual(ExplorationStatus.Running, previousSession.Status);
 
         _output.Verify(o => o.WriteLine(
             "No saved characters are available. Start a Campaign to create your first character.",
@@ -981,7 +981,7 @@ public partial class AdventureServiceTests
         Assert.IsNull(GetSession());
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             previousSession.Status);
 
         _floorFactory.Verify(
@@ -1028,7 +1028,7 @@ public partial class AdventureServiceTests
 
         Assert.AreSame(expectedException, exception);
         Assert.IsNull(GetSession());
-        Assert.AreEqual(AdventureStatus.Running, previousSession.Status);
+        Assert.AreEqual(ExplorationStatus.Running, previousSession.Status);
         _scalingService.Verify(s => s.CreateProfile(player), Times.Exactly(2));
         AssertNoProjectedScalingCalls();
         _scalingService.VerifyNoOtherCalls();
@@ -1087,7 +1087,7 @@ public partial class AdventureServiceTests
         Assert.AreSame(error, Assert.ThrowsException<NotSupportedException>(() => _service.SetUpCampaign()));
 
         Assert.IsNull(GetSession());
-        Assert.AreEqual(AdventureStatus.Running, previous.Status);
+        Assert.AreEqual(ExplorationStatus.Running, previous.Status);
         _floorFactory.Verify(f => f.CreateFloor(1, true, false, _initialProfile), Times.Once());
         _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
         AssertNoProjectedScalingCalls();
@@ -1253,7 +1253,7 @@ public partial class AdventureServiceTests
         Assert.AreEqual("Test Hero", session.Player.Name);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         Assert.IsTrue(session.IsCampaign);
 
         _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Once);
@@ -1297,7 +1297,7 @@ public partial class AdventureServiceTests
         Assert.AreSame(_createdPlayer, session.Player);
         Assert.IsTrue(session.IsCampaign);
         Assert.AreEqual(1, session.Player.Level);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
 
         _playerDao.Verify(d => d.GetAllPlayers(), Times.Once);
@@ -1382,7 +1382,7 @@ public partial class AdventureServiceTests
         Assert.IsNotNull(session);
         Assert.AreSame(availablePlayer, session.Player);
         Assert.IsFalse(session.IsCampaign);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
 
@@ -1469,7 +1469,7 @@ public partial class AdventureServiceTests
         Assert.IsNull(GetSession());
 
         Assert.AreSame(previousRoom, player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Running, previousSession.Status);
+        Assert.AreEqual(ExplorationStatus.Running, previousSession.Status);
 
         _floorFactory.Verify(f => f.CreateFloor(
                 It.IsAny<int>(), false, It.IsAny<bool>(), It.IsAny<MonsterScalingProfile>()),
@@ -1535,7 +1535,7 @@ public partial class AdventureServiceTests
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
         Assert.IsFalse(session.IsCampaign);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         _input.Verify(i => i.ReadMenuChoice(2, true), Times.Exactly(2));
 
@@ -1605,7 +1605,7 @@ public partial class AdventureServiceTests
         // Assert
         Assert.AreSame(entrance, session.Player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         Assert.AreEqual(1, session.Player.Level);
 
         _output.Verify(o => o.WriteLine(
@@ -1647,7 +1647,7 @@ public partial class AdventureServiceTests
         // Assert
         Assert.AreSame(entrance, session.Player.CurrentRoom);
         Assert.AreEqual(session.Player.MaxHealth, session.Player.CurrentHealth);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _output.Verify(o => o.WriteLine(
             "1. Rest", ConsoleColor.Yellow), Times.Once());
@@ -1697,7 +1697,7 @@ public partial class AdventureServiceTests
         // Assert
         Assert.AreSame(destination, session.Player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         Assert.AreEqual(1, session.Player.Level);
 
         _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Once());
@@ -1737,7 +1737,7 @@ public partial class AdventureServiceTests
         // Assert
         Assert.AreSame(entrance, session.Player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _output.Verify(o => o.WriteLine(
             "The selected direction (North) is no longer available.",
@@ -1785,7 +1785,7 @@ public partial class AdventureServiceTests
         // Assert
         Assert.AreSame(entrance, session.Player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _output.Verify(o => o.WriteLine(
             "The selected direction (East) is no longer available.",
@@ -1826,7 +1826,7 @@ public partial class AdventureServiceTests
             It.IsAny<string>(),
             It.IsAny<Func<string, ConsoleColor>?>()), Times.Never());
 
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
     }
 
     [TestMethod]
@@ -1861,7 +1861,7 @@ public partial class AdventureServiceTests
 
         // Assert
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _mapManager.Verify(m => m.UpdateCurrentRoom(entrance), Times.Exactly(2));
         _mapManager.Verify(m => m.UpdateCurrentRoom(destination), Times.Once());
@@ -1895,7 +1895,7 @@ public partial class AdventureServiceTests
             .Callback(() =>
             {
                 Assert.AreSame(entrance, session.Player.CurrentRoom);
-                Assert.AreEqual(AdventureStatus.Running, session.Status);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
                 _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
 
@@ -1914,7 +1914,7 @@ public partial class AdventureServiceTests
         Assert.AreSame(floor, session.CurrentFloor);
 
         Assert.AreEqual(1, session.Player.Level);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once());
 
@@ -1952,7 +1952,7 @@ public partial class AdventureServiceTests
 
         // Assert
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _mapManager.Verify(m => m.TraverseMap(entrance), Times.Once());
 
@@ -2011,7 +2011,7 @@ public partial class AdventureServiceTests
             It.IsAny<Func<string, ConsoleColor>?>()), Times.Never());
 
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _lootService.VerifyNoOtherCalls();
     }

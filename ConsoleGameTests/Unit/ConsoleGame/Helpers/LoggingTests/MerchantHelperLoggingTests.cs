@@ -310,8 +310,8 @@ public class MerchantHelperLoggingTests
     private const string GiftItem = "Merchant gifted item {ItemName} to player {PlayerName}. Item ID: {ItemId}, Required level: {RequiredLevel}";
     private const string GiftFail = "Merchant gift {ItemName} was skipped for player {PlayerName}. Item ID: {ItemId}, Exception type: {ExceptionType}, Reason: {Reason}";
     private const string GiftEnd = "Completed merchant item gift distribution for player {PlayerName}. Awarded items: {GiftedItemCount}, Skipped items: {SkippedItemCount}";
-    private const string Recipes = "Evaluated recipes for merchant rune starter pack for player {PlayerName}. Common recipes: {CommonRecipeCount}";
-    private const string NoRecipes = "Unable to generate rune starter pack for player {PlayerName} because no common recipes are available.";
+    private const string Recipes = "Evaluated recipes for merchant rune starter pack for player {PlayerName}. Rarity: {RuneRarity}, Eligible recipes: {RecipeCount}";
+    private const string NoRecipes = "Unable to generate rune starter pack for player {PlayerName} because no {RuneRarity} recipes are available.";
     private const string Rune = "Selected starter pack rune {RuneName} for player {PlayerName}. Rune ID: {RuneId}, Rarity: {RuneRarity}, Tier: {RuneTier}";
     private const string SelectedRecipes = "Selected starter pack recipes for player {PlayerName}. Recipe count: {RecipeCount}, Selected rune recipes: {SelectedRecipes}";
     private const string Ingredients = "Generated starter pack ingredients for player {PlayerName}. Unique ingredients: {IngredientCount}";
@@ -400,14 +400,20 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_NullFloor_DoesNotLogEncounter()
     {
-        Assert.ThrowsException<ArgumentNullException>(() => _helper.Meeting(null!, _player));
+        var exception = Assert.ThrowsException<ArgumentNullException>(
+            () => _helper.Meeting((Floor)null!, _player));
+
+        Assert.AreEqual("floor", exception.ParamName);
         Assert.AreEqual(0, Logs().Count);
     }
 
     [TestMethod]
     public void Meeting_NullPlayer_DoesNotLogEncounter()
     {
-        Assert.ThrowsException<ArgumentNullException>(() => _helper.Meeting(_floor, null!));
+        var exception = Assert.ThrowsException<ArgumentNullException>(
+            () => _helper.Meeting(_floor, null!));
+
+        Assert.AreEqual("player", exception.ParamName);
         Assert.AreEqual(0, Logs().Count);
     }
 
@@ -531,16 +537,40 @@ public class MerchantHelperLoggingTests
     }
 
     [TestMethod]
-    public void Meeting_StarterPack_LogsCommonRecipeCount()
+    public void Meeting_StarterPack_LogsEligibleCommonRecipeCount()
     {
-        Starter(); Meet(); Check(Recipes, Trace, ("CommonRecipeCount", 1));
+        Starter();
+
+        Meet();
+
+        Check(Recipes, Trace,
+            ("PlayerName", Hero),
+            ("RuneRarity", RarityLevel.Common),
+            ("RecipeCount", 1));
     }
 
     [TestMethod]
     public void Meeting_NoCommonRecipes_LogsWarning()
     {
-        First(); Meet(); Check(NoRecipes, Warning, ("PlayerName", Hero)); Absent(Award);
+        First();
+
+        Meet();
+
+        var entry = Check(NoRecipes, Warning,
+            ("PlayerName", Hero),
+            ("RuneRarity", RarityLevel.Common));
+
+        Assert.IsNull(entry.Exception);
+
+        Absent(Award);
+        Absent(Validated);
+        Absent(Rune);
+
+        Assert.IsFalse(_merchant.HasReceivedStarterPack);
+        Assert.IsTrue(_merchant.HasMetMerchant);
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
     }
+    
 
     [TestMethod]
     public void Meeting_StarterPack_LogsSelectedRune()
@@ -593,9 +623,84 @@ public class MerchantHelperLoggingTests
     [TestMethod]
     public void Meeting_StarterPackSuccess_LogsAwardSummary()
     {
-        var data = Starter(); Meet();
-        Check(Award, Info, ("RuneName", data.Rune.Name), ("RuneId", data.Rune.Id), ("RuneTier", 1), ("RecipeCount", 1), ("IngredientCount", 1));
+        var data = Starter();
+
+        Meet();
+
+        Check(Award, Info,
+            ("RuneName", data.Rune.Name),
+            ("RuneId", data.Rune.Id),
+            ("RuneTier", 1),
+            ("RecipeCount", 1),
+            ("IngredientCount", 1));
+
+        Check(FirstEnd, Info,
+            ("PlayerName", Hero),
+            ("MerchantName", "Senmothis"),
+            ("HasReceivedStarterPack", true));
+
         Assert.AreEqual(1, _player.Inventory.Runes.Single().Quantity);
+        Assert.IsTrue(_merchant.HasReceivedStarterPack);
+        Assert.IsTrue(_merchant.HasMetMerchant);
+
+        Order(
+            Start,
+            GiftStart,
+            Recipes,
+            Rune,
+            SelectedRecipes,
+            Ingredients,
+            Validated,
+            Ingredient,
+            Award,
+            GiftCount,
+            GiftEnd,
+            FirstEnd,
+            End);
+    }
+    
+    [TestMethod]
+    public void Meeting_StarterPackMixedRarityRecipes_OnlyEvaluatesCommonRecipes()
+    {
+        First();
+
+        var common = CommonRecipe(31);
+        var rare = CommonRecipe(32);
+        var uncommon = CommonRecipe(33);
+
+        rare.Rune.Rarity = RarityLevel.Rare;
+        uncommon.Rune.Rarity = RarityLevel.Uncommon;
+
+        _recipes.Setup(r => r.GetAllRecipes())
+            .Returns([rare.Recipe, common.Recipe, uncommon.Recipe]);
+
+        Meet();
+
+        Check(Recipes, Trace,
+            ("PlayerName", Hero),
+            ("RuneRarity", RarityLevel.Common),
+            ("RecipeCount", 1));
+
+        Check(Rune, Trace,
+            ("RuneName", common.Rune.Name),
+            ("RuneId", common.Rune.Id),
+            ("RuneRarity", RarityLevel.Common),
+            ("RuneTier", 1));
+
+        Check(Award, Info,
+            ("RuneId", common.Rune.Id),
+            ("RecipeCount", 1),
+            ("IngredientCount", 1));
+
+        Absent(NoRecipes);
+
+        Assert.IsTrue(_merchant.HasReceivedStarterPack);
+
+        Assert.AreEqual(1, _player.Inventory.Runes.Count);
+        Assert.AreEqual(common.Rune.Id, _player.Inventory.Runes.Single().RuneId);
+
+        Assert.AreEqual(1, _player.Inventory.Ingredients.Count);
+        Assert.AreEqual(common.Ingredient.Id, _player.Inventory.Ingredients.Single().IngredientId);
     }
 
     [TestMethod]
@@ -1079,17 +1184,48 @@ public class MerchantHelperLoggingTests
     public void Meeting_StarterPackNoCommonRecipes_LogsWarningAndCompletedFirstVisit()
     {
         First();
+
         var data = CommonRecipe();
         data.Rune.Rarity = RarityLevel.Rare;
+
         _recipes.Setup(r => r.GetAllRecipes()).Returns([data.Recipe]);
 
         Meet();
 
-        Check(Recipes, Trace, ("CommonRecipeCount", 0));
-        Check(NoRecipes, Warning, ("PlayerName", Hero));
-        Check(FirstEnd, Info, ("HasReceivedStarterPack", true));
+        Check(Recipes, Trace,
+            ("PlayerName", Hero),
+            ("RuneRarity", RarityLevel.Common),
+            ("RecipeCount", 0));
+
+        Check(NoRecipes, Warning,
+            ("PlayerName", Hero),
+            ("RuneRarity", RarityLevel.Common));
+
+        Check(FirstEnd, Info,
+            ("PlayerName", Hero),
+            ("MerchantName", "Senmothis"),
+            ("HasReceivedStarterPack", false));
+
         Absent(Award);
-        Order(Start, GiftStart, Recipes, NoRecipes, GiftCount, GiftEnd, FirstEnd, End);
+        Absent(Validated);
+        Absent(Rune);
+        Absent(SelectedRecipes);
+
+        Assert.IsTrue(_merchant.HasMetMerchant);
+        Assert.IsFalse(_merchant.HasReceivedStarterPack);
+
+        Assert.AreEqual(0, _player.Inventory.Runes.Count);
+        Assert.AreEqual(0, _player.Inventory.Ingredients.Count);
+
+        Order(
+            Start,
+            GiftStart,
+            Recipes,
+            NoRecipes,
+            GiftCount,
+            GiftEnd,
+            FirstEnd,
+            End);
     }
 
     [TestMethod]

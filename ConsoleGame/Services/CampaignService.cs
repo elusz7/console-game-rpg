@@ -22,7 +22,7 @@ public class CampaignService(PlayerHelper playerHelper, ILogger<CampaignService>
         }
 
         // Only persist sessions that have ended.
-        if (session.Status is not (AdventureStatus.Quit or AdventureStatus.PlayerDead or AdventureStatus.Completed))
+        if (session.Status is not (ExplorationStatus.Quit or ExplorationStatus.PlayerDead or ExplorationStatus.Completed))
         {
             _logger.LogDebug("Skipping terminal campaign save: Session status {SessionStatus} is not terminal.", session.Status);
             return;
@@ -48,7 +48,7 @@ public class CampaignService(PlayerHelper playerHelper, ILogger<CampaignService>
         }
 
         // Checkpoints are only available during active campaigns.
-        if (session.Status != AdventureStatus.Running)
+        if (session.Status != ExplorationStatus.Running)
         {
             _logger.LogDebug("Skipping campaign checkpoint: Session status {SessionStatus} is not active.", session.Status);
             return;

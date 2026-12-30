@@ -78,7 +78,13 @@ public class SetUpLoggingTests
 
         var helper = new PlayerHelper(_input.Object, _output.Object, _players.Object,
             _archetypes.Object, NullLogger<PlayerHelper>.Instance);
-
+        var merchantHelper = new MerchantHelper(
+            _input.Object,
+            _output.Object,
+            Mock.Of<IRandomProvider>(),
+            new Mock<IRecipeDao>(MockBehavior.Strict).Object,
+            NullLogger<MerchantHelper>.Instance);
+        
         _service = new DungeonService(
             _io.Object,
             helper,
@@ -87,6 +93,7 @@ public class SetUpLoggingTests
             _configuration.Object,
             _navigationService.Object,
             _navigationHelper.Object,
+            merchantHelper,
             _logger.Object);
     }
 

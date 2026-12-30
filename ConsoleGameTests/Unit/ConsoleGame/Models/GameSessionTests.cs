@@ -97,7 +97,7 @@ public class GameSessionTests
         var session = new GameSession(player, floor, false);
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
     }
 
     [TestMethod]
@@ -108,10 +108,10 @@ public class GameSessionTests
         var session = new GameSession(CreatePlayer(), floor, false);
 
         // Act
-        session.End(AdventureStatus.Quit);
+        session.End(ExplorationStatus.Quit);
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
     }
 
     [TestMethod]
@@ -122,10 +122,10 @@ public class GameSessionTests
         var session = new GameSession(CreatePlayer(), floor, false);
 
         // Act
-        session.End(AdventureStatus.PlayerDead);
+        session.End(ExplorationStatus.PlayerDead);
 
         // Assert
-        Assert.AreEqual(AdventureStatus.PlayerDead, session.Status);
+        Assert.AreEqual(ExplorationStatus.PlayerDead, session.Status);
     }
 
     [TestMethod]
@@ -136,10 +136,10 @@ public class GameSessionTests
         var session = new GameSession(CreatePlayer(), floor, false);
 
         // Act and Assert
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.Running));
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.NotStarted));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(ExplorationStatus.Running));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(ExplorationStatus.NotStarted));
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
     }
 
     [TestMethod]
@@ -196,9 +196,9 @@ public class GameSessionTests
             CreatePlayer(), floor, false);
 
         Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => session.End((AdventureStatus)999));
+            () => session.End((ExplorationStatus)999));
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
     }
 
     [TestMethod]
@@ -209,8 +209,8 @@ public class GameSessionTests
         var session = new GameSession(
             CreatePlayer(), floor, false);
 
-        session.End(AdventureStatus.Completed);
+        session.End(ExplorationStatus.Completed);
 
-        Assert.AreEqual(AdventureStatus.Completed, session.Status);
+        Assert.AreEqual(ExplorationStatus.Completed, session.Status);
     }
 }

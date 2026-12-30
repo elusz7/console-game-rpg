@@ -221,7 +221,7 @@ public class CampaignWorkflowIntegrationTests
             Assert.AreEqual(1, stack.EquippedRunes.Count);
 
             var session = CampaignSession(player);
-            session.End(AdventureStatus.Quit);
+            session.End(ExplorationStatus.Quit);
             Campaign(dao).SaveIfCampaign(session);
         }
 

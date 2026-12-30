@@ -2,6 +2,7 @@
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
+using ConsoleGame.Models.Interfaces;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -44,33 +45,51 @@ public class MerchantHelper(
         Exit = 6
     }
 
-    private Floor _floor = null!;
+    private Merchant _merchant = null!;
+    private int _merchantLevel;
     private Player _player = null!;
+    
+    private const decimal DungeonBaseGoldValue = 100M;
+    private const decimal DungeonGoldValuePerLevel = 50M;
+    private const int DungeonStartingLevel = 10;
 
     public void Meeting(Floor floor, Player player)
     {
         ArgumentNullException.ThrowIfNull(floor);
+
+        Meeting(floor.Merchant, floor.Level, player, isDungeon: false);
+    }
+
+    public void Meeting(IDungeon dungeon, Player player)
+    {
+        ArgumentNullException.ThrowIfNull(dungeon);
+
+        Meeting(dungeon.Merchant, dungeon.Level, player, isDungeon: true);
+    }
+
+    private void Meeting(Merchant merchant, int level, Player player, bool isDungeon)
+    {
+        ArgumentNullException.ThrowIfNull(merchant);
         ArgumentNullException.ThrowIfNull(player);
 
-        _floor = floor;
+        _merchant = merchant;
+        _merchantLevel = level;
         _player = player;
 
         _logger.LogDebug(
             "Player {PlayerName} entered merchant encounter with {MerchantName}. First meeting: {IsFirstMeeting}, Current gold: {CurrentGold}, Player level: {PlayerLevel}",
-            player.Name, floor.Merchant.GetMerchantName(), !floor.Merchant.HasMetMerchant, player.AvailableGold(), player.Level);
+            player.Name, merchant.GetMerchantName(), !merchant.HasMetMerchant, player.AvailableGold(), player.Level);
 
-        if (floor.Merchant.HasMetMerchant)
-        {
+        if (merchant.HasMetMerchant)
             StandardMerchantMeeting();
-        }
+        else if (isDungeon)
+            FirstDungeonMeeting();
         else
-        {
             FirstMerchantMeeting();
-        }
 
         _logger.LogDebug(
             "Player {PlayerName} completed merchant encounter with {MerchantName}. Remaining gold: {CurrentGold}",
-            player.Name, floor.Merchant.GetMerchantName(), player.AvailableGold());
+            player.Name, merchant.GetMerchantName(), player.AvailableGold());
     }
 
     private void FirstMerchantMeeting()
@@ -80,14 +99,14 @@ public class MerchantHelper(
 
         Gift();
 
-        _floor.Merchant.HasMetMerchant = true;
+        _merchant.HasMetMerchant = true;
 
         _logger.LogInformation(
             "Player {PlayerName} completed their first meeting with merchant {MerchantName}. Starter pack marked received: {HasReceivedStarterPack}",
-            _player.Name, _floor.Merchant.GetMerchantName(), _floor.Merchant.HasReceivedStarterPack);
+            _player.Name, _merchant.GetMerchantName(), _merchant.HasReceivedStarterPack);
 
         _outputManager.WriteLine("\nI also have some other services you might be interested in. Come back soon.");
-        _outputManager.WriteLine($"{_floor.Merchant.GetMerchantName()} smiles and waves goodbye as you leave.");
+        _outputManager.WriteLine($"{_merchant.GetMerchantName()} smiles and waves goodbye as you leave.");
     }
 
     private void Gift()
@@ -96,20 +115,25 @@ public class MerchantHelper(
 
         _logger.LogDebug(
             "Distributing merchant gifts to player {PlayerName}. Starter pack previously received: {HasReceivedStarterPack}",
-            _player.Name, _floor.Merchant.HasReceivedStarterPack);
+            _player.Name, _merchant.HasReceivedStarterPack);
 
-        if (!_floor.Merchant.HasReceivedStarterPack)
+        if (!_merchant.HasReceivedStarterPack)
         {
-            GiftRuneStarterPack();
-            _floor.Merchant.HasReceivedStarterPack = true;
+            _merchant.HasReceivedStarterPack = GiftRuneStarterPack();
         }
         else
         {
-            _logger.LogTrace("Skipped rune starter pack for player {PlayerName} because it was previously received.",
+            _logger.LogTrace(
+                "Skipped rune starter pack for player {PlayerName} because it was previously received.",
                 _player.Name);
         }
 
-        var items = _floor.Merchant.GetMerchantGifts(
+        GiftItems();
+    }
+
+    private void GiftItems()
+    {
+        var items = _merchant.GetMerchantGifts(
             _player.Archetype.ArchetypeType,
             _player.Level);
 
@@ -153,33 +177,33 @@ public class MerchantHelper(
             _player.Name, giftedCount, skippedCount);
     }
 
-    private void GiftRuneStarterPack()
+    private bool GiftRuneStarterPack(RarityLevel rarity = RarityLevel.Common)
     {
-        var commonRecipes = _recipeDao.GetAllRecipes()
-            .Where(r => r.Rune.Rarity == RarityLevel.Common)
+        var eligibleRecipes = _recipeDao.GetAllRecipes()
+            .Where(r => r.Rune.Rarity == rarity)
             .ToList();
 
         _logger.LogTrace(
-            "Evaluated recipes for merchant rune starter pack for player {PlayerName}. Common recipes: {CommonRecipeCount}",
-            _player.Name, commonRecipes.Count);
+            "Evaluated recipes for merchant rune starter pack for player {PlayerName}. Rarity: {RuneRarity}, Eligible recipes: {RecipeCount}",
+            _player.Name, rarity, eligibleRecipes.Count);
 
-        if (commonRecipes.Count == 0)
+        if (eligibleRecipes.Count == 0)
         {
             _logger.LogWarning(
-                "Unable to generate rune starter pack for player {PlayerName} because no common recipes are available.",
-                _player.Name);
+                "Unable to generate rune starter pack for player {PlayerName} because no {RuneRarity} recipes are available.",
+                _player.Name, rarity);
 
-            return;
+            return false;
         }
 
-        var runeRecipe = commonRecipes[_randomProvider.Next(commonRecipes.Count)];
+        var runeRecipe = eligibleRecipes[_randomProvider.Next(eligibleRecipes.Count)];
         var rune = runeRecipe.Rune;
 
         _logger.LogTrace(
             "Selected starter pack rune {RuneName} for player {PlayerName}. Rune ID: {RuneId}, Rarity: {RuneRarity}, Tier: {RuneTier}",
             rune.Name, _player.Name, rune.Id, rune.Rarity, 1);
 
-        var availableRecipes = commonRecipes.ToList();
+        var availableRecipes = eligibleRecipes.ToList();
         var selectedRecipes = new List<Recipe>();
 
         while (selectedRecipes.Count < 3 && availableRecipes.Count > 0)
@@ -252,6 +276,54 @@ public class MerchantHelper(
         _logger.LogInformation(
             "Awarded rune starter pack to player {PlayerName}. Rune: {RuneName}, Rune ID: {RuneId}, Rune tier: {RuneTier}, Recipes selected: {RecipeCount}, Ingredients awarded: {IngredientCount}",
             _player.Name, rune.Name, rune.Id, 1, selectedRecipes.Count, ingredients.Count);
+
+        return true;
+    }
+
+    private void FirstDungeonMeeting()
+    {
+        _outputManager.WriteLine("\nYou approach the stranger and she greets you with a smile.");
+        _outputManager.WriteLine($"Hello, {_player.Name}. I am {Merchant.MerchantName}.");
+        _outputManager.WriteLine("Let us make sure you are prepared for the challenges ahead.");
+
+        var hasItemsInInventory = _player.Inventory.Items.Count > 1;
+        var hasRareOrBetterRune = _player.Inventory.Runes.Any(r => r.Rune.Rarity >= RarityLevel.Rare);
+        
+        _logger.LogDebug(
+            "Evaluated dungeon merchant gift eligibility for player {PlayerName}. Dungeon level: {DungeonLevel}, Inventory item count: {ItemCount}, Eligible for item gifts: {EligibleForItemGifts}, Has Rare or higher rune: {HasRareOrBetterRune}, Starter pack previously received: {HasReceivedStarterPack}",
+            _player.Name, _merchantLevel, _player.Inventory.Items.Count,
+            !hasItemsInInventory, hasRareOrBetterRune, _merchant.HasReceivedStarterPack);
+
+        if (!hasItemsInInventory)
+            GiftItems();
+        
+
+        var targetDungeonValue = DungeonBaseGoldValue +
+                                 Math.Max(0, _merchantLevel - DungeonStartingLevel) * DungeonGoldValuePerLevel;
+        var existingInventoryValue = _player.Inventory.Items.Sum(i => i.Value) + _player.AvailableGold();
+        var goldGift = Math.Max(0M, targetDungeonValue - existingInventoryValue);
+
+        if (goldGift > 0M)
+        {
+            _player.RefundGold(goldGift);
+
+            _outputManager.WriteLine($"{goldGift:F2} gold has been gifted to you!", ConsoleColor.Green);
+        }
+
+        if (!hasRareOrBetterRune && !_merchant.HasReceivedStarterPack)
+        {
+            _merchant.HasReceivedStarterPack = GiftRuneStarterPack(RarityLevel.Rare);
+        }
+
+        _merchant.HasMetMerchant = true;
+
+        _logger.LogInformation(
+            "Player {PlayerName} completed their first dungeon meeting with merchant {MerchantName}. Dungeon level: {DungeonLevel}, Target inventory value: {TargetInventoryValue}, Existing inventory value: {ExistingInventoryValue}, Gold awarded: {GoldAwarded}, Starter pack marked received: {HasReceivedStarterPack}",
+            _player.Name, _merchant.GetMerchantName(), _merchantLevel, targetDungeonValue,
+            existingInventoryValue, goldGift, _merchant.HasReceivedStarterPack);
+
+        _outputManager.WriteLine("\nI also have some other services you might be interested in. Come back soon.");
+        _outputManager.WriteLine($"{_merchant.GetMerchantName()} smiles and waves goodbye as you leave.");
     }
 
     private void StandardMerchantMeeting()
@@ -265,7 +337,7 @@ public class MerchantHelper(
                 _player.Name, options.Count + 1, _player.AvailableGold());
 
             _outputManager.WriteLine("\n=== Merchant ===", ConsoleColor.Cyan);
-            _outputManager.WriteLine(_floor.Merchant.GetMerchantName(), ConsoleColor.Yellow);
+            _outputManager.WriteLine(_merchant.GetMerchantName(), ConsoleColor.Yellow);
 
             _outputManager.WriteLine(
                 $"\nAvailable Gold: {_player.AvailableGold():F2}\n",
@@ -323,7 +395,7 @@ public class MerchantHelper(
 
     private void BuyItems()
     {
-        var items = _floor.Merchant.GetMerchantItems().ToList();
+        var items = _merchant.GetMerchantItems().ToList();
 
         _logger.LogTrace(
             "Evaluated merchant stock for player {PlayerName}. Available items: {StockCount}, Current gold: {CurrentGold}",
@@ -377,7 +449,7 @@ public class MerchantHelper(
             _player.Name, item.Name, item.Id, goldBefore - _player.AvailableGold(),
             goldBefore, _player.AvailableGold());
 
-        _floor.Merchant.RemoveMerchantItem(item);
+        _merchant.RemoveMerchantItem(item);
 
         _logger.LogTrace("Removed purchased item {ItemName} from merchant stock. Item ID: {ItemId}",
             item.Name, item.Id);
@@ -386,7 +458,7 @@ public class MerchantHelper(
 
         try
         {
-            _floor.Merchant.RestockPurchasedItem(item, _floor.Level);
+            _merchant.RestockPurchasedItem(item, _merchantLevel);
         }
         catch (Exception ex)
         {
@@ -751,7 +823,7 @@ public class MerchantHelper(
 
     private void RefreshStock()
     {
-        var price = _floor.Merchant.StockRefreshPrice(_floor.Level);
+        var price = _merchant.StockRefreshPrice(_merchantLevel);
 
         _logger.LogTrace(
             "Evaluated merchant stock refresh for player {PlayerName}. Refresh price: {RefreshPrice}, Available gold: {AvailableGold}",
@@ -772,11 +844,11 @@ public class MerchantHelper(
 
         // Ensure the player is not charged a different price
         // from the one presented during confirmation.
-        if (_floor.Merchant.StockRefreshPrice(_floor.Level) != price)
+        if (_merchant.StockRefreshPrice(_merchantLevel) != price)
         {
             _logger.LogDebug(
                 "Merchant stock refresh price changed before confirmation for player {PlayerName}. Previous price: {PreviousPrice}, Current price: {CurrentPrice}",
-                _player.Name, price, _floor.Merchant.StockRefreshPrice(_floor.Level));
+                _player.Name, price, _merchant.StockRefreshPrice(_merchantLevel));
 
             _outputManager.WriteLine(
                 "\nThe stock refresh price has changed. Please select Refresh Stock again.",
@@ -799,7 +871,7 @@ public class MerchantHelper(
 
         try
         {
-            _floor.Merchant.RefreshMerchantStock(_floor.Level);
+            _merchant.RefreshMerchantStock(_merchantLevel);
         }
         catch
         {
@@ -815,7 +887,7 @@ public class MerchantHelper(
         _logger.LogDebug(
             "Player {PlayerName} successfully refreshed merchant stock. Gold spent: {GoldSpent}, Gold before: {GoldBefore}, Gold after: {GoldAfter}, Next refresh price: {NextRefreshPrice}",
             _player.Name, goldBefore - _player.AvailableGold(), goldBefore,
-            _player.AvailableGold(), _floor.Merchant.StockRefreshPrice(_floor.Level));
+            _player.AvailableGold(), _merchant.StockRefreshPrice(_merchantLevel));
 
         _outputManager.WriteLine(
             $"\nMerchant stock refreshed for {price:F2} gold!",
@@ -927,7 +999,7 @@ public class MerchantHelper(
         var isAvailable = option switch
         {
             MerchantOptions.Buy =>
-                ContainsItem(_floor.Merchant.GetMerchantItems(), item) && !owned,
+                ContainsItem(_merchant.GetMerchantItems(), item) && !owned,
 
             MerchantOptions.Sell =>
                 owned,
@@ -1012,7 +1084,7 @@ public class MerchantHelper(
         }
 
         options.Add(
-            ($"Refresh Stock ({_floor.Merchant.StockRefreshPrice(_floor.Level):F2} Gold)", MerchantOptions.Refresh));
+            ($"Refresh Stock ({_merchant.StockRefreshPrice(_merchantLevel):F2} Gold)", MerchantOptions.Refresh));
 
         return options;
     }
