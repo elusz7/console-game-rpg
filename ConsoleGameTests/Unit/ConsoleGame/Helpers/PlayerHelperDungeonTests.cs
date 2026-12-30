@@ -1,7 +1,12 @@
+using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -39,6 +44,33 @@ public class PlayerHelperDungeonTests
     }
 
     #region Test Fixtures
+
+    private static DungeonSession NewCompletionSession(
+        Player player, ExplorationStatus status = ExplorationStatus.Running)
+    {
+        var entrance = new Room("Entrance", "Dungeon entrance.");
+
+        var dungeon = new Dungeon(Mock.Of<IRandomProvider>());
+
+        dungeon.SetParameters(
+            player.Level, DungeonSize.Small, DungeonBalance.Balanced,
+            MythosType.Olympian);
+
+        dungeon.Rooms = [entrance];
+        dungeon.Monsters = [];
+        dungeon.Merchant = new Merchant(Mock.Of<IItemFactory>());
+
+        entrance.Visit();
+        player.CurrentRoom = entrance;
+
+        var session = new DungeonSession(player, dungeon);
+        session.Initialize();
+
+        if (status != ExplorationStatus.Running)
+            session.End(status);
+
+        return session;
+    }
 
     private static Archetype NewArchetype(ArchetypeType archetypeType = ArchetypeType.Martial)
     {
@@ -309,79 +341,79 @@ public class PlayerHelperDungeonTests
     }
 
     [TestMethod]
-public void InitializeDungeonPlayer_CreateCharacter_InitializesSkillsAtLevelTen()
-{
-    // Arrange
-    var archetype = NewArchetype();
+    public void InitializeDungeonPlayer_CreateCharacter_InitializesSkillsAtLevelTen()
+    {
+        // Arrange
+        var archetype = NewArchetype();
 
-    var basic = CreateSkill("Basic Strike", TestSkillType.Martial);
-    basic.RequiredLevel = 1;
-    basic.ElapsedTime = 0;
+        var basic = CreateSkill("Basic Strike", TestSkillType.Martial);
+        basic.RequiredLevel = 1;
+        basic.ElapsedTime = 0;
 
-    var advancedSkill = CreateSkill("Advanced Strike", TestSkillType.Martial);
-    advancedSkill.RequiredLevel = MinimumDungeonLevel;
-    advancedSkill.ElapsedTime = 0;
+        var advancedSkill = CreateSkill("Advanced Strike", TestSkillType.Martial);
+        advancedSkill.RequiredLevel = MinimumDungeonLevel;
+        advancedSkill.ElapsedTime = 0;
 
-    var futureSkill = CreateSkill("Future Strike", TestSkillType.Martial);
-    futureSkill.RequiredLevel = MinimumDungeonLevel + 1;
-    futureSkill.ElapsedTime = 0;
+        var futureSkill = CreateSkill("Future Strike", TestSkillType.Martial);
+        futureSkill.RequiredLevel = MinimumDungeonLevel + 1;
+        futureSkill.ElapsedTime = 0;
 
-    var ultimate = (UltimateSkill)CreateSkill("Ultimate Strike", TestSkillType.Ultimate);
-    ultimate.RequiredLevel = MinimumDungeonLevel;
-    ultimate.ElapsedTime = ultimate.Cooldown + 1;
+        var ultimate = (UltimateSkill)CreateSkill("Ultimate Strike", TestSkillType.Ultimate);
+        ultimate.RequiredLevel = MinimumDungeonLevel;
+        ultimate.ElapsedTime = ultimate.Cooldown + 1;
 
-    archetype.Skills =
-    [
-        basic,
-        advancedSkill,
-        futureSkill,
-        ultimate
-    ];
+        archetype.Skills =
+        [
+            basic,
+            advancedSkill,
+            futureSkill,
+            ultimate
+        ];
 
-    ArrangeCharacterCreation(archetype);
+        ArrangeCharacterCreation(archetype);
 
-    // Act
-    var player = _helper.InitializeDungeonPlayer();
+        // Act
+        var player = _helper.InitializeDungeonPlayer();
 
-    // Assert
-    Assert.IsNotNull(player);
-    Assert.AreEqual(MinimumDungeonLevel, player.Level);
+        // Assert
+        Assert.IsNotNull(player);
+        Assert.AreEqual(MinimumDungeonLevel, player.Level);
 
-    Assert.AreEqual(4, player.Archetype.Skills.Count);
-    Assert.AreNotSame(archetype.Skills, player.Archetype.Skills);
+        Assert.AreEqual(4, player.Archetype.Skills.Count);
+        Assert.AreNotSame(archetype.Skills, player.Archetype.Skills);
 
-    var runtimeBasic = player.Archetype.Skills.Single(s => s.Name == basic.Name);
-    var runtimeAdvanced = player.Archetype.Skills.Single(s => s.Name == advancedSkill.Name);
-    var runtimeFuture = player.Archetype.Skills.Single(s => s.Name == futureSkill.Name);
-    var runtimeUltimate = player.Archetype.Skills.OfType<UltimateSkill>().Single();
+        var runtimeBasic = player.Archetype.Skills.Single(s => s.Name == basic.Name);
+        var runtimeAdvanced = player.Archetype.Skills.Single(s => s.Name == advancedSkill.Name);
+        var runtimeFuture = player.Archetype.Skills.Single(s => s.Name == futureSkill.Name);
+        var runtimeUltimate = player.Archetype.Skills.OfType<UltimateSkill>().Single();
 
-    Assert.AreNotSame(basic, runtimeBasic);
-    Assert.AreNotSame(advancedSkill, runtimeAdvanced);
-    Assert.AreNotSame(futureSkill, runtimeFuture);
-    Assert.AreNotSame(ultimate, runtimeUltimate);
+        Assert.AreNotSame(basic, runtimeBasic);
+        Assert.AreNotSame(advancedSkill, runtimeAdvanced);
+        Assert.AreNotSame(futureSkill, runtimeFuture);
+        Assert.AreNotSame(ultimate, runtimeUltimate);
 
-    Assert.AreEqual(runtimeBasic.Cooldown + 1, runtimeBasic.ElapsedTime);
-    Assert.IsFalse(runtimeBasic.IsOnCooldown);
+        Assert.AreEqual(runtimeBasic.Cooldown + 1, runtimeBasic.ElapsedTime);
+        Assert.IsFalse(runtimeBasic.IsOnCooldown);
 
-    Assert.AreEqual(MinimumDungeonLevel, runtimeAdvanced.RequiredLevel);
-    Assert.IsTrue(runtimeAdvanced.RequiredLevel <= player.Level);
-    Assert.AreEqual(runtimeAdvanced.Cooldown + 1, runtimeAdvanced.ElapsedTime);
-    Assert.IsFalse(runtimeAdvanced.IsOnCooldown);
+        Assert.AreEqual(MinimumDungeonLevel, runtimeAdvanced.RequiredLevel);
+        Assert.IsTrue(runtimeAdvanced.RequiredLevel <= player.Level);
+        Assert.AreEqual(runtimeAdvanced.Cooldown + 1, runtimeAdvanced.ElapsedTime);
+        Assert.IsFalse(runtimeAdvanced.IsOnCooldown);
 
-    // Required-level eligibility and runtime cooldown state are separate.
-    Assert.AreEqual(MinimumDungeonLevel + 1, runtimeFuture.RequiredLevel);
-    Assert.IsTrue(runtimeFuture.RequiredLevel > player.Level);
+        // Required-level eligibility and runtime cooldown state are separate.
+        Assert.AreEqual(MinimumDungeonLevel + 1, runtimeFuture.RequiredLevel);
+        Assert.IsTrue(runtimeFuture.RequiredLevel > player.Level);
 
-    Assert.AreEqual(0, runtimeUltimate.ElapsedTime);
-    Assert.IsFalse(runtimeUltimate.IsReady);
-    Assert.IsTrue(runtimeUltimate.RequiredLevel <= player.Level);
+        Assert.AreEqual(0, runtimeUltimate.ElapsedTime);
+        Assert.IsFalse(runtimeUltimate.IsReady);
+        Assert.IsTrue(runtimeUltimate.RequiredLevel <= player.Level);
 
-    // Original definitions must remain unchanged.
-    Assert.AreEqual(0, basic.ElapsedTime);
-    Assert.AreEqual(0, advancedSkill.ElapsedTime);
-    Assert.AreEqual(0, futureSkill.ElapsedTime);
-    Assert.AreEqual(ultimate.Cooldown + 1, ultimate.ElapsedTime);
-}
+        // Original definitions must remain unchanged.
+        Assert.AreEqual(0, basic.ElapsedTime);
+        Assert.AreEqual(0, advancedSkill.ElapsedTime);
+        Assert.AreEqual(0, futureSkill.ElapsedTime);
+        Assert.AreEqual(ultimate.Cooldown + 1, ultimate.ElapsedTime);
+    }
 
     [TestMethod]
     public void InitializeDungeonPlayer_CreateCharacter_RestoresHealthAndResources()
@@ -532,8 +564,7 @@ public void InitializeDungeonPlayer_CreateCharacter_InitializesSkillsAtLevelTen(
             });
 
         // Act
-        var exception = Assert.ThrowsException<InvalidOperationException>(
-            () => _helper.InitializeDungeonPlayer());
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializeDungeonPlayer());
 
         // Assert
         Assert.AreEqual(
@@ -556,8 +587,8 @@ public void InitializeDungeonPlayer_CreateCharacter_InitializesSkillsAtLevelTen(
             .Throws(expectedException);
 
         // Act
-        var actualException = Assert.ThrowsException<InvalidOperationException>(
-            () => _helper.InitializeDungeonPlayer());
+        var actualException =
+            Assert.ThrowsException<InvalidOperationException>(() => _helper.InitializeDungeonPlayer());
 
         // Assert
         Assert.AreSame(expectedException, actualException);
@@ -706,75 +737,75 @@ public void InitializeDungeonPlayer_CreateCharacter_InitializesSkillsAtLevelTen(
     }
 
     [TestMethod]
-public void InitializeDungeonPlayer_ExistingCharacter_ExcludesCharactersBelowLevelTen()
-{
-    // Arrange
-    ChooseMenuOption(2);
-
-    var levelOne = NewPlayer(1, 1, "Level One");
-    var levelNine = NewPlayer(MinimumDungeonLevel - 1, 2, "Level Nine");
-    var levelTen = NewPlayer(MinimumDungeonLevel, 3, "Level Ten");
-    var levelTwenty = NewPlayer(20, 4, "Level Twenty");
-
-    var availableCharacters = new List<Player>
+    public void InitializeDungeonPlayer_ExistingCharacter_ExcludesCharactersBelowLevelTen()
     {
-        levelOne,
-        levelNine,
-        levelTen,
-        levelTwenty
-    };
+        // Arrange
+        ChooseMenuOption(2);
 
-    _players.Setup(p => p.GetAllPlayers())
-        .Returns(availableCharacters);
+        var levelOne = NewPlayer(1, 1, "Level One");
+        var levelNine = NewPlayer(MinimumDungeonLevel - 1, 2, "Level Nine");
+        var levelTen = NewPlayer(MinimumDungeonLevel, 3, "Level Ten");
+        var levelTwenty = NewPlayer(20, 4, "Level Twenty");
 
-    List<Player>? displayedCharacters = null;
+        var availableCharacters = new List<Player>
+        {
+            levelOne,
+            levelNine,
+            levelTen,
+            levelTwenty
+        };
 
-    _input.Setup(i => i.Selector(
-            It.IsAny<List<Player>>(),
-            It.IsAny<Func<Player, string>>(),
-            It.IsAny<string>(),
-            It.IsAny<Func<Player, ConsoleColor>?>()))
-        .Callback<List<Player>, Func<Player, string>, string, Func<Player, ConsoleColor>?>(
-            (characters, _, _, _) => displayedCharacters = characters.ToList())
-        .Returns(levelTen);
+        _players.Setup(p => p.GetAllPlayers())
+            .Returns(availableCharacters);
 
-    var loaded = NewPlayer(MinimumDungeonLevel, levelTen.Id);
+        List<Player>? displayedCharacters = null;
 
-    _players.Setup(p => p.GetPlayerByIdNoTracking(levelTen.Id))
-        .Returns(loaded);
+        _input.Setup(i => i.Selector(
+                It.IsAny<List<Player>>(),
+                It.IsAny<Func<Player, string>>(),
+                It.IsAny<string>(),
+                It.IsAny<Func<Player, ConsoleColor>?>()))
+            .Callback<List<Player>, Func<Player, string>, string, Func<Player, ConsoleColor>?>((characters, _, _, _) =>
+                displayedCharacters = characters.ToList())
+            .Returns(levelTen);
 
-    // Act
-    var result = _helper.InitializeDungeonPlayer();
+        var loaded = NewPlayer(MinimumDungeonLevel, levelTen.Id);
 
-    // Assert
-    Assert.IsNotNull(result);
-    Assert.IsNotNull(displayedCharacters);
+        _players.Setup(p => p.GetPlayerByIdNoTracking(levelTen.Id))
+            .Returns(loaded);
 
-    Assert.AreSame(loaded, result);
-    Assert.AreEqual(2, displayedCharacters.Count);
+        // Act
+        var result = _helper.InitializeDungeonPlayer();
 
-    CollectionAssert.AreEquivalent(
-        new[] { levelTen.Id, levelTwenty.Id },
-        displayedCharacters.Select(p => p.Id).ToArray());
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.IsNotNull(displayedCharacters);
 
-    Assert.IsTrue(displayedCharacters.All(p => p.Level >= MinimumDungeonLevel));
+        Assert.AreSame(loaded, result);
+        Assert.AreEqual(2, displayedCharacters.Count);
 
-    // Filtering must not mutate the original DAO collection.
-    Assert.AreEqual(4, availableCharacters.Count);
+        CollectionAssert.AreEquivalent(
+            new[] { levelTen.Id, levelTwenty.Id },
+            displayedCharacters.Select(p => p.Id).ToArray());
 
-    _players.Verify(p => p.GetPlayerByIdNoTracking(levelTen.Id), Times.Once);
-    _players.Verify(p => p.GetPlayerByIdNoTracking(levelOne.Id), Times.Never);
-    _players.Verify(p => p.GetPlayerByIdNoTracking(levelNine.Id), Times.Never);
-    _players.Verify(p => p.GetPlayerByIdNoTracking(levelTwenty.Id), Times.Never);
+        Assert.IsTrue(displayedCharacters.All(p => p.Level >= MinimumDungeonLevel));
 
-    VerifyNoPlayerPersistence();
-}
+        // Filtering must not mutate the original DAO collection.
+        Assert.AreEqual(4, availableCharacters.Count);
+
+        _players.Verify(p => p.GetPlayerByIdNoTracking(levelTen.Id), Times.Once);
+        _players.Verify(p => p.GetPlayerByIdNoTracking(levelOne.Id), Times.Never);
+        _players.Verify(p => p.GetPlayerByIdNoTracking(levelNine.Id), Times.Never);
+        _players.Verify(p => p.GetPlayerByIdNoTracking(levelTwenty.Id), Times.Never);
+
+        VerifyNoPlayerPersistence();
+    }
 
     [TestMethod]
     public void InitializeDungeonPlayer_ExistingCharacter_LevelTen_IsEligible()
     {
         // Arrange
-        var selected = NewPlayer(MinimumDungeonLevel);
+        var selected = NewPlayer();
         var loaded = NewPlayer(MinimumDungeonLevel, selected.Id);
 
         ArrangeExistingCharacter(selected, loaded);
@@ -792,7 +823,7 @@ public void InitializeDungeonPlayer_ExistingCharacter_ExcludesCharactersBelowLev
 
         VerifyNoPlayerPersistence();
     }
-    
+
     [TestMethod]
     public void InitializeDungeonPlayer_ExistingCharacter_LevelNine_IsIneligible()
     {
@@ -884,7 +915,7 @@ public void InitializeDungeonPlayer_ExistingCharacter_ExcludesCharactersBelowLev
     public void InitializeDungeonPlayer_CharacterNoLongerAvailable_ReturnsNull()
     {
         // Arrange
-        var selected = NewPlayer(MinimumDungeonLevel);
+        var selected = NewPlayer();
 
         ArrangeExistingCharacter(selected, null);
 
@@ -908,7 +939,7 @@ public void InitializeDungeonPlayer_ExistingCharacter_ExcludesCharactersBelowLev
     public void InitializeDungeonPlayer_CharacterLevelChanged_RejectsIneligibleCharacter()
     {
         // Arrange
-        var selected = NewPlayer(MinimumDungeonLevel);
+        var selected = NewPlayer();
         var loaded = NewPlayer(MinimumDungeonLevel - 1, selected.Id);
 
         loaded.CurrentHealth = 1;
@@ -1135,7 +1166,7 @@ public void InitializeDungeonPlayer_ExistingCharacter_ExcludesCharactersBelowLev
     public void InitializeDungeonPlayer_ExistingCharacter_CanBeExplicitlySaved()
     {
         // Arrange
-        var selected = NewPlayer(MinimumDungeonLevel);
+        var selected = NewPlayer();
         var loaded = NewPlayer(MinimumDungeonLevel, selected.Id);
 
         ArrangeExistingCharacter(selected, loaded);
@@ -1160,6 +1191,341 @@ public void InitializeDungeonPlayer_ExistingCharacter_ExcludesCharactersBelowLev
         _players.Verify(p => p.SavePlayerState(player), Times.Once);
         _players.Verify(p => p.AddPlayer(It.IsAny<Player>()), Times.Never);
         _players.Verify(p => p.UpdatePlayer(It.IsAny<Player>()), Times.Never);
+    }
+
+    #endregion
+
+    #region Dungeon Completion Persistence
+
+    [TestMethod]
+    public void SaveDungeonCompletion_NullSession_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => _helper.SaveDungeonCompletion(null!));
+
+        Assert.AreEqual("session", exception.ParamName);
+
+        VerifyNoPlayerPersistence();
+
+        _players.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(ExplorationStatus.Running)]
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    public void SaveDungeonCompletion_NonCompletedSession_DoesNotLevelUpOrSave(
+        ExplorationStatus status)
+    {
+        // Arrange
+        var player = NewPlayer();
+
+        if (status == ExplorationStatus.PlayerDead)
+            player.CurrentHealth = 0;
+
+        var session = NewCompletionSession(player, status);
+
+        var originalLevel = player.Level;
+        var originalMaxHealth = player.MaxHealth;
+        var originalCurrentHealth = player.CurrentHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalCapacity = player.Inventory.Capacity;
+        var originalStats = CaptureArchetypeProgressionStats(player.Archetype);
+
+        // Act
+        _helper.SaveDungeonCompletion(session);
+
+        // Assert
+        Assert.AreEqual(status, session.Status);
+        Assert.AreEqual(originalLevel, player.Level);
+        Assert.AreEqual(originalMaxHealth, player.MaxHealth);
+        Assert.AreEqual(originalCurrentHealth, player.CurrentHealth);
+        Assert.AreEqual(originalGold, player.Inventory.Gold);
+        Assert.AreEqual(originalCapacity, player.Inventory.Capacity);
+
+        CollectionAssert.AreEqual(
+            originalStats,
+            CaptureArchetypeProgressionStats(player.Archetype));
+
+        VerifyNoPlayerPersistence();
+
+        _players.VerifyNoOtherCalls();
+        _archetypes.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(25)]
+    public void SaveDungeonCompletion_CompletedSession_AdvancesExactlyOneLevel(int level)
+    {
+        // Arrange
+        var player = NewPlayer(level);
+        var session = NewCompletionSession(player, ExplorationStatus.Completed);
+
+        var originalLevel = player.Level;
+        var originalMaxHealth = player.MaxHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalCapacity = player.Inventory.Capacity;
+
+        var expectedArchetype = NewArchetype().CreateRuntimeArchetype(level + 1);
+
+        // Act
+        _helper.SaveDungeonCompletion(session);
+
+        // Assert
+        Assert.AreEqual(originalLevel + 1, player.Level);
+
+        Assert.IsTrue(player.MaxHealth > originalMaxHealth,
+            "Dungeon completion should apply normal health progression.");
+
+        Assert.IsTrue(player.Inventory.Gold > originalGold,
+            "Dungeon completion should award normal level-up gold.");
+
+        Assert.IsTrue(player.Inventory.Capacity >= originalCapacity,
+            "Leveling up must not reduce inventory capacity.");
+
+        CollectionAssert.AreEqual(
+            CaptureArchetypeProgressionStats(expectedArchetype),
+            CaptureArchetypeProgressionStats(player.Archetype),
+            "Archetype progression must correspond to exactly one additional level.");
+
+        Assert.AreEqual(ExplorationStatus.Completed, session.Status);
+
+        _players.Verify(p => p.SavePlayerState(player), Times.Once);
+        _players.VerifyNoOtherCalls();
+
+        _archetypes.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_CompletedSession_LevelsUpBeforePersistence()
+    {
+        // Arrange
+        var player = NewPlayer();
+        var session = NewCompletionSession(player, ExplorationStatus.Completed);
+
+        var originalLevel = player.Level;
+        var originalMaxHealth = player.MaxHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalCapacity = player.Inventory.Capacity;
+
+        var expectedArchetype = NewArchetype().CreateRuntimeArchetype(originalLevel + 1);
+
+        var saveInvocations = 0;
+        var savedLevel = 0;
+        var savedMaxHealth = 0;
+        var savedGold = 0M;
+        var savedCapacity = 0M;
+
+        _players.Setup(p => p.SavePlayerState(It.IsAny<Player>()))
+            .Callback<Player>(saved =>
+            {
+                saveInvocations++;
+
+                Assert.AreSame(player, saved);
+                Assert.AreEqual(ExplorationStatus.Completed, session.Status);
+
+                Assert.AreEqual(originalLevel + 1, saved.Level);
+                Assert.IsTrue(saved.MaxHealth > originalMaxHealth);
+                Assert.IsTrue(saved.Inventory.Gold > originalGold);
+                Assert.IsTrue(saved.Inventory.Capacity >= originalCapacity);
+
+                CollectionAssert.AreEqual(
+                    CaptureArchetypeProgressionStats(expectedArchetype),
+                    CaptureArchetypeProgressionStats(saved.Archetype));
+
+                // Capture progression at the actual persistence boundary.
+                savedLevel = saved.Level;
+                savedMaxHealth = saved.MaxHealth;
+                savedGold = saved.Inventory.Gold;
+                savedCapacity = saved.Inventory.Capacity;
+            });
+
+        // Act
+        _helper.SaveDungeonCompletion(session);
+
+        // Assert
+        Assert.AreEqual(1, saveInvocations);
+
+        Assert.AreEqual(originalLevel + 1, savedLevel);
+
+        // Progression must not change again after persistence.
+        Assert.AreEqual(savedLevel, player.Level);
+        Assert.AreEqual(savedMaxHealth, player.MaxHealth);
+        Assert.AreEqual(savedGold, player.Inventory.Gold);
+        Assert.AreEqual(savedCapacity, player.Inventory.Capacity);
+
+        _players.Verify(p => p.SavePlayerState(player), Times.Once);
+        _players.VerifyNoOtherCalls();
+
+        _archetypes.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_CompletedSession_PreservesRuntimeInventoryAndEquipment()
+    {
+        // Arrange
+        var player = NewPlayer();
+
+        var weapon = new Weapon
+        {
+            Name = "Dungeon Reward Sword",
+            RequiredLevel = 1,
+            DamageType = DamageType.Martial,
+            AttackPower = 15,
+            Durability = 20,
+            Weight = 2m,
+            Value = 50m
+        };
+
+        player.Inventory.AddItem(weapon);
+        player.Equip(weapon);
+
+        var inventory = player.Inventory;
+        var inventoryId = inventory.Id;
+
+        var session = NewCompletionSession(
+            player, ExplorationStatus.Completed);
+
+        _players.Setup(p => p.SavePlayerState(It.IsAny<Player>()))
+            .Callback<Player>(saved =>
+            {
+                Assert.AreSame(player, saved);
+                Assert.AreSame(inventory, saved.Inventory);
+                Assert.AreSame(weapon, saved.Inventory.Items.Single());
+                Assert.AreSame(weapon, saved.Equipment.Single());
+                Assert.IsTrue(weapon.IsEquipped());
+            });
+
+        // Act
+        _helper.SaveDungeonCompletion(session);
+
+        // Assert
+        Assert.AreSame(inventory, player.Inventory);
+        Assert.AreEqual(inventoryId, player.Inventory.Id);
+        Assert.AreSame(weapon, player.Inventory.Items.Single());
+        Assert.AreSame(weapon, player.Equipment.Single());
+        Assert.IsTrue(weapon.IsEquipped());
+
+        _players.Verify(p => p.SavePlayerState(player), Times.Once);
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_PersistenceFailure_PropagatesOriginalException()
+    {
+        // Arrange
+        var player = NewPlayer();
+
+        var session = NewCompletionSession(
+            player, ExplorationStatus.Completed);
+
+        var originalLevel = player.Level;
+        var error = new InvalidOperationException("Dungeon persistence failed.");
+
+        _players.Setup(p => p.SavePlayerState(player))
+            .Throws(error);
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => _helper.SaveDungeonCompletion(session));
+
+        // Assert
+        Assert.AreSame(error, exception);
+
+        // The current implementation applies progression before attempting
+        // persistence and does not roll back runtime progression on failure.
+        Assert.AreEqual(originalLevel + 1, player.Level);
+        Assert.AreEqual(ExplorationStatus.Completed, session.Status);
+
+        _players.Verify(p => p.SavePlayerState(player), Times.Once);
+        _players.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_DistinctCompletedSessions_EachAdvanceProgression()
+    {
+        // Arrange
+        var player = NewPlayer();
+
+        var originalLevel = player.Level;
+        var originalMaxHealth = player.MaxHealth;
+        var originalGold = player.Inventory.Gold;
+        var originalCapacity = player.Inventory.Capacity;
+
+        var inventory = player.Inventory;
+
+        var first = NewCompletionSession(player, ExplorationStatus.Completed);
+
+        var expectedFirstArchetype = NewArchetype().CreateRuntimeArchetype(originalLevel + 1);
+        var expectedSecondArchetype = NewArchetype().CreateRuntimeArchetype(originalLevel + 2);
+
+        var persistedLevels = new List<int>();
+
+        _players.Setup(p => p.SavePlayerState(It.IsAny<Player>()))
+            .Callback<Player>(saved =>
+            {
+                Assert.AreSame(player, saved);
+                persistedLevels.Add(saved.Level);
+            });
+
+        // Act - first completed expedition.
+        _helper.SaveDungeonCompletion(first);
+
+        // Assert first completion.
+        Assert.AreEqual(originalLevel + 1, player.Level);
+        Assert.IsTrue(player.MaxHealth > originalMaxHealth);
+        Assert.IsTrue(player.Inventory.Gold > originalGold);
+        Assert.IsTrue(player.Inventory.Capacity >= originalCapacity);
+
+        CollectionAssert.AreEqual(
+            CaptureArchetypeProgressionStats(expectedFirstArchetype),
+            CaptureArchetypeProgressionStats(player.Archetype));
+
+        var firstMaxHealth = player.MaxHealth;
+        var firstGold = player.Inventory.Gold;
+        var firstCapacity = player.Inventory.Capacity;
+
+        _players.Verify(p => p.SavePlayerState(player), Times.Once);
+
+        // Arrange a separate expedition at the player's new level.
+        var second = NewCompletionSession(player, ExplorationStatus.Completed);
+
+        // Act - second completed expedition.
+        _helper.SaveDungeonCompletion(second);
+
+        // Assert
+        Assert.AreNotSame(first, second);
+        Assert.AreNotSame(first.Dungeon, second.Dungeon);
+
+        Assert.AreEqual(ExplorationStatus.Completed, first.Status);
+        Assert.AreEqual(ExplorationStatus.Completed, second.Status);
+
+        Assert.AreEqual(originalLevel + 2, player.Level);
+
+        Assert.IsTrue(player.MaxHealth > firstMaxHealth);
+        Assert.IsTrue(player.Inventory.Gold > firstGold);
+        Assert.IsTrue(player.Inventory.Capacity >= firstCapacity);
+
+        Assert.AreSame(inventory, player.Inventory);
+
+        CollectionAssert.AreEqual(
+            CaptureArchetypeProgressionStats(expectedSecondArchetype),
+            CaptureArchetypeProgressionStats(player.Archetype));
+
+        CollectionAssert.AreEqual(
+            new[] { originalLevel + 1, originalLevel + 2 },
+            persistedLevels,
+            "Each completed expedition must persist exactly one additional level.");
+
+        _players.Verify(p => p.SavePlayerState(player), Times.Exactly(2));
+        _players.VerifyNoOtherCalls();
+
+        _archetypes.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
     }
 
     #endregion

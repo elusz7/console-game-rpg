@@ -1,6 +1,7 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
@@ -96,9 +97,32 @@ public class EquipmentTests
 
         var playerHelper = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object,
             NullLogger<PlayerHelper>.Instance);
+        var equipment = new EquipmentHelper(_input.Object, _output.Object, _equipmentLogger.Object);
+        var consumableHelper = new CombatConsumableHelper(
+    _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+
+var combatItemHelper = new CombatItemHelper(equipment, consumableHelper);
+
+var turnScheduler = new CombatTurnScheduler(
+    NullLogger<CombatTurnScheduler>.Instance);
+
+var roundCoordinator = new CombatRoundCoordinator(
+    turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+    NullLogger<DamageResolver>.Instance);
+
+var combatDisplayHelper = new CombatDisplayHelper(
+    new CombatActionDisplayHelper(_output.Object),
+    new CombatMenuDisplayHelper(_output.Object));
+
+var combatSkillHelper = new CombatSkillHelper(
+    NullLogger<CombatSkillHelper>.Instance);
+
+var combat = new CombatHelper(
+    _input.Object, _output.Object, combatItemHelper, roundCoordinator,
+    combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
 
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, new EquipmentHelper(_input.Object, _output.Object, _equipmentLogger.Object), _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipment, combat, _logger.Object);
 
         _displayedRooms.Clear();
         _actions.Clear();

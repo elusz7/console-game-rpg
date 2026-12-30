@@ -9,4 +9,5 @@ public interface IRoomNavigationService
     bool ChangeCurrentRoom(DungeonSession session, string direction);
 
     void CleanUpDeadMonsters(GameSession session);
+    void CleanUpDeadMonsters(DungeonSession session);
 }

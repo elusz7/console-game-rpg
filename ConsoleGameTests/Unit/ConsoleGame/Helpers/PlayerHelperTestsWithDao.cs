@@ -1,10 +1,15 @@
-﻿using ConsoleGame.GameDao;
+﻿using ConsoleGame.Factories.Interfaces;
+using ConsoleGame.GameDao;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
+using ConsoleGameEntities.Models.Runes.Recipes;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +71,33 @@ public class PlayerHelperTestsWithDao
         // Dispose the context before closing its database connection.
         _context.Dispose();
         _connection.Dispose();
+    }
+
+    private static DungeonSession NewCompletionSession(
+        Player player, ExplorationStatus status = ExplorationStatus.Running)
+    {
+        var entrance = new Room("Entrance", "Dungeon entrance.");
+
+        var dungeon = new Dungeon(Mock.Of<IRandomProvider>());
+
+        dungeon.SetParameters(
+            player.Level, DungeonSize.Small, DungeonBalance.Balanced,
+            MythosType.Olympian, null);
+
+        dungeon.Rooms = [entrance];
+        dungeon.Monsters = [];
+        dungeon.Merchant = new Merchant(Mock.Of<IItemFactory>());
+
+        entrance.Visit();
+        player.CurrentRoom = entrance;
+
+        var session = new DungeonSession(player, dungeon);
+        session.Initialize();
+
+        if (status != ExplorationStatus.Running)
+            session.End(status);
+
+        return session;
     }
 
     [TestMethod]
@@ -1572,6 +1604,583 @@ public class PlayerHelperTestsWithDao
         Assert.AreEqual(definition.MaxResource, reloadedCampaign.Archetype.MaxResource);
 
         AssertDatabaseCounts(players: 3, inventories: 3, archetypes: 1, skills: 3);
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    #endregion
+
+    #region Dungeon Completion Integration
+
+    [TestMethod]
+    [DataRow(ExplorationStatus.Running)]
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    public void SaveDungeonCompletion_NonCompletedSession_LeavesDatabaseUnchanged(
+        ExplorationStatus status)
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var created = CreateDungeonCharacter(
+            definition.Id, "Unfinished Dungeon Hero");
+
+        var originalLevel = created.Level;
+        var originalHealth = created.MaxHealth;
+        var originalGold = created.Inventory.Gold;
+        var originalCapacity = created.Inventory.Capacity;
+
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        // Introduce runtime-only rewards.
+        loaded.Inventory.Gold += 250m;
+
+        var weapon = NewWeapon("Unsaved Dungeon Sword");
+
+        loaded.Inventory.AddItem(weapon);
+        loaded.Equip(weapon);
+
+        var session = NewCompletionSession(loaded, status);
+
+        if (status == ExplorationStatus.PlayerDead)
+            loaded.CurrentHealth = 0;
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(session);
+
+        // Assert runtime state.
+        Assert.AreEqual(originalLevel, loaded.Level);
+        Assert.AreEqual(originalHealth, loaded.MaxHealth);
+        Assert.AreEqual(originalGold + 250m, loaded.Inventory.Gold);
+        Assert.AreEqual(1, loaded.Inventory.Items.Count);
+
+        Assert.AreEqual(0, weapon.Id);
+
+        Assert.AreEqual(
+            EntityState.Detached,
+            _context.Entry(loaded).State);
+
+        AssertNoPendingChanges();
+
+        // A later legitimate save must not flush discarded dungeon rewards.
+        _context.SaveChanges();
+
+        using var db = NewContext();
+
+        var persisted = db.Players.AsNoTracking()
+            .Include(p => p.Inventory)
+            .ThenInclude(i => i.Items)
+            .Single(p => p.Id == created.Id);
+
+        Assert.AreEqual(originalLevel, persisted.Level);
+        Assert.AreEqual(originalHealth, persisted.MaxHealth);
+        Assert.AreEqual(originalGold, persisted.Inventory.Gold);
+        Assert.AreEqual(originalCapacity, persisted.Inventory.Capacity);
+
+        Assert.AreEqual(0, persisted.Inventory.Items.Count);
+        Assert.IsFalse(db.Items.Any(i => i.Name == weapon.Name));
+
+        AssertDatabaseCounts(
+            players: 1, inventories: 1, archetypes: 1, skills: 3);
+
+        AssertArchetypeDefinitionUnchanged(definition);
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_CompletedSession_PersistsLevelAndProgression()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var created = CreateDungeonCharacter(
+            definition.Id, "Successful Dungeon Hero");
+
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        var originalLevel = loaded.Level;
+        var originalHealth = loaded.MaxHealth;
+        var originalGold = loaded.Inventory.Gold;
+        var originalCapacity = loaded.Inventory.Capacity;
+
+        var session = NewCompletionSession(
+            loaded, ExplorationStatus.Completed);
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(session);
+
+        // Assert runtime progression.
+        Assert.AreEqual(originalLevel + 1, loaded.Level);
+
+        Assert.IsTrue(loaded.MaxHealth > originalHealth);
+        Assert.IsTrue(loaded.Inventory.Gold > originalGold);
+        Assert.IsTrue(loaded.Inventory.Capacity > originalCapacity);
+
+        using (var db = NewContext())
+        {
+            var persisted = db.Players.AsNoTracking()
+                .Include(p => p.Inventory)
+                .Single(p => p.Id == created.Id);
+
+            Assert.AreEqual(11, persisted.Level);
+            Assert.AreEqual(loaded.MaxHealth, persisted.MaxHealth);
+            Assert.AreEqual(loaded.Inventory.Gold, persisted.Inventory.Gold);
+            Assert.AreEqual(loaded.Inventory.Capacity, persisted.Inventory.Capacity);
+
+            Assert.AreEqual(created.Id, persisted.Id);
+            Assert.AreEqual(created.Inventory.Id, persisted.Inventory.Id);
+        }
+
+        // Verify that runtime progression is reconstructed correctly.
+        var reloaded = LoadDungeonCharacter(created.Id);
+
+        Assert.AreNotSame(loaded, reloaded);
+        Assert.AreEqual(11, reloaded.Level);
+        Assert.AreEqual(loaded.MaxHealth, reloaded.MaxHealth);
+        Assert.AreEqual(reloaded.MaxHealth, reloaded.CurrentHealth);
+
+        Assert.AreEqual(loaded.Archetype.AttackBonus, reloaded.Archetype.AttackBonus);
+        Assert.AreEqual(loaded.Archetype.MagicBonus, reloaded.Archetype.MagicBonus);
+        Assert.AreEqual(loaded.Archetype.DefenseBonus, reloaded.Archetype.DefenseBonus);
+        Assert.AreEqual(loaded.Archetype.ResistanceBonus, reloaded.Archetype.ResistanceBonus);
+        Assert.AreEqual(loaded.Archetype.Speed, reloaded.Archetype.Speed);
+        Assert.AreEqual(loaded.Archetype.MaxResource, reloaded.Archetype.MaxResource);
+        Assert.AreEqual(loaded.Archetype.RecoveryRate, reloaded.Archetype.RecoveryRate);
+
+        AssertDatabaseCounts(
+            players: 1, inventories: 1, archetypes: 1, skills: 3);
+
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_CompletedSession_PersistsRuntimeGoldAndEquipment()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var created = CreateDungeonCharacter(
+            definition.Id, "Dungeon Treasure Hunter");
+
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        loaded.Inventory.Gold += 250m;
+
+        var weapon = NewWeapon("Dungeon Reward Sword");
+        var armor = NewArmor("Dungeon Reward Helmet");
+
+        loaded.Inventory.AddItem(weapon);
+        loaded.Inventory.AddItem(armor);
+
+        loaded.Equip(weapon);
+        loaded.Equip(armor);
+
+        Assert.AreEqual(0, weapon.Id);
+        Assert.AreEqual(0, armor.Id);
+
+        var session = NewCompletionSession(
+            loaded, ExplorationStatus.Completed);
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(session);
+
+        var expectedGold = loaded.Inventory.Gold;
+
+        var reloaded = LoadDungeonCharacter(created.Id);
+
+        // Assert
+        Assert.AreEqual(11, reloaded.Level);
+        Assert.AreEqual(expectedGold, reloaded.Inventory.Gold);
+        Assert.AreEqual(2, reloaded.Inventory.Items.Count);
+        Assert.AreEqual(2, reloaded.Equipment.Count);
+
+        var savedWeapon = reloaded.Inventory.Items.OfType<Weapon>().Single();
+        var savedArmor = reloaded.Inventory.Items.OfType<Armor>().Single();
+
+        Assert.IsTrue(weapon.Id > 0);
+        Assert.IsTrue(armor.Id > 0);
+
+        Assert.AreEqual(weapon.Id, savedWeapon.Id);
+        Assert.AreEqual(armor.Id, savedArmor.Id);
+
+        Assert.AreEqual(weapon.Name, savedWeapon.Name);
+        Assert.AreEqual(armor.Name, savedArmor.Name);
+
+        Assert.AreEqual(weapon.AttackPower, savedWeapon.AttackPower);
+        Assert.AreEqual(armor.DefensePower, savedArmor.DefensePower);
+        Assert.AreEqual(armor.Resistance, savedArmor.Resistance);
+
+        Assert.IsTrue(savedWeapon.IsEquipped());
+        Assert.IsTrue(savedArmor.IsEquipped());
+
+        Assert.AreSame(reloaded.Inventory, savedWeapon.Inventory);
+        Assert.AreSame(reloaded.Inventory, savedArmor.Inventory);
+
+        Assert.AreSame(savedWeapon, reloaded.Equipment.OfType<Weapon>().Single());
+        Assert.AreSame(savedArmor, reloaded.Equipment.OfType<Armor>().Single());
+
+        Assert.AreEqual(2, _context.Items.Count());
+
+        AssertDatabaseCounts(
+            players: 1, inventories: 1, archetypes: 1, skills: 3);
+
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_CompletedSession_PersistsNewAndSoldEquipment()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var created = CreateDungeonCharacter(
+            definition.Id, "Dungeon Equipment Trader");
+
+        var oldWeapon = NewWeapon("Original Sword");
+
+        created.Inventory.AddItem(oldWeapon);
+
+        _playerHelper.SavePlayer(created);
+
+        var oldWeaponId = oldWeapon.Id;
+
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        var weaponToSell = loaded.Inventory.Items
+            .OfType<Weapon>().Single();
+
+        loaded.Sell(weaponToSell);
+
+        var replacement = NewWeapon("Replacement Sword");
+
+        loaded.Inventory.AddItem(replacement);
+        loaded.Equip(replacement);
+
+        var session = NewCompletionSession(
+            loaded, ExplorationStatus.Completed);
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(session);
+
+        var reloaded = LoadDungeonCharacter(created.Id);
+
+        // Assert
+        Assert.AreEqual(11, reloaded.Level);
+        Assert.AreEqual(loaded.Inventory.Gold, reloaded.Inventory.Gold);
+
+        var persistedWeapon = reloaded.Inventory.Items
+            .OfType<Weapon>().Single();
+
+        Assert.IsTrue(replacement.Id > 0);
+        Assert.AreEqual(replacement.Id, persistedWeapon.Id);
+        Assert.AreEqual("Replacement Sword", persistedWeapon.Name);
+        Assert.IsTrue(persistedWeapon.IsEquipped());
+
+        Assert.AreSame(persistedWeapon, reloaded.Equipment.Single());
+
+        using var db = NewContext();
+
+        Assert.IsFalse(db.Items.Any(i => i.Id == oldWeaponId));
+        Assert.AreEqual(1, db.Items.Count());
+
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_CompletedSession_PersistsRunedEquipmentAndOwnership()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var created = CreateDungeonCharacter(
+            definition.Id, "Dungeon Rune Master");
+
+        var rune = new WeaponRune
+        {
+            Name = "Dungeon Fire Rune",
+            RuneType = "WeaponRune",
+            Power = 2,
+            Duration = 3,
+            Element = ElementType.Fire,
+            Rarity = RarityLevel.Common
+        };
+
+        _context.Runes.Add(rune);
+        _context.SaveChanges();
+
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        var weapon = NewWeapon("Runed Dungeon Sword");
+
+        loaded.Inventory.AddItem(weapon);
+        loaded.Equip(weapon);
+
+        var runeDefinition = _context.Runes.AsNoTracking()
+            .Single(r => r.Id == rune.Id);
+
+        for (var i = 0; i < 3; i++)
+            loaded.AddRune(runeDefinition, 2);
+
+        var runtimeStack = loaded.Inventory.Runes.Single();
+
+        loaded.EquipRune(weapon, runtimeStack);
+
+        var session = NewCompletionSession(
+            loaded, ExplorationStatus.Completed);
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(session);
+
+        var reloaded = LoadDungeonCharacter(created.Id);
+
+        // Assert
+        Assert.AreEqual(11, reloaded.Level);
+
+        var persistedWeapon = reloaded.Inventory.Items
+            .OfType<Weapon>().Single();
+
+        var persistedStack = reloaded.Inventory.Runes.Single();
+
+        Assert.IsTrue(weapon.Id > 0);
+        Assert.AreEqual(weapon.Id, persistedWeapon.Id);
+
+        Assert.AreEqual(rune.Id, persistedStack.RuneId);
+        Assert.AreEqual(2, persistedStack.Tier);
+        Assert.AreEqual(3, persistedStack.Quantity);
+        Assert.AreEqual(2, persistedStack.GetNumberOfUnequippedCopies());
+
+        Assert.IsNotNull(persistedWeapon.EquippedRune);
+
+        Assert.AreSame(
+            persistedStack,
+            persistedWeapon.EquippedRune.InventoryRune);
+
+        Assert.AreSame(
+            persistedWeapon.EquippedRune,
+            persistedStack.EquippedRunes.Single());
+
+        Assert.AreEqual(
+            persistedWeapon.Id,
+            persistedWeapon.EquippedRune.WeaponId);
+
+        Assert.AreSame(persistedWeapon, reloaded.Equipment.Single());
+
+        using var db = NewContext();
+
+        Assert.AreEqual(1, db.EquippedRunes.Count());
+        Assert.AreEqual(1, db.InventoryRunes.Count());
+        Assert.AreEqual(1, db.Runes.Count());
+        Assert.AreEqual(1, db.Items.Count());
+
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_CompletedSession_PersistsIngredientAndRuneChanges()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var created = CreateDungeonCharacter(
+            definition.Id, "Dungeon Crafter");
+
+        var ingredient = new Ingredient
+        {
+            Name = "Common Essence",
+            ComponentType = ComponentType.Essence,
+            EssenceRarity = RarityLevel.Common
+        };
+
+        var rune = new WeaponRune
+        {
+            Name = "Crafted Fire Rune",
+            RuneType = "WeaponRune",
+            Element = ElementType.Fire,
+            Rarity = RarityLevel.Common,
+            Power = 2,
+            Duration = 3
+        };
+
+        _context.Ingredients.Add(ingredient);
+        _context.Runes.Add(rune);
+
+        _context.SaveChanges();
+
+        var loaded = LoadDungeonCharacter(created.Id);
+
+        var ingredientDefinition = _context.Ingredients.AsNoTracking()
+            .Single(i => i.Id == ingredient.Id);
+
+        var runeDefinition = _context.Runes.AsNoTracking()
+            .Single(r => r.Id == rune.Id);
+
+        loaded.AddIngredient(ingredientDefinition, 8);
+
+        _playerHelper.SavePlayer(loaded);
+
+        // Reload the persisted ingredient stack.
+        loaded = LoadDungeonCharacter(created.Id);
+
+        // Simulate the resulting inventory state after crafting.
+        // CraftingService behavior is covered separately.
+        loaded.Inventory.Ingredients.Single().Quantity -= 3;
+
+        loaded.AddRune(runeDefinition, 1);
+
+        var session = NewCompletionSession(
+            loaded, ExplorationStatus.Completed);
+
+        // Verify that runtime crafting changes have not yet been persisted.
+        using (var db = NewContext())
+        {
+            Assert.AreEqual(8, db.InventoryIngredients.Single().Quantity);
+            Assert.AreEqual(0, db.InventoryRunes.Count());
+        }
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(session);
+
+        var reloaded = LoadDungeonCharacter(created.Id);
+
+        // Assert
+        Assert.AreEqual(11, reloaded.Level);
+
+        var savedIngredient = reloaded.Inventory.Ingredients.Single();
+        var savedRune = reloaded.Inventory.Runes.Single();
+
+        Assert.AreEqual(ingredient.Id, savedIngredient.IngredientId);
+        Assert.AreEqual(5, savedIngredient.Quantity);
+
+        Assert.AreEqual(rune.Id, savedRune.RuneId);
+        Assert.AreEqual(1, savedRune.Tier);
+        Assert.AreEqual(1, savedRune.Quantity);
+
+        using var verification = NewContext();
+
+        Assert.AreEqual(1, verification.InventoryIngredients.Count());
+        Assert.AreEqual(1, verification.InventoryRunes.Count());
+
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_SharedArchetype_DoesNotModifyOtherCharacters()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var first = CreateDungeonCharacter(
+            definition.Id, "Completing Hero");
+
+        var second = CreateDungeonCharacter(
+            definition.Id, "Unaffected Hero");
+
+        var originalSecondHealth = second.MaxHealth;
+        var originalSecondGold = second.Inventory.Gold;
+        var originalSecondCapacity = second.Inventory.Capacity;
+        var originalSecondAttack = second.Archetype.AttackBonus;
+
+        var loaded = LoadDungeonCharacter(first.Id);
+
+        var session = NewCompletionSession(
+            loaded, ExplorationStatus.Completed);
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(session);
+
+        // Assert
+        var completedPlayer = LoadDungeonCharacter(first.Id);
+        var unaffectedPlayer = LoadDungeonCharacter(second.Id);
+
+        Assert.AreEqual(11, completedPlayer.Level);
+        Assert.AreEqual(10, unaffectedPlayer.Level);
+
+        Assert.AreEqual(originalSecondHealth, unaffectedPlayer.MaxHealth);
+        Assert.AreEqual(originalSecondGold, unaffectedPlayer.Inventory.Gold);
+        Assert.AreEqual(originalSecondCapacity, unaffectedPlayer.Inventory.Capacity);
+        Assert.AreEqual(originalSecondAttack, unaffectedPlayer.Archetype.AttackBonus);
+
+        Assert.AreNotSame(
+            completedPlayer.Archetype,
+            unaffectedPlayer.Archetype);
+
+        AssertDatabaseCounts(
+            players: 2, inventories: 2, archetypes: 1, skills: 3);
+
+        AssertArchetypeDefinitionUnchanged(definition);
+        AssertNoPendingChanges();
+    }
+
+    [TestMethod]
+    public void SaveDungeonCompletion_MultipleDistinctExpeditions_PersistProgressionWithoutDuplication()
+    {
+        // Arrange
+        var definition = SeedArchetype();
+
+        var created = CreateDungeonCharacter(
+            definition.Id, "Dungeon Veteran");
+
+        var playerId = created.Id;
+        var inventoryId = created.Inventory.Id;
+
+        // First completed dungeon.
+        var firstPlayer = LoadDungeonCharacter(playerId);
+
+        var firstReward = NewWeapon("First Dungeon Reward");
+
+        firstPlayer.Inventory.AddItem(firstReward);
+
+        var firstSession = NewCompletionSession(
+            firstPlayer, ExplorationStatus.Completed);
+
+        _playerHelper.SaveDungeonCompletion(firstSession);
+
+        Assert.AreEqual(11, firstPlayer.Level);
+        Assert.IsTrue(firstReward.Id > 0);
+
+        var firstRewardId = firstReward.Id;
+
+        // Reload the character for a separate expedition.
+        var secondPlayer = LoadDungeonCharacter(playerId);
+
+        Assert.AreNotSame(firstPlayer, secondPlayer);
+        Assert.AreEqual(11, secondPlayer.Level);
+
+        var secondReward = NewArmor("Second Dungeon Reward");
+
+        secondPlayer.Inventory.AddItem(secondReward);
+
+        var secondSession = NewCompletionSession(
+            secondPlayer, ExplorationStatus.Completed);
+
+        // Act
+        _playerHelper.SaveDungeonCompletion(secondSession);
+
+        var reloaded = LoadDungeonCharacter(playerId);
+
+        // Assert
+        Assert.AreEqual(12, reloaded.Level);
+        Assert.AreEqual(11, firstPlayer.Level);
+
+        Assert.AreEqual(playerId, reloaded.Id);
+        Assert.AreEqual(inventoryId, reloaded.Inventory.Id);
+
+        Assert.AreEqual(secondPlayer.MaxHealth, reloaded.MaxHealth);
+        Assert.AreEqual(secondPlayer.Inventory.Gold, reloaded.Inventory.Gold);
+        Assert.AreEqual(secondPlayer.Inventory.Capacity, reloaded.Inventory.Capacity);
+
+        Assert.AreEqual(2, reloaded.Inventory.Items.Count);
+
+        CollectionAssert.AreEquivalent(
+            new[] { firstRewardId, secondReward.Id },
+            reloaded.Inventory.Items.Select(i => i.Id).ToArray());
+
+        Assert.AreEqual(2, _context.Items.Count());
+
+        AssertDatabaseCounts(
+            players: 1, inventories: 1, archetypes: 1, skills: 3);
+
         AssertArchetypeDefinitionUnchanged(definition);
         AssertNoPendingChanges();
     }

@@ -1,6 +1,7 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
 using ConsoleGame.Managers.Interfaces;
@@ -117,8 +118,31 @@ public class EquipmentIntegrationTests
         var craftingService = new CraftingService(new RuneDao(_context), new IngredientDao(_context), recipeDao, NullLogger<CraftingService>.Instance);
         var recipeMenu = new RecipeMenu(recipeDao, _input.Object, _output.Object);
         var crafting = new CraftingHelper(_output.Object, _input.Object, recipeDao, craftingService, recipeMenu);
+        var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
+        var consumableHelper = new CombatConsumableHelper(
+            _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+
+        var combatItemHelper = new CombatItemHelper(equipmentHelper, consumableHelper);
+
+        var turnScheduler = new CombatTurnScheduler(
+            NullLogger<CombatTurnScheduler>.Instance);
+
+        var roundCoordinator = new CombatRoundCoordinator(
+            turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+            NullLogger<DamageResolver>.Instance);
+
+        var combatDisplayHelper = new CombatDisplayHelper(
+            new CombatActionDisplayHelper(_output.Object),
+            new CombatMenuDisplayHelper(_output.Object));
+
+        var combatSkillHelper = new CombatSkillHelper(
+            NullLogger<CombatSkillHelper>.Instance);
+
+        var combat = new CombatHelper(
+            _input.Object, _output.Object, combatItemHelper, roundCoordinator,
+            combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(io.Object, _playerHelper, scaling, _factory.Object,
-            _configuration.Object, navigation, navigationHelper, merchant, crafting, new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance), NullLogger<DungeonService>.Instance);
+            _configuration.Object, navigation, navigationHelper, merchant, crafting, equipmentHelper, combat, NullLogger<DungeonService>.Instance);
 
         SeedCraftingDefinitions();
         SeedCharacter();

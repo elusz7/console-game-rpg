@@ -2,6 +2,7 @@ using ConsoleGame.Exceptions;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
@@ -43,6 +44,7 @@ public class SetupTests
     private PlayerHelper _playerHelper = null!;
     private CraftingHelper _craftingHelper = null!;
     private EquipmentHelper _equipmentHelper = null!;
+    private CombatHelper _combatHelper = null!;
     private DungeonService _service = null!;
 
     private readonly MonsterScalingProfile _profile = new(20M, 60);
@@ -87,11 +89,32 @@ public class SetupTests
             craftingService.Object, recipeMenu);
         
         _equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
+        var consumableHelper = new CombatConsumableHelper(
+    _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
 
+var combatItemHelper = new CombatItemHelper(_equipmentHelper, consumableHelper);
+
+var turnScheduler = new CombatTurnScheduler(
+    NullLogger<CombatTurnScheduler>.Instance);
+
+var roundCoordinator = new CombatRoundCoordinator(
+    turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+    NullLogger<DamageResolver>.Instance);
+
+var combatDisplayHelper = new CombatDisplayHelper(
+    new CombatActionDisplayHelper(_output.Object),
+    new CombatMenuDisplayHelper(_output.Object));
+
+var combatSkillHelper = new CombatSkillHelper(
+    NullLogger<CombatSkillHelper>.Instance);
+
+_combatHelper = new CombatHelper(
+    _input.Object, _output.Object, combatItemHelper, roundCoordinator,
+    combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(
             _io.Object, _playerHelper, _scaling.Object, _factory.Object,
             _configuration.Object, _navigationService.Object, _navigationHelper.Object, merchantHelper, _craftingHelper,
-            _equipmentHelper, NullLogger<DungeonService>.Instance);
+            _equipmentHelper, _combatHelper, NullLogger<DungeonService>.Instance);
     }
 
     #region Constructor validation
@@ -107,6 +130,7 @@ public class SetupTests
     [DataRow("merchantHelper")]
     [DataRow("craftingHelper")]
     [DataRow("equipmentHelper")]
+    [DataRow("combatHelper")]
     [DataRow("logger")]
     public void Constructor_NullDependency_ThrowsArgumentNullException(string parameter)
     {
@@ -126,6 +150,7 @@ public class SetupTests
                 NullLogger<MerchantHelper>.Instance),
             parameter == "craftingHelper" ? null! : _craftingHelper,
             parameter == "equipmentHelper" ? null!: _equipmentHelper,
+            parameter == "combatHelper" ? null! : _combatHelper,
             parameter == "logger" ? null! : NullLogger<DungeonService>.Instance));
 
         Assert.AreEqual(parameter, exception.ParamName);

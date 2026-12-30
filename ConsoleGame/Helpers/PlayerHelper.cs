@@ -483,6 +483,8 @@ public class PlayerHelper(
         _logger.LogDebug(
             "Saving completed dungeon for player {PlayerName}.",
             session.Player.Name);
+        
+        session.Player.LevelUp();
 
         SavePlayer(session.Player);
 

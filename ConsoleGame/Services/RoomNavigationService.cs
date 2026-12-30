@@ -36,7 +36,7 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
 
         return true;
     }
-    
+
     public bool ChangeCurrentRoom(DungeonSession session, string direction)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -52,7 +52,7 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
 
         room.Visit();
         session.Player.CurrentRoom = room;
-        
+
         _logger.LogDebug(
             "Player {PlayerName} moved from room {PreviousRoomName} to room {CurrentRoomName} in dungeon {DungeonLevel}. Direction: {Direction}",
             session.Player.Name, previousRoom?.Name, room.Name, session.Dungeon.Level, direction);
@@ -83,22 +83,51 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
         return room;
     }
 
-    // Removes defeated monsters whose applicable rewards
-    // have all been processed from the current room and floor.
+    // Removes fully looted, defeated monsters from the current room and floor.
     public void CleanUpDeadMonsters(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        var currentRoom = session.Player.CurrentRoom;
+        CleanUpDeadMonsters(
+            session.Player,
+            session.CurrentFloor.Level,
+            "floor",
+            monsters => session.CurrentFloor.Monsters.RemoveAll(monsters.Contains));
+    }
+
+    // Removes fully looted, defeated monsters from the current room and dungeon.
+    public void CleanUpDeadMonsters(DungeonSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        CleanUpDeadMonsters(
+            session.Player,
+            session.Dungeon.Level,
+            "dungeon",
+            monsters => session.Dungeon.Monsters.RemoveAll(monsters.Contains));
+    }
+
+// Shared monster cleanup logic for all exploration modes.
+    private void CleanUpDeadMonsters(
+        IPlayer player,
+        int explorationLevel,
+        string explorationType,
+        Func<HashSet<IMonster>, int> removeFromExploration)
+    {
+        var currentRoom = player.CurrentRoom;
 
         if (currentRoom == null)
         {
-            _logger.LogTrace("Skipping dead monster cleanup for player {PlayerName}: Player has no current room.", session.Player.Name);
+            _logger.LogTrace(
+                "Skipping dead monster cleanup for player {PlayerName}: Player has no current room.",
+                player.Name);
 
             return;
         }
 
-        _logger.LogTrace("Starting dead monster cleanup on floor {FloorLevel} in room {RoomName}. Monsters present: {MonsterCount}", session.CurrentFloor.Level, currentRoom.Name, currentRoom.Monsters.Count);
+        _logger.LogTrace(
+            "Starting dead monster cleanup in {ExplorationType} {ExplorationLevel} in room {RoomName}. Monsters present: {MonsterCount}",
+            explorationType, explorationLevel, currentRoom.Name, currentRoom.Monsters.Count);
 
         var monstersToRemove = currentRoom.Monsters
             .Where(monster =>
@@ -109,26 +138,33 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
                     TreasureLooted: true
                 } &&
                 (monster is not BossMonster boss || boss.GoldLooted))
-            .ToHashSet(ReferenceEqualityComparer.Instance);
+            .ToHashSet<IMonster>(ReferenceEqualityComparer.Instance);
 
         if (monstersToRemove.Count == 0)
         {
-            _logger.LogTrace("No defeated monsters eligible for cleanup in room {RoomName} on floor {FloorLevel}.", currentRoom.Name, session.CurrentFloor.Level);
+            _logger.LogTrace(
+                "No defeated monsters eligible for cleanup in room {RoomName} in {ExplorationType} {ExplorationLevel}.",
+                currentRoom.Name, explorationType, explorationLevel);
 
             return;
         }
 
         var roomRemovalCount = currentRoom.Monsters.RemoveAll(monstersToRemove.Contains);
-        var floorRemovalCount = session.CurrentFloor.Monsters.RemoveAll(monstersToRemove.Contains);
+        var explorationRemovalCount = removeFromExploration(monstersToRemove);
 
         if (_logger.IsEnabled(LogLevel.Trace))
         {
-            foreach (var monster in monstersToRemove.OfType<IMonster>())
+            foreach (var monster in monstersToRemove)
             {
-                _logger.LogTrace("Cleaned up fully looted monster {MonsterName} from room {RoomName} on floor {FloorLevel}.", monster.Name, currentRoom.Name, session.CurrentFloor.Level);
+                _logger.LogTrace(
+                    "Cleaned up fully looted monster {MonsterName} from room {RoomName} in {ExplorationType} {ExplorationLevel}.",
+                    monster.Name, currentRoom.Name, explorationType, explorationLevel);
             }
         }
 
-        _logger.LogDebug("Completed dead monster cleanup in room {RoomName} on floor {FloorLevel}. Unique monsters removed: {MonsterCount}, Room removals: {RoomRemovalCount}, Floor removals: {FloorRemovalCount}", currentRoom.Name, session.CurrentFloor.Level, monstersToRemove.Count, roomRemovalCount, floorRemovalCount);
+        _logger.LogDebug(
+            "Completed dead monster cleanup in room {RoomName} in {ExplorationType} {ExplorationLevel}. Unique monsters removed: {MonsterCount}, Room removals: {RoomRemovalCount}, Exploration removals: {ExplorationRemovalCount}",
+            currentRoom.Name, explorationType, explorationLevel,
+            monstersToRemove.Count, roomRemovalCount, explorationRemovalCount);
     }
 }

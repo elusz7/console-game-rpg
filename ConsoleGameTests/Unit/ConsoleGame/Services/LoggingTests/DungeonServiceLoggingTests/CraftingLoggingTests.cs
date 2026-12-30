@@ -1,6 +1,7 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
@@ -13,6 +14,7 @@ using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Extensions.Logging;
@@ -98,9 +100,30 @@ public class CraftingLoggingTests
             NullLogger<PlayerHelper>.Instance);
         
         var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
+        var consumableHelper = new CombatConsumableHelper(
+    _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
 
+var combatItemHelper = new CombatItemHelper(equipmentHelper, consumableHelper);
+
+var turnScheduler = new CombatTurnScheduler(
+    NullLogger<CombatTurnScheduler>.Instance);
+
+var roundCoordinator = new CombatRoundCoordinator(
+    turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+    NullLogger<DamageResolver>.Instance);
+
+var combatDisplayHelper = new CombatDisplayHelper(
+    new CombatActionDisplayHelper(_output.Object),
+    new CombatMenuDisplayHelper(_output.Object));
+
+var combatSkillHelper = new CombatSkillHelper(
+    NullLogger<CombatSkillHelper>.Instance);
+
+var combat = new CombatHelper(
+    _input.Object, _output.Object, combatItemHelper, roundCoordinator,
+    combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, combat, _logger.Object);
 
         _displayedRooms.Clear();
         _actions.Clear();
@@ -147,7 +170,19 @@ public class CraftingLoggingTests
         _dungeon.SetParameters(configuration.Level, configuration.Size, configuration.Balance,
             configuration.Mythos, configuration.Family);
         _dungeon.Rooms = [_entrance, _north, east];
-        _dungeon.Monsters = [];
+
+        var monster = new Monster
+        {
+            Name = "Dungeon Test Monster",
+            Level = level,
+            MaxHealth = 50,
+            CurrentHealth = 50,
+            Room = _north
+        };
+
+        _north.Monsters.Add(monster);
+        _dungeon.Monsters = [monster];
+
         _dungeon.Merchant = new Merchant(_items.Object);
 
         _players.Setup(d => d.GetAllPlayers()).Returns([_player]);

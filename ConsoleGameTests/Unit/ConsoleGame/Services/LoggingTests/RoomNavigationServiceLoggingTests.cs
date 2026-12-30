@@ -33,19 +33,19 @@ public class RoomNavigationServiceLoggingTests
         "Player {PlayerName} moved from room {PreviousRoomName} to room {CurrentRoomName} on floor {FloorLevel}. Direction: {Direction}";
 
     private const string CleanupStart =
-        "Starting dead monster cleanup on floor {FloorLevel} in room {RoomName}. Monsters present: {MonsterCount}";
+        "Starting dead monster cleanup in {ExplorationType} {ExplorationLevel} in room {RoomName}. Monsters present: {MonsterCount}";
+
+    private const string NoEligible =
+        "No defeated monsters eligible for cleanup in room {RoomName} in {ExplorationType} {ExplorationLevel}.";
+
+    private const string Removal =
+        "Cleaned up fully looted monster {MonsterName} from room {RoomName} in {ExplorationType} {ExplorationLevel}.";
+
+    private const string CleanupComplete =
+        "Completed dead monster cleanup in room {RoomName} in {ExplorationType} {ExplorationLevel}. Unique monsters removed: {MonsterCount}, Room removals: {RoomRemovalCount}, Exploration removals: {ExplorationRemovalCount}";
 
     private const string CleanupSkipped =
         "Skipping dead monster cleanup for player {PlayerName}: Player has no current room.";
-
-    private const string NoEligible =
-        "No defeated monsters eligible for cleanup in room {RoomName} on floor {FloorLevel}.";
-
-    private const string Removal =
-        "Cleaned up fully looted monster {MonsterName} from room {RoomName} on floor {FloorLevel}.";
-
-    private const string CleanupComplete =
-        "Completed dead monster cleanup in room {RoomName} on floor {FloorLevel}. Unique monsters removed: {MonsterCount}, Room removals: {RoomRemovalCount}, Floor removals: {FloorRemovalCount}";
 
     private const string DungeonNavigationAttempt =
         "Player {PlayerName} requested room navigation in dungeon {DungeonLevel}. Current room: {CurrentRoomName}, Direction: {Direction}";
@@ -231,15 +231,43 @@ public class RoomNavigationServiceLoggingTests
 
     private void AssertNoEligible(GameSession session)
     {
-        AssertLog(LogLevel.Trace, NoEligible, 1, ("RoomName", session.Player.CurrentRoom!.Name), ("FloorLevel", 1));
+        AssertNoEligible("floor", session.CurrentFloor.Level, session.Player.CurrentRoom!.Name);
+    }
+
+    private void AssertNoEligible(DungeonSession session)
+    {
+        AssertNoEligible("dungeon", session.Dungeon.Level, session.Player.CurrentRoom!.Name);
+    }
+
+    private void AssertNoEligible(string explorationType, int explorationLevel, string roomName)
+    {
+        AssertLog(LogLevel.Trace, NoEligible, 1,
+            ("RoomName", roomName),
+            ("ExplorationType", explorationType),
+            ("ExplorationLevel", explorationLevel));
+
         AssertLog(LogLevel.Trace, Removal, 0);
         AssertLog(LogLevel.Debug, CleanupComplete, 0);
     }
 
-    private void AssertSummary(int unique, int roomCount, int floorCount)
+    private void AssertSummary(int unique, int roomCount, int floorCount,
+        string explorationType = "floor", int explorationLevel = 1, string roomName = "Entrance")
     {
-        AssertLog(LogLevel.Debug, CleanupComplete, 1, ("RoomName", "Entrance"), ("FloorLevel", 1),
-            ("MonsterCount", unique), ("RoomRemovalCount", roomCount), ("FloorRemovalCount", floorCount));
+        AssertLog(LogLevel.Debug, CleanupComplete, 1,
+            ("RoomName", roomName),
+            ("ExplorationType", explorationType),
+            ("ExplorationLevel", explorationLevel),
+            ("MonsterCount", unique),
+            ("RoomRemovalCount", roomCount),
+            ("ExplorationRemovalCount", floorCount));
+    }
+
+    private void AssertDungeonSummary(DungeonSession session, int unique, int roomCount, int dungeonCount)
+    {
+        AssertSummary(unique, roomCount, dungeonCount,
+            explorationType: "dungeon",
+            explorationLevel: session.Dungeon.Level,
+            roomName: session.Player.CurrentRoom!.Name);
     }
 
     [TestMethod]
@@ -346,7 +374,10 @@ public class RoomNavigationServiceLoggingTests
     [TestMethod]
     public void CleanUpDeadMonsters_NullSession_DoesNotLogCleanup()
     {
-        Assert.ThrowsException<ArgumentNullException>(() => _service.CleanUpDeadMonsters(null!));
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            _service.CleanUpDeadMonsters((GameSession)null!));
+
+        Assert.AreEqual("session", exception.ParamName);
         AssertNoLogging();
     }
 
@@ -365,10 +396,17 @@ public class RoomNavigationServiceLoggingTests
     public void CleanUpDeadMonsters_ValidRoom_LogsCleanupAttempt()
     {
         var session = CreateSession();
+
         AddMonster(session, "First");
         AddMonster(session, "Second", health: 30);
+
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, CleanupStart, 1, ("FloorLevel", 1), ("RoomName", "Entrance"), ("MonsterCount", 2));
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "floor"),
+            ("ExplorationLevel", session.CurrentFloor.Level),
+            ("RoomName", "Entrance"),
+            ("MonsterCount", 2));
     }
 
     [TestMethod]
@@ -419,11 +457,19 @@ public class RoomNavigationServiceLoggingTests
     {
         var session = CreateSession();
         var monster = AddMonster(session);
+
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", monster.Name), ("RoomName", "Entrance"),
-            ("FloorLevel", 1));
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", monster.Name),
+            ("RoomName", "Entrance"),
+            ("ExplorationType", "floor"),
+            ("ExplorationLevel", session.CurrentFloor.Level));
+
         AssertRemoved(session, session.Player.CurrentRoom!, monster);
         AssertSummary(1, 1, 1);
+
+        AssertOrder(CleanupStart, Removal, CleanupComplete);
     }
 
     [TestMethod]
@@ -431,10 +477,19 @@ public class RoomNavigationServiceLoggingTests
     {
         var session = CreateSession();
         var boss = AddBoss(session, true);
+
         _service.CleanUpDeadMonsters(session);
-        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", boss.Name), ("RoomName", "Entrance"), ("FloorLevel", 1));
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", boss.Name),
+            ("RoomName", "Entrance"),
+            ("ExplorationType", "floor"),
+            ("ExplorationLevel", session.CurrentFloor.Level));
+
         AssertRemoved(session, session.Player.CurrentRoom!, boss);
         AssertSummary(1, 1, 1);
+
+        AssertOrder(CleanupStart, Removal, CleanupComplete);
     }
 
     [DataTestMethod]
@@ -566,15 +621,32 @@ public class RoomNavigationServiceLoggingTests
     public void ChangeCurrentRoom_SuccessWithoutEligibleMonsters_LogsFullOrderedSequence()
     {
         var session = CreateSession(floorLevel: 7);
+
         AddMonster(session, "Living", health: 10);
 
         _service.ChangeCurrentRoom(session, "North");
 
-        AssertLog(LogLevel.Debug, NavigationAttempt, 1, ("FloorLevel", 7), ("CurrentRoomName", "Entrance"));
-        AssertLog(LogLevel.Trace, CleanupStart, 1, ("FloorLevel", 7), ("RoomName", "Entrance"), ("MonsterCount", 1));
-        AssertLog(LogLevel.Trace, NoEligible, 1, ("FloorLevel", 7), ("RoomName", "Entrance"));
-        AssertLog(LogLevel.Debug, Movement, 1, ("FloorLevel", 7), ("CurrentRoomName", "North Room"));
+        AssertLog(LogLevel.Debug, NavigationAttempt, 1,
+            ("FloorLevel", 7),
+            ("CurrentRoomName", "Entrance"));
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "floor"),
+            ("ExplorationLevel", 7),
+            ("RoomName", "Entrance"),
+            ("MonsterCount", 1));
+
+        AssertLog(LogLevel.Trace, NoEligible, 1,
+            ("ExplorationType", "floor"),
+            ("ExplorationLevel", 7),
+            ("RoomName", "Entrance"));
+
+        AssertLog(LogLevel.Debug, Movement, 1,
+            ("FloorLevel", 7),
+            ("CurrentRoomName", "North Room"));
+
         AssertOrder(NavigationAttempt, Resolved, CleanupStart, NoEligible, Movement);
+
         AssertLog(LogLevel.Debug, CleanupComplete, 0);
         AssertLog(LogLevel.Trace, Removal, 0);
     }
@@ -1030,6 +1102,701 @@ public class RoomNavigationServiceLoggingTests
         AssertOrder(
             NavigationAttempt, Resolved, CleanupStart, NoEligible, Movement,
             DungeonNavigationAttempt, Resolved, DungeonMovement);
+    }
+
+    #endregion
+
+    private static Monster AddDungeonMonster(DungeonSession session, string name = "Dungeon Goblin",
+        int health = 0, bool ingredientsLooted = true, bool treasureLooted = true, Room? room = null)
+    {
+        var monster = new Monster
+        {
+            Name = name,
+            CurrentHealth = health,
+            IngredientsLooted = ingredientsLooted,
+            TreasureLooted = treasureLooted
+        };
+
+        AddToDungeonCollections(session, monster, room ?? session.Player.CurrentRoom!);
+
+        return monster;
+    }
+
+    private static BossMonster AddDungeonBoss(DungeonSession session, bool goldLooted)
+    {
+        var boss = new BossMonster
+        {
+            Name = "Dungeon Boss",
+            Level = session.Dungeon.Level,
+            CurrentHealth = 0,
+            IngredientsLooted = true,
+            TreasureLooted = true,
+            GoldLooted = goldLooted
+        };
+
+        AddToDungeonCollections(session, boss, session.Player.CurrentRoom!);
+
+        return boss;
+    }
+
+    private static void AddToDungeonCollections(DungeonSession session, Monster monster, Room room)
+    {
+        monster.Room = room;
+        room.Monsters.Add(monster);
+        session.Dungeon.Monsters.Add(monster);
+    }
+
+    private static void AssertPresent(DungeonSession session, Room room, IMonster monster)
+    {
+        Assert.IsTrue(room.Monsters.Any(m => ReferenceEquals(m, monster)));
+        Assert.IsTrue(session.Dungeon.Monsters.Any(m => ReferenceEquals(m, monster)));
+    }
+
+    private static void AssertRemoved(DungeonSession session, Room room, IMonster monster)
+    {
+        Assert.IsFalse(room.Monsters.Any(m => ReferenceEquals(m, monster)));
+        Assert.IsFalse(session.Dungeon.Monsters.Any(m => ReferenceEquals(m, monster)));
+    }
+
+    #region Dungeon cleanup logging
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_NullDungeonSession_DoesNotLogCleanup()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            _service.CleanUpDeadMonsters((DungeonSession)null!));
+
+        Assert.AreEqual("session", exception.ParamName);
+        AssertNoLogging();
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonNoCurrentRoom_LogsSkippedCleanup()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session);
+
+        session.Player.CurrentRoom = null;
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupSkipped, 1,
+            ("PlayerName", session.Player.Name));
+
+        AssertLog(LogLevel.Trace, CleanupStart, 0);
+        AssertLog(LogLevel.Trace, NoEligible, 0);
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
+
+        AssertPresent(session, room, monster);
+
+        Assert.IsNull(session.Player.CurrentRoom);
+        Assert.AreEqual(1, Logs().Count);
+    }
+
+    [TestMethod]
+    [DataRow(10)]
+    [DataRow(15)]
+    [DataRow(25)]
+    public void CleanUpDeadMonsters_DungeonValidRoom_LogsActualDungeonLevel(int dungeonLevel)
+    {
+        var session = CreateDungeonSession(dungeonLevel: dungeonLevel);
+
+        AddDungeonMonster(session, "First");
+        AddDungeonMonster(session, "Second", health: 30);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", dungeonLevel),
+            ("RoomName", "Entrance"),
+            ("MonsterCount", 2));
+
+        AssertDungeonSummary(session, 1, 1, 1);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonEmptyRoom_LogsNoEligibleMonsters()
+    {
+        var session = CreateDungeonSession();
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", session.Dungeon.Level),
+            ("RoomName", "Entrance"),
+            ("MonsterCount", 0));
+
+        AssertNoEligible(session);
+        AssertOrder(CleanupStart, NoEligible);
+
+        Assert.AreEqual(2, Logs().Count);
+    }
+
+    [TestMethod]
+    [DataRow(30, true, true)]
+    [DataRow(30, false, false)]
+    [DataRow(0, false, true)]
+    [DataRow(0, true, false)]
+    [DataRow(0, false, false)]
+    public void CleanUpDeadMonsters_DungeonIneligibleMonster_LogsNoEligibleMonsters(
+        int health, bool ingredientsLooted, bool treasureLooted)
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+
+        var monster = AddDungeonMonster(session,
+            health: health,
+            ingredientsLooted: ingredientsLooted,
+            treasureLooted: treasureLooted);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertNoEligible(session);
+        AssertPresent(session, room, monster);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", session.Dungeon.Level),
+            ("MonsterCount", 1));
+
+        AssertOrder(CleanupStart, NoEligible);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonBossGoldNotLooted_LogsNoEligibleMonsters()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var boss = AddDungeonBoss(session, false);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertNoEligible(session);
+        AssertPresent(session, room, boss);
+
+        Assert.IsFalse(boss.GoldLooted);
+        AssertOrder(CleanupStart, NoEligible);
+    }
+
+    [TestMethod]
+    [DataRow(false, 0)]
+    [DataRow(false, -5)]
+    [DataRow(true, 0)]
+    [DataRow(true, -5)]
+    public void CleanUpDeadMonsters_DungeonFullyLootedRegularOrElite_LogsRemoval(bool elite, int health)
+    {
+        var session = CreateDungeonSession(dungeonLevel: 15);
+        var room = session.Player.CurrentRoom!;
+
+        Monster monster = elite ? new EliteMonster() : new Monster();
+
+        monster.Name = elite ? "Dungeon Elite" : "Dungeon Goblin";
+        monster.CurrentHealth = health;
+        monster.IngredientsLooted = true;
+        monster.TreasureLooted = true;
+
+        AddToDungeonCollections(session, monster, room);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", monster.Name),
+            ("RoomName", room.Name),
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", 15));
+
+        AssertRemoved(session, room, monster);
+        AssertDungeonSummary(session, 1, 1, 1);
+
+        AssertOrder(CleanupStart, Removal, CleanupComplete);
+        AssertLog(LogLevel.Trace, NoEligible, 0);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonFullyLootedBoss_LogsRemoval()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var boss = AddDungeonBoss(session, true);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", boss.Name),
+            ("RoomName", room.Name),
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", session.Dungeon.Level));
+
+        AssertRemoved(session, room, boss);
+        AssertDungeonSummary(session, 1, 1, 1);
+
+        AssertOrder(CleanupStart, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonMixedEncounter_LogsOnlyEligibleMonsterRemovals()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+
+        var completed = AddDungeonMonster(session, "Completed Goblin");
+        var living = AddDungeonMonster(session, "Living Goblin", health: 30);
+        var pending = AddDungeonMonster(session, "Pending Goblin", ingredientsLooted: false);
+        var boss = AddDungeonBoss(session, false);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("MonsterCount", 4),
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", session.Dungeon.Level));
+
+        AssertLog(LogLevel.Trace, Removal, 1);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", completed.Name));
+
+        AssertLog(LogLevel.Trace, Removal, 0, ("MonsterName", living.Name));
+        AssertLog(LogLevel.Trace, Removal, 0, ("MonsterName", pending.Name));
+        AssertLog(LogLevel.Trace, Removal, 0, ("MonsterName", boss.Name));
+
+        AssertDungeonSummary(session, 1, 1, 1);
+
+        AssertRemoved(session, room, completed);
+        AssertPresent(session, room, living);
+        AssertPresent(session, room, pending);
+        AssertPresent(session, room, boss);
+
+        Assert.AreEqual(3, room.Monsters.Count);
+        Assert.AreEqual(3, session.Dungeon.Monsters.Count);
+    }
+
+    [TestMethod]
+    [DataRow(false, 2, 2)]
+    [DataRow(true, 3, 4)]
+    public void CleanUpDeadMonsters_DungeonMultipleEligibleMonsters_LogsAccurateSummary(
+        bool duplicateReferences, int roomCount, int dungeonCount)
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+
+        var first = AddDungeonMonster(session, "First");
+        var second = AddDungeonMonster(session, "Second");
+        var pending = AddDungeonMonster(session, "Pending", treasureLooted: false);
+
+        if (duplicateReferences)
+        {
+            room.Monsters.Add(first);
+            session.Dungeon.Monsters.Add(first);
+            session.Dungeon.Monsters.Add(second);
+        }
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertDungeonSummary(session, 2, roomCount, dungeonCount);
+
+        AssertLog(LogLevel.Trace, Removal, 2);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", first.Name));
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", second.Name));
+        AssertLog(LogLevel.Trace, Removal, 0, ("MonsterName", pending.Name));
+
+        AssertRemoved(session, room, first);
+        AssertRemoved(session, room, second);
+        AssertPresent(session, room, pending);
+
+        Assert.AreEqual(1, room.Monsters.Count);
+        Assert.AreEqual(1, session.Dungeon.Monsters.Count);
+
+        AssertOrder(CleanupStart, Removal, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonDistinctMonstersWithSameNameAndId_LogsEachUniqueReference()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+
+        var first = AddDungeonMonster(session, "Identical Monster");
+        var second = AddDungeonMonster(session, "Identical Monster");
+
+        first.Id = second.Id = 17;
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, Removal, 2,
+            ("MonsterName", "Identical Monster"),
+            ("ExplorationType", "dungeon"));
+
+        AssertDungeonSummary(session, 2, 2, 2);
+
+        AssertRemoved(session, room, first);
+        AssertRemoved(session, room, second);
+
+        AssertOrder(CleanupStart, Removal, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonTraceDisabled_DoesNotLogIndividualRemovals()
+    {
+        _loggerMock.Setup(l => l.IsEnabled(LogLevel.Trace)).Returns(false);
+
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session);
+
+        _service.CleanUpDeadMonsters(session);
+
+        _loggerMock.Verify(l => l.IsEnabled(LogLevel.Trace), Times.Once());
+
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertDungeonSummary(session, 1, 1, 1);
+
+        AssertRemoved(session, room, monster);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonRepeatedCleanup_DoesNotLogDuplicateRemoval()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session);
+
+        _service.CleanUpDeadMonsters(session);
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 2);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", monster.Name));
+        AssertLog(LogLevel.Trace, NoEligible, 1);
+
+        AssertDungeonSummary(session, 1, 1, 1);
+        AssertRemoved(session, room, monster);
+
+        AssertOrder(CleanupStart, Removal, CleanupComplete, CleanupStart, NoEligible);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonPendingRewards_LogsRemovalOnlyAfterAllRewardsProcessed()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+
+        var monster = AddDungeonMonster(session,
+            ingredientsLooted: false, treasureLooted: false);
+
+        // Neither reward is processed.
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, NoEligible, 1);
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
+
+        AssertPresent(session, room, monster);
+
+        // Only one reward is processed.
+        monster.IngredientsLooted = true;
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, NoEligible, 2);
+        AssertLog(LogLevel.Trace, Removal, 0);
+
+        AssertPresent(session, room, monster);
+
+        // All rewards are processed.
+        monster.TreasureLooted = true;
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 3);
+        AssertLog(LogLevel.Trace, NoEligible, 2);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", monster.Name));
+
+        AssertDungeonSummary(session, 1, 1, 1);
+        AssertRemoved(session, room, monster);
+
+        AssertOrder(
+            CleanupStart, NoEligible,
+            CleanupStart, NoEligible,
+            CleanupStart, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonBossPendingThenGoldCollected_LogsRemovalOnlyOnSecondAttempt()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var boss = AddDungeonBoss(session, false);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertNoEligible(session);
+        AssertPresent(session, room, boss);
+
+        boss.GoldLooted = true;
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 2);
+        AssertLog(LogLevel.Trace, NoEligible, 1);
+        AssertLog(LogLevel.Trace, Removal, 1, ("MonsterName", boss.Name));
+
+        AssertDungeonSummary(session, 1, 1, 1);
+        AssertRemoved(session, room, boss);
+
+        AssertOrder(CleanupStart, NoEligible, CleanupStart, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonRoomOnlyMonster_LogsZeroDungeonRemovals()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session);
+
+        session.Dungeon.Monsters.Clear();
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertDungeonSummary(session, 1, 1, 0);
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", monster.Name),
+            ("ExplorationType", "dungeon"));
+
+        AssertRemoved(session, room, monster);
+
+        AssertOrder(CleanupStart, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonOnlyMonster_DoesNotLogRemoval()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session);
+
+        room.Monsters.Clear();
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertNoEligible(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("MonsterCount", 0),
+            ("ExplorationType", "dungeon"));
+
+        Assert.AreSame(monster, session.Dungeon.Monsters.Single());
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonLogsCleanupOfCurrentRoomOnly()
+    {
+        var session = CreateDungeonSession();
+        var original = session.Player.CurrentRoom!;
+        var destination = original.North!;
+
+        var currentMonster = AddDungeonMonster(session, "Current Monster", room: original);
+        var destinationMonster = AddDungeonMonster(session, "Destination Monster", room: destination);
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "dungeon"),
+            ("RoomName", original.Name),
+            ("MonsterCount", 1));
+
+        AssertLog(LogLevel.Trace, CleanupStart, 0,
+            ("RoomName", destination.Name));
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", currentMonster.Name),
+            ("RoomName", original.Name));
+
+        AssertLog(LogLevel.Trace, Removal, 0,
+            ("MonsterName", destinationMonster.Name));
+
+        AssertDungeonSummary(session, 1, 1, 1);
+
+        AssertRemoved(session, original, currentMonster);
+        AssertPresent(session, destination, destinationMonster);
+
+        Assert.AreSame(original, session.Player.CurrentRoom);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonAfterMovement_LogsNewCurrentRoom()
+    {
+        var session = CreateDungeonSession();
+        var original = session.Player.CurrentRoom!;
+        var destination = original.North!;
+
+        var originalMonster = AddDungeonMonster(session, "Entrance Monster", room: original);
+        var destinationMonster = AddDungeonMonster(session, "North Monster", room: destination);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+        // Movement alone must not perform cleanup.
+        AssertNoCleanup();
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("RoomName", destination.Name),
+            ("ExplorationType", "dungeon"),
+            ("MonsterCount", 1));
+
+        AssertLog(LogLevel.Trace, Removal, 0,
+            ("MonsterName", originalMonster.Name));
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", destinationMonster.Name));
+
+        AssertDungeonSummary(session, 1, 1, 1);
+
+        AssertPresent(session, original, originalMonster);
+        AssertRemoved(session, destination, destinationMonster);
+
+        AssertOrder(
+            DungeonNavigationAttempt, Resolved, DungeonMovement,
+            CleanupStart, Removal, CleanupComplete);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonSuccess_LogsCommittedCleanup()
+    {
+        var session = CreateDungeonSession();
+        var room = session.Player.CurrentRoom!;
+
+        var monster = AddDungeonMonster(session);
+
+        _loggerMock.Setup(l => l.Log(
+                It.IsAny<LogLevel>(),
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
+            .Callback(new InvocationAction(invocation =>
+            {
+                var state = invocation.Arguments[2];
+
+                if (MatchesLog(state, CleanupStart, []))
+                {
+                    AssertPresent(session, room, monster);
+                    Assert.AreSame(room, session.Player.CurrentRoom);
+                }
+
+                if (MatchesLog(state, Removal, []))
+                {
+                    AssertRemoved(session, room, monster);
+                    Assert.AreSame(room, session.Player.CurrentRoom);
+                }
+
+                if (MatchesLog(state, CleanupComplete, []))
+                {
+                    AssertRemoved(session, room, monster);
+
+                    Assert.AreEqual(0, room.Monsters.Count);
+                    Assert.AreEqual(0, session.Dungeon.Monsters.Count);
+
+                    Assert.AreSame(room, session.Player.CurrentRoom);
+                }
+            }));
+
+        _service.CleanUpDeadMonsters(session);
+
+        AssertOrder(CleanupStart, Removal, CleanupComplete);
+        AssertDungeonSummary(session, 1, 1, 1);
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_DungeonCleanupThrows_DoesNotLogSuccessfulRemoval()
+    {
+        var session = CreateDungeonSession();
+        var original = session.Player.CurrentRoom!;
+        var monster = AddDungeonMonster(session);
+
+        var room = new Mock<Room>("Invalid Room", "Invalid monster collection.")
+        {
+            CallBase = true
+        };
+
+        var error = new InvalidOperationException("Monster collection unavailable.");
+
+        room.SetupGet(r => r.Monsters).Throws(error);
+
+        session.Player.CurrentRoom = room.Object;
+        session.Dungeon.Rooms.Add(room.Object);
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() =>
+            _service.CleanUpDeadMonsters(session));
+
+        Assert.AreSame(error, exception);
+        Assert.AreSame(room.Object, session.Player.CurrentRoom);
+
+        AssertLog(LogLevel.Trace, CleanupSkipped, 0);
+        AssertLog(LogLevel.Trace, CleanupStart, 0);
+        AssertLog(LogLevel.Trace, NoEligible, 0);
+        AssertLog(LogLevel.Trace, Removal, 0);
+        AssertLog(LogLevel.Debug, CleanupComplete, 0);
+
+        AssertPresent(session, original, monster);
+
+        AssertNoLogging();
+    }
+
+    [TestMethod]
+    public void CleanUpDeadMonsters_AdventureAndDungeon_UseSharedTemplatesWithCorrectExplorationContext()
+    {
+        var adventure = CreateSession(floorLevel: 7);
+        var dungeon = CreateDungeonSession(dungeonLevel: 15);
+
+        var adventureRoom = adventure.Player.CurrentRoom!;
+        var dungeonRoom = dungeon.Player.CurrentRoom!;
+
+        var adventureMonster = AddMonster(adventure, "Adventure Goblin");
+        var dungeonMonster = AddDungeonMonster(dungeon, "Dungeon Goblin");
+
+        _service.CleanUpDeadMonsters(adventure);
+        _service.CleanUpDeadMonsters(dungeon);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 2);
+        AssertLog(LogLevel.Trace, Removal, 2);
+        AssertLog(LogLevel.Debug, CleanupComplete, 2);
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "floor"),
+            ("ExplorationLevel", 7),
+            ("RoomName", adventureRoom.Name),
+            ("MonsterCount", 1));
+
+        AssertLog(LogLevel.Trace, CleanupStart, 1,
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", 15),
+            ("RoomName", dungeonRoom.Name),
+            ("MonsterCount", 1));
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", adventureMonster.Name),
+            ("ExplorationType", "floor"),
+            ("ExplorationLevel", 7));
+
+        AssertLog(LogLevel.Trace, Removal, 1,
+            ("MonsterName", dungeonMonster.Name),
+            ("ExplorationType", "dungeon"),
+            ("ExplorationLevel", 15));
+
+        AssertSummary(1, 1, 1, explorationType: "floor", explorationLevel: 7);
+
+        AssertDungeonSummary(dungeon, 1, 1, 1);
+
+        AssertRemoved(adventure, adventureRoom, adventureMonster);
+        AssertRemoved(dungeon, dungeonRoom, dungeonMonster);
+
+        AssertOrder(
+            CleanupStart, Removal, CleanupComplete,
+            CleanupStart, Removal, CleanupComplete);
     }
 
     #endregion

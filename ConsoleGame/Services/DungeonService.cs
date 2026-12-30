@@ -23,23 +23,43 @@ public class DungeonService(
     MerchantHelper merchantHelper,
     CraftingHelper craftingHelper,
     EquipmentHelper equipmentHelper,
+    CombatHelper combatHelper,
     ILogger<DungeonService> logger) : IDungeonService
 {
     private readonly IIoManager _ioManager = ioManager ?? throw new ArgumentNullException(nameof(ioManager));
     private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
-    private readonly IMonsterScalingProfileService _monsterScalingProfileService = monsterScalingProfileService ?? throw new ArgumentNullException(nameof(monsterScalingProfileService));
-    private readonly IDungeonFactory _dungeonFactory = dungeonFactory ?? throw new ArgumentNullException(nameof(dungeonFactory));
-    private readonly IDungeonConfigurationHelper _configurationHelper = configurationHelper ?? throw new ArgumentNullException(nameof(configurationHelper));
-    private readonly IRoomNavigationService _roomNavigationService = roomNavigationService ?? throw new ArgumentNullException(nameof(roomNavigationService));
-    private readonly IRoomNavigationHelper _roomNavigationHelper = roomNavigationHelper ?? throw new ArgumentNullException(nameof(roomNavigationHelper));
-    private readonly MerchantHelper _merchantHelper = merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
-    private readonly CraftingHelper _craftingHelper = craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
-    private readonly EquipmentHelper _equipmentHelper = equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
+
+    private readonly IMonsterScalingProfileService _monsterScalingProfileService = monsterScalingProfileService ??
+        throw new ArgumentNullException(nameof(monsterScalingProfileService));
+
+    private readonly IDungeonFactory _dungeonFactory =
+        dungeonFactory ?? throw new ArgumentNullException(nameof(dungeonFactory));
+
+    private readonly IDungeonConfigurationHelper _configurationHelper =
+        configurationHelper ?? throw new ArgumentNullException(nameof(configurationHelper));
+
+    private readonly IRoomNavigationService _roomNavigationService =
+        roomNavigationService ?? throw new ArgumentNullException(nameof(roomNavigationService));
+
+    private readonly IRoomNavigationHelper _roomNavigationHelper =
+        roomNavigationHelper ?? throw new ArgumentNullException(nameof(roomNavigationHelper));
+
+    private readonly MerchantHelper _merchantHelper =
+        merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
+
+    private readonly CraftingHelper _craftingHelper =
+        craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
+
+    private readonly EquipmentHelper _equipmentHelper =
+        equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
+
+    private readonly CombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
+
     private readonly ILogger<DungeonService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private DungeonSession? _session;
     private DungeonSession Session => _session ?? throw new InvalidOperationException("No active game session.");
-    
+
     public bool SetUpDungeon()
     {
         _session = null;
@@ -142,7 +162,7 @@ public class DungeonService(
             return false;
         }
     }
-    
+
     public void EnterDungeon()
     {
         if (_session == null)
@@ -168,6 +188,7 @@ public class DungeonService(
                 HandlePlayerDeath();
                 return;
             }
+
             CheckDungeonCompletion();
 
             DisplayCurrentRoom();
@@ -198,22 +219,26 @@ public class DungeonService(
 
             switch (choice)
             {
+                case MenuOptions.Attack:
+                    Attack();
+                    break;
+
                 case MenuOptions.Move:
                     MoveRoom();
                     break;
-                
+
                 case MenuOptions.Rest:
                     Rest();
                     break;
-                
+
                 case MenuOptions.Merchant:
                     Merchant();
                     break;
-                
+
                 case MenuOptions.Craft:
                     Crafting();
                     break;
-                    
+
                 case MenuOptions.Equipment:
                     ManageEquipment();
                     break;
@@ -222,14 +247,18 @@ public class DungeonService(
                     Session.End(ExplorationStatus.Quit);
                     LogSessionEnd();
                     return;
-                
-                default: 
+
+                case MenuOptions.CompleteDungeon:
+                    CompleteDungeon();
+                    break;
+
+                default:
                     _ioManager.OutputManager.WriteLine("Not implemented yet!");
                     break;
             }
         }
     }
-    
+
     private void HandlePlayerDeath()
     {
         Session.End(ExplorationStatus.PlayerDead);
@@ -247,7 +276,7 @@ public class DungeonService(
         _ioManager.InputManager.ReadKey();
         _ioManager.OutputManager.Clear();
     }
-    
+
     private void LogSessionEnd()
     {
         _logger.LogInformation(
@@ -255,12 +284,17 @@ public class DungeonService(
             Session.Player.Name, Session.Player.Id, Session.Status, Session.Dungeon.Level,
             Session.Player.Level, Session.Player.CurrentHealth);
     }
-    
+
     // Checks whether the current floor has been cleared and handles the console feedback.
     private void CheckDungeonCompletion()
     {
         if (!Session.IsDungeonCleared || Session.DungeonCompletionNotice)
             return;
+
+        _logger.LogInformation(
+            "Player {PlayerName} cleared dungeon {DungeonLevel} of all monsters. Player ID: {PlayerId}, Player level: {PlayerLevel}, Current health: {CurrentHealth}",
+            Session.Player.Name, Session.Dungeon.Level, Session.Player.Id,
+            Session.Player.Level, Session.Player.CurrentHealth);
 
         _ioManager.OutputManager.WriteLine(
             "You have cleared the dungeon of monsters. Congratulations!",
@@ -288,7 +322,7 @@ public class DungeonService(
                 Session.Dungeon.Merchant.GetMerchantName());
         }
     }
-    
+
     private void MoveRoom()
     {
         var roomChanged = _roomNavigationHelper.TryMoveRoom(
@@ -308,9 +342,12 @@ public class DungeonService(
 
         _ioManager.OutputManager.Clear();
 
-        _ioManager.OutputManager.WriteLine("\nYou lay down on the soft moss next to the gently bubbling fountain and fall asleep.", ConsoleColor.Gray);
-        _ioManager.OutputManager.WriteLine("You wake up feeling refreshed and ready to take on the world!", ConsoleColor.Green);
-        _ioManager.OutputManager.WriteLine($"Rests remaining: {Session.MaxRestCount - Session.RestCount}/{Session.MaxRestCount}", ConsoleColor.Cyan);
+        _ioManager.OutputManager.WriteLine(
+            "\nYou lay down on the soft moss next to the gently bubbling fountain and fall asleep.", ConsoleColor.Gray);
+        _ioManager.OutputManager.WriteLine("You wake up feeling refreshed and ready to take on the world!",
+            ConsoleColor.Green);
+        _ioManager.OutputManager.WriteLine(
+            $"Rests remaining: {Session.MaxRestCount - Session.RestCount}/{Session.MaxRestCount}", ConsoleColor.Cyan);
 
         _ioManager.OutputManager.Display();
     }
@@ -336,16 +373,16 @@ public class DungeonService(
     private void Crafting()
     {
         _ioManager.OutputManager.Clear();
-        
+
         _craftingHelper.CraftingTable((Player)Session.Player);
-        
+
         _ioManager.OutputManager.Clear();
     }
 
     private void ManageEquipment()
     {
         _ioManager.OutputManager.Clear();
-        
+
         try
         {
             _equipmentHelper.ManageEquipment((Player)Session.Player);
@@ -356,5 +393,147 @@ public class DungeonService(
         }
 
         _ioManager.OutputManager.Clear();
+    }
+
+    public void CompleteDungeon()
+    {
+        if (Session.Status != ExplorationStatus.Running)
+            throw new InvalidOperationException("Only a running dungeon session can be completed.");
+
+        if (Session.Player.CurrentHealth <= 0)
+            throw new InvalidOperationException("A deceased player cannot complete a dungeon.");
+
+        if (!Session.IsDungeonCleared)
+            throw new InvalidOperationException("The dungeon must be cleared before completing it.");
+
+        if (!ReferenceEquals(Session.Player.CurrentRoom, Session.Dungeon.GetEntrance()))
+            throw new InvalidOperationException("The player must return to the dungeon entrance before completing it.");
+
+        Session.End(ExplorationStatus.Completed);
+
+        _playerHelper.SaveDungeonCompletion(Session);
+
+        LogSessionEnd();
+
+        _ioManager.OutputManager.WriteLine(
+            "\nYou have successfully completed the dungeon!",
+            ConsoleColor.Green);
+
+        _ioManager.OutputManager.WriteLine(
+            $"You have advanced to level {Session.Player.Level}!",
+            ConsoleColor.Green);
+
+        _ioManager.OutputManager.WriteLine(
+            "Your character progress has been saved.",
+            ConsoleColor.Cyan);
+
+        _ioManager.OutputManager.Display();
+    }
+
+    private void Attack()
+    {
+        var player = (Player)Session.Player;
+        var room = player.CurrentRoom
+                   ?? throw new InvalidOperationException("Current room is null.");
+
+        var monsters = room.Monsters
+            .Where(monster => monster.CurrentHealth > 0)
+            .ToList();
+
+        _logger.LogDebug(
+            "Player {PlayerName} initiated combat in room {RoomName} in dungeon {DungeonLevel}. Player ID: {PlayerId}, Current health: {CurrentHealth}, Living monsters: {MonsterCount}",
+            player.Name, room.Name, Session.Dungeon.Level, player.Id,
+            player.CurrentHealth, monsters.Count);
+
+        if (monsters.Count == 0)
+        {
+            _logger.LogDebug(
+                "Combat skipped for player {PlayerName}: No living monsters remain in room {RoomName} in dungeon {DungeonLevel}.",
+                player.Name, room.Name, Session.Dungeon.Level);
+
+            _ioManager.OutputManager.WriteLine(
+                "\nThere are no living monsters in this room.",
+                ConsoleColor.Yellow);
+
+            return;
+        }
+
+        _ioManager.OutputManager.Clear();
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            foreach (var monster in monsters)
+            {
+                _logger.LogTrace(
+                    "Monster {MonsterName} participating in combat against player {PlayerName} in room {RoomName}. Monster level: {MonsterLevel}, Current health: {CurrentHealth}",
+                    monster.Name, player.Name, room.Name,
+                    monster.Level, monster.CurrentHealth);
+            }
+        }
+
+        var healthBefore = player.CurrentHealth;
+
+        _combatHelper.CombatRunner(player, monsters);
+
+        var defeatedMonsterCount = monsters.Count(monster => monster.CurrentHealth <= 0);
+        var survivingMonsterCount = monsters.Count(monster => monster.CurrentHealth > 0);
+
+        _logger.LogDebug(
+            "Combat ended for player {PlayerName} in room {RoomName} in dungeon {DungeonLevel}. Health before: {HealthBefore}, Health after: {HealthAfter}, Defeated monsters: {DefeatedMonsterCount}, Surviving monsters: {SurvivingMonsterCount}",
+            player.Name, room.Name, Session.Dungeon.Level,
+            healthBefore, player.CurrentHealth, defeatedMonsterCount, survivingMonsterCount);
+
+        // Remove only defeated monsters whose applicable
+        // rewards have all been processed.
+        _roomNavigationService.CleanUpDeadMonsters(Session);
+
+        // The existing death handler displays the remaining
+        // combat results and handles the terminal pause.
+        if (player.CurrentHealth <= 0)
+        {
+            _logger.LogDebug(
+                "Player {PlayerName} died during combat in room {RoomName} in dungeon {DungeonLevel}. Player ID: {PlayerId}, Defeated monsters: {DefeatedMonsterCount}, Surviving monsters: {SurvivingMonsterCount}",
+                player.Name, room.Name, Session.Dungeon.Level, player.Id,
+                defeatedMonsterCount, survivingMonsterCount);
+
+            return;
+        }
+
+        var livingMonstersRemaining = room.Monsters.Count(monster => monster.CurrentHealth > 0);
+
+        if (livingMonstersRemaining == 0)
+        {
+            _logger.LogInformation(
+                "Player {PlayerName} defeated all monsters in room {RoomName} in dungeon {DungeonLevel}. Player ID: {PlayerId}, Current health: {CurrentHealth}",
+                player.Name, room.Name, Session.Dungeon.Level,
+                player.Id, player.CurrentHealth);
+
+            _ioManager.OutputManager.WriteLine(
+                "\nYou have defeated all the monsters in the room!",
+                ConsoleColor.Green);
+
+            _ioManager.OutputManager.WriteLine(
+                "You are now free to continue exploring.",
+                ConsoleColor.Cyan);
+
+            CheckDungeonCompletion();
+        }
+        else
+        {
+            _logger.LogDebug(
+                "Player {PlayerName} finished combat with {RemainingMonsterCount} living monsters remaining in room {RoomName} in dungeon {DungeonLevel}.",
+                player.Name, livingMonstersRemaining, room.Name, Session.Dungeon.Level);
+        }
+
+        // Flush the final combat results before clearing the screen.
+        _ioManager.OutputManager.WriteLine(
+            "\nPress any key to continue...",
+            ConsoleColor.DarkCyan);
+
+        _ioManager.OutputManager.Display();
+        _ioManager.InputManager.ReadKey();
+
+        _ioManager.OutputManager.Clear();
+        _ioManager.OutputManager.WriteLine();
     }
 }

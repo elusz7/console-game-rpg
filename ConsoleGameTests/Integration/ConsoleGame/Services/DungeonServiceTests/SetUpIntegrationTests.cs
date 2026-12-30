@@ -3,6 +3,7 @@ using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
 using ConsoleGame.Managers.Interfaces;
@@ -120,9 +121,31 @@ public void Initialize()
     
     var equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
 
+    var consumableHelper = new CombatConsumableHelper(
+        _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+
+    var combatItemHelper = new CombatItemHelper(equipmentHelper, consumableHelper);
+
+    var turnScheduler = new CombatTurnScheduler(
+        NullLogger<CombatTurnScheduler>.Instance);
+
+    var roundCoordinator = new CombatRoundCoordinator(
+        turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+        NullLogger<DamageResolver>.Instance);
+
+    var combatDisplayHelper = new CombatDisplayHelper(
+        new CombatActionDisplayHelper(_output.Object),
+        new CombatMenuDisplayHelper(_output.Object));
+
+    var combatSkillHelper = new CombatSkillHelper(
+        NullLogger<CombatSkillHelper>.Instance);
+
+    var combat = new CombatHelper(
+        _input.Object, _output.Object, combatItemHelper, roundCoordinator,
+        combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
     _service = new DungeonService(_ioManager, _playerHelper, _scaling,
         observingFactory, configurationHelper, _navigationService, _navigationHelper,
-        merchantHelper, craftingHelper, equipmentHelper, NullLogger<DungeonService>.Instance);
+        merchantHelper, craftingHelper, equipmentHelper, combat, NullLogger<DungeonService>.Instance);
 
     SeedArchetype();
     SeedSkills();
