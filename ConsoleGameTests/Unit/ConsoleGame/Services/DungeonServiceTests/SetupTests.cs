@@ -114,7 +114,7 @@ _combatHelper = new CombatHelper(
         _service = new DungeonService(
             _io.Object, _playerHelper, _scaling.Object, _factory.Object,
             _configuration.Object, _navigationService.Object, _navigationHelper.Object, merchantHelper, _craftingHelper,
-            _equipmentHelper, _combatHelper, NullLogger<DungeonService>.Instance);
+            _equipmentHelper, _combatHelper, Mock.Of<ILootHelper>(), NullLogger<DungeonService>.Instance);
     }
 
     #region Constructor validation
@@ -150,10 +150,29 @@ _combatHelper = new CombatHelper(
                 NullLogger<MerchantHelper>.Instance),
             parameter == "craftingHelper" ? null! : _craftingHelper,
             parameter == "equipmentHelper" ? null!: _equipmentHelper,
-            parameter == "combatHelper" ? null! : _combatHelper,
+            parameter == "combatHelper" ? null! : _combatHelper, Mock.Of<ILootHelper>(),
+            
             parameter == "logger" ? null! : NullLogger<DungeonService>.Instance));
 
         Assert.AreEqual(parameter, exception.ParamName);
+    }
+    
+    [TestMethod]
+    public void Constructor_NullLootHelper_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() =>
+            new DungeonService(
+                _io.Object, _playerHelper, _scaling.Object, _factory.Object,
+                _configuration.Object, _navigationService.Object,
+                _navigationHelper.Object, new MerchantHelper(
+                    _input.Object,
+                    _output.Object,
+                    Mock.Of<IRandomProvider>(),
+                    new Mock<IRecipeDao>(MockBehavior.Strict).Object,
+                    NullLogger<MerchantHelper>.Instance), _craftingHelper,
+                _equipmentHelper, _combatHelper, null!, NullLogger<DungeonService>.Instance));
+
+        Assert.AreEqual("lootHelper", exception.ParamName);
     }
 
     #endregion

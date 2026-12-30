@@ -307,7 +307,7 @@ public class CombatTests
         var equipment = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
         _service = new DungeonService(BuildIo(), playerHelper, scaling.Object, _factory.Object,
             _configuration.Object, _navigation.Object, _roomHelper.Object, merchant, crafting,
-            equipment, BuildCombat(equipment), _logger.Object);
+            equipment, BuildCombat(equipment), Mock.Of<ILootHelper>(), _logger.Object);
 
         var definition = CreateArchetype("Dungeon Warrior", ArchetypeType.Martial, 30);
         definition.Id = 7;
@@ -466,7 +466,7 @@ public class CombatTests
     }
 
     [TestMethod]
-    public void EnterDungeon_StaleAttackSelectionWithNoLivingMonsters_SkipsCombatAndCleanup()
+    public void EnterDungeon_StaleAttackSelectionWithNoLivingMonsters_RejectsBeforeCombatAndCleanup()
     {
         var monster = AddMonster(_north);
         AddMonster(_east, "Other", health: 20);
@@ -479,7 +479,7 @@ public class CombatTests
         Enter();
 
         Assert.AreEqual(0, _combatReads);
-        AssertMessage("\nThere are no living monsters in this room.", ConsoleColor.Yellow);
+        AssertMessage("The selected action is no longer available.", ConsoleColor.Yellow);
         AssertMessage(Pause, ConsoleColor.DarkCyan, 0);
         AssertNoVictory();
         _input.Verify(i => i.ReadKey(), Times.Never);

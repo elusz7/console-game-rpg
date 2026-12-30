@@ -13,6 +13,7 @@ using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -145,7 +146,7 @@ public void Initialize()
         combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
     _service = new DungeonService(_ioManager, _playerHelper, _scaling,
         observingFactory, configurationHelper, _navigationService, _navigationHelper,
-        merchantHelper, craftingHelper, equipmentHelper, combat, NullLogger<DungeonService>.Instance);
+        merchantHelper, craftingHelper, equipmentHelper, combat, Mock.Of<ILootHelper>(), NullLogger<DungeonService>.Instance);
 
     SeedArchetype();
     SeedSkills();
@@ -210,7 +211,7 @@ public void Initialize()
         // Assert
         var generation = AssertGenerated(player.Level, DungeonSize.Small, DungeonBalance.Balanced,
             MythosType.Olympian, null);
-        Assert.AreEqual(_scaling.CreateProfile(player), generation.Profile);
+        Assert.AreEqual(_scaling.CreateProfile((Player)player), generation.Profile);
 
         using var db = NewContext();
         var persisted = db.Players.AsNoTracking().Include(p => p.Inventory).Single();
@@ -538,7 +539,7 @@ public void Initialize()
                 Func<Archetype, ConsoleColor>? _) => choices.Single(a => a.Id == _definition.Id));
     }
 
-    private Player CreateSavedPlayer(string name, int level)
+    private IPlayer CreateSavedPlayer(string name, int level)
     {
         _input.Reset();
         ArrangeNameAndArchetype(name);

@@ -1,12 +1,13 @@
 ﻿using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Models;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
 
-public class CampaignService(PlayerHelper playerHelper, ILogger<CampaignService> logger)
+public class CampaignService(IPlayerHelper playerHelper, ILogger<CampaignService> logger)
 {
-    private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
+    private readonly IPlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
     private readonly ILogger<CampaignService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     // Saves player progress when a campaign reaches a terminal status.

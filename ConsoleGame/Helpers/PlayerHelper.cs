@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Helpers;
@@ -14,7 +15,7 @@ public class PlayerHelper(
     IOutputManager outputManager,
     IPlayerDao playerDao,
     IArchetypeDao archetypeDao,
-    ILogger<PlayerHelper> logger)
+    ILogger<PlayerHelper> logger) : IPlayerHelper
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
@@ -24,7 +25,7 @@ public class PlayerHelper(
 
     private const int CampaignStartingLevel = 1;
 
-    public Player? InitializePlayer(bool campaign)
+    public IPlayer? InitializePlayer(bool campaign)
     {
         _logger.LogDebug("Player initialization requested. Campaign mode: {IsCampaign}", campaign);
 
@@ -33,7 +34,7 @@ public class PlayerHelper(
             : SelectCharacter();
     }
 
-    public Player? InitializeDungeonPlayer()
+    public IPlayer? InitializeDungeonPlayer()
     {
         _logger.LogDebug("Dungeon player initialization requested.");
 
@@ -109,19 +110,18 @@ public class PlayerHelper(
 
         if (name == null)
         {
-            if (dungeon)
-                _logger.LogDebug("Character name entry cancelled during dungeon character creation.");
-            else
-                _logger.LogDebug("Character name entry cancelled during campaign character creation.");
+            _logger.LogDebug(dungeon
+                ? "Character name entry cancelled during dungeon character creation."
+                : "Character name entry cancelled during campaign character creation.");
 
             DisplayCreationCancelled();
             return null;
         }
 
-        if (dungeon)
-            _logger.LogTrace("Entered name {PlayerName} for new dungeon character.", name);
-        else
-            _logger.LogTrace("Entered name {PlayerName} for new campaign character.", name);
+        _logger.LogTrace(
+            dungeon
+                ? "Entered name {PlayerName} for new dungeon character."
+                : "Entered name {PlayerName} for new campaign character.", name);
 
         _outputManager.WriteLine("\n");
 
@@ -211,35 +211,21 @@ public class PlayerHelper(
 
     private void PersistNewCharacter(Player player, bool dungeon)
     {
-        if (dungeon)
-        {
-            _logger.LogTrace(
-                "Persisting new dungeon player {PlayerName}. Archetype ID: {ArchetypeId}",
-                player.Name, player.ArchetypeId);
-        }
-        else
-        {
-            _logger.LogTrace(
-                "Persisting new campaign player {PlayerName}. Archetype ID: {ArchetypeId}",
-                player.Name, player.ArchetypeId);
-        }
+        _logger.LogTrace(
+            dungeon
+                ? "Persisting new dungeon player {PlayerName}. Archetype ID: {ArchetypeId}"
+                : "Persisting new campaign player {PlayerName}. Archetype ID: {ArchetypeId}",
+            player.Name, player.ArchetypeId);
 
         _playerDao.AddPlayer(player);
 
         if (player.Id <= 0 || player.Inventory.Id <= 0)
         {
-            if (dungeon)
-            {
-                _logger.LogError(
-                    "Persistence validation failed for new dungeon player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}",
-                    player.Name, player.Id, player.Inventory.Id);
-            }
-            else
-            {
-                _logger.LogError(
-                    "Persistence validation failed for new campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}",
-                    player.Name, player.Id, player.Inventory.Id);
-            }
+            _logger.LogError(
+                dungeon
+                    ? "Persistence validation failed for new dungeon player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}"
+                    : "Persistence validation failed for new campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}",
+                player.Name, player.Id, player.Inventory.Id);
 
             throw new InvalidOperationException(
                 dungeon
@@ -247,18 +233,11 @@ public class PlayerHelper(
                     : "Failed to persist the new campaign player and inventory.");
         }
 
-        if (dungeon)
-        {
-            _logger.LogInformation(
-                "Created dungeon player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}",
-                player.Name, player.Id, player.Inventory.Id, player.ArchetypeId, player.Level);
-        }
-        else
-        {
-            _logger.LogInformation(
-                "Created campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}",
-                player.Name, player.Id, player.Inventory.Id, player.ArchetypeId, player.Level);
-        }
+        _logger.LogInformation(
+            dungeon
+                ? "Created dungeon player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}"
+                : "Created campaign player {PlayerName}. Player ID: {PlayerId}, Inventory ID: {InventoryId}, Archetype ID: {ArchetypeId}, Level: {PlayerLevel}",
+            player.Name, player.Id, player.Inventory.Id, player.ArchetypeId, player.Level);
     }
 
     private Player? SelectCharacter(bool dungeon = false)

@@ -8,26 +8,28 @@ using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Entities;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
 
 public class DungeonService(
     IIoManager ioManager,
-    PlayerHelper playerHelper,
+    IPlayerHelper playerHelper,
     IMonsterScalingProfileService monsterScalingProfileService,
     IDungeonFactory dungeonFactory,
     IDungeonConfigurationHelper configurationHelper,
     IRoomNavigationService roomNavigationService,
     IRoomNavigationHelper roomNavigationHelper,
-    MerchantHelper merchantHelper,
-    CraftingHelper craftingHelper,
-    EquipmentHelper equipmentHelper,
-    CombatHelper combatHelper,
+    IMerchantHelper merchantHelper,
+    ICraftingHelper craftingHelper,
+    IEquipmentHelper equipmentHelper,
+    ICombatHelper combatHelper,
+    ILootHelper lootHelper,
     ILogger<DungeonService> logger) : IDungeonService
 {
     private readonly IIoManager _ioManager = ioManager ?? throw new ArgumentNullException(nameof(ioManager));
-    private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
+    private readonly IPlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
 
     private readonly IMonsterScalingProfileService _monsterScalingProfileService = monsterScalingProfileService ??
         throw new ArgumentNullException(nameof(monsterScalingProfileService));
@@ -44,16 +46,18 @@ public class DungeonService(
     private readonly IRoomNavigationHelper _roomNavigationHelper =
         roomNavigationHelper ?? throw new ArgumentNullException(nameof(roomNavigationHelper));
 
-    private readonly MerchantHelper _merchantHelper =
+    private readonly IMerchantHelper _merchantHelper =
         merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
 
-    private readonly CraftingHelper _craftingHelper =
+    private readonly ICraftingHelper _craftingHelper =
         craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
 
-    private readonly EquipmentHelper _equipmentHelper =
+    private readonly IEquipmentHelper _equipmentHelper =
         equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
 
-    private readonly CombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
+    private readonly ICombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
+
+    private readonly ILootHelper _lootHelper = lootHelper ?? throw new ArgumentNullException(nameof(lootHelper));
 
     private readonly ILogger<DungeonService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
@@ -123,7 +127,7 @@ public class DungeonService(
 
         try
         {
-            var profile = _monsterScalingProfileService.CreateProfile(player);
+            var profile = _monsterScalingProfileService.CreateProfile((Player)player);
 
             var dungeon = _dungeonFactory.CreateDungeon(
                 configuration.Level,
@@ -168,6 +172,9 @@ public class DungeonService(
         if (_session == null)
             throw new InvalidOperationException(
                 "A dungeon session must be initialized before entering the dungeon.");
+
+        if (Session.Status != ExplorationStatus.Running)
+            return;
 
         var theme = Session.Dungeon.Mythos?.ToString()
                     ?? Session.Dungeon.Family?.ToString()
@@ -216,17 +223,38 @@ public class DungeonService(
             var choice = selection == 0
                 ? MenuOptions.Quit
                 : options[selection - 1].Action;
+            
+            // Revalidate the selected action against the current dungeon state.
+            if (choice != MenuOptions.Quit &&
+                !MenuHelper.GetMenuOptions(Session).Any(option => option.Action == choice))
+            {
+                _ioManager.OutputManager.WriteLine(
+                    "The selected action is no longer available.",
+                    ConsoleColor.Yellow);
+
+                _ioManager.OutputManager.Display();
+
+                continue;
+            }
 
             switch (choice)
             {
                 case MenuOptions.Attack:
                     Attack();
                     break;
+                
+                case MenuOptions.Examine:
+                    Examine();
+                    break;
 
                 case MenuOptions.Move:
                     MoveRoom();
                     break;
-
+                
+                case MenuOptions.ViewMap:
+                    ViewMap();
+                    break;
+                
                 case MenuOptions.Rest:
                     Rest();
                     break;
@@ -285,7 +313,7 @@ public class DungeonService(
             Session.Player.Level, Session.Player.CurrentHealth);
     }
 
-    // Checks whether the current floor has been cleared and handles the console feedback.
+    // Checks whether the dungeon has been cleared and handles the console feedback.
     private void CheckDungeonCompletion()
     {
         if (!Session.IsDungeonCleared || Session.DungeonCompletionNotice)
@@ -389,7 +417,7 @@ public class DungeonService(
         }
         catch (PlayerDeathException)
         {
-            // The normal post-switch health check handles death.
+            // The gameplay loop handles death before displaying the next menu.
         }
 
         _ioManager.OutputManager.Clear();
@@ -408,6 +436,8 @@ public class DungeonService(
 
         if (!ReferenceEquals(Session.Player.CurrentRoom, Session.Dungeon.GetEntrance()))
             throw new InvalidOperationException("The player must return to the dungeon entrance before completing it.");
+
+        _lootHelper.CollectRemainingRewards(Session);
 
         Session.End(ExplorationStatus.Completed);
 
@@ -535,5 +565,18 @@ public class DungeonService(
 
         _ioManager.OutputManager.Clear();
         _ioManager.OutputManager.WriteLine();
+    }
+
+    private void Examine()
+    {
+        _lootHelper.Examine(Session);
+    }
+
+    private void ViewMap()
+    {
+        var room = Session.Player.CurrentRoom
+                   ?? throw new InvalidOperationException("Current room is null.");
+
+        _roomNavigationHelper.BrowseMap(room);
     }
 }

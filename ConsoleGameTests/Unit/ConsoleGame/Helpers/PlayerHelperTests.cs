@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -166,8 +167,8 @@ public class PlayerHelperTests
         Assert.AreNotSame(archetype, firstPlayer.Archetype);
         Assert.AreNotSame(archetype, secondPlayer.Archetype);
 
-        Assert.AreEqual(archetype.Id, firstPlayer.ArchetypeId);
-        Assert.AreEqual(archetype.Id, secondPlayer.ArchetypeId);
+        Assert.AreEqual(archetype.Id, firstPlayer.Archetype.Id);
+        Assert.AreEqual(archetype.Id, secondPlayer.Archetype.Id);
 
         CollectionAssert.AreEqual(
             CaptureArchetypeProgressionStats(archetype),
@@ -393,13 +394,13 @@ public class PlayerHelperTests
         Assert.IsTrue(second.Inventory.Id > 0);
         Assert.AreNotEqual(first.Inventory.Id, second.Inventory.Id);
 
-        Assert.AreEqual(definition.Id, first.ArchetypeId);
-        Assert.AreEqual(definition.Id, second.ArchetypeId);
+        Assert.AreEqual(definition.Id, first.Archetype.Id);
+        Assert.AreEqual(definition.Id, second.Archetype.Id);
 
         Assert.AreNotSame(first.Archetype, second.Archetype);
 
-        _playerDao.Verify(d => d.AddPlayer(first), Times.Once);
-        _playerDao.Verify(d => d.AddPlayer(second), Times.Once);
+        _playerDao.Verify(d => d.AddPlayer((Player)first), Times.Once);
+        _playerDao.Verify(d => d.AddPlayer((Player)second), Times.Once);
 
         _archetypeDao.Verify(d => d.GetAllArchetypes(), Times.Exactly(2));
 
@@ -483,7 +484,7 @@ public class PlayerHelperTests
         // Assert successful retry
         Assert.AreEqual("Retry Hero", player.Name);
         Assert.AreEqual(1, player.Level);
-        Assert.AreEqual(definition.Id, player.ArchetypeId);
+        Assert.AreEqual(definition.Id, player.Archetype.Id);
 
         Assert.IsTrue(player.Id > 0);
         Assert.IsTrue(player.Inventory.Id > 0);
@@ -528,12 +529,12 @@ public class PlayerHelperTests
 
         // Assert
         Assert.AreEqual("Actual Hero", player.Name);
-        Assert.AreEqual(definition.Id, player.ArchetypeId);
+        Assert.AreEqual(definition.Id, player.Archetype.Id);
 
         _playerDao.Verify(d => d.AddPlayer(
             It.Is<Player>(p => p.Name == "Cancelled Hero")), Times.Never);
 
-        _playerDao.Verify(d => d.AddPlayer(player), Times.Once);
+        _playerDao.Verify(d => d.AddPlayer((Player)player), Times.Once);
 
         _inputManager.Verify(i => i.Selector(
             It.IsAny<List<Archetype>>(),
@@ -570,7 +571,7 @@ public class PlayerHelperTests
 
         // Assert successful retry
         Assert.AreEqual("Test Character 1", player.Name);
-        Assert.AreEqual(definition.Id, player.ArchetypeId);
+        Assert.AreEqual(definition.Id, player.Archetype.Id);
         Assert.AreEqual(1, player.Level);
 
         _playerDao.Verify(d => d.AddPlayer(It.IsAny<Player>()), Times.Once);
@@ -643,7 +644,7 @@ public class PlayerHelperTests
             });
     }
 
-    private Player CreateCampaignCharacter()
+    private IPlayer CreateCampaignCharacter()
     {
         return _helper.InitializePlayer(true)
                ?? throw new AssertFailedException(

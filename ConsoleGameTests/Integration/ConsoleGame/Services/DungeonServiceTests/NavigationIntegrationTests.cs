@@ -135,7 +135,7 @@ public class NavigationIntegrationTests
             _input.Object, _output.Object, combatItemHelper, roundCoordinator,
             combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(io.Object, _playerHelper, scaling, _factory.Object,
-            _configuration.Object, navigation, navigationHelper, merchant, crafting, equipmentHelper, combat, NullLogger<DungeonService>.Instance);
+            _configuration.Object, navigation, navigationHelper, merchant, crafting, equipmentHelper, combat, Mock.Of<ILootHelper>(), NullLogger<DungeonService>.Instance);
 
         
 
@@ -610,12 +610,12 @@ public class NavigationIntegrationTests
         var gold = _runtimePlayer.Inventory.Gold;
         var inventory = _runtimePlayer.Inventory;
 
-        QueueRoute("North", "East", "West", "South");
+        QueueRoute("North");
 
         EnterAndAssertInputConsumed();
 
-        AssertDisplayedRooms(_entrance, _north, _east, _north, _entrance);
-        Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+        AssertDisplayedRooms(_entrance, _north);
+        Assert.AreSame(_north, _runtimePlayer.CurrentRoom);
         Assert.AreSame(inventory, _runtimePlayer.Inventory);
         Assert.AreEqual(health, _runtimePlayer.CurrentHealth);
         Assert.AreEqual(gold, inventory.Gold);
@@ -992,4 +992,92 @@ public void EnterDungeon_NewSession_ResetsAllPreviousExplorationProgress()
 }
 
 #endregion
+
+    #region Interactive map browsing
+
+    [TestMethod]
+    public void EnterDungeon_BrowsesMapThenMoves_PreservesActualLocationUntilMovement()
+    {
+        StartSession();
+        var saved = ReadSavedState();
+        ArrangeBrowseKeys();
+        _menus.Enqueue(MenuOptions.ViewMap);
+        _menus.Enqueue(MenuOptions.Move);
+        _selections.Enqueue(_ =>
+        {
+            Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+            Assert.IsFalse(_north.Visited());
+            Assert.IsFalse(_east.Visited());
+            return "North";
+        });
+        _menus.Enqueue(MenuOptions.Quit);
+
+        EnterAndAssertInputConsumed();
+
+        Assert.AreSame(_north, _runtimePlayer.CurrentRoom);
+        Assert.IsTrue(_north.Visited());
+        Assert.IsFalse(_east.Visited());
+        Assert.IsFalse(_west.Visited());
+        Assert.AreEqual(saved, ReadSavedState());
+        AssertMenuCount(3);
+        _input.Verify(i => i.ReadKey(), Times.Exactly(3));
+        CollectionAssert.AreEqual(new[] { "You are now in Entrance.", "You are now in Entrance.", "You are now in North Room." },
+            WrittenLines().Where(l => l.Text.StartsWith("You are now in ", StringComparison.Ordinal)).Select(l => l.Text).ToArray());
+        AssertHiddenBrowseLegends();
+        _output.Verify(o => o.WriteLine("You are in Entrance.", ConsoleColor.Cyan), Times.Once);
+        _output.Verify(o => o.WriteLine("* Current room: North Room", ConsoleColor.Green), Times.Once);
+    }
+
+    [TestMethod]
+    public void EnterDungeon_BrowsesUnvisitedRooms_DoesNotRevealOrDiscoverRooms()
+    {
+        StartSession();
+        var saved = ReadSavedState();
+        ArrangeBrowseKeys();
+        _menus.Enqueue(MenuOptions.ViewMap);
+        _menus.Enqueue(MenuOptions.Quit);
+
+        EnterAndAssertInputConsumed();
+
+        Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+        Assert.IsTrue(_entrance.Visited());
+        foreach (var room in new[] { _north, _east, _west })
+        {
+            Assert.IsFalse(room.Visited());
+            Assert.IsFalse(WrittenLines().Any(l => l.Text.Contains(room.Name, StringComparison.Ordinal) ||
+                l.Text.Contains(room.Description, StringComparison.Ordinal)));
+            var prefix = room.Name[..5];
+            _output.Verify(o => o.Write(It.Is<string>(cell => cell.StartsWith($"[{prefix}]", StringComparison.Ordinal)), It.IsAny<ConsoleColor>()), Times.Never);
+        }
+
+        AssertHiddenBrowseLegends();
+        _output.Verify(o => o.Write("[?    ]*", ConsoleColor.Green), Times.Exactly(2));
+        Assert.AreEqual(saved, ReadSavedState());
+        AssertMenuCount(2);
+        _input.Verify(i => i.ReadKey(), Times.Exactly(3));
+    }
+
+    private void ArrangeBrowseKeys()
+    {
+        var keys = new Queue<ConsoleKey>([ConsoleKey.UpArrow, ConsoleKey.RightArrow, ConsoleKey.Escape]);
+        _input.Setup(i => i.ReadKey()).Returns(() =>
+        {
+            Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
+            Assert.IsFalse(_north.Visited());
+            Assert.IsFalse(_east.Visited());
+            Assert.IsFalse(_west.Visited());
+            Assert.IsTrue(keys.Count > 0, "Unexpected map input.");
+            var key = keys.Dequeue();
+            return new ConsoleKeyInfo(key == ConsoleKey.Escape ? '\u001b' : '\0', key, false, false, false);
+        });
+    }
+
+    private void AssertHiddenBrowseLegends()
+    {
+        CollectionAssert.AreEqual(new[] { "* Viewed room: Entrance", "* Viewed room: ?", "* Viewed room: ?" },
+            WrittenLines().Where(l => l.Text.StartsWith("* Viewed room: ", StringComparison.Ordinal)).Select(l => l.Text).ToArray());
+    }
+
+    #endregion
+
 }

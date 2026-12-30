@@ -135,7 +135,7 @@ public class CraftingIntegrationTests
             _input.Object, _output.Object, combatItemHelper, roundCoordinator,
             combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(io.Object, _playerHelper, scaling, _factory.Object,
-            _configuration.Object, navigation, navigationHelper, merchant, crafting, equipmentHelper, combat, NullLogger<DungeonService>.Instance);
+            _configuration.Object, navigation, navigationHelper, merchant, crafting, equipmentHelper, combat, Mock.Of<ILootHelper>(), NullLogger<DungeonService>.Instance);
         SeedCraftingDefinitions();
         SeedCharacter();
         SeedSavedResources();

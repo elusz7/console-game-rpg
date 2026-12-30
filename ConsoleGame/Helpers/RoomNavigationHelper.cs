@@ -96,4 +96,21 @@ public class RoomNavigationHelper(IIoManager ioManager, IMapManager mapManager) 
 
         return true;
     }
+
+    public void BrowseMap(Room room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        _mapManager.TraverseMap(room);
+
+        // Browsing does not change the actual gameplay location.
+        _mapManager.UpdateCurrentRoom(room);
+        _mapManager.DisplayMap();
+
+        _ioManager.OutputManager.WriteLine(
+            $"You are in {room.Name}.", ConsoleColor.Cyan);
+
+        _ioManager.OutputManager.WriteLine(
+            $"\t{room.Description}", ConsoleColor.DarkCyan);
+    }
 }

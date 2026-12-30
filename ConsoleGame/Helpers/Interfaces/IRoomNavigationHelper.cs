@@ -10,4 +10,5 @@ public interface IRoomNavigationHelper
     void DisplayEntrance(string merchantName);
 
     bool TryMoveRoom(IPlayer player, Func<string, bool> changeCurrentRoom);
+    void BrowseMap(Room room);
 }

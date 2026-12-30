@@ -110,6 +110,12 @@ public partial class AdventureServiceTests
 
         AssertNoProjectedScalingCalls();
     }
+    
+    private void VerifyRemainingRewards(GameSession session, int count = 1)
+    {
+        _lootService.Verify(l => l.CollectRemainingRewards(session), Times.Exactly(count));
+        _lootService.VerifyNoOtherCalls();
+    }
 
     [TestMethod]
     public void Adventure_FinalCampaignRewardFailure_DoesNotCompleteCampaign()
@@ -127,13 +133,18 @@ public partial class AdventureServiceTests
             "Final Defeated Monster",
             0);
 
-        _lootService
-            .Setup(l => l.LootMonster(
-                session,
-                monster,
-                false))
-            .Throws(new InvalidOperationException(
-                "Final reward collection failed."));
+        var expectedException = new InvalidOperationException("Final reward collection failed.");
+
+        _lootService.Setup(l => l.CollectRemainingRewards(session))
+            .Callback(() =>
+            {
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(20, session.Player.Level);
+                Assert.AreSame(floor, session.CurrentFloor);
+                Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
+
+                throw expectedException;
+            });
 
         _input
             .Setup(i => i.ConfirmAction(QuitCampaignPrompt))
@@ -183,11 +194,16 @@ public partial class AdventureServiceTests
             f => f.CreateFloor(21, true, false, It.IsAny<MonsterScalingProfile>()),
             Times.Never);
 
-        _lootService.Verify(
-            l => l.LootMonster(session, monster, false),
-            Times.Once());
+        VerifyRemainingRewards(session);
+        
+        Assert.IsTrue(floor.Monsters.Contains(monster));
+        Assert.IsTrue(floor.GetEntrance().Monsters.Contains(monster));
+        Assert.IsFalse(monster.IngredientsLooted);
+        Assert.IsFalse(monster.TreasureLooted);
 
-        _lootService.VerifyNoOtherCalls();
+        _output.Verify(o => o.WriteLine(
+            $"\nUnable to advance: {expectedException.Message}",
+            ConsoleColor.Red), Times.Once());
 
         _playerDao.Verify(
             d => d.SavePlayerState(session.Player),
@@ -249,13 +265,15 @@ public partial class AdventureServiceTests
         _input.Verify(i => i.ReadKey(), Times.Never());
 
         AssertNoProjectedScalingCalls();
-        _lootService.VerifyNoOtherCalls();
+        VerifyRemainingRewards(session);
 
         var inputCalls = _input.Invocations.Count;
         var outputCalls = _output.Invocations.Count;
 
         // An already-completed session must not restart after a failed save.
         _service.Adventure();
+        
+        VerifyRemainingRewards(session);
 
         Assert.AreEqual(ExplorationStatus.Completed, session.Status);
         Assert.AreEqual(inputCalls, _input.Invocations.Count);
@@ -418,6 +436,12 @@ public partial class AdventureServiceSuccessTests
         AssertNoProjectedScalingCalls();
         _lootService.VerifyNoOtherCalls();
     }
+    
+    private void VerifyRemainingRewards(GameSession session, int count = 1)
+    {
+        _lootService.Verify(l => l.CollectRemainingRewards(session), Times.Exactly(count));
+        _lootService.VerifyNoOtherCalls();
+    }
 
     [DataTestMethod]
     [DataRow(false)]
@@ -491,15 +515,28 @@ public partial class AdventureServiceSuccessTests
                 };
             });
 
-        _lootService.Setup(l => l.LootMonster(session, boss, false))
+        _lootService.Setup(l => l.CollectRemainingRewards(session))
             .Callback(() =>
             {
                 Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(20, player.Level);
+                Assert.AreEqual(2, confirmationCount);
+
+                Assert.AreSame(floor, session.CurrentFloor);
+                Assert.AreSame(entrance, player.CurrentRoom);
 
                 player.Inventory.Gold += 500M;
 
                 boss.GoldLooted = true;
                 boss.IngredientsLooted = true;
+
+                if (!hasPhysicalTreasure)
+                {
+                    boss.TreasureLooted = true;
+
+                    floor.Monsters.Remove(boss);
+                    entrance.Monsters.Remove(boss);
+                }
             });
 
         _playerDao.Setup(d => d.SavePlayerState(player))
@@ -534,7 +571,10 @@ public partial class AdventureServiceSuccessTests
 
         Assert.IsTrue(boss.GoldLooted);
         Assert.IsTrue(boss.IngredientsLooted);
-        Assert.IsFalse(boss.TreasureLooted);
+        Assert.AreEqual(!hasPhysicalTreasure, boss.TreasureLooted);
+
+        Assert.AreEqual(hasPhysicalTreasure, floor.Monsters.Contains(boss));
+        Assert.AreEqual(hasPhysicalTreasure, entrance.Monsters.Contains(boss));
 
         Assert.AreSame(originalTreasure, boss.Treasure);
 
@@ -542,8 +582,7 @@ public partial class AdventureServiceSuccessTests
         _input.Verify(i => i.ConfirmAction(unexpectedPrompt), Times.Never());
         _input.Verify(i => i.ConfirmAction(QuitCampaignPrompt), Times.Never());
 
-        _lootService.Verify(l => l.LootMonster(session, boss, false), Times.Once());
-        _lootService.VerifyNoOtherCalls();
+        VerifyRemainingRewards(session);
 
         _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
 
@@ -688,7 +727,7 @@ public partial class AdventureServiceSuccessTests
         _input.Verify(i => i.ReadKey(), Times.Once());
 
         AssertNoProjectedScalingCalls();
-        _lootService.VerifyNoOtherCalls();
+        VerifyRemainingRewards(session);
     }
 
     [TestMethod]
@@ -748,6 +787,8 @@ public partial class AdventureServiceSuccessTests
 
         AssertProjectedScalingCalls(session.Player, 20, Times.Once());
         AssertProjectedScalingCalls(session.Player, 21, Times.Never());
+        
+        VerifyRemainingRewards(session);
     }
 
     [TestMethod]
@@ -871,7 +912,7 @@ public partial class AdventureServiceSuccessTests
 
         _input.Verify(i => i.ReadKey(), Times.Once);
 
-        _lootService.VerifyNoOtherCalls();
+        VerifyRemainingRewards(session);
 
         _output.Verify(
             o => o.WriteLine(
@@ -913,21 +954,20 @@ public partial class AdventureServiceSuccessTests
                 CompleteWithTreasurePrompt))
             .Returns(true);
 
-        _lootService
-            .Setup(l => l.LootMonster(session, boss, false))
+        _lootService.Setup(l => l.CollectRemainingRewards(session))
             .Callback(() =>
             {
-                Assert.AreEqual(
-                    ExplorationStatus.Running,
-                    session.Status);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(20, player.Level);
+                Assert.AreSame(floor, session.CurrentFloor);
+                Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
 
                 player.Inventory.Gold += simulatedReward;
 
                 boss.GoldLooted = true;
                 boss.IngredientsLooted = true;
 
-                player.AddActionItem(
-                    "You collected 500 gold from Final Boss!");
+                player.AddActionItem("You collected 500 gold from Final Boss!");
             });
 
         _playerDao
@@ -983,11 +1023,7 @@ public partial class AdventureServiceSuccessTests
 
         _input.Verify(i => i.ReadKey(), Times.Once());
 
-        _lootService.Verify(
-            l => l.LootMonster(session, boss, false),
-            Times.Once);
-
-        _lootService.VerifyNoOtherCalls();
+        VerifyRemainingRewards(session);
 
         _playerDao.Verify(
             d => d.SavePlayerState(player),
@@ -1026,15 +1062,19 @@ public partial class AdventureServiceSuccessTests
 
         var attempts = 0;
 
-        _lootService
-            .Setup(l => l.LootMonster(session, boss, false))
+        var expectedException = new InvalidOperationException("Ingredient collection failed.");
+
+        _lootService.Setup(l => l.CollectRemainingRewards(session))
             .Callback(() =>
             {
                 attempts++;
 
-                Assert.AreEqual(
-                    ExplorationStatus.Running,
-                    session.Status);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(20, player.Level);
+                Assert.AreSame(floor, session.CurrentFloor);
+                Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
+
+                _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
 
                 if (!boss.GoldLooted)
                 {
@@ -1044,12 +1084,20 @@ public partial class AdventureServiceSuccessTests
 
                 if (attempts == 1)
                 {
-                    throw new InvalidOperationException(
-                        "Ingredient collection failed.");
+                    Assert.IsFalse(boss.IngredientsLooted);
+
+                    throw expectedException;
                 }
+
+                // Previously collected gold must survive the failed attempt.
+                Assert.AreEqual(originalGold + 500M, player.Inventory.Gold);
+                Assert.IsTrue(boss.GoldLooted);
 
                 boss.IngredientsLooted = true;
                 boss.TreasureLooted = true;
+
+                floor.Monsters.Remove(boss);
+                floor.GetEntrance().Monsters.Remove(boss);
             });
 
         _playerDao
@@ -1101,11 +1149,14 @@ public partial class AdventureServiceSuccessTests
             $"{player.Name} has successfully completed the campaign!",
             ConsoleColor.Magenta), Times.Once());
 
-        _lootService.Verify(
-            l => l.LootMonster(session, boss, false),
-            Times.Exactly(2));
+        VerifyRemainingRewards(session, 2);
+        
+        Assert.IsTrue(boss.TreasureLooted);
 
-        _lootService.VerifyNoOtherCalls();
+        Assert.IsFalse(floor.Monsters.Contains(boss));
+        Assert.IsFalse(floor.GetEntrance().Monsters.Contains(boss));
+
+        Assert.AreEqual(0, player.ActionItems.Count);
 
         _playerDao.Verify(
             d => d.SavePlayerState(player),

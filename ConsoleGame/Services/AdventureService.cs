@@ -4,6 +4,7 @@ using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 using Microsoft.Extensions.Logging;
@@ -13,17 +14,17 @@ namespace ConsoleGame.Services;
 public class AdventureService(
     IOutputManager outputManager,
     IInputManager inputManager,
-    PlayerHelper playerHelper,
+    IPlayerHelper playerHelper,
     IMapManager mapManager,
     IRoomNavigationService roomNavigationService,
-    CombatHelper combatHelper,
-    MerchantHelper merchantHelper,
-    EquipmentHelper equipmentHelper,
+    ICombatHelper combatHelper,
+    IMerchantHelper merchantHelper,
+    IEquipmentHelper equipmentHelper,
     IFloorFactory floorFactory,
     FloorProgressionService floorProgressionService,
     ILootService lootService,
     CampaignService campaignService,
-    CraftingHelper craftingHelper,
+    ICraftingHelper craftingHelper,
     IMonsterScalingProfileService monsterScalingProfileService,
     ILogger<AdventureService> logger) : IAdventureService
 {
@@ -35,21 +36,21 @@ public class AdventureService(
     private readonly IInputManager
         _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
 
-    private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
+    private readonly IPlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
     private readonly IMapManager _mapManager = mapManager ?? throw new ArgumentNullException(nameof(mapManager));
 
     private readonly IRoomNavigationService _roomNavigationService =
         roomNavigationService ?? throw new ArgumentNullException(nameof(roomNavigationService));
 
-    private readonly CombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
+    private readonly ICombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
 
-    private readonly EquipmentHelper _equipmentHelper =
+    private readonly IEquipmentHelper _equipmentHelper =
         equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
 
-    private readonly MerchantHelper _merchantHelper =
+    private readonly IMerchantHelper _merchantHelper =
         merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
 
-    private readonly CraftingHelper _craftingHelper = craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
+    private readonly ICraftingHelper _craftingHelper = craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
 
     private readonly IMonsterScalingProfileService _monsterScalingProfileService =
         monsterScalingProfileService ?? throw new ArgumentNullException(nameof(monsterScalingProfileService));
@@ -100,7 +101,7 @@ public class AdventureService(
 
         try
         {
-            player = _playerHelper.InitializePlayer(isCampaign);
+            player = (Player?)_playerHelper.InitializePlayer(isCampaign);
         }
         catch (InvalidOperationException ex)
         {

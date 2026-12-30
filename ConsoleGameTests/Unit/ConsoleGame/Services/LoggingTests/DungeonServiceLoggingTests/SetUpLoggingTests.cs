@@ -130,7 +130,7 @@ var combat = new CombatHelper(
             _navigationHelper.Object,
             merchantHelper,
             craftingHelper,
-            equipmentHelper, combat,
+            equipmentHelper, combat, Mock.Of<ILootHelper>(),
             _logger.Object);
     }
 

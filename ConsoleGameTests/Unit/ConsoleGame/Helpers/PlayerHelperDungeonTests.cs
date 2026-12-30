@@ -217,12 +217,12 @@ public class PlayerHelperDungeonTests
         Assert.AreEqual(21, player.Id);
         Assert.AreEqual(34, player.Inventory.Id);
 
-        Assert.AreEqual(archetype.Id, player.ArchetypeId);
+        Assert.AreEqual(archetype.Id, player.Archetype.Id);
         Assert.AreEqual(archetype.Id, player.Archetype.Id);
 
         Assert.AreSame(player, player.Inventory.Player);
 
-        _players.Verify(p => p.AddPlayer(player), Times.Once);
+        _players.Verify(p => p.AddPlayer((Player)player), Times.Once);
         _players.VerifyNoOtherCalls();
     }
 
@@ -264,7 +264,7 @@ public class PlayerHelperDungeonTests
         Assert.AreEqual(result.MaxHealth, persistedHealth);
         Assert.AreEqual(MinimumDungeonLevel, result.Level);
 
-        _players.Verify(p => p.AddPlayer(result), Times.Once);
+        _players.Verify(p => p.AddPlayer((Player)result), Times.Once);
 
         _players.Verify(p => p.SavePlayerState(It.IsAny<Player>()), Times.Never,
             "Creating a dungeon character should not require a separate progression save.");
@@ -451,7 +451,7 @@ public class PlayerHelperDungeonTests
         Assert.IsNotNull(player);
         Assert.AreEqual("Dungeon Hero", player.Name);
 
-        _players.Verify(p => p.AddPlayer(player), Times.Once);
+        _players.Verify(p => p.AddPlayer((Player)player), Times.Once);
     }
 
     [TestMethod]
@@ -1188,7 +1188,7 @@ public class PlayerHelperDungeonTests
         Assert.AreEqual(expectedLevel, player.Level);
         Assert.AreEqual(expectedGold, player.Inventory.Gold);
 
-        _players.Verify(p => p.SavePlayerState(player), Times.Once);
+        _players.Verify(p => p.SavePlayerState((Player)player), Times.Once);
         _players.Verify(p => p.AddPlayer(It.IsAny<Player>()), Times.Never);
         _players.Verify(p => p.UpdatePlayer(It.IsAny<Player>()), Times.Never);
     }

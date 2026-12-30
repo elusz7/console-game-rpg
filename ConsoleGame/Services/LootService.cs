@@ -26,27 +26,73 @@ public class LootService(
     private readonly ILogger<LootService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     /// <summary>
-    /// Collects outstanding rewards from a defeated monster.
-    /// Physical treasure is collected only when requested.
-    /// Fully looted monsters are removed from their room and floor.
+    /// Collects outstanding rewards from a defeated monster on a floor.
     /// </summary>
-    /// <param name="session">The current game session.</param>
-    /// <param name="monster">The defeated monster to loot.</param>
-    /// <param name="collectTreasure">
-    /// Whether to collect physical treasure in addition to
-    /// gold and crafting ingredients.
-    /// </param>
     public void LootMonster(GameSession session, IMonster monster, bool collectTreasure = true)
     {
-        ValidateLootRequest(session, monster);
+        ArgumentNullException.ThrowIfNull(session);
 
-        _logger.LogDebug(
-            "Collecting loot from monster {MonsterName} for player {PlayerName} on floor {FloorLevel}. Collect treasure: {CollectTreasure}",
-            monster.Name, session.Player.Name, session.CurrentFloor.Level, collectTreasure);
+        LootMonster(
+            session.Player,
+            monster,
+            session.CurrentFloor.Monsters,
+            session.CurrentFloor.Level,
+            bossOnlyFloor: session.CurrentFloor.IsBossOnlyFloor,
+            isDungeon: false,
+            collectTreasure: collectTreasure);
+    }
+
+    /// <summary>
+    /// Collects outstanding rewards from a defeated monster in a dungeon.
+    /// </summary>
+    public void LootMonster(DungeonSession session, IMonster monster, bool collectTreasure = true)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        LootMonster(
+            (Player)session.Player,
+            monster,
+            session.Dungeon.Monsters,
+            session.Dungeon.Level,
+            bossOnlyFloor: false,
+            isDungeon: true,
+            collectTreasure: collectTreasure);
+    }
+
+    /// <summary>
+    /// Collects outstanding rewards from a defeated monster in a dungeon.
+    /// </summary>
+    /// <summary>
+    /// Collects applicable monster rewards using the shared exploration loot rules.
+    /// Fully looted monsters are removed from their room and exploration collection.
+    /// </summary>
+    private void LootMonster(
+        Player player,
+        IMonster monster,
+        List<Monster> explorationMonsters,
+        int explorationLevel,
+        bool bossOnlyFloor,
+        bool isDungeon,
+        bool collectTreasure)
+    {
+        ValidateLootRequest(monster);
+
+        if (isDungeon)
+        {
+            _logger.LogDebug(
+                "Collecting loot from monster {MonsterName} for player {PlayerName} in dungeon {DungeonLevel}. Collect treasure: {CollectTreasure}",
+                monster.Name, player.Name, explorationLevel, collectTreasure);
+        }
+        else
+        {
+            _logger.LogDebug(
+                "Collecting loot from monster {MonsterName} for player {PlayerName} on floor {FloorLevel}. Collect treasure: {CollectTreasure}",
+                monster.Name, player.Name, explorationLevel, collectTreasure);
+        }
 
         try
         {
-            CollectMonsterRewards(session, monster);
+            CollectMonsterRewards(player, monster, bossOnlyFloor);
 
             if (collectTreasure && !monster.TreasureLooted)
             {
@@ -54,14 +100,17 @@ public class LootService(
                 {
                     var treasure = monster.Treasure;
 
-                    session.Player.Loot(monster);
+                    player.Loot(monster);
 
-                    _logger.LogDebug("Player {PlayerName} collected treasure {ItemName} from monster {MonsterName}.",
-                        session.Player.Name, treasure.Name, monster.Name);
+                    _logger.LogDebug(
+                        "Player {PlayerName} collected treasure {ItemName} from monster {MonsterName}.",
+                        player.Name, treasure.Name, monster.Name);
                 }
                 else
                 {
-                    _logger.LogTrace("Monster {MonsterName} has no physical treasure to collect.", monster.Name);
+                    _logger.LogTrace(
+                        "Monster {MonsterName} has no physical treasure to collect.",
+                        monster.Name);
                 }
 
                 monster.TreasureLooted = true;
@@ -74,12 +123,15 @@ public class LootService(
             }
             else
             {
-                _logger.LogTrace("Physical treasure collection deferred for monster {MonsterName}.", monster.Name);
+                _logger.LogTrace(
+                    "Physical treasure collection deferred for monster {MonsterName}.",
+                    monster.Name);
             }
         }
         finally
         {
-            RemoveMonsterIfFullyLooted(session, monster);
+            RemoveMonsterIfFullyLooted(
+                explorationMonsters, explorationLevel, monster, isDungeon);
         }
 
         _logger.LogDebug(
@@ -88,9 +140,8 @@ public class LootService(
             monster is not BossMonster boss || boss.GoldLooted);
     }
 
-    private void ValidateLootRequest(GameSession session, IMonster monster)
+    private void ValidateLootRequest(IMonster monster)
     {
-        ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(monster);
 
         if (monster.CurrentHealth > 0)
@@ -104,21 +155,23 @@ public class LootService(
         }
     }
 
-    private void CollectMonsterRewards(GameSession session, IMonster monster)
+    private void CollectMonsterRewards(Player player, IMonster monster, bool bossOnlyFloor)
     {
         if (monster is BossMonster boss)
         {
-            LootGoldFromBoss(boss, session.Player, session.CurrentFloor.IsBossOnlyFloor);
+            LootGoldFromBoss(boss, player, bossOnlyFloor);
         }
 
         if (!monster.IngredientsLooted)
         {
-            LootIngredientsFromMonster(monster, session.Player);
+            LootIngredientsFromMonster(monster, player);
+
             monster.IngredientsLooted = true;
         }
         else
         {
-            _logger.LogTrace("Skipping ingredient collection for monster {MonsterName}: Ingredients already looted.",
+            _logger.LogTrace(
+                "Skipping ingredient collection for monster {MonsterName}: Ingredients already looted.",
                 monster.Name);
         }
     }
@@ -220,17 +273,31 @@ public class LootService(
             player.Name, reward, boss.Name, bossOnlyFloor, previousGold, newGold);
     }
 
-    private void RemoveMonsterIfFullyLooted(GameSession session, IMonster monster)
+    private void RemoveMonsterIfFullyLooted(
+        List<Monster> explorationMonsters,
+        int explorationLevel,
+        IMonster monster,
+        bool isDungeon)
     {
         var goldLootComplete = monster is not BossMonster boss || boss.GoldLooted;
         var treasureLootComplete = monster.TreasureLooted || monster.Treasure is null;
 
         if (!monster.IngredientsLooted || !treasureLootComplete || !goldLootComplete)
         {
-            _logger.LogTrace(
-                "Monster {MonsterName} remains on floor {FloorLevel}: Loot collection incomplete. Ingredients complete: {IngredientsLooted}, Treasure complete: {TreasureLootComplete}, Gold complete: {GoldLootComplete}",
-                monster.Name, session.CurrentFloor.Level, monster.IngredientsLooted, treasureLootComplete,
-                goldLootComplete);
+            if (isDungeon)
+            {
+                _logger.LogTrace(
+                    "Monster {MonsterName} remains in dungeon {DungeonLevel}: Loot collection incomplete. Ingredients complete: {IngredientsLooted}, Treasure complete: {TreasureLootComplete}, Gold complete: {GoldLootComplete}",
+                    monster.Name, explorationLevel, monster.IngredientsLooted,
+                    treasureLootComplete, goldLootComplete);
+            }
+            else
+            {
+                _logger.LogTrace(
+                    "Monster {MonsterName} remains on floor {FloorLevel}: Loot collection incomplete. Ingredients complete: {IngredientsLooted}, Treasure complete: {TreasureLootComplete}, Gold complete: {GoldLootComplete}",
+                    monster.Name, explorationLevel, monster.IngredientsLooted,
+                    treasureLootComplete, goldLootComplete);
+            }
 
             return;
         }
@@ -242,20 +309,120 @@ public class LootService(
         var roomRemovalCount =
             room?.Monsters.RemoveAll(existingMonster => ReferenceEquals(existingMonster, monster)) ?? 0;
 
-        var floorRemovalCount =
-            session.CurrentFloor.Monsters.RemoveAll(existingMonster => ReferenceEquals(existingMonster, monster));
+        var explorationRemovalCount =
+            explorationMonsters.RemoveAll(existingMonster => ReferenceEquals(existingMonster, monster));
 
-        if (roomRemovalCount > 0 || floorRemovalCount > 0)
+        if (roomRemovalCount > 0 || explorationRemovalCount > 0)
         {
-            _logger.LogDebug(
-                "Removed fully looted monster {MonsterName} from floor {FloorLevel}. Room: {RoomName}, Room removals: {RoomRemovalCount}, Floor removals: {FloorRemovalCount}",
-                monster.Name, session.CurrentFloor.Level, room?.Name, roomRemovalCount, floorRemovalCount);
+            if (isDungeon)
+            {
+                _logger.LogDebug(
+                    "Removed fully looted monster {MonsterName} from dungeon {DungeonLevel}. Room: {RoomName}, Room removals: {RoomRemovalCount}, Dungeon removals: {DungeonRemovalCount}",
+                    monster.Name, explorationLevel, room?.Name,
+                    roomRemovalCount, explorationRemovalCount);
+            }
+            else
+            {
+                _logger.LogDebug(
+                    "Removed fully looted monster {MonsterName} from floor {FloorLevel}. Room: {RoomName}, Room removals: {RoomRemovalCount}, Floor removals: {FloorRemovalCount}",
+                    monster.Name, explorationLevel, room?.Name,
+                    roomRemovalCount, explorationRemovalCount);
+            }
         }
         else
         {
-            _logger.LogTrace(
-                "Fully looted monster {MonsterName} was not present in the room or floor monster collections.",
-                monster.Name);
+            if (isDungeon)
+            {
+                _logger.LogTrace(
+                    "Fully looted monster {MonsterName} was not present in the room or dungeon monster collections.",
+                    monster.Name);
+            }
+            else
+            {
+                _logger.LogTrace(
+                    "Fully looted monster {MonsterName} was not present in the room or floor monster collections.",
+                    monster.Name);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Collects outstanding gold and ingredients from defeated monsters
+    /// before advancing from the current floor.
+    /// Physical treasure is not collected.
+    /// </summary>
+    public void CollectRemainingRewards(GameSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        CollectRemainingRewards(
+            session.Player,
+            session.CurrentFloor.Monsters,
+            session.CurrentFloor.Level,
+            false,
+            monster => LootMonster(session, monster, collectTreasure: false));
+    }
+
+    /// <summary>
+    /// Collects outstanding gold and ingredients from defeated monsters
+    /// before completing the current dungeon.
+    /// Physical treasure is not collected.
+    /// </summary>
+    public void CollectRemainingRewards(DungeonSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        CollectRemainingRewards(
+            session.Player,
+            session.Dungeon.Monsters,
+            session.Dungeon.Level,
+            true,
+            monster => LootMonster(session, monster, collectTreasure: false));
+    }
+
+    private void CollectRemainingRewards(
+        IPlayer player,
+        List<Monster> explorationMonsters,
+        int explorationLevel,
+        bool isDungeon,
+        Action<IMonster> collectRewards)
+    {
+        // Snapshot the collection because loot processing may remove monsters.
+        var monsters = explorationMonsters.ToList();
+
+        if (monsters.Any(monster => monster.CurrentHealth > 0))
+            throw new InvalidOperationException(
+                "All monsters must be defeated before collecting remaining rewards.");
+
+        if (isDungeon)
+        {
+            _logger.LogDebug(
+                "Collecting remaining rewards for player {PlayerName} in dungeon {DungeonLevel}. Monsters to process: {MonsterCount}",
+                player.Name, explorationLevel, monsters.Count);
+        }
+        else
+        {
+            _logger.LogDebug(
+                "Collecting remaining rewards for player {PlayerName} on floor {FloorLevel}. Monsters to process: {MonsterCount}",
+                player.Name, explorationLevel, monsters.Count);
+        }
+
+        foreach (var monster in monsters)
+        {
+            collectRewards(monster);
+        }
+
+        if (isDungeon)
+        {
+            _logger.LogDebug(
+                "Completed remaining reward collection for player {PlayerName} in dungeon {DungeonLevel}. Monsters processed: {MonsterCount}",
+                player.Name, explorationLevel, monsters.Count);
+        }
+        else
+        {
+            _logger.LogDebug(
+                "Completed remaining reward collection for player {PlayerName} on floor {FloorLevel}. Monsters processed: {MonsterCount}",
+                player.Name, explorationLevel, monsters.Count);
         }
     }
 }

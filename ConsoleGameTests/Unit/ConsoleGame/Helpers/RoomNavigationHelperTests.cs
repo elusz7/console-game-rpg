@@ -880,4 +880,249 @@ public void DisplayCurrentRoom_UnvisitedRoom_DoesNotModifyVisitationState()
 }
 
 #endregion
+
+#region Map browsing
+
+[TestMethod]
+public void BrowseMap_NullRoom_ThrowsArgumentNullException()
+{
+    var error = Assert.ThrowsException<ArgumentNullException>(() =>
+        _helper.BrowseMap(null!));
+
+    Assert.AreEqual("room", error.ParamName);
+
+    VerifyNoInteraction();
+}
+
+[TestMethod]
+public void BrowseMap_ValidRoom_DelegatesMapTraversal()
+{
+    _helper.BrowseMap(_entrance);
+
+    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+    _map.Verify(m => m.DisplayMap(), Times.Once());
+
+    _map.VerifyNoOtherCalls();
+
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+}
+
+[TestMethod]
+public void BrowseMap_TraversalComplete_RestoresOriginalRoomDisplay()
+{
+    var events = new List<string>();
+
+    Room? displayedRoom = _entrance;
+
+    _map.Setup(m => m.TraverseMap(_entrance))
+        .Callback(() =>
+        {
+            events.Add("Traverse");
+
+            // Simulate browsing to another room without moving the player.
+            displayedRoom = _north;
+
+            Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+        });
+
+    _map.Setup(m => m.UpdateCurrentRoom(_entrance))
+        .Callback(() =>
+        {
+            events.Add("Restore");
+
+            Assert.AreSame(_north, displayedRoom);
+
+            displayedRoom = _entrance;
+        });
+
+    _map.Setup(m => m.DisplayMap())
+        .Callback(() =>
+        {
+            events.Add("Display");
+
+            Assert.AreSame(_entrance, displayedRoom);
+        });
+
+    _helper.BrowseMap(_entrance);
+
+    CollectionAssert.AreEqual(
+        new[] { "Traverse", "Restore", "Display" },
+        events);
+
+    Assert.AreSame(_entrance, displayedRoom);
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+    _map.Verify(m => m.DisplayMap(), Times.Once());
+
+    _map.VerifyNoOtherCalls();
+
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void BrowseMap_DisplaysOriginalRoomNameAndDescription()
+{
+    var events = new List<string>();
+
+    _map.Setup(m => m.TraverseMap(_entrance))
+        .Callback(() => events.Add("Traverse"));
+
+    _map.Setup(m => m.UpdateCurrentRoom(_entrance))
+        .Callback(() => events.Add("Restore"));
+
+    _map.Setup(m => m.DisplayMap())
+        .Callback(() => events.Add("Display"));
+
+    _output.Setup(o => o.WriteLine(
+            "You are in Entrance.", ConsoleColor.Cyan))
+        .Callback(() => events.Add("Name"));
+
+    _output.Setup(o => o.WriteLine(
+            "\tThe dungeon entrance.", ConsoleColor.DarkCyan))
+        .Callback(() => events.Add("Description"));
+
+    _helper.BrowseMap(_entrance);
+
+    CollectionAssert.AreEqual(
+        new[] { "Traverse", "Restore", "Display", "Name", "Description" },
+        events);
+
+    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+    _map.Verify(m => m.DisplayMap(), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "You are in Entrance.", ConsoleColor.Cyan), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "\tThe dungeon entrance.", ConsoleColor.DarkCyan), Times.Once());
+
+    _map.VerifyNoOtherCalls();
+    _output.VerifyNoOtherCalls();
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+}
+
+#endregion
+
+[TestMethod]
+public void BrowseMap_DoesNotModifyRoomVisitationState()
+{
+    _north.Visit();
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsTrue(_north.Visited());
+
+    Assert.IsFalse(_south.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    _helper.BrowseMap(_entrance);
+
+    Assert.IsTrue(_entrance.Visited());
+    Assert.IsTrue(_north.Visited());
+
+    Assert.IsFalse(_south.Visited());
+    Assert.IsFalse(_east.Visited());
+    Assert.IsFalse(_west.Visited());
+
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+    _map.Verify(m => m.DisplayMap(), Times.Once());
+
+    _map.VerifyNoOtherCalls();
+
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void BrowseMap_RepeatedCalls_UsesLatestRequestedRoom()
+{
+    _helper.BrowseMap(_entrance);
+
+    _north.Visit();
+    _player.Object.CurrentRoom = _north;
+
+    _helper.BrowseMap(_north);
+
+    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+    _map.Verify(m => m.TraverseMap(_north), Times.Once());
+
+    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+    _map.Verify(m => m.UpdateCurrentRoom(_north), Times.Once());
+
+    _map.Verify(m => m.DisplayMap(), Times.Exactly(2));
+
+    _output.Verify(o => o.WriteLine(
+        "You are in Entrance.", ConsoleColor.Cyan), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "\tThe dungeon entrance.", ConsoleColor.DarkCyan), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "You are in North Room.", ConsoleColor.Cyan), Times.Once());
+
+    _output.Verify(o => o.WriteLine(
+        "\tA room to the north.", ConsoleColor.DarkCyan), Times.Once());
+
+    Assert.AreSame(_north, _player.Object.CurrentRoom);
+
+    _map.VerifyNoOtherCalls();
+    _output.VerifyNoOtherCalls();
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void BrowseMap_MapTraversalThrows_PropagatesOriginalException()
+{
+    var error = new InvalidOperationException("Map traversal failed.");
+
+    _map.Setup(m => m.TraverseMap(_entrance)).Throws(error);
+
+    var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+        _helper.BrowseMap(_entrance));
+
+    Assert.AreSame(error, actual);
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+
+    _map.VerifyNoOtherCalls();
+    _output.VerifyNoOtherCalls();
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void BrowseMap_MapRestorationThrows_DoesNotDisplayRoomDetails()
+{
+    var error = new InvalidOperationException("Map restoration failed.");
+
+    _map.Setup(m => m.UpdateCurrentRoom(_entrance)).Throws(error);
+
+    var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+        _helper.BrowseMap(_entrance));
+
+    Assert.AreSame(error, actual);
+    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+
+    _map.VerifyNoOtherCalls();
+    _output.VerifyNoOtherCalls();
+    _input.VerifyNoOtherCalls();
+    _move.VerifyNoOtherCalls();
+}
 }

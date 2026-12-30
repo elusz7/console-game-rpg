@@ -6,6 +6,8 @@ public static class MenuHelper
 {
     public static List<(string Label, MenuOptions Action)> GetMenuOptions(DungeonSession session)
     {
+        ArgumentNullException.ThrowIfNull(session);
+        
         var options = new List<(string Label, MenuOptions Action)>();
 
         var currentRoom = session.Player.CurrentRoom ?? throw new InvalidOperationException("Current room is null.");
@@ -18,7 +20,7 @@ public static class MenuHelper
         {
             options.Add(("Fight Monsters", MenuOptions.Attack));
 
-            //return options; [TODO: Change so that players can't leave combat]
+            return options;
         }
 
         if (monsters.Any(monster => monster.CurrentHealth <= 0))

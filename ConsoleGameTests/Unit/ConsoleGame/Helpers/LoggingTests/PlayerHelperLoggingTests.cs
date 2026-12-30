@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Skills;
@@ -148,8 +149,8 @@ public class PlayerHelperLoggingTests
         return loaded;
     }
 
-    private Player Create() => _helper.InitializePlayer(true) ?? throw new AssertFailedException("Expected created player.");
-    private Player Load() => _helper.InitializePlayer(false) ?? throw new AssertFailedException("Expected loaded player.");
+    private IPlayer Create() => _helper.InitializePlayer(true) ?? throw new AssertFailedException("Expected created player.");
+    private IPlayer Load() => _helper.InitializePlayer(false) ?? throw new AssertFailedException("Expected loaded player.");
 
     [TestMethod]
     public void Constructor_NullInputManager_ThrowsArgumentNullException()
@@ -789,7 +790,7 @@ public class PlayerHelperLoggingTests
             RuntimeArchetype, NewInitialized, Persisting, Created);
 
         _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(4));
-        _players.Verify(x => x.AddPlayer(player), Times.Once);
+        _players.Verify(x => x.AddPlayer((Player)player), Times.Once);
     }
 
     [TestMethod]
@@ -810,7 +811,7 @@ public class PlayerHelperLoggingTests
         Check(Persisting, Trace, ("PlayerName", "Hero"));
         Check(Created, Information, ("PlayerName", "Hero"));
 
-        _players.Verify(x => x.AddPlayer(player), Times.Once);
+        _players.Verify(x => x.AddPlayer((Player)player), Times.Once);
     }
 
     [DataTestMethod]

@@ -1,10 +1,12 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using static ConsoleGame.Models.Results.Crafting.CraftingResults;
 
@@ -15,7 +17,7 @@ public class CraftingHelper(
     IInputManager inputManager,
     IRecipeDao recipeDao,
     ICraftingService craftingService,
-    RecipeMenu recipeMenu)
+    RecipeMenu recipeMenu) : ICraftingHelper
 {
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
@@ -23,7 +25,7 @@ public class CraftingHelper(
     private readonly ICraftingService _craftingService = craftingService ?? throw new ArgumentNullException(nameof(craftingService));
     private readonly RecipeMenu _recipeMenu = recipeMenu ?? throw new ArgumentNullException(nameof(recipeMenu));
 
-    public void CraftingTable(Player player)
+    public void CraftingTable(IPlayer player)
     {
         ArgumentNullException.ThrowIfNull(player);
 
@@ -59,7 +61,7 @@ public class CraftingHelper(
                     break;
 
                 case 5:
-                    _recipeMenu.RecipeMainMenu(player);
+                    _recipeMenu.RecipeMainMenu((Player)player);
                     break;
 
                 case 0:
@@ -68,7 +70,7 @@ public class CraftingHelper(
         }
     }
 
-    private void CraftRune(Player player)
+    private void CraftRune(IPlayer player)
     {
         var allRecipes = _recipeDao.GetAllRecipes();
         var craftableRecipes = player.GetCraftableRecipes(allRecipes);
@@ -106,7 +108,7 @@ public class CraftingHelper(
 
         try
         {
-            result = _craftingService.CraftRune(player, recipe.Id);
+            result = _craftingService.CraftRune((Player)player, recipe.Id);
         }
         catch (Exception ex) when (ex is RecipeException or IngredientException)
         {
@@ -117,7 +119,7 @@ public class CraftingHelper(
         DisplayCraftRuneResult(result);
     }
 
-    private void FuseRunes(Player player)
+    private void FuseRunes(IPlayer player)
     {
         var fuseableRunes = player.GetFuseableRunes();
 
@@ -154,7 +156,7 @@ public class CraftingHelper(
 
         try
         {
-            result = _craftingService.FuseRune(player, rune.RuneId, rune.Tier);
+            result = _craftingService.FuseRune((Player)player, rune.RuneId, rune.Tier);
         }
         catch (RuneException ex)
         {
@@ -165,7 +167,7 @@ public class CraftingHelper(
         DisplayFuseRuneResult(result);
     }
 
-    private void DestroyRune(Player player)
+    private void DestroyRune(IPlayer player)
     {
         var destroyableRunes = player.GetDestroyableRunes();
 
@@ -202,7 +204,7 @@ public class CraftingHelper(
 
         try
         {
-            result = _craftingService.DestroyRune(player, rune.RuneId, rune.Tier);
+            result = _craftingService.DestroyRune((Player)player, rune.RuneId, rune.Tier);
         }
         catch (Exception ex) when (ex is RuneException or RecipeException)
         {
@@ -213,7 +215,7 @@ public class CraftingHelper(
         DisplayDestroyRuneResult(result);
     }
 
-    private void TransmuteEssence(Player player)
+    private void TransmuteEssence(IPlayer player)
     {
         var transmutableEssence = player.GetTransmutableEssence();
 
@@ -250,7 +252,7 @@ public class CraftingHelper(
 
         try
         {
-            result = _craftingService.TransmuteEssence(player, essence.IngredientId);
+            result = _craftingService.TransmuteEssence((Player)player, essence.IngredientId);
         }
         catch (IngredientException ex)
         {

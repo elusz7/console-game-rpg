@@ -112,7 +112,7 @@ var combat = new CombatHelper(
     _input.Object, _output.Object, combatItemHelper, roundCoordinator,
     combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, combat, _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, combat, Mock.Of<ILootHelper>(), _logger.Object);
 
         _displayedRooms.Clear();
         _observedSession = null;
@@ -155,7 +155,10 @@ var combat = new CombatHelper(
         _dungeon = new Dungeon(Mock.Of<IRandomProvider>());
         _dungeon.SetParameters(configuration.Level, configuration.Size, configuration.Balance,
             configuration.Mythos, configuration.Family);
-        _dungeon.Rooms = [_entrance, _north, _east];
+        var remote = new Room("Remote Chamber", "A hostile chamber beyond the navigation route.");
+        _east.North = remote;
+        remote.South = _east;
+        _dungeon.Rooms = [_entrance, _north, _east, remote];
 
         var monster = new Monster
         {
@@ -163,10 +166,10 @@ var combat = new CombatHelper(
             Level = level,
             MaxHealth = 50,
             CurrentHealth = 50,
-            Room = _north
+            Room = remote
         };
 
-        _north.Monsters.Add(monster);
+        remote.Monsters.Add(monster);
         _dungeon.Monsters = [monster];
 
         _dungeon.Merchant = new Merchant(Mock.Of<IItemFactory>());
@@ -589,4 +592,62 @@ var combat = new CombatHelper(
     }
 
     #endregion
+
+    [TestMethod]
+    public void EnterDungeon_ViewMap_DoesNotDuplicateEntryOrTerminationLogs()
+    {
+        StartSession();
+        QueueMenu(MenuOptions.ViewMap, MenuOptions.ViewMap, MenuOptions.Quit);
+        _helper.Setup(h => h.BrowseMap(_entrance)).Callback(() => AssertSequence(Entered));
+
+        _service.EnterDungeon();
+
+        _helper.Verify(h => h.BrowseMap(_entrance), Times.Exactly(2));
+        CheckEntry();
+        CheckEnd(ExplorationStatus.Quit);
+        AssertSequence(Entered, Ended);
+        VerifyNoSetupOrPersistence();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_ViewMapFailure_DoesNotLogSuccessfulTermination()
+    {
+        StartSession();
+        var error = new InvalidOperationException("Map browsing failed.");
+        QueueMenu(MenuOptions.ViewMap);
+        _helper.Setup(h => h.BrowseMap(_entrance)).Throws(error);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.EnterDungeon()));
+
+        CheckEntry();
+        Absent(Ended);
+        AssertSequence(Entered);
+        _helper.Verify(h => h.BrowseMap(_entrance), Times.Once);
+        VerifyNoSetupOrPersistence();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void EnterDungeon_RepeatedTerminalInvocation_DoesNotDuplicateLogs(bool dead)
+    {
+        StartSession();
+        if (dead)
+        {
+            _player.CurrentHealth = 0;
+            _input.Setup(i => i.ReadKey()).Returns(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false));
+        }
+        else
+            QueueMenu(MenuOptions.Quit);
+
+        _service.EnterDungeon();
+        _service.EnterDungeon();
+        _service.EnterDungeon();
+
+        CheckEntry();
+        CheckEnd(dead ? ExplorationStatus.PlayerDead : ExplorationStatus.Quit);
+        AssertSequence(Entered, Ended);
+        VerifyNoSetupOrPersistence();
+    }
+
 }

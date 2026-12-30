@@ -1,21 +1,17 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
-using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
-using ConsoleGame.Menus;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
@@ -29,7 +25,6 @@ public class CompletionLoggingTests
     private const string NavigationMenu = "\n=== Room Actions ===";
     private const string ExitLabel = "Exit Dungeon";
     private const string Cleared = "You have cleared the dungeon of monsters. Congratulations!";
-    private const string ReturnToEntrance = "Return to the entrance when you are ready to exit the dungeon.";
     private const string Success = "\nYou have successfully completed the dungeon!";
     private const string Saved = "Your character progress has been saved.";
     private readonly MonsterScalingProfile _profile = new(20M, 60);
@@ -44,6 +39,7 @@ public class CompletionLoggingTests
     private Mock<IRoomNavigationService> _navigation = null!;
     private Mock<IRoomNavigationHelper> _helper = null!;
     private Mock<ILogger<DungeonService>> _logger = null!;
+    private Mock<ILootHelper> _lootHelper = null!;
     private Mock<ILogger<PlayerHelper>> _playerLogger = null!;
     private DungeonService _service = null!;
     private Player _player = null!;
@@ -61,6 +57,7 @@ public class CompletionLoggingTests
     {
         _input = new Mock<IInputManager>(MockBehavior.Strict);
         _output = new Mock<IOutputManager>();
+
         var io = new Mock<IIoManager>(MockBehavior.Strict);
         io.SetupGet(i => i.InputManager).Returns(_input.Object);
         io.SetupGet(i => i.OutputManager).Returns(_output.Object);
@@ -72,47 +69,39 @@ public class CompletionLoggingTests
         _configuration = new Mock<IDungeonConfigurationHelper>(MockBehavior.Strict);
         _navigation = new Mock<IRoomNavigationService>(MockBehavior.Strict);
         _helper = new Mock<IRoomNavigationHelper>(MockBehavior.Strict);
+        _lootHelper = new Mock<ILootHelper>(MockBehavior.Strict);
+
         _logger = new Mock<ILogger<DungeonService>>();
         _logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
 
         _playerLogger = new Mock<ILogger<PlayerHelper>>();
         _playerLogger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
-        var playerHelper = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object, _playerLogger.Object);
-        var recipes = new Mock<IRecipeDao>(MockBehavior.Strict);
-        var merchant = new MerchantHelper(_input.Object, _output.Object, Mock.Of<IRandomProvider>(), recipes.Object, NullLogger<MerchantHelper>.Instance);
-        var recipeMenu = new RecipeMenu(recipes.Object, _input.Object, _output.Object);
-        var crafting = new CraftingHelper(_output.Object, _input.Object, recipes.Object, new Mock<ICraftingService>(MockBehavior.Strict).Object, recipeMenu);
-        var equipment = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
-        var consumableHelper = new CombatConsumableHelper(
-    _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
 
-var combatItemHelper = new CombatItemHelper(equipment, consumableHelper);
+        var playerHelper = new PlayerHelper(
+            _input.Object, _output.Object, _players.Object,
+            _archetypes.Object, _playerLogger.Object);
 
-var turnScheduler = new CombatTurnScheduler(
-    NullLogger<CombatTurnScheduler>.Instance);
-
-var roundCoordinator = new CombatRoundCoordinator(
-    turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
-    NullLogger<DamageResolver>.Instance);
-
-var combatDisplayHelper = new CombatDisplayHelper(
-    new CombatActionDisplayHelper(_output.Object),
-    new CombatMenuDisplayHelper(_output.Object));
-
-var combatSkillHelper = new CombatSkillHelper(
-    NullLogger<CombatSkillHelper>.Instance);
-
-var combat = new CombatHelper(
-    _input.Object, _output.Object, combatItemHelper, roundCoordinator,
-    combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
-        _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchant, crafting, equipment, combat, _logger.Object);
+        _service = new DungeonService(
+            io.Object,
+            playerHelper,
+            _scaling.Object,
+            _factory.Object,
+            _configuration.Object,
+            _navigation.Object,
+            _helper.Object,
+            new Mock<IMerchantHelper>(MockBehavior.Strict).Object,
+            new Mock<ICraftingHelper>(MockBehavior.Strict).Object,
+            new Mock<IEquipmentHelper>(MockBehavior.Strict).Object,
+            new Mock<ICombatHelper>(MockBehavior.Strict).Object,
+            _lootHelper.Object,
+            _logger.Object);
 
         _displayedRooms.Clear();
         _observedSession = null;
 
         _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
             .Callback<Room>(room => _displayedRooms.Add(room));
+
         _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
     }
 
@@ -164,6 +153,24 @@ var combat = new CombatHelper(
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
             _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
+        _lootHelper.Invocations.Clear();
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                Assert.AreSame(_player, session.Player);
+                Assert.AreSame(_dungeon, session.Dungeon);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.IsTrue(session.IsDungeonCleared);
+                Assert.AreSame(_entrance, session.Player.CurrentRoom);
+
+                NoSaveLogs();
+
+                Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+                _observedSession = session;
+            });
+
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
 
@@ -189,7 +196,8 @@ var combat = new CombatHelper(
 
     private int ResolveMenu(int count)
     {
-        var lines = _output.Invocations.Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0)
+        var lines = _output.Invocations
+            .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0)
             .Select(i => i.Arguments[0]).OfType<string>().ToArray();
         var start = Array.FindLastIndex(lines, line => line == NavigationMenu);
         Assert.IsTrue(start >= 0, "No room menu displayed.");
@@ -215,10 +223,7 @@ var combat = new CombatHelper(
             _actions.Enqueue(action);
     }
 
-    private static bool OffersExit(string[] menu)
-        => menu.Any(line => line.EndsWith(". Exit Dungeon", StringComparison.Ordinal));
-
-    private Monster AddMonster(bool alive = true)
+    private void AddMonster(bool alive = true)
     {
         var monster = MonsterDefinitionRules.Create(ThreatLevel.Low);
         monster.CurrentHealth = alive ? 50 : 0;
@@ -227,30 +232,6 @@ var combat = new CombatHelper(
         monster.Room = _north;
         _north.Monsters.Add(monster);
         _dungeon.Monsters.Add(monster);
-        return monster;
-    }
-
-    private void ArrangeMoves(params string[] directions)
-    {
-        var queue = new Queue<string>(directions);
-        _helper.Setup(h => h.TryMoveRoom(_player, It.IsAny<Func<string, bool>>()))
-            .Returns((IPlayer player, Func<string, bool> changeRoom) =>
-            {
-                Assert.AreSame(_player, player);
-                Assert.IsTrue(queue.Count > 0);
-                return changeRoom(queue.Dequeue());
-            });
-
-        _navigation.Setup(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), It.IsAny<string>()))
-            .Returns((DungeonSession session, string direction) =>
-            {
-                Assert.AreSame(_player, session.Player);
-                Assert.AreSame(_dungeon, session.Dungeon);
-                Assert.AreEqual(ExplorationStatus.Running, session.Status);
-                _observedSession = session;
-                session.Player.CurrentRoom = session.Player.CurrentRoom!.GetConnections()[direction];
-                return true;
-            });
     }
 
     private void Enter()
@@ -259,15 +240,25 @@ var combat = new CombatHelper(
         Assert.AreEqual(0, _actions.Count, "Not all scripted actions were consumed.");
     }
 
-    private void VerifySavedOnce()
+    private void VerifySavedOnce(int expectedRewardCollections = 1)
     {
+        _lootHelper.Verify(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()),
+            Times.Exactly(expectedRewardCollections));
+
+        _lootHelper.VerifyNoOtherCalls();
+
         _players.Verify(p => p.SavePlayerState(_player), Times.Once());
         _players.VerifyNoOtherCalls();
         _archetypes.VerifyNoOtherCalls();
     }
 
-    private void VerifyNotSaved()
+    private void VerifyNotSaved(int expectedRewardCollections = 0)
     {
+        _lootHelper.Verify(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()),
+            Times.Exactly(expectedRewardCollections));
+
+        _lootHelper.VerifyNoOtherCalls();
+
         _players.Verify(p => p.SavePlayerState(It.IsAny<Player>()), Times.Never());
         _players.VerifyNoOtherCalls();
         _archetypes.VerifyNoOtherCalls();
@@ -280,28 +271,44 @@ var combat = new CombatHelper(
     }
 
     private const string Entered = "Entering initialized dungeon session.";
-    private const string Ended = "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
+
+    private const string Ended =
+        "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
+
     private const string SavingCompletion = "Saving completed dungeon for player {PlayerName}.";
     private const string SavedCompletion = "Saved completed dungeon for player {PlayerName}.";
-    private const string SavingPlayer = "Saving player state for {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Gold: {CurrentGold}, Inventory items: {ItemCount}";
+
+    private const string SavingPlayer =
+        "Saving player state for {PlayerName}. Player ID: {PlayerId}, Level: {PlayerLevel}, Gold: {CurrentGold}, Inventory items: {ItemCount}";
+
     private const string SavedPlayer = "Successfully saved player state for {PlayerName}. Player ID: {PlayerId}";
     private const string Skipped = "Skipping dungeon save: Session status {SessionStatus} is not completed.";
 
-    private sealed record Entry(LogLevel Level, string Template, Dictionary<string, object?> State, Exception? Exception);
+    private const string DungeonCleared =
+        "Player {PlayerName} cleared dungeon {DungeonLevel} of all monsters. Player ID: {PlayerId}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
+
+    private sealed record Entry(
+        LogLevel LogLevel,
+        string Template,
+        Dictionary<string, object?> State,
+        Exception? Exception);
 
     private static List<Entry> Logs<T>(Mock<ILogger<T>> logger)
         => logger.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log)).Select(i =>
         {
-            var state = ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key, p => p.Value);
-            return new Entry((LogLevel)i.Arguments[0], (string)state["{OriginalFormat}"]!, state, i.Arguments[3] as Exception);
+            var state = ((IEnumerable<KeyValuePair<string, object?>>)i.Arguments[2]).ToDictionary(p => p.Key,
+                p => p.Value);
+            return new Entry((LogLevel)i.Arguments[0], (string)state["{OriginalFormat}"]!, state,
+                i.Arguments[3] as Exception);
         }).ToList();
 
-    private static void Check(List<Entry> logs, string template, LogLevel level, params (string Key, object? Value)[] expected)
+    private static void Check(List<Entry> logs, string template, LogLevel level,
+        params (string Key, object? Value)[] expected)
     {
         var matches = logs.Where(l => l.Template == template).ToArray();
         Assert.AreEqual(1, matches.Length, template);
         var entry = matches.Single();
-        Assert.AreEqual(level, entry.Level);
+        Assert.AreEqual(level, entry.LogLevel);
         Assert.IsNull(entry.Exception);
         foreach (var (key, value) in expected)
         {
@@ -312,12 +319,13 @@ var combat = new CombatHelper(
 
     private void CheckEnd(ExplorationStatus status)
         => Check(Logs(_logger), Ended, LogLevel.Information, ("PlayerName", _player.Name), ("PlayerId", _player.Id),
-            ("SessionStatus", status), ("DungeonLevel", _dungeon.Level), ("PlayerLevel", _player.Level), ("CurrentHealth", _player.CurrentHealth));
+            ("SessionStatus", status), ("DungeonLevel", _dungeon.Level), ("PlayerLevel", _player.Level),
+            ("CurrentHealth", _player.CurrentHealth));
 
     private void NoSaveLogs()
     {
         Assert.IsFalse(Logs(_playerLogger).Any(l => l.Template == SavingCompletion || l.Template == SavedCompletion ||
-            l.Template == SavingPlayer || l.Template == SavedPlayer));
+                                                    l.Template == SavingPlayer || l.Template == SavedPlayer));
     }
 
     [TestMethod]
@@ -333,13 +341,17 @@ var combat = new CombatHelper(
         Assert.AreEqual(Level + 1, _player.Level);
         Check(Logs(_playerLogger), SavingCompletion, LogLevel.Debug, ("PlayerName", _player.Name));
         Check(Logs(_playerLogger), SavingPlayer, LogLevel.Debug, ("PlayerName", _player.Name),
-            ("PlayerId", _player.Id), ("PlayerLevel", Level + 1), ("CurrentGold", _player.Inventory.Gold), ("ItemCount", _player.Inventory.Items.Count));
+            ("PlayerId", _player.Id), ("PlayerLevel", Level + 1), ("CurrentGold", _player.Inventory.Gold),
+            ("ItemCount", _player.Inventory.Items.Count));
         Check(Logs(_playerLogger), SavedPlayer, LogLevel.Debug, ("PlayerName", _player.Name), ("PlayerId", _player.Id));
         Check(Logs(_playerLogger), SavedCompletion, LogLevel.Information, ("PlayerName", _player.Name));
         Assert.IsFalse(Logs(_playerLogger).Any(l => l.Template == Skipped));
-        CollectionAssert.AreEqual(new[] { Entered, Ended }, Logs(_logger).Where(l => l.Template == Entered || l.Template == Ended).Select(l => l.Template).ToArray());
+        CollectionAssert.AreEqual(new[] { Entered, Ended },
+            Logs(_logger).Where(l => l.Template == Entered || l.Template == Ended).Select(l => l.Template).ToArray());
         CollectionAssert.AreEqual(new[] { SavingCompletion, SavingPlayer, SavedPlayer, SavedCompletion },
-            Logs(_playerLogger).Where(l => l.Template == SavingCompletion || l.Template == SavingPlayer || l.Template == SavedPlayer || l.Template == SavedCompletion).Select(l => l.Template).ToArray());
+            Logs(_playerLogger)
+                .Where(l => l.Template == SavingCompletion || l.Template == SavingPlayer || l.Template == SavedPlayer ||
+                            l.Template == SavedCompletion).Select(l => l.Template).ToArray());
         VerifySavedOnce();
     }
 
@@ -349,7 +361,7 @@ var combat = new CombatHelper(
         StartSession();
         Queue(ExitLabel);
 
-        _players.Setup(p => p.SavePlayerState(_player)).Callback<Player>(p =>
+        _players.Setup(p => p.SavePlayerState(_player)).Callback<Player>(_ =>
         {
             Check(Logs(_logger), Entered, LogLevel.Information);
             Check(Logs(_playerLogger), SavingCompletion, LogLevel.Debug);
@@ -447,5 +459,277 @@ var combat = new CombatHelper(
         Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
         VerifyNoSuccessFeedback();
         VerifySavedOnce();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_CollectRemainingRewards_EntryAndClearanceLoggedBeforeCollection()
+    {
+        StartSession();
+        Queue(ExitLabel);
+
+        var collectionObserved = false;
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                Check(Logs(_logger), Entered, LogLevel.Information);
+
+                Check(Logs(_logger), DungeonCleared, LogLevel.Information,
+                    ("PlayerName", _player.Name),
+                    ("DungeonLevel", _dungeon.Level),
+                    ("PlayerId", _player.Id),
+                    ("PlayerLevel", Level),
+                    ("CurrentHealth", _player.CurrentHealth));
+
+                NoSaveLogs();
+
+                Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(Level, session.Player.Level);
+
+                _observedSession = session;
+                collectionObserved = true;
+            });
+
+        Enter();
+
+        Assert.IsTrue(collectionObserved);
+
+        Check(Logs(_playerLogger), SavingCompletion, LogLevel.Debug);
+        Check(Logs(_playerLogger), SavedCompletion, LogLevel.Information);
+
+        CheckEnd(ExplorationStatus.Completed);
+
+        CollectionAssert.AreEqual(
+            new[] { Entered, DungeonCleared, Ended },
+            Logs(_logger).Select(l => l.Template).ToArray());
+
+        VerifySavedOnce();
+    }
+
+    [TestMethod]
+    public void CompleteDungeon_RemainingRewardsCollected_SavingLogIncludesUpdatedGold()
+    {
+        StartSession();
+
+        var originalGold = _player.Inventory.Gold;
+        const decimal reward = 150M;
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                Assert.AreEqual(Level, session.Player.Level);
+
+                NoSaveLogs();
+
+                session.Player.Inventory.Gold += reward;
+                _observedSession = session;
+            });
+
+        _players.Setup(p => p.SavePlayerState(_player)).Callback<Player>(player =>
+        {
+            Assert.IsTrue(player.Inventory.Gold > originalGold + reward);
+
+            Check(Logs(_playerLogger), SavingPlayer, LogLevel.Debug,
+                ("PlayerName", player.Name),
+                ("PlayerId", player.Id),
+                ("PlayerLevel", Level + 1),
+                ("CurrentGold", player.Inventory.Gold),
+                ("ItemCount", player.Inventory.Items.Count));
+
+            Assert.AreEqual(ExplorationStatus.Completed, _observedSession!.Status);
+            Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+        });
+
+        _service.CompleteDungeon();
+
+        Check(Logs(_playerLogger), SavedCompletion, LogLevel.Information);
+        CheckEnd(ExplorationStatus.Completed);
+
+        VerifySavedOnce();
+    }
+
+    [TestMethod]
+    public void CompleteDungeon_RemainingRewardCollectionFails_DoesNotLogSaveOrTermination()
+    {
+        StartSession();
+
+        var error = new InvalidOperationException("Remaining reward collection failed.");
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                _observedSession = session;
+                throw error;
+            });
+
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _service.CompleteDungeon()));
+
+        Assert.AreEqual(ExplorationStatus.Running, _observedSession!.Status);
+        Assert.AreEqual(Level, _player.Level);
+
+        NoSaveLogs();
+
+        Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+        // Direct completion does not generate an entry or clearance log.
+        Assert.AreEqual(0, Logs(_logger).Count);
+        Assert.AreEqual(0, Logs(_playerLogger).Count);
+
+        VerifyNotSaved(expectedRewardCollections: 1);
+        VerifyNoSuccessFeedback();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_RemainingRewardCollectionFails_LogsEntryAndClearanceButNoTermination()
+    {
+        StartSession();
+        Queue(ExitLabel);
+
+        var error = new InvalidOperationException("Remaining reward collection failed.");
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                _observedSession = session;
+                throw error;
+            });
+
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _service.EnterDungeon()));
+
+        Check(Logs(_logger), Entered, LogLevel.Information);
+
+        Check(Logs(_logger), DungeonCleared, LogLevel.Information,
+            ("PlayerName", _player.Name),
+            ("DungeonLevel", _dungeon.Level),
+            ("PlayerId", _player.Id),
+            ("PlayerLevel", Level),
+            ("CurrentHealth", _player.CurrentHealth));
+
+        CollectionAssert.AreEqual(
+            new[] { Entered, DungeonCleared },
+            Logs(_logger).Select(l => l.Template).ToArray());
+
+        Assert.AreEqual(ExplorationStatus.Running, _observedSession!.Status);
+        Assert.AreEqual(Level, _player.Level);
+
+        NoSaveLogs();
+
+        VerifyNotSaved(expectedRewardCollections: 1);
+        VerifyNoSuccessFeedback();
+    }
+
+    [TestMethod]
+    public void CompleteDungeon_RewardCollectionFailureThenRetry_LogsOnlySuccessfulCompletion()
+    {
+        StartSession();
+
+        var attempts = 0;
+        var error = new InvalidOperationException("Temporary reward collection failure.");
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                attempts++;
+
+                _observedSession = session;
+
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(Level, session.Player.Level);
+
+                NoSaveLogs();
+
+                Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+                if (attempts == 1)
+                    throw error;
+            });
+
+        // First attempt fails.
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _service.CompleteDungeon()));
+
+        NoSaveLogs();
+
+        Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+        VerifyNotSaved(expectedRewardCollections: 1);
+        VerifyNoSuccessFeedback();
+
+        // Second attempt succeeds.
+        _service.CompleteDungeon();
+
+        Assert.AreEqual(2, attempts);
+        Assert.AreEqual(Level + 1, _player.Level);
+        Assert.AreEqual(ExplorationStatus.Completed, _observedSession!.Status);
+
+        Check(Logs(_playerLogger), SavingCompletion, LogLevel.Debug);
+        Check(Logs(_playerLogger), SavingPlayer, LogLevel.Debug);
+        Check(Logs(_playerLogger), SavedPlayer, LogLevel.Debug);
+        Check(Logs(_playerLogger), SavedCompletion, LogLevel.Information);
+
+        CheckEnd(ExplorationStatus.Completed);
+
+        CollectionAssert.AreEqual(
+            new[] { SavingCompletion, SavingPlayer, SavedPlayer, SavedCompletion },
+            Logs(_playerLogger).Select(l => l.Template).ToArray());
+
+        CollectionAssert.AreEqual(
+            new[] { Ended },
+            Logs(_logger).Select(l => l.Template).ToArray());
+
+        VerifySavedOnce(expectedRewardCollections: 2);
+    }
+
+    [TestMethod]
+    public void CompleteDungeon_PersistenceFailsAfterRewardCollection_LogsSaveAttemptWithoutSuccess()
+    {
+        StartSession();
+
+        var rewardsCollected = false;
+        var error = new InvalidOperationException("Database save failed.");
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                NoSaveLogs();
+
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(Level, session.Player.Level);
+
+                rewardsCollected = true;
+                _observedSession = session;
+            });
+
+        _players.Setup(p => p.SavePlayerState(_player)).Callback<Player>(player =>
+        {
+            Assert.IsTrue(rewardsCollected);
+            Assert.AreEqual(Level + 1, player.Level);
+            Assert.AreEqual(ExplorationStatus.Completed, _observedSession!.Status);
+
+            Check(Logs(_playerLogger), SavingCompletion, LogLevel.Debug);
+            Check(Logs(_playerLogger), SavingPlayer, LogLevel.Debug);
+
+            throw error;
+        });
+
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _service.CompleteDungeon()));
+
+        Assert.IsTrue(rewardsCollected);
+
+        CollectionAssert.AreEqual(
+            new[] { SavingCompletion, SavingPlayer },
+            Logs(_playerLogger).Select(l => l.Template).ToArray());
+
+        Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+        Assert.ThrowsException<InvalidOperationException>(() => _service.CompleteDungeon());
+
+        VerifySavedOnce();
+        VerifyNoSuccessFeedback();
     }
 }

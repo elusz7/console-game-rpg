@@ -110,7 +110,7 @@ public static class Startup
         services.AddTransient<ArchetypeMenu>();
         services.AddTransient<ArchetypeManagement>();
 
-        services.AddTransient<CraftingHelper>();
+        services.AddTransient<ICraftingHelper, CraftingHelper>();
         services.AddTransient<RecipeMenu>();
 
         services.AddTransient<IFloorFactory, FloorFactory>();
@@ -146,11 +146,12 @@ public static class Startup
         services.AddTransient<CombatSkillHelper>();
         services.AddTransient<CombatItemHelper>();
         services.AddTransient<CombatConsumableHelper>();
-        services.AddTransient<CombatHelper>();
+        services.AddTransient<ICombatHelper, CombatHelper>();
 
-        services.AddTransient<MerchantHelper>();
-        services.AddTransient<EquipmentHelper>();
-        services.AddTransient<PlayerHelper>();
+        services.AddTransient<IMerchantHelper, MerchantHelper>();
+        services.AddTransient<IEquipmentHelper, EquipmentHelper>();
+        services.AddTransient<ILootHelper, LootHelper>();
+        services.AddTransient<IPlayerHelper, PlayerHelper>();
         services.AddTransient<IDungeonConfigurationHelper, DungeonConfigurationHelper>();
         services.AddTransient<IRoomNavigationHelper, RoomNavigationHelper>();
 

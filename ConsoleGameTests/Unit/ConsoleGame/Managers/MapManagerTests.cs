@@ -2096,4 +2096,162 @@ public void TraverseMap_InputFailureAfterBrowsingUnvisitedRoom_DoesNotDiscoverRo
 }
 
 #endregion
+
+[TestMethod]
+public void TraverseMap_UnvisitedRoom_DoesNotRevealNameOrDescription()
+{
+    // Arrange
+    var entrance = CreateRoom("Entrance");
+
+    var hidden = new Room(
+        "Secret Vault",
+        "A golden chest lies beneath an ancient statue.");
+
+    Connect(entrance, hidden, "North");
+
+    SetupKeys(Key(ConsoleKey.UpArrow), ExitKey());
+
+    // Act
+    _manager.TraverseMap(entrance);
+
+    // Assert
+    var frames = MapFrames();
+
+    Assert.AreEqual(2, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+
+    AssertMessage(frames[1], "* Viewed room: ?", ConsoleColor.Green);
+
+    var renderedText = string.Join("\n",
+        _frames.SelectMany(frame => frame.Cells.Concat(frame.Messages))
+            .Select(entry => entry.Text));
+
+    Assert.IsFalse(renderedText.Contains(hidden.Name, StringComparison.Ordinal));
+    Assert.IsFalse(renderedText.Contains("Secre", StringComparison.Ordinal));
+    Assert.IsFalse(renderedText.Contains(hidden.Description, StringComparison.Ordinal));
+
+    Assert.IsTrue(entrance.Visited());
+    Assert.IsFalse(hidden.Visited());
+
+    VerifyKeyReads(2);
+}
+
+[TestMethod]
+public void DisplayMap_UnvisitedRoom_DoesNotRevealNameOrDescription()
+{
+    // Arrange
+    var entrance = CreateRoom("Entrance");
+
+    var hidden = new Room(
+        "Secret Vault",
+        "A golden chest lies beneath an ancient statue.");
+
+    Connect(entrance, hidden, "East");
+
+    _manager.UpdateCurrentRoom(entrance);
+
+    // Act
+    _manager.DisplayMap();
+
+    // Assert
+    var frame = SingleMapFrame();
+
+    AssertCell(frame, 0, 0, "[Entra]*", ConsoleColor.Green);
+    AssertCell(frame, 0, 1, "  ----  ");
+    AssertCell(frame, 0, 2, "[?    ] ");
+
+    var renderedText = string.Join("\n",
+        frame.Cells.Concat(frame.Messages).Select(entry => entry.Text));
+
+    Assert.IsFalse(renderedText.Contains(hidden.Name, StringComparison.Ordinal));
+    Assert.IsFalse(renderedText.Contains("Secre", StringComparison.Ordinal));
+    Assert.IsFalse(renderedText.Contains(hidden.Description, StringComparison.Ordinal));
+
+    Assert.IsFalse(hidden.Visited());
+
+    _input.VerifyNoOtherCalls();
+}
+
+[TestMethod]
+public void TraverseMap_UnvisitedStartingRoom_ConcealsNameWithoutDiscoveringRoom()
+{
+    // Arrange
+    var hidden = CreateRoom("Secret Vault", visited: false);
+
+    SetupKeys(ExitKey());
+
+    // Act
+    _manager.TraverseMap(hidden);
+
+    // Assert
+    var frame = SingleMapFrame();
+
+    AssertFocusedRoom(frame, "[?    ]*");
+    AssertMessage(frame, "* Viewed room: ?", ConsoleColor.Green);
+
+    Assert.IsFalse(hidden.Visited());
+
+    Assert.IsFalse(frame.Cells.Any(cell =>
+        cell.Text.Contains("Secre", StringComparison.Ordinal)));
+
+    Assert.IsFalse(frame.Messages.Any(message =>
+        message.Text.Contains(hidden.Name, StringComparison.Ordinal)));
+
+    VerifyKeyReads(1);
+}
+
+[TestMethod]
+public void TraverseMap_MixedVisitationState_RevealsOnlyVisitedRoomNames()
+{
+    // Arrange
+    var entrance = CreateRoom("Entrance");
+    var hiddenHall = CreateRoom("Hidden Hall", visited: false);
+    var visitedVault = CreateRoom("Vault");
+    var hiddenChamber = CreateRoom("Secret Chamber", visited: false);
+
+    Connect(entrance, hiddenHall, "North");
+    Connect(hiddenHall, visitedVault, "East");
+    Connect(visitedVault, hiddenChamber, "North");
+
+    var rooms = new[] { entrance, hiddenHall, visitedVault, hiddenChamber };
+    var before = rooms.Select(Snapshot).ToArray();
+
+    SetupKeys(
+        Key(ConsoleKey.UpArrow),
+        Key(ConsoleKey.RightArrow),
+        Key(ConsoleKey.UpArrow),
+        ExitKey());
+
+    // Act
+    _manager.TraverseMap(entrance);
+
+    // Assert
+    var frames = MapFrames();
+
+    Assert.AreEqual(4, frames.Length);
+
+    AssertFocusedRoom(frames[0], "[Entra]*");
+    AssertFocusedRoom(frames[1], "[?    ]*");
+    AssertFocusedRoom(frames[2], "[Vault]*");
+    AssertFocusedRoom(frames[3], "[?    ]*");
+
+    CollectionAssert.AreEqual(new[]
+    {
+        "* Viewed room: Entrance",
+        "* Viewed room: ?",
+        "* Viewed room: Vault",
+        "* Viewed room: ?"
+    }, ViewedRoomLegends());
+
+    CollectionAssert.AreEqual(before, rooms.Select(Snapshot).ToArray());
+
+    Assert.IsTrue(entrance.Visited());
+    Assert.IsTrue(visitedVault.Visited());
+    Assert.IsFalse(hiddenHall.Visited());
+    Assert.IsFalse(hiddenChamber.Visited());
+
+    VerifyKeyReads(4);
+}
 }

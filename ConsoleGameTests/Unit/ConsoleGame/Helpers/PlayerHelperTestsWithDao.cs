@@ -5,6 +5,7 @@ using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -74,7 +75,7 @@ public class PlayerHelperTestsWithDao
     }
 
     private static DungeonSession NewCompletionSession(
-        Player player, ExplorationStatus status = ExplorationStatus.Running)
+        IPlayer player, ExplorationStatus status = ExplorationStatus.Running)
     {
         var entrance = new Room("Entrance", "Dungeon entrance.");
 
@@ -315,7 +316,7 @@ public class PlayerHelperTestsWithDao
         Weight = 1m
     };
 
-    private Player CreateCampaign(int archetypeId, string name)
+    private IPlayer CreateCampaign(int archetypeId, string name)
     {
         _context.ChangeTracker.Clear();
 
@@ -328,7 +329,7 @@ public class PlayerHelperTestsWithDao
                ?? throw new AssertFailedException("Campaign initialization returned null.");
     }
 
-    private Player LoadAdventure(int id)
+    private IPlayer LoadAdventure(int id)
     {
         _context.ChangeTracker.Clear();
 
@@ -338,7 +339,7 @@ public class PlayerHelperTestsWithDao
                ?? throw new AssertFailedException("Adventure initialization returned null.");
     }
 
-    private Player CreateDungeonCharacter(int archetypeId, string name)
+    private IPlayer CreateDungeonCharacter(int archetypeId, string name)
     {
         _context.ChangeTracker.Clear();
 
@@ -354,7 +355,7 @@ public class PlayerHelperTestsWithDao
                ?? throw new AssertFailedException("Dungeon character creation returned null.");
     }
 
-    private Player LoadDungeonCharacter(int playerId)
+    private IPlayer LoadDungeonCharacter(int playerId)
     {
         _context.ChangeTracker.Clear();
 
@@ -376,7 +377,7 @@ public class PlayerHelperTestsWithDao
 
         Assert.IsTrue(player.Id > 0);
         Assert.IsTrue(player.Inventory.Id > 0);
-        Assert.AreEqual(definition.Id, player.ArchetypeId);
+        Assert.AreEqual(definition.Id, player.Archetype.Id);
         Assert.AreEqual(1, player.Level);
         Assert.AreEqual(25, player.MaxHealth);
         Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
@@ -971,7 +972,7 @@ public class PlayerHelperTestsWithDao
         // Assert
         Assert.AreEqual(created.Id, loaded.Id);
         Assert.AreEqual("First Hero", loaded.Name);
-        Assert.AreEqual(created.ArchetypeId, loaded.ArchetypeId);
+        Assert.AreEqual(created.Archetype.Id, loaded.Archetype.Id);
         Assert.AreEqual(created.Inventory.Id, loaded.Inventory.Id);
 
         Assert.AreNotSame(created, loaded);
@@ -1330,7 +1331,7 @@ public class PlayerHelperTestsWithDao
         Assert.IsTrue(player.Inventory.Id > 0);
 
         Assert.AreEqual(10, player.Level);
-        Assert.AreEqual(definition.Id, player.ArchetypeId);
+        Assert.AreEqual(definition.Id, player.Archetype.Id);
 
         Assert.IsTrue(player.MaxHealth > 25);
         Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
@@ -1404,7 +1405,7 @@ public class PlayerHelperTestsWithDao
 
         Assert.AreEqual(created.Id, loaded.Id);
         Assert.AreEqual(created.Name, loaded.Name);
-        Assert.AreEqual(created.ArchetypeId, loaded.ArchetypeId);
+        Assert.AreEqual(created.Archetype.Id, loaded.Archetype.Id);
         Assert.AreEqual(created.Inventory.Id, loaded.Inventory.Id);
 
         Assert.AreEqual(10, loaded.Level);
@@ -1578,9 +1579,9 @@ public class PlayerHelperTestsWithDao
         Assert.AreEqual(10, dungeon.Level);
         Assert.AreEqual(1, secondCampaign.Level);
 
-        Assert.AreEqual(definition.Id, firstCampaign.ArchetypeId);
-        Assert.AreEqual(definition.Id, dungeon.ArchetypeId);
-        Assert.AreEqual(definition.Id, secondCampaign.ArchetypeId);
+        Assert.AreEqual(definition.Id, firstCampaign.Archetype.Id);
+        Assert.AreEqual(definition.Id, dungeon.Archetype.Id);
+        Assert.AreEqual(definition.Id, secondCampaign.Archetype.Id);
 
         Assert.AreNotSame(firstCampaign.Archetype, dungeon.Archetype);
         Assert.AreNotSame(firstCampaign.Archetype, secondCampaign.Archetype);

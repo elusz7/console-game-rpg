@@ -122,7 +122,7 @@ var combat = new CombatHelper(
     combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
 
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipment, combat, _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipment, combat, Mock.Of<ILootHelper>(), _logger.Object);
 
         _displayedRooms.Clear();
         _actions.Clear();

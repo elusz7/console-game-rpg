@@ -1,5 +1,4 @@
 using ConsoleGame.Factories.Interfaces;
-using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
@@ -8,11 +7,9 @@ using ConsoleGame.Menus;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
-using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -289,7 +286,7 @@ public class CombatIntegrationTests
         var scaling = new MonsterScalingProfileService(archetypes, new(0M));
         _service = new DungeonService(io, _playerHelper, scaling, _factory.Object,
             _configuration.Object, navigation, roomHelper, merchant, crafting,
-            equipment, BuildCombat(equipment), _logger.Object);
+            equipment, BuildCombat(equipment), Mock.Of<ILootHelper>(), _logger.Object);
 
         SeedCharacter();
         _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(2);
@@ -341,7 +338,7 @@ public class CombatIntegrationTests
         var player = _playerHelper.InitializePlayer(true)
             ?? throw new AssertFailedException("Unable to seed character.");
         while (player.Level < Level) player.LevelUp();
-        GiveWeapon(player);
+        GiveWeapon((Player)player);
         _playerHelper.SavePlayer(player);
         _savedId = player.Id;
         Assert.IsTrue(_savedId > 0);

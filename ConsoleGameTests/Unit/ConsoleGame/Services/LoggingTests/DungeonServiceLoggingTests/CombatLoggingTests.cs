@@ -307,7 +307,7 @@ public class CombatLoggingTests
         var equipment = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
         _service = new DungeonService(BuildIo(), playerHelper, scaling.Object, _factory.Object,
             _configuration.Object, _navigation.Object, _roomHelper.Object, merchant, crafting,
-            equipment, BuildCombat(equipment), _logger.Object);
+            equipment, BuildCombat(equipment), Mock.Of<ILootHelper>(), _logger.Object);
 
         var definition = CreateArchetype("Dungeon Warrior", ArchetypeType.Martial, 30);
         definition.Id = 7;
@@ -508,7 +508,7 @@ public class CombatLoggingTests
     }
 
     [TestMethod]
-    public void EnterDungeon_StaleAttackWithNoTargets_LogsSkipWithoutOutcomeOrCleanup()
+    public void EnterDungeon_StaleAttackWithNoTargets_DoesNotLogCombatOrCleanup()
     {
         var monster = AddMonster(_north);
         AddMonster(_east, "Other", health: 20);
@@ -517,13 +517,13 @@ public class CombatLoggingTests
 
         Enter();
 
-        Check(LogLevel.Debug, AttackStart, 1, ("MonsterCount", 0));
-        Check(LogLevel.Debug, Skipped, 1, ("RoomName", _north.Name), ("DungeonLevel", Level));
+        Check(LogLevel.Debug, AttackStart, 0);
+        Check(LogLevel.Debug, Skipped, 0);
         Check(LogLevel.Trace, Participant, 0);
         Check(LogLevel.Debug, AttackEnd, 0);
         Check(LogLevel.Information, RoomVictory, 0);
         Check(LogLevel.Information, DungeonCleared, 0);
-        Order(AttackStart, Skipped, SessionEnd);
+        Check(LogLevel.Information, SessionEnd, 1, ("SessionStatus", ExplorationStatus.Quit));
         VerifyCleanup(0);
     }
 

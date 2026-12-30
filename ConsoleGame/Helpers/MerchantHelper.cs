@@ -1,13 +1,14 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Models.Interfaces;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 using ConsoleGameEntities.Models.Runes.Recipes;
@@ -20,7 +21,7 @@ public class MerchantHelper(
     IOutputManager outputManager,
     IRandomProvider randomProvider,
     IRecipeDao recipeDao,
-    ILogger<MerchantHelper> logger)
+    ILogger<MerchantHelper> logger) : IMerchantHelper
 {
     private readonly IInputManager
         _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
@@ -47,27 +48,27 @@ public class MerchantHelper(
 
     private Merchant _merchant = null!;
     private int _merchantLevel;
-    private Player _player = null!;
+    private IPlayer _player = null!;
     
     private const decimal DungeonBaseGoldValue = 100M;
     private const decimal DungeonGoldValuePerLevel = 50M;
     private const int DungeonStartingLevel = 10;
 
-    public void Meeting(Floor floor, Player player)
+    public void Meeting(Floor floor, IPlayer player)
     {
         ArgumentNullException.ThrowIfNull(floor);
 
         Meeting(floor.Merchant, floor.Level, player, isDungeon: false);
     }
 
-    public void Meeting(IDungeon dungeon, Player player)
+    public void Meeting(IDungeon dungeon, IPlayer player)
     {
         ArgumentNullException.ThrowIfNull(dungeon);
 
         Meeting(dungeon.Merchant, dungeon.Level, player, isDungeon: true);
     }
 
-    private void Meeting(Merchant merchant, int level, Player player, bool isDungeon)
+    private void Meeting(Merchant merchant, int level, IPlayer player, bool isDungeon)
     {
         ArgumentNullException.ThrowIfNull(merchant);
         ArgumentNullException.ThrowIfNull(player);

@@ -1,4 +1,5 @@
-﻿using ConsoleGameEntities.Models.Entities;
+﻿using ConsoleGame.Helpers.Interfaces;
+using ConsoleGameEntities.Models.Entities;
 
 namespace ConsoleGame.Helpers.CombatHelpers;
 
@@ -6,9 +7,9 @@ namespace ConsoleGame.Helpers.CombatHelpers;
 /// Coordinates item-related actions during combat while preserving
 /// the selection, execution, and cancellation behavior of the underlying helpers.
 /// </summary>
-public class CombatItemHelper(EquipmentHelper equipmentHelper, CombatConsumableHelper consumableHelper)
+public class CombatItemHelper(IEquipmentHelper equipmentHelper, CombatConsumableHelper consumableHelper)
 {
-    private readonly EquipmentHelper _equipmentHelper = equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
+    private readonly IEquipmentHelper _equipmentHelper = equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
     private readonly CombatConsumableHelper _consumableHelper = consumableHelper ?? throw new ArgumentNullException(nameof(consumableHelper));
 
     /// <summary>

@@ -112,7 +112,7 @@ public class NavigationTests
             _input.Object, _output.Object, combatItemHelper, roundCoordinator,
             combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, combat, _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, combat, Mock.Of<ILootHelper>(), _logger.Object);
 
         _displayedRooms.Clear();
         _observedSession = null;
@@ -537,30 +537,65 @@ public class NavigationTests
     }
 
     [TestMethod]
-    public void EnterDungeon_MonstersPresent_DoesNotPreventNavigation()
+    public void EnterDungeon_LivingMonstersInOtherRooms_DoesNotPreventMovement()
     {
         StartSession();
-        var monster = MonsterDefinitionRules.Create(ThreatLevel.Low);
-        monster.CurrentHealth = 50;
-        monster.Room = _north;
-        _north.Monsters.Add(monster);
-        _dungeon.Monsters.Add(monster);
-
+        var monster = AddLivingMonster(_east);
         QueueMenu(MenuOptions.Move, MenuOptions.Move, MenuOptions.Quit);
         ArrangeMoves(new Move("North"), new Move("South"));
 
         _service.EnterDungeon();
 
         VerifyRoomSequence(_entrance, _north, _entrance);
-        Assert.AreEqual(50, monster.CurrentHealth);
-        Assert.AreSame(monster, _north.Monsters.Single());
-        Assert.AreSame(monster, _dungeon.Monsters.Single());
-        _navigation.Verify(n => n.CleanUpDeadMonsters(It.IsAny<GameSession>()), Times.Never);
-        VerifyNoSetupOrPersistence();
-        
         VerifyMenuCount(3);
         VerifyMoveCount(2);
         VerifyEntranceCount(2);
+        Assert.AreSame(_entrance, _player.CurrentRoom);
+        Assert.AreEqual(50, monster.CurrentHealth);
+        Assert.AreSame(monster, _east.Monsters.Single());
+        Assert.AreSame(monster, _dungeon.Monsters.Single());
+        Assert.AreEqual(ExplorationStatus.Quit, _observedSession!.Status);
+        _navigation.Verify(n => n.CleanUpDeadMonsters(It.IsAny<DungeonSession>()), Times.Never);
+        VerifyNoSetupOrPersistence();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_MoveIntoHostileRoom_RestrictsMenuToAttackAndQuit()
+    {
+        StartSession();
+        var monster = AddLivingMonster(_north);
+        ArrangeMoves(new Move("North"));
+        var menus = 0;
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) =>
+        {
+            var lines = _output.Invocations
+                .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0)
+                .Select(i => i.Arguments[0]).OfType<string>().ToArray();
+            var menu = lines.Skip(Array.FindLastIndex(lines, line => line == NavigationMenu) + 1).ToArray();
+            if (++menus == 1)
+            {
+                Assert.AreSame(_entrance, _player.CurrentRoom);
+                return Enumerable.Range(1, count).Single(i => menu.Contains($"{i}. Move to Another Room"));
+            }
+
+            Assert.AreEqual(2, menus);
+            Assert.AreSame(_north, _player.CurrentRoom);
+            Assert.AreEqual(1, count);
+            CollectionAssert.AreEqual(new[] { "1. Fight Monsters", "0. Return to Main Menu" }, menu);
+            return 0;
+        });
+
+        _service.EnterDungeon();
+
+        Assert.AreEqual(2, menus);
+        VerifyRoomSequence(_entrance, _north);
+        VerifyMoveCount(1);
+        VerifyEntranceCount(1);
+        Assert.AreEqual(50, monster.CurrentHealth);
+        Assert.AreEqual(ExplorationStatus.Quit, _observedSession!.Status);
+        _navigation.Verify(n => n.ChangeCurrentRoom(_observedSession, "North"), Times.Once);
+        _navigation.VerifyNoOtherCalls();
+        VerifyNoSetupOrPersistence();
     }
 
     #endregion
@@ -771,4 +806,166 @@ public class NavigationTests
         VerifyRoomSequence(_entrance, _north);
         VerifyNoSetupOrPersistence();
     }
+
+    #region Map browsing and terminal re-entry
+
+    private DungeonSession ActiveSession() =>
+        (DungeonSession)typeof(DungeonService).GetField("_session",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(_service)!;
+
+    [TestMethod]
+    public void EnterDungeon_ViewMap_DelegatesCurrentRoomToNavigationHelper()
+    {
+        StartSession();
+        AddLivingMonster(_east);
+        ArrangeMoves(new Move("North"));
+        QueueMenu(MenuOptions.Move, MenuOptions.ViewMap, MenuOptions.Quit);
+        _helper.Setup(h => h.BrowseMap(_north));
+
+        _service.EnterDungeon();
+
+        _helper.Verify(h => h.BrowseMap(_north), Times.Once);
+        _helper.Verify(h => h.BrowseMap(It.IsAny<Room>()), Times.Once);
+        VerifyRoomSequence(_entrance, _north, _north);
+        VerifyMoveCount(1);
+        VerifyNoSetupOrPersistence();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_ViewMap_ReturnsToSameRoomAndSession()
+    {
+        StartSession();
+        AddLivingMonster(_east);
+        var session = ActiveSession();
+        _helper.Setup(h => h.BrowseMap(_entrance)).Callback(() =>
+        {
+            Assert.AreSame(session, ActiveSession());
+            Assert.AreEqual(ExplorationStatus.Running, session.Status);
+            Assert.AreSame(_entrance, _player.CurrentRoom);
+        });
+        QueueMenu(MenuOptions.ViewMap, MenuOptions.Quit);
+
+        _service.EnterDungeon();
+
+        Assert.AreSame(session, ActiveSession());
+        Assert.AreSame(_entrance, _player.CurrentRoom);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
+        VerifyRoomSequence(_entrance, _entrance);
+        VerifyMenuCount(2);
+        _helper.Verify(h => h.BrowseMap(_entrance), Times.Once);
+    }
+
+    [TestMethod]
+    public void EnterDungeon_ViewMap_DoesNotResetRestStatus()
+    {
+        StartSession();
+        AddLivingMonster(_east);
+        var session = ActiveSession();
+        var allowance = session.MaxRestCount;
+        _player.CurrentHealth = 1;
+        _helper.Setup(h => h.BrowseMap(_entrance)).Callback(() =>
+        {
+            Assert.IsTrue(session.HasRested);
+            Assert.AreEqual(1, session.RestCount);
+        });
+        QueueMenu(MenuOptions.Rest, MenuOptions.ViewMap, MenuOptions.Quit);
+
+        _service.EnterDungeon();
+
+        Assert.IsTrue(session.HasRested);
+        Assert.AreEqual(1, session.RestCount);
+        Assert.AreEqual(allowance, session.MaxRestCount);
+        Assert.AreEqual(_player.MaxHealth, _player.CurrentHealth);
+        _output.Verify(o => o.WriteLine(It.Is<string>(line => line.EndsWith(". Rest", StringComparison.Ordinal)), ConsoleColor.Yellow), Times.Once);
+        _helper.Verify(h => h.BrowseMap(_entrance), Times.Once);
+    }
+
+    [TestMethod]
+    public void EnterDungeon_ViewMap_DoesNotMovePlayerOrSave()
+    {
+        StartSession();
+        AddLivingMonster(_east);
+        var gold = _player.Inventory.Gold;
+        var health = _player.CurrentHealth;
+        var level = _player.Level;
+        var inventory = _player.Inventory;
+        _helper.Setup(h => h.BrowseMap(_entrance));
+        QueueMenu(MenuOptions.ViewMap, MenuOptions.Quit);
+
+        _service.EnterDungeon();
+
+        Assert.AreSame(_entrance, _player.CurrentRoom);
+        Assert.AreSame(inventory, _player.Inventory);
+        Assert.AreEqual(gold, inventory.Gold);
+        Assert.AreEqual(health, _player.CurrentHealth);
+        Assert.AreEqual(level, _player.Level);
+        VerifyMoveCount(0);
+        _navigation.VerifyNoOtherCalls();
+        _helper.Verify(h => h.BrowseMap(_entrance), Times.Once);
+        VerifyNoSetupOrPersistence();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_ViewMapThrows_PropagatesWithoutEndingSession()
+    {
+        StartSession();
+        AddLivingMonster(_east);
+        var session = ActiveSession();
+        var error = new InvalidOperationException("Map browsing failed.");
+        _helper.Setup(h => h.BrowseMap(_entrance)).Throws(error);
+        QueueMenu(MenuOptions.ViewMap);
+
+        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.EnterDungeon()));
+
+        Assert.AreSame(session, ActiveSession());
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
+        Assert.AreSame(_entrance, _player.CurrentRoom);
+        VerifyRoomSequence(_entrance);
+        VerifyMenuCount(1);
+        VerifyMoveCount(0);
+        _helper.Verify(h => h.BrowseMap(_entrance), Times.Once);
+        _navigation.VerifyNoOtherCalls();
+        VerifyNoSetupOrPersistence();
+    }
+
+    [TestMethod]
+    public void EnterDungeon_AfterQuit_DoesNotRestartSession()
+    {
+        StartSession();
+        AddLivingMonster(_east);
+        QueueMenu(MenuOptions.Quit);
+        _service.EnterDungeon();
+        AssertTerminalReentryIsSilent(ExplorationStatus.Quit);
+    }
+
+    [TestMethod]
+    public void EnterDungeon_AfterPlayerDeath_DoesNotRestartSession()
+    {
+        StartSession();
+        _player.CurrentHealth = 0;
+        _input.Setup(i => i.ReadKey()).Returns(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false));
+        _service.EnterDungeon();
+        AssertTerminalReentryIsSilent(ExplorationStatus.PlayerDead);
+    }
+
+    private void AssertTerminalReentryIsSilent(ExplorationStatus status)
+    {
+        var session = ActiveSession();
+        var room = _player.CurrentRoom;
+        Assert.AreEqual(status, session.Status);
+        var counts = new[] { _input.Invocations.Count, _output.Invocations.Count, _helper.Invocations.Count,
+            _navigation.Invocations.Count, _logger.Invocations.Count };
+
+        _service.EnterDungeon();
+
+        Assert.AreSame(session, ActiveSession());
+        Assert.AreSame(room, _player.CurrentRoom);
+        Assert.AreEqual(status, session.Status);
+        CollectionAssert.AreEqual(counts, new[] { _input.Invocations.Count, _output.Invocations.Count,
+            _helper.Invocations.Count, _navigation.Invocations.Count, _logger.Invocations.Count });
+        VerifyNoSetupOrPersistence();
+    }
+
+    #endregion
+
 }

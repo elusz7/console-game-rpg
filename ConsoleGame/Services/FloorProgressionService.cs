@@ -52,7 +52,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         {
             _logger.LogDebug("Final campaign floor cleared by player {PlayerName}. Collecting remaining rewards before campaign completion.", player.Name);
 
-            CollectRemainingRewards(session);
+            _lootService.CollectRemainingRewards(session);
 
             session.End(ExplorationStatus.Completed);
 
@@ -82,7 +82,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
 
         _logger.LogDebug("Transferred merchant state to floor {NextFloorLevel}. Has met merchant: {HasMetMerchant}, Has received starter pack: {HasReceivedStarterPack}", nextFloor.Level, nextFloor.Merchant.HasMetMerchant, nextFloor.Merchant.HasReceivedStarterPack);
 
-        CollectRemainingRewards(session);
+        _lootService.CollectRemainingRewards(session);
 
         var previousPlayerLevel = player.Level;
 
@@ -93,19 +93,5 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         session.SetCurrentFloor(nextFloor);
 
         _logger.LogInformation("Player {PlayerName} advanced from floor {PreviousFloorLevel} to floor {CurrentFloorLevel}. Player level: {PreviousPlayerLevel} -> {CurrentPlayerLevel}", player.Name, currentFloor.Level, nextFloor.Level, previousPlayerLevel, player.Level);
-    }
-
-    private void CollectRemainingRewards(GameSession session)
-    {
-        var monsters = session.CurrentFloor.Monsters.ToList();
-
-        _logger.LogDebug("Collecting remaining rewards for player {PlayerName} on floor {FloorLevel}. Monsters to process: {MonsterCount}", session.Player.Name, session.CurrentFloor.Level, monsters.Count);
-
-        foreach (var monster in monsters)
-        {
-            _lootService.LootMonster(session, monster, false);
-        }
-
-        _logger.LogDebug("Completed remaining reward collection for player {PlayerName} on floor {FloorLevel}. Monsters processed: {MonsterCount}", session.Player.Name, session.CurrentFloor.Level, monsters.Count);
     }
 }

@@ -2,7 +2,6 @@ using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
 using ConsoleGame.Menus;
 using ConsoleGame.Helpers;
-using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
 using ConsoleGame.Managers.Interfaces;
@@ -55,6 +54,7 @@ public class CompletionIntegrationTests
     private Mock<IDungeonConfigurationHelper> _configuration = null!;
     private Mock<IItemFactory> _itemFactory = null!;
     private Mock<IRandomProvider> _random = null!;
+    private Mock<ICombatHelper> _combatHelper = null!;
     private PlayerHelper _playerHelper = null!;
     private DungeonService _service = null!;
     private Player _runtimePlayer = null!;
@@ -76,69 +76,79 @@ public class CompletionIntegrationTests
     private const string SwordName = "Saved Sword";
 
     [TestInitialize]
-    public void Initialize()
-    {
-        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
-        _connection.Open();
-        _context = NewContext();
-        _context.Database.EnsureCreated();
+public void Initialize()
+{
+    _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+    _connection.Open();
+    _context = NewContext();
+    _context.Database.EnsureCreated();
 
-        _input = new Mock<IInputManager>(MockBehavior.Strict);
-        _output = new Mock<IOutputManager>();
-        _factory = new Mock<IDungeonFactory>(MockBehavior.Strict);
-        _configuration = new Mock<IDungeonConfigurationHelper>(MockBehavior.Strict);
-        _itemFactory = new Mock<IItemFactory>();
-        _random = new Mock<IRandomProvider>();
-        _random.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
-        _itemFactory.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>())).Returns([]);
-        _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(() => new List<Item>());
+    _input = new Mock<IInputManager>(MockBehavior.Strict);
+    _output = new Mock<IOutputManager>();
+    _factory = new Mock<IDungeonFactory>(MockBehavior.Strict);
+    _configuration = new Mock<IDungeonConfigurationHelper>(MockBehavior.Strict);
+    _itemFactory = new Mock<IItemFactory>();
+    _random = new Mock<IRandomProvider>();
+    _combatHelper = new Mock<ICombatHelper>(MockBehavior.Strict);
 
-        var io = new Mock<IIoManager>(MockBehavior.Strict);
-        io.SetupGet(i => i.InputManager).Returns(_input.Object);
-        io.SetupGet(i => i.OutputManager).Returns(_output.Object);
+    _random.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
+    _random.Setup(r => r.NextDouble()).Returns(0D);
 
-        var archetypeDao = new ArchetypeDao(_context);
-        _playerHelper = new PlayerHelper(_input.Object, _output.Object, new PlayerDao(_context),
-            archetypeDao, NullLogger<PlayerHelper>.Instance);
+    _itemFactory.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>()))
+        .Returns([]);
 
-        var scaling = new MonsterScalingProfileService(archetypeDao, new(0M));
-        var map = new MapManager(_output.Object, _input.Object);
-        var navigation = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
-        var navigationHelper = new RoomNavigationHelper(io.Object, map);
+    _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>()))
+        .Returns(() => new List<Item>());
 
-        var recipeDao = new RecipeDao(_context);
-        var merchant = new MerchantHelper(_input.Object, _output.Object, _random.Object, recipeDao, NullLogger<MerchantHelper>.Instance);
-        var craftingService = new CraftingService(new RuneDao(_context), new IngredientDao(_context), recipeDao, NullLogger<CraftingService>.Instance);
-        var crafting = new CraftingHelper(_output.Object, _input.Object, recipeDao, craftingService, new RecipeMenu(recipeDao, _input.Object, _output.Object));
-        var equipment = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
-        var consumableHelper = new CombatConsumableHelper(
-            _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+    var io = new Mock<IIoManager>(MockBehavior.Strict);
+    io.SetupGet(i => i.InputManager).Returns(_input.Object);
+    io.SetupGet(i => i.OutputManager).Returns(_output.Object);
 
-        var combatItemHelper = new CombatItemHelper(equipment, consumableHelper);
+    var archetypeDao = new ArchetypeDao(_context);
 
-        var turnScheduler = new CombatTurnScheduler(
-            NullLogger<CombatTurnScheduler>.Instance);
+    _playerHelper = new PlayerHelper(
+        _input.Object, _output.Object, new PlayerDao(_context),
+        archetypeDao, NullLogger<PlayerHelper>.Instance);
 
-        var roundCoordinator = new CombatRoundCoordinator(
-            turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
-            NullLogger<DamageResolver>.Instance);
+    var scaling = new MonsterScalingProfileService(archetypeDao, new(0M));
+    var map = new MapManager(_output.Object, _input.Object);
+    var navigation = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
+    var navigationHelper = new RoomNavigationHelper(io.Object, map);
 
-        var combatDisplayHelper = new CombatDisplayHelper(
-            new CombatActionDisplayHelper(_output.Object),
-            new CombatMenuDisplayHelper(_output.Object));
+    var recipeDao = new RecipeDao(_context);
 
-        var combatSkillHelper = new CombatSkillHelper(
-            NullLogger<CombatSkillHelper>.Instance);
+    var merchant = new MerchantHelper(
+        _input.Object, _output.Object, _random.Object,
+        recipeDao, NullLogger<MerchantHelper>.Instance);
 
-        var combat = new CombatHelper(
-            _input.Object, _output.Object, combatItemHelper, roundCoordinator,
-            combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
-        _service = new DungeonService(io.Object, _playerHelper, scaling, _factory.Object,
-            _configuration.Object, navigation, navigationHelper, merchant, crafting, equipment, combat, NullLogger<DungeonService>.Instance);
+    var craftingService = new CraftingService(
+        new RuneDao(_context), new IngredientDao(_context),
+        recipeDao, NullLogger<CraftingService>.Instance);
 
-        SeedCharacter();
-        SeedInventory();
-    }
+    var crafting = new CraftingHelper(
+        _output.Object, _input.Object, recipeDao, craftingService,
+        new RecipeMenu(recipeDao, _input.Object, _output.Object));
+
+    var equipment = new EquipmentHelper(
+        _input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
+
+    var lootService = new LootService(
+        new MonsterDropDao(_context), _random.Object,
+        NullLogger<LootService>.Instance);
+
+    var lootHelper = new LootHelper(
+        io.Object, lootService, NullLogger<LootHelper>.Instance);
+
+    _service = new DungeonService(
+        io.Object, _playerHelper, scaling, _factory.Object,
+        _configuration.Object, navigation, navigationHelper,
+        merchant, crafting, equipment, _combatHelper.Object,
+        lootHelper, NullLogger<DungeonService>.Instance);
+
+    SeedCharacter();
+    SeedInventory();
+    SeedMonsterDrops();
+}
 
     [TestCleanup]
     public void Cleanup()
@@ -172,8 +182,8 @@ public class CompletionIntegrationTests
         _input.Setup(i => i.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Completion Hero");
         _input.Setup(i => i.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>()))
-            .Returns((List<Archetype> choices, Func<Archetype, string> display, string prompt,
-                Func<Archetype, ConsoleColor>? color) => choices.Single(a => a.Id == _archetypeId));
+            .Returns((List<Archetype> choices, Func<Archetype, string> _, string _,
+                Func<Archetype, ConsoleColor>? _) => choices.Single(a => a.Id == _archetypeId));
 
         // Persist an existing character using the real player initialization and save path.
         var player = _playerHelper.InitializePlayer(true)
@@ -186,6 +196,63 @@ public class CompletionIntegrationTests
         _savedPlayerId = player.Id;
         _context.ChangeTracker.Clear();
         _input.Reset();
+    }
+    
+    private void SeedMonsterDrops()
+    {
+        var ingredient = _context.Ingredients.Single(i => i.Id == _ingredientId);
+
+        _context.MonsterDrops.AddRange(
+            CreateMonsterDrop(
+                ElementType.Fire, ThreatLevel.Low, ingredient, 100M),
+            CreateMonsterDrop(
+                ElementType.Fire, ThreatLevel.Boss, ingredient, 100M));
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+    }
+    
+    private Monster AddDefeatedMonster(Room room, bool hasTreasure = true)
+    {
+        var monster = new Monster
+        {
+            Name = "Defeated Goblin",
+            Level = _dungeon.Level,
+            CurrentHealth = 0,
+            Affinity = ElementType.Fire,
+            ThreatLevel = ThreatLevel.Low,
+            IngredientsLooted = false,
+            TreasureLooted = false,
+            Treasure = hasTreasure ? WeaponFixture("Uncollected Goblin Sword") : null,
+            Room = room
+        };
+
+        room.Monsters.Add(monster);
+        _dungeon.Monsters.Add(monster);
+
+        return monster;
+    }
+
+    private BossMonster AddDefeatedBoss(Room room, bool hasTreasure = true)
+    {
+        var boss = new BossMonster
+        {
+            Name = "Defeated Boss",
+            Level = _dungeon.Level,
+            CurrentHealth = 0,
+            Affinity = ElementType.Fire,
+            ThreatLevel = ThreatLevel.Boss,
+            IngredientsLooted = false,
+            TreasureLooted = false,
+            GoldLooted = false,
+            Treasure = hasTreasure ? WeaponFixture("Uncollected Boss Sword") : null,
+            Room = room
+        };
+
+        room.Monsters.Add(boss);
+        _dungeon.Monsters.Add(boss);
+
+        return boss;
     }
 
     private void StartSession(bool familyTheme = false)
@@ -220,8 +287,8 @@ public class CompletionIntegrationTests
         _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(2);
         _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>()))
-            .Returns((List<Player> choices, Func<Player, string> display, string prompt,
-                Func<Player, ConsoleColor>? color) => choices.Single(p => p.Id == _savedPlayerId));
+            .Returns((List<Player> choices, Func<Player, string> _, string _,
+                Func<Player, ConsoleColor>? _) => choices.Single(p => p.Id == _savedPlayerId));
 
         _configuration.Setup(c => c.EstablishDungeonConfiguration(It.IsAny<IPlayer>()))
             .Returns((IPlayer player) =>
@@ -247,6 +314,7 @@ public class CompletionIntegrationTests
         _configuration.Invocations.Clear();
         _random.Invocations.Clear();
         _itemFactory.Invocations.Clear();
+        _combatHelper.Invocations.Clear();
 
         _actions.Clear();
         _directions.Clear();
@@ -412,7 +480,7 @@ public class CompletionIntegrationTests
             ?? throw new AssertFailedException("Saved player not found.");
     }
 
-    private sealed record SavedState(int Id, int Level, int MaxHealth, int InventoryId, decimal Gold, decimal Capacity,
+    private sealed record SavedState(int Id, int SavedLevel, int MaxHealth, int InventoryId, decimal Gold, decimal Capacity,
         string Items, string Runes, string Ingredients, int ItemRows, int AttachmentRows);
 
     private SavedState ReadSavedState()
@@ -446,7 +514,7 @@ public class CompletionIntegrationTests
     private Player AssertPersistedCompletion(SavedState before)
     {
         var saved = Reload();
-        Assert.AreEqual(before.Level + 1, saved.Level);
+        Assert.AreEqual(before.SavedLevel + 1, saved.Level);
         Assert.AreEqual(_runtimePlayer.Level, saved.Level);
         Assert.AreEqual(_runtimePlayer.MaxHealth, saved.MaxHealth);
         Assert.AreEqual(_runtimePlayer.Inventory.Gold, saved.Inventory.Gold);
@@ -514,7 +582,7 @@ public class CompletionIntegrationTests
 
         Enter();
 
-        Assert.AreEqual(before.Level, _runtimePlayer.Level);
+        Assert.AreEqual(before.SavedLevel, _runtimePlayer.Level);
         Assert.AreEqual(cleared, _roomMenus.Single().Any(l => l.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
         AssertNoPersistence(before);
     }
@@ -530,7 +598,7 @@ public class CompletionIntegrationTests
 
         Enter();
 
-        Assert.AreEqual(before.Level, _runtimePlayer.Level);
+        Assert.AreEqual(before.SavedLevel, _runtimePlayer.Level);
         AssertNoPersistence(before);
         _output.Verify(o => o.WriteLine(Cleared, ConsoleColor.Green), Times.Never());
         _output.Verify(o => o.WriteLine("You have died! Your dungeon expedition is over.", ConsoleColor.Red), Times.Once());
@@ -541,31 +609,45 @@ public class CompletionIntegrationTests
     {
         var before = ReadSavedState();
         StartSession();
+
         var monster = AddMonster();
-        Move("North");
-        Move("South");
-        Exit();
-        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) =>
-        {
-            var choice = ResolveSelection(count);
-            if (_roomMenus.Count == 2)
+
+        _combatHelper.Setup(h => h.CombatRunner(
+                _runtimePlayer, It.Is<List<Monster>>(monsters =>
+                    monsters.Count == 1 && ReferenceEquals(monsters[0], monster))))
+            .Callback(() =>
             {
-                // Simulate completed combat; this suite exercises the completion boundary.
                 monster.CurrentHealth = 0;
                 monster.IngredientsLooted = true;
                 monster.TreasureLooted = true;
-            }
-            return choice;
-        });
+            });
+
+        _input.Setup(i => i.ReadKey())
+            .Returns(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false));
+
+        Move("North");
+        RoomAction("Fight Monsters");
+        Move("South");
+        Exit();
 
         Enter();
 
         Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
-        Assert.AreEqual(3, _roomMenus.Count);
+
+        Assert.AreEqual(4, _roomMenus.Count);
+
         Assert.IsFalse(_roomMenus[0].Any(l => l.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
         Assert.IsFalse(_roomMenus[1].Any(l => l.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
-        Assert.IsTrue(_roomMenus[2].Any(l => l.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
+        Assert.IsFalse(_roomMenus[2].Any(l => l.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
+        Assert.IsTrue(_roomMenus[3].Any(l => l.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
+
         _output.Verify(o => o.WriteLine(Cleared, ConsoleColor.Green), Times.Once());
+
+        _combatHelper.Verify(h => h.CombatRunner(
+            _runtimePlayer, It.IsAny<List<Monster>>()), Times.Once());
+
+        _combatHelper.VerifyNoOtherCalls();
+
         AssertPersistedCompletion(before);
     }
 
@@ -578,7 +660,7 @@ public class CompletionIntegrationTests
         _runtimePlayer.Inventory.Gold = 1000m;
         var purchased = WeaponFixture("Purchased Completion Sword");
         var price = purchased.GetBuyPrice();
-        _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(() => new List<Item> { purchased });
+        _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(() => [purchased]);
         _dungeon.Merchant.UpdateMerchantItems(_dungeon.Level);
         _itemFactory.Setup(f => f.TargetedStockRefresh(purchased, _dungeon.Level)).Returns((Item?)null);
         _input.Setup(i => i.SelectItem("Select an item to purchase", It.IsAny<List<Item>>(), "buy"))
@@ -673,17 +755,17 @@ public class CompletionIntegrationTests
         var afterFirst = ReadSavedState();
         StartSession(familyTheme: true);
         Assert.AreNotSame(firstPlayer, _runtimePlayer);
-        Assert.AreEqual(before.Level + 1, _runtimePlayer.Level);
+        Assert.AreEqual(before.SavedLevel + 1, _runtimePlayer.Level);
         Assert.AreEqual(afterFirst.Gold, _runtimePlayer.Inventory.Gold);
         Assert.IsTrue(_runtimePlayer.Inventory.Items.Any(i => i.Id == reward.Id));
-        Assert.AreEqual(afterFirst.Level, _dungeon.Level);
+        Assert.AreEqual(afterFirst.SavedLevel, _dungeon.Level);
         Exit();
 
         Enter();
 
         var saved = AssertPersistedCompletion(afterFirst);
-        Assert.AreEqual(before.Level + 2, saved.Level);
-        Assert.AreEqual(before.Level + 1, firstPlayer.Level);
+        Assert.AreEqual(before.SavedLevel + 2, saved.Level);
+        Assert.AreEqual(before.SavedLevel + 1, firstPlayer.Level);
         Assert.AreEqual(before.ItemRows + 1, ReadSavedState().ItemRows);
         Assert.AreEqual(2, saved.Inventory.Items.Count);
     }
@@ -701,7 +783,278 @@ public class CompletionIntegrationTests
         Assert.ThrowsException<InvalidOperationException>(() => _service.CompleteDungeon());
 
         Assert.AreEqual(completed, ReadSavedState());
-        Assert.AreEqual(before.Level + 1, _runtimePlayer.Level);
+        Assert.AreEqual(before.SavedLevel + 1, _runtimePlayer.Level);
         _output.Verify(o => o.WriteLine(Saved, ConsoleColor.Cyan), Times.Once());
+    }
+    
+    [TestMethod]
+    public void EnterDungeon_CompletionWithUnexaminedMonsters_PersistsOutstandingIngredients()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+
+        var first = AddDefeatedMonster(_north, hasTreasure: false);
+        var second = AddDefeatedMonster(_east, hasTreasure: false);
+        var third = AddDefeatedMonster(_west, hasTreasure: false);
+
+        Exit();
+
+        Enter();
+
+        var saved = AssertPersistedCompletion(before);
+
+        Assert.AreEqual(originalQuantity + 3, IngredientQuantity(saved));
+
+        Assert.IsTrue(first.IngredientsLooted);
+        Assert.IsTrue(second.IngredientsLooted);
+        Assert.IsTrue(third.IngredientsLooted);
+
+        Assert.IsTrue(first.TreasureLooted);
+        Assert.IsTrue(second.TreasureLooted);
+        Assert.IsTrue(third.TreasureLooted);
+
+        Assert.AreEqual(0, _dungeon.Monsters.Count);
+        Assert.AreEqual(0, _north.Monsters.Count);
+        Assert.AreEqual(0, _east.Monsters.Count);
+        Assert.AreEqual(0, _west.Monsters.Count);
+    }
+    
+    [TestMethod]
+    public void EnterDungeon_CompletionWithUnexaminedBoss_PersistsGoldAndIngredients()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var boss = AddDefeatedBoss(_north, hasTreasure: false);
+
+        var originalGold = _runtimePlayer.Inventory.Gold;
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+        var expectedReward = boss.CalculateGoldReward(false);
+
+        Exit();
+
+        Enter();
+
+        var saved = AssertPersistedCompletion(before);
+
+        Assert.IsTrue(saved.Inventory.Gold > originalGold + expectedReward);
+        Assert.AreEqual(originalQuantity + 1, IngredientQuantity(saved));
+
+        Assert.IsTrue(boss.GoldLooted);
+        Assert.IsTrue(boss.IngredientsLooted);
+        Assert.IsTrue(boss.TreasureLooted);
+
+        Assert.IsFalse(_dungeon.Monsters.Any(m => ReferenceEquals(m, boss)));
+        Assert.IsFalse(_north.Monsters.Any(m => ReferenceEquals(m, boss)));
+    }
+    
+    [TestMethod]
+    public void EnterDungeon_CompletionWithOutstandingPhysicalTreasure_DoesNotCollectOrPersistTreasure()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var boss = AddDefeatedBoss(_north);
+        var treasure = boss.Treasure!;
+
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+        var originalItems = _runtimePlayer.Inventory.Items.Count;
+
+        Exit();
+
+        Enter();
+
+        var saved = AssertPersistedCompletion(before);
+
+        Assert.IsTrue(boss.GoldLooted);
+        Assert.IsTrue(boss.IngredientsLooted);
+
+        Assert.IsFalse(boss.TreasureLooted);
+        Assert.AreSame(treasure, boss.Treasure);
+
+        Assert.AreEqual(originalQuantity + 1, IngredientQuantity(saved));
+        Assert.AreEqual(originalItems, saved.Inventory.Items.Count);
+
+        Assert.IsFalse(_runtimePlayer.Inventory.Items.Any(i => ReferenceEquals(i, treasure)));
+        Assert.IsFalse(saved.Inventory.Items.Any(i => i.Name == treasure.Name));
+
+        Assert.AreEqual(before.ItemRows, ReadSavedState().ItemRows);
+
+        // The monster retains its uncollected physical treasure.
+        Assert.IsTrue(_dungeon.Monsters.Any(m => ReferenceEquals(m, boss)));
+        Assert.IsTrue(_north.Monsters.Any(m => ReferenceEquals(m, boss)));
+    }
+    
+    [TestMethod]
+    public void EnterDungeon_PreviouslyCollectedMandatoryRewards_CompletionDoesNotDuplicateRewards()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var boss = AddDefeatedBoss(_north);
+
+        var originalGold = _runtimePlayer.Inventory.Gold;
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+        var reward = boss.CalculateGoldReward(false);
+
+        // Represent mandatory rewards that were collected earlier.
+        _runtimePlayer.Inventory.Gold += reward;
+
+        var ingredient = _context.Ingredients.AsNoTracking()
+            .Single(i => i.Id == _ingredientId);
+
+        _runtimePlayer.AddIngredient(ingredient, 1);
+
+        boss.GoldLooted = true;
+        boss.IngredientsLooted = true;
+
+        Exit();
+
+        Enter();
+
+        var saved = AssertPersistedCompletion(before);
+
+        Assert.IsTrue(saved.Inventory.Gold > originalGold + reward);
+        Assert.AreEqual(originalQuantity + 1, IngredientQuantity(saved));
+
+        Assert.IsFalse(boss.TreasureLooted);
+
+        _random.Verify(r => r.NextDouble(), Times.Never());
+    }
+    
+    [TestMethod]
+    public void EnterDungeon_CompletionWithInsufficientTreasureCapacity_StillPersistsMandatoryRewards()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var boss = AddDefeatedBoss(_north);
+        var treasure = boss.Treasure!;
+
+        treasure.Weight = 10000M;
+
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+        var originalGold = _runtimePlayer.Inventory.Gold;
+        var reward = boss.CalculateGoldReward(false);
+
+        Exit();
+
+        Enter();
+
+        var saved = AssertPersistedCompletion(before);
+
+        Assert.IsTrue(saved.Inventory.Gold > originalGold + reward);
+        Assert.AreEqual(originalQuantity + 1, IngredientQuantity(saved));
+
+        Assert.IsTrue(boss.GoldLooted);
+        Assert.IsTrue(boss.IngredientsLooted);
+        Assert.IsFalse(boss.TreasureLooted);
+
+        Assert.AreSame(treasure, boss.Treasure);
+        Assert.AreEqual(before.ItemRows, ReadSavedState().ItemRows);
+    }
+    
+    [TestMethod]
+    public void EnterDungeon_QuitClearedDungeonWithUnexaminedBoss_DoesNotCollectRemainingRewards()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var boss = AddDefeatedBoss(_north);
+
+        var originalGold = _runtimePlayer.Inventory.Gold;
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+
+        Quit();
+
+        Enter();
+
+        Assert.AreEqual(originalGold, _runtimePlayer.Inventory.Gold);
+        Assert.AreEqual(originalQuantity, IngredientQuantity(_runtimePlayer));
+
+        Assert.IsFalse(boss.GoldLooted);
+        Assert.IsFalse(boss.IngredientsLooted);
+        Assert.IsFalse(boss.TreasureLooted);
+
+        _random.Verify(r => r.NextDouble(), Times.Never());
+
+        AssertNoPersistence(before);
+    }
+    
+    [TestMethod]
+    public void EnterDungeon_DeadPlayerWithOutstandingBossRewards_DoesNotCollectOrPersistRewards()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var boss = AddDefeatedBoss(_north);
+
+        var originalGold = _runtimePlayer.Inventory.Gold;
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+
+        _runtimePlayer.CurrentHealth = 0;
+
+        _input.Setup(i => i.ReadKey())
+            .Returns(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false));
+
+        Enter();
+
+        Assert.AreEqual(originalGold, _runtimePlayer.Inventory.Gold);
+        Assert.AreEqual(originalQuantity, IngredientQuantity(_runtimePlayer));
+
+        Assert.IsFalse(boss.GoldLooted);
+        Assert.IsFalse(boss.IngredientsLooted);
+        Assert.IsFalse(boss.TreasureLooted);
+
+        _random.Verify(r => r.NextDouble(), Times.Never());
+
+        AssertNoPersistence(before);
+    }
+    
+    [TestMethod]
+    public void CompleteDungeon_IngredientRollFailsAfterBossGoldAward_RetryPersistsRewards()
+    {
+        var before = ReadSavedState();
+        StartSession();
+
+        var boss = AddDefeatedBoss(_north, hasTreasure: false);
+
+        var originalGold = _runtimePlayer.Inventory.Gold;
+        var originalQuantity = IngredientQuantity(_runtimePlayer);
+        var expectedReward = boss.CalculateGoldReward(false);
+
+        _random.Setup(r => r.NextDouble()).Returns(double.NaN);
+
+        // Gold collection succeeds, but ingredient processing fails.
+        Assert.ThrowsException<ArgumentOutOfRangeException>(
+            () => _service.CompleteDungeon());
+
+        Assert.AreEqual(before.SavedLevel, _runtimePlayer.Level);
+        Assert.AreEqual(originalGold + expectedReward, _runtimePlayer.Inventory.Gold);
+        Assert.AreEqual(originalQuantity, IngredientQuantity(_runtimePlayer));
+
+        Assert.IsTrue(boss.GoldLooted);
+        Assert.IsFalse(boss.IngredientsLooted);
+        Assert.IsFalse(boss.TreasureLooted);
+
+        AssertNoPersistence(before);
+
+        // Resolve the collection failure.
+        _random.Setup(r => r.NextDouble()).Returns(0D);
+
+        _service.CompleteDungeon();
+
+        var saved = AssertPersistedCompletion(before);
+
+        Assert.AreEqual(originalQuantity + 1, IngredientQuantity(saved));
+        Assert.IsTrue(saved.Inventory.Gold > originalGold + expectedReward);
+
+        Assert.IsTrue(boss.GoldLooted);
+        Assert.IsTrue(boss.IngredientsLooted);
+        Assert.IsTrue(boss.TreasureLooted);
+
+        Assert.IsFalse(_dungeon.Monsters.Any(m => ReferenceEquals(m, boss)));
     }
 }

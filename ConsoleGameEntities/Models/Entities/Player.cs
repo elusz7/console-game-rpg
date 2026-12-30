@@ -19,7 +19,7 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Entities;
 
-public class Player(IRandomProvider randomProvider) : IPlayer, IDamageResolverConfigurable
+public class Player(IRandomProvider randomProvider) : IPlayer
 {
     private readonly IRandomProvider _random = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
     private readonly PlayerCombatBehavior _combat = new(randomProvider);

@@ -176,4 +176,19 @@ public class GeneralTests
 
         _random.VerifyNoOtherCalls();
     }
+    
+    [TestMethod]
+    public void GetEntrance_MultipleRoomsNamedEntrance_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var dungeon = new Dungeon(Mock.Of<IRandomProvider>());
+
+        var first = new Room("Entrance", "The first entrance.");
+        var second = new Room("Entrance", "The second entrance.");
+
+        dungeon.Rooms = [first, second];
+
+        // Act and Assert
+        Assert.ThrowsException<InvalidOperationException>(dungeon.GetEntrance);
+    }
 }
