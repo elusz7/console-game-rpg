@@ -3,6 +3,7 @@ using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
@@ -124,7 +125,7 @@ public class MonsterLootIntegrationTests
 
     private Floor CreateFloor(int level)
     {
-        return new Floor(_itemFactory.Object, _randomProviderMock.Object)
+        return new Floor(_randomProviderMock.Object, new Merchant(_itemFactory.Object))
         {
             Level = level,
             Rooms = [],

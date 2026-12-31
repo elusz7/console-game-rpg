@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories;
 using ConsoleGame.Factories.Interfaces;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -36,7 +37,7 @@ public class FloorFactoryLoggingTests
     public void Setup()
     {
         _random.Setup(r => r.Next()).Returns(0);
-        _random.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int max) => min);
+        _random.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int _) => min);
 
         _rooms = [new Room { Name = "Entrance" }, new Room { Name = "Hall" }];
         _monsters = [new Monster { Name = "Goblin" }];
@@ -48,6 +49,7 @@ public class FloorFactoryLoggingTests
         _itemFactory.Setup(i => i.GenerateLoot(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<bool>())).Returns(() => _loot);
         _itemFactory.Setup(i => i.CreateMerchantItems(It.IsAny<int>())).Returns(() => _stock);
 
+        
         _factory = new FloorFactory(_map.Object, _monsterFactory.Object, _itemFactory.Object, _random.Object, _logger.Object);
     }
 

@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories;
 using ConsoleGame.Factories.Interfaces;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -32,7 +33,7 @@ public class FloorFactoryTests
     {
         _random.Setup(r => r.Next()).Returns(0);
         _random.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
-        _random.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int max) => min);
+        _random.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>())).Returns((int min, int _) => min);
 
         _rooms = [new Room { Id = 1, Name = "Entrance" }, new Room { Id = 2, Name = "Hall" }];
         _generatedMonsters = [Regular(11)];
@@ -44,6 +45,7 @@ public class FloorFactoryTests
         _items.Setup(i => i.GenerateLoot(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<bool>())).Returns(() => _loot);
         _items.Setup(i => i.CreateMerchantItems(It.IsAny<int>())).Returns(() => _stock);
 
+        var merchant = new Merchant(_items.Object);
         _factory = new FloorFactory(_map.Object, _monsters.Object, _items.Object, _random.Object, _logger.Object);
     }
 
@@ -125,12 +127,12 @@ public class FloorFactoryTests
         CollectionAssert.AreEqual(_rooms, floor.Rooms);
         CollectionAssert.AreEqual(_generatedMonsters, floor.Monsters);
         CollectionAssert.AreEqual(_loot, floor.Loot);
-        CollectionAssert.AreEqual(_stock, floor.GetMerchantItems().ToList());
+        CollectionAssert.AreEqual(_stock, floor.Merchant.GetMerchantItems().ToList());
         Assert.AreSame(_rooms[0], floor.GetEntrance());
-        Assert.IsFalse(floor.HasMetMerchant);
-        Assert.IsFalse(floor.HasReceivedStarterPack);
+        Assert.IsFalse(floor.Merchant.HasMetMerchant);
+        Assert.IsFalse(floor.Merchant.HasReceivedStarterPack);
         Assert.IsFalse(floor.IsBossOnlyFloor);
-        Assert.AreEqual(9, floor.StockRefreshPrice);
+        Assert.AreEqual(9, floor.Merchant.StockRefreshPrice(floor.Level));
     }
 
     [TestMethod]
@@ -208,7 +210,7 @@ public class FloorFactoryTests
         }
 
         Assert.AreEqual(1, floor.Monsters.Count(m => m.Treasure == null));
-        Assert.IsTrue(floor.GetMerchantItems().All(i => !floor.Loot.Contains(i)));
+        Assert.IsTrue(floor.Merchant.GetMerchantItems().All(i => !floor.Loot.Contains(i)));
     }
 
     [TestMethod]
@@ -261,7 +263,7 @@ public class FloorFactoryTests
         var floor = _factory.CreateFloor(2, true, false, _profile);
 
         Assert.AreEqual(0, floor.Loot.Count);
-        Assert.AreEqual(0, floor.GetMerchantItems().Count);
+        Assert.AreEqual(0, floor.Merchant.GetMerchantItems().Count);
         Assert.IsNull(floor.Monsters.Single().Treasure);
         Assert.IsNotNull(floor.Monsters.Single().Room);
         _items.Verify(i => i.CreateMerchantItems(2), Times.Once);
@@ -366,4 +368,78 @@ public class FloorFactoryTests
         Assert.AreSame(_rooms[1], _generatedMonsters.Single().Room);
         _items.Verify(i => i.CreateMerchantItems(2), Times.Once);
     }
+    
+    [TestMethod]
+public void CreateFloor_ConsecutiveFloors_HaveIndependentMerchants()
+{
+    // Arrange
+    var firstItem = new Weapon { Name = "First Floor Sword" };
+    var secondItem = new Weapon { Name = "Second Floor Sword" };
+
+    _map.Setup(m => m.GenerateMap(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>()))
+        .Returns(() =>
+        [
+            new Room { Id = 1, Name = "Entrance" },
+            new Room { Id = 2, Name = "Hall" }
+        ]);
+
+    _monsters.Setup(m => m.GenerateMonsters(
+            It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<MonsterScalingProfile>()))
+        .Returns(() => [Regular(11)]);
+
+    _items.Setup(i => i.GenerateLoot(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<bool>()))
+        .Returns(() => []);
+
+    _items.Setup(i => i.CreateMerchantItems(2))
+        .Returns(() => [firstItem]);
+
+    _items.Setup(i => i.CreateMerchantItems(3))
+        .Returns(() => [secondItem]);
+
+    var firstFloor = _factory.CreateFloor(2, false, false, _profile);
+
+    firstFloor.Merchant.HasMetMerchant = true;
+    firstFloor.Merchant.HasReceivedStarterPack = true;
+    firstFloor.Merchant.RefreshMerchantStock(firstFloor.Level);
+
+    Assert.AreEqual(18, firstFloor.Merchant.StockRefreshPrice(firstFloor.Level));
+
+    // Act
+    var secondFloor = _factory.CreateFloor(3, false, false, _profile);
+
+    // Assert - merchants are independent instances.
+    Assert.AreNotSame(firstFloor.Merchant, secondFloor.Merchant);
+
+    // Persistent encounter state is transferred by FloorProgressionService,
+    // not by FloorFactory.
+    Assert.IsTrue(firstFloor.Merchant.HasMetMerchant);
+    Assert.IsTrue(firstFloor.Merchant.HasReceivedStarterPack);
+
+    Assert.IsFalse(secondFloor.Merchant.HasMetMerchant);
+    Assert.IsFalse(secondFloor.Merchant.HasReceivedStarterPack);
+
+    // Refresh pricing remains independent.
+    Assert.AreEqual(18, firstFloor.Merchant.StockRefreshPrice(firstFloor.Level));
+    Assert.AreEqual(11, secondFloor.Merchant.StockRefreshPrice(secondFloor.Level));
+
+    // Each floor retains its own generated stock.
+    Assert.AreEqual(1, firstFloor.Merchant.GetMerchantItems().Count);
+    Assert.AreEqual(1, secondFloor.Merchant.GetMerchantItems().Count);
+
+    Assert.AreSame(firstItem, firstFloor.Merchant.GetMerchantItems().Single());
+    Assert.AreSame(secondItem, secondFloor.Merchant.GetMerchantItems().Single());
+
+    // Mutating the second merchant must not affect the first.
+    secondFloor.Merchant.HasMetMerchant = true;
+    secondFloor.Merchant.RemoveMerchantItem(secondItem);
+
+    Assert.IsTrue(firstFloor.Merchant.HasMetMerchant);
+    Assert.AreEqual(1, firstFloor.Merchant.GetMerchantItems().Count);
+    Assert.AreEqual(0, secondFloor.Merchant.GetMerchantItems().Count);
+
+    _items.Verify(i => i.CreateMerchantItems(2), Times.Exactly(2));
+    _items.Verify(i => i.CreateMerchantItems(3), Times.Once);
+}
+
+
 }

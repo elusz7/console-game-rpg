@@ -4,6 +4,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -128,7 +129,7 @@ public class CraftingWorkflowIntegrationTests
 
     private static GameSession CampaignSession(Player player) => new(
         player,
-        new Floor(Mock.Of<IItemFactory>(), Mock.Of<IRandomProvider>()) { Level = 1 },
+        new Floor(Mock.Of<IRandomProvider>(), new Merchant(Mock.Of<IItemFactory>())) { Level = 1 },
         true);
 
     private static void Checkpoint(GameContext context, Player player)

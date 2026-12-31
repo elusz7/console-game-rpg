@@ -4,8 +4,10 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
@@ -96,7 +98,8 @@ public class CampaignWorkflowIntegrationTests
 
     private static GameSession CampaignSession(Player player) => new(
         player,
-        new Floor(Mock.Of<IItemFactory>(), Mock.Of<ConsoleGameEntities.Interfaces.Attributes.IRandomProvider>())
+        new Floor(Mock.Of<IRandomProvider>(),
+            new Merchant(Mock.Of<IItemFactory>()))
         {
             Level = 1
         },
@@ -218,7 +221,7 @@ public class CampaignWorkflowIntegrationTests
             Assert.AreEqual(1, stack.EquippedRunes.Count);
 
             var session = CampaignSession(player);
-            session.End(AdventureStatus.Quit);
+            session.End(ExplorationStatus.Quit);
             Campaign(dao).SaveIfCampaign(session);
         }
 

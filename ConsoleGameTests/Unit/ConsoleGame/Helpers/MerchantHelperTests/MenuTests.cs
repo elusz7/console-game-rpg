@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -19,7 +20,8 @@ public class MenuTests
     private Mock<IOutputManager> _output = null!;
     private Mock<IRandomProvider> _random = null!;
     private Mock<IItemFactory> _itemFactory = null!;
-    private MerchantHelper _merchant = null!;
+    private MerchantHelper _merchantHelper = null!;
+    private Merchant _merchant = null!;
     private Floor _floor = null!;
     private Player _player = null!;
     private List<string> _messages = null!;
@@ -93,22 +95,24 @@ public class MenuTests
             {
                 Id = 9,
                 Gold = 123m,
-                Capacity = 100m
+                Capacity = 100m,
+                Player = _player
             }
         };
 
-        _player.Inventory.Player = _player;
-
         _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>()))
-            .Returns(() => new List<Item>());
+            .Returns(() => []);
 
-        _floor = new Floor(_itemFactory.Object, _random.Object)
+        _merchant = new Merchant(_itemFactory.Object)
         {
-            Level = 5,
             HasMetMerchant = true
         };
+        _floor = new Floor(_random.Object, _merchant)
+        {
+            Level = 5
+        };
 
-        _merchant = new MerchantHelper(
+        _merchantHelper = new MerchantHelper(
             _input.Object, _output.Object, _random.Object,
             Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
     }
@@ -127,7 +131,7 @@ public class MenuTests
         if (_menuChoices.Count == 0)
             QueueMenuChoices(0);
 
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         Assert.AreEqual(0, _menuChoices.Count,
             "Not all scripted merchant menu choices were used.");
@@ -280,13 +284,13 @@ public class MenuTests
         AssertOptionPresent(BuyOption);
 
         Assert.AreEqual(1, _menuSizes.Count);
-        Assert.IsTrue(_floor.HasMetMerchant);
+        Assert.IsTrue(_floor.Merchant.HasMetMerchant);
     }
 
     [TestMethod]
     public void Meeting_ReturnVisit_DisplaysMerchantName()
     {
-        var merchantName = _floor.GetMerchantName();
+        var merchantName = _floor.Merchant.GetMerchantName();
 
         Meet();
 
@@ -357,7 +361,7 @@ public class MenuTests
 
         var rows = GetMenuRows();
 
-        Assert.AreEqual("0. Leave Merchant", rows.Last());
+        Assert.AreEqual("0. Leave Merchant", rows[^1]);
 
         Assert.AreEqual(1, rows.Count(row =>
             row.EndsWith($". {LeaveOption}", StringComparison.Ordinal)));
@@ -837,7 +841,7 @@ public class MenuTests
 
         var originalInventory = _player.Inventory;
         var originalItems = _player.Inventory.Items.ToArray();
-        var originalRefreshPrice = _floor.StockRefreshPrice;
+        var originalRefreshPrice = _floor.Merchant.StockRefreshPrice(_floor.Level);
 
         QueueMenuChoices(0);
 
@@ -849,7 +853,7 @@ public class MenuTests
             originalItems, _player.Inventory.Items.ToArray());
 
         Assert.AreEqual(123m, _player.AvailableGold());
-        Assert.AreEqual(originalRefreshPrice, _floor.StockRefreshPrice);
+        Assert.AreEqual(originalRefreshPrice, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         Assert.IsTrue(weapon.IsCursed());
         Assert.AreEqual(4, weapon.RequiredLevel);
@@ -1279,7 +1283,7 @@ public class MenuTests
         Assert.IsTrue(HasMessage(RefreshOption(30m)));
 
         Assert.AreEqual(108m, _player.AvailableGold());
-        Assert.AreEqual(30m, _floor.StockRefreshPrice);
+        Assert.AreEqual(30m, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertMenuSizes(3, 3);
 
@@ -1327,7 +1331,7 @@ public class MenuTests
         Meet();
 
         Assert.AreEqual(123m, _player.AvailableGold());
-        Assert.AreEqual(15m, _floor.StockRefreshPrice);
+        Assert.AreEqual(15m, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertMenuSizes(3, 3);
 
@@ -1364,7 +1368,7 @@ public class MenuTests
         Meet();
 
         Assert.AreEqual(14m, _player.AvailableGold());
-        Assert.AreEqual(15m, _floor.StockRefreshPrice);
+        Assert.AreEqual(15m, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         AssertMenuSizes(3, 3);
 
@@ -1421,7 +1425,7 @@ public class MenuTests
         AssertMenuSizes(maximum, maximum);
 
         Assert.AreEqual(108m, _player.AvailableGold());
-        Assert.AreEqual(30m, _floor.StockRefreshPrice);
+        Assert.AreEqual(30m, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _input.Verify(i => i.ConfirmAction(
             $"refreshing merchant stock for {15m:F2} gold"),
@@ -1464,10 +1468,10 @@ public class MenuTests
 
         Assert.AreSame(exception,
             Assert.ThrowsException<InvalidOperationException>(() =>
-                _merchant.Meeting(_floor, _player)));
+                _merchantHelper.Meeting(_floor, _player)));
 
         Assert.AreEqual(123m, _player.AvailableGold());
-        Assert.AreEqual(15m, _floor.StockRefreshPrice);
+        Assert.AreEqual(15m, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         Assert.IsTrue(weapon.IsCursed());
         Assert.AreEqual(4, weapon.RequiredLevel);

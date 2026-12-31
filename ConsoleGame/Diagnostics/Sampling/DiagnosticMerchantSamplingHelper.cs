@@ -2,6 +2,7 @@
 using ConsoleGame.Diagnostics.Models.Results;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticConsumableHelper;
@@ -34,10 +35,10 @@ public static class DiagnosticMerchantSamplingHelper
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(random);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        
+        var floor = new Floor(random, new Merchant(factory)) { Level = level };
 
-        var floor = new Floor(factory, random) { Level = level };
-
-        floor.UpdateMerchantItems();
+        floor.Merchant.UpdateMerchantItems(floor.Level);
 
         return floor;
     }
@@ -47,19 +48,19 @@ public static class DiagnosticMerchantSamplingHelper
         ArgumentNullException.ThrowIfNull(floor);
         ArgumentNullException.ThrowIfNull(purchased);
 
-        if (!floor.GetMerchantItems().Any(i => ReferenceEquals(i, purchased)))
+        if (!floor.Merchant.GetMerchantItems().Any(i => ReferenceEquals(i, purchased)))
             throw new InvalidOperationException("Purchased item is not present in merchant stock.");
 
-        floor.RemoveMerchantItem(purchased);
+        floor.Merchant.RemoveMerchantItem(purchased);
 
-        var remaining = floor.GetMerchantItems().ToList();
+        var remaining = floor.Merchant.GetMerchantItems().ToList();
 
         if (remaining.Any(i => ReferenceEquals(i, purchased)))
             throw new InvalidOperationException("Purchased item was not removed from merchant stock.");
 
-        floor.RestockPurchasedItem(purchased);
+        floor.Merchant.RestockPurchasedItem(purchased, floor.Level);
 
-        var current = floor.GetMerchantItems().ToList();
+        var current = floor.Merchant.GetMerchantItems().ToList();
 
         var replacements = current
             .Where(i => !remaining.Any(old => ReferenceEquals(old, i)))
@@ -87,20 +88,20 @@ public static class DiagnosticMerchantSamplingHelper
         ArgumentNullException.ThrowIfNull(floor);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumRefreshes);
 
-        var offers = new List<List<Item>> { floor.GetMerchantItems().ToList() };
+        var offers = new List<List<Item>> { floor.Merchant.GetMerchantItems().ToList() };
         var fees = new List<int>();
 
         for (var r = 0; r < maximumRefreshes; r++)
         {
-            var fee = floor.StockRefreshPrice;
+            var fee = floor.Merchant.StockRefreshPrice(floor.Level);
 
             ArgumentOutOfRangeException.ThrowIfNegative(fee);
 
             fees.Add(fee);
 
-            floor.RefreshMerchantStock();
+            floor.Merchant.RefreshMerchantStock(floor.Level);
 
-            offers.Add(floor.GetMerchantItems().ToList());
+            offers.Add([.. floor.Merchant.GetMerchantItems()]);
         }
 
         return (offers, fees);
@@ -192,7 +193,7 @@ public static class DiagnosticMerchantSamplingHelper
 
         while (count < purchaseLimit)
         {
-            var item = floor.GetMerchantItems()
+            var item = floor.Merchant.GetMerchantItems()
                 .OfType<Consumable>()
                 .Where(c => c.ConsumableType == type)
                 .OrderBy(c => c.GetBuyPrice())

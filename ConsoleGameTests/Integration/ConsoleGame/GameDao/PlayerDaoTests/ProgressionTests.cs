@@ -2,6 +2,7 @@
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Runes;
@@ -261,7 +262,7 @@ public class PlayerProgressionTests
         return archetype;
     }
 
-    private Player CreateCharacterUsingArchetype(string name, int archetypeId)
+    private IPlayer CreateCharacterUsingArchetype(string name, int archetypeId)
     {
         var input = new Mock<IInputManager>(MockBehavior.Strict);
         var output = new Mock<IOutputManager>();
@@ -288,7 +289,7 @@ public class PlayerProgressionTests
         Assert.IsTrue(player.Id > 0);
         Assert.IsTrue(player.Inventory.Id > 0);
         Assert.AreEqual(name, player.Name);
-        Assert.AreEqual(archetypeId, player.ArchetypeId);
+        Assert.AreEqual(archetypeId, player.Archetype.Id);
         Assert.AreEqual(1, player.Level);
         Assert.AreSame(player, player.Inventory.Player);
 
@@ -305,7 +306,7 @@ public class PlayerProgressionTests
         return player;
     }
 
-    private Player LoadAdventureCharacter(int playerId)
+    private IPlayer LoadAdventureCharacter(int playerId)
     {
         var input = new Mock<IInputManager>(MockBehavior.Strict);
         var output = new Mock<IOutputManager>();
@@ -384,7 +385,7 @@ public class PlayerProgressionTests
         player.LevelUp();
         player.LevelUp();
 
-        _playerDao.SavePlayerState(player);
+        _playerDao.SavePlayerState((Player)player);
         _context.ChangeTracker.Clear();
 
         var savedDefinition =
@@ -440,7 +441,7 @@ public class PlayerProgressionTests
         firstPlayer.LevelUp();
         firstPlayer.LevelUp();
 
-        _playerDao.SavePlayerState(firstPlayer);
+        _playerDao.SavePlayerState((Player)firstPlayer);
         _context.ChangeTracker.Clear();
 
         var savedFirstPlayer = Reload(firstPlayerId);
@@ -496,7 +497,7 @@ public class PlayerProgressionTests
             experiencedPlayer.LevelUp();
         }
 
-        _playerDao.SavePlayerState(experiencedPlayer);
+        _playerDao.SavePlayerState((Player)experiencedPlayer);
         _context.ChangeTracker.Clear();
 
         // Act
@@ -627,7 +628,7 @@ public class PlayerProgressionTests
         var expectedGold = player.Inventory.Gold;
         var expectedCapacity = player.Inventory.Capacity;
 
-        _playerDao.SavePlayerState(player);
+        _playerDao.SavePlayerState((Player)player);
         _context.ChangeTracker.Clear();
 
         // Act and Assert

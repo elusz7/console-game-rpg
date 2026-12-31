@@ -1,6 +1,7 @@
 using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.EntityFrameworkCore;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -195,5 +196,60 @@ public class MonsterDao(GameContext context) : IMonsterDao
         using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterThreatTemplateQuery);
 
         return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.ThreatLevel == threatLevel)];
+    }
+    
+    public List<Monster> GetMonstersByMaxLevelAndFamily(int level, CreatureFamily family)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+        
+        if (!Enum.IsDefined(family))
+            throw new ArgumentOutOfRangeException(nameof(family));
+
+        return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.CreatureFamily == family)];
+    }
+    
+    public List<Monster> GetMonstersByMaxLevelAndMythos(int level, MythosType mythos)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+        
+        if (!Enum.IsDefined(mythos))
+            throw new ArgumentOutOfRangeException(nameof(mythos));
+
+        return [.. _context.Monsters.AsNoTracking().Where(m => m.Level <= level && m.Mythos == mythos)];
+    }
+    
+    public List<MythosType> GetEligibleDungeonMythos(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+
+        return [.. _context.Monsters
+            .AsNoTracking()
+            .Where(m => m.Level <= level)
+            .GroupBy(m => m.Mythos)
+            .Where(group =>
+                group.Any(m => m.ThreatLevel == ThreatLevel.Low) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.Medium) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.High) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.Elite) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.Boss))
+            .Select(group => group.Key)
+            .OrderBy(mythos => mythos)];
+    }
+    public List<CreatureFamily> GetEligibleDungeonFamilies(int level)
+    { 
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+        
+        return [.. _context.Monsters
+            .AsNoTracking()
+            .Where(m => m.Level <= level)
+            .GroupBy(m => m.CreatureFamily)
+            .Where(group =>
+                group.Any(m => m.ThreatLevel == ThreatLevel.Low) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.Medium) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.High) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.Elite) &&
+                group.Any(m => m.ThreatLevel == ThreatLevel.Boss))
+            .Select(group => group.Key)
+            .OrderBy(family => family)];
     }
 }

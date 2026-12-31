@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -18,7 +19,8 @@ public class ItemServicesTests
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
     private Mock<IRandomProvider> _random = null!;
-    private MerchantHelper _merchant = null!;
+    private MerchantHelper _merchantHelper = null!;
+    private Merchant _merchant = null!;
     private Floor _floor = null!;
     private Player _player = null!;
     private List<string> _messages = null!;
@@ -58,19 +60,21 @@ public class ItemServicesTests
             {
                 Id = 9,
                 Gold = 100m,
-                Capacity = 100m
+                Capacity = 100m,
+                Player = _player
             }
         };
 
-        _player.Inventory.Player = _player;
-
-        _floor = new Floor(Mock.Of<IItemFactory>(), _random.Object)
+        _merchant = new Merchant(Mock.Of<IItemFactory>())
         {
-            Level = 5,
             HasMetMerchant = true
         };
+        _floor = new Floor(_random.Object, _merchant)
+        {
+            Level = 5
+        };
 
-        _merchant = new MerchantHelper(
+        _merchantHelper = new MerchantHelper(
             _input.Object, _output.Object, _random.Object,
             Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
 
@@ -160,7 +164,7 @@ public class ItemServicesTests
 
     private void Meet()
     {
-        _merchant.Meeting(_floor, _player);
+        _merchantHelper.Meeting(_floor, _player);
 
         Assert.AreEqual(0, _menuChoices.Count,
             "Not all scripted merchant menu choices were used.");
@@ -215,7 +219,7 @@ public class ItemServicesTests
         };
     }
 
-    private void AssertEquipmentUnchanged(Item item)
+    private static void AssertEquipmentUnchanged(Item item)
     {
         Assert.AreEqual(4, item.RequiredLevel);
         Assert.AreEqual(20m, item.Value);
@@ -1738,7 +1742,7 @@ public class ItemServicesTests
 
         Assert.AreSame(exception,
             Assert.ThrowsException<InvalidOperationException>(() =>
-                _merchant.Meeting(_floor, _player)));
+                _merchantHelper.Meeting(_floor, _player)));
 
         Assert.AreEqual(100m, _player.AvailableGold());
 
@@ -1772,7 +1776,7 @@ public class ItemServicesTests
 
         Assert.AreSame(exception,
             Assert.ThrowsException<InvalidOperationException>(() =>
-                _merchant.Meeting(_floor, _player)));
+                _merchantHelper.Meeting(_floor, _player)));
 
         Assert.AreEqual(100m, _player.AvailableGold());
 

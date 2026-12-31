@@ -3,6 +3,7 @@ using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Entities.Behaviors;
 using Microsoft.EntityFrameworkCore;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -409,5 +410,66 @@ public class ItemDao(GameContext context) : IItemDao
                 ((item is Valuable && item.RequiredLevel >= minimumValuableLevel) ||
                  item.RequiredLevel >= minimumItemLevel))
         ];
+    }
+    
+    public List<Item> GetDungeonReward(int level, ArchetypeType archetypeType)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+
+        if (!Enum.IsDefined(archetypeType))
+            throw new ArgumentOutOfRangeException(nameof(archetypeType));
+
+        var rewardLevel = level == int.MaxValue ? int.MaxValue : level + 1;
+
+        var availableItems = _context.Items
+            .AsNoTracking()
+            .Where(item =>
+                item.IsCore &&
+                item.RequiredLevel >= 1 &&
+                item.RequiredLevel <= rewardLevel &&
+                (item is Weapon || item is Armor))
+            .OrderBy(item => item.Id)
+            .ToList();
+
+        var compatibleItems = availableItems
+            .Where(item => item switch
+            {
+                Weapon weapon => PlayerEquipmentManager.IsWeaponDamageTypeCompatible(
+                    archetypeType, weapon.DamageType),
+
+                Armor => true,
+
+                _ => false
+            })
+            .ToList();
+
+        if (compatibleItems.Count == 0)
+            return [];
+
+        var maximumAvailableLevel = compatibleItems.Max(item => item.RequiredLevel);
+
+        return
+        [
+            .. compatibleItems.Where(item => item.RequiredLevel == maximumAvailableLevel)
+        ];
+    }
+    
+    public List<Item> GetHealingConsumablesAtLevel(int level)
+    {
+        return GetItemsAvailableAtLevel(level)
+            .OfType<Consumable>()
+            .Where(item => item.ConsumableType == ConsumableType.Health)
+            .OrderBy(item => item.Id)
+            .Cast<Item>()
+            .ToList();
+    }
+    
+    public List<Item> GetValuablesAvailableAtLevel(int level)
+    {
+        return GetItemsAvailableAtLevel(level)
+            .OfType<Valuable>()
+            .OrderBy(item => item.Id)
+            .Cast<Item>()
+            .ToList();
     }
 }

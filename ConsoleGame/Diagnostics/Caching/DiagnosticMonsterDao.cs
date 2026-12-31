@@ -53,4 +53,24 @@ public sealed class DiagnosticMonsterDao(MonsterDao inner, DiagnosticReferenceDa
     {
         return _cache.GetMonstersByMaxLevelAndThreatLevel(level, threatLevel, _inner.GetMonstersByMaxLevelAndThreatLevel);
     }
+
+    public List<Monster> GetMonstersByMaxLevelAndFamily(int level, CreatureFamily family)
+    {
+        return _inner.GetMonstersByMaxLevelAndFamily(level, family);
+    }
+
+    public List<Monster> GetMonstersByMaxLevelAndMythos(int level, MythosType mythos)
+    {
+        return _inner.GetMonstersByMaxLevelAndMythos(level, mythos);
+    }
+
+    public List<MythosType> GetEligibleDungeonMythos(int level)
+    {
+        return _inner.GetEligibleDungeonMythos(level);
+    }
+
+    public List<CreatureFamily> GetEligibleDungeonFamilies(int level)
+    {
+        return _inner.GetEligibleDungeonFamilies(level);
+    }
 }

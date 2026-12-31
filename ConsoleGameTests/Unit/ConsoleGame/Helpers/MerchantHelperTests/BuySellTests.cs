@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -19,7 +20,8 @@ public class BuySellTests
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
     private Mock<IItemFactory> _itemFactory = null!;
-    private MerchantHelper _merchant = null!;
+    private MerchantHelper _merchantHelper = null!;
+    private Merchant _merchant = null!;
     private Floor _floor = null!;
     private Player _player = null!;
     private List<string> _messages = null!;
@@ -63,19 +65,21 @@ public class BuySellTests
                 Id = 9, Gold = 100m, Capacity = 100m, PlayerId = 17
             }
         };
-
         _player.Inventory.Player = _player;
 
         _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>()))
-            .Returns(() => _stock.ToList());
-        _floor = new Floor(_itemFactory.Object, random.Object)
+            .Returns(() => [.. _stock]);
+        _merchant = new Merchant(_itemFactory.Object)
         {
-            Level = 5,
             HasMetMerchant = true
         };
-        _floor.UpdateMerchantItems();
+        _floor = new Floor(random.Object, _merchant)
+        {
+            Level = 5
+        };
+        _floor.Merchant.UpdateMerchantItems(_floor.Level);
 
-        _merchant = new MerchantHelper(
+        _merchantHelper = new MerchantHelper(
             _input.Object, _output.Object, random.Object,
             Mock.Of<IRecipeDao>(), NullLogger<MerchantHelper>.Instance);
     }
@@ -86,7 +90,7 @@ public class BuySellTests
     private void Stock(Item item)
     {
         _stock.Add(item);
-        _floor.UpdateMerchantItems();
+        _floor.Merchant.UpdateMerchantItems(_floor.Level);
     }
 
     private void ChooseService(int option)
@@ -141,7 +145,7 @@ public class BuySellTests
         _input.Setup(i => i.SelectItem(It.IsAny<string>(), It.IsAny<List<Item>>(), It.IsAny<string?>()))
             .Returns(item);
 
-    private void Meet() => _merchant.Meeting(_floor, _player);
+    private void Meet() => _merchantHelper.Meeting(_floor, _player);
     private bool HasMessage(string fragment) =>
         _messages.Any(m => m.Contains(fragment, StringComparison.OrdinalIgnoreCase));
 
@@ -171,7 +175,7 @@ public class BuySellTests
         Assert.AreEqual(100m, _player.AvailableGold());
 
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
-        Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
+        Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(item));
         Assert.IsNull(item.Inventory);
 
         _output.Verify(o => o.WriteLine(
@@ -216,7 +220,7 @@ public class BuySellTests
                 Assert.AreEqual(100m, _player.AvailableGold());
 
                 Assert.IsFalse(_player.Inventory.Items.Contains(item));
-                Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
+                Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(item));
 
                 return true;
             });
@@ -241,7 +245,7 @@ public class BuySellTests
         ChooseService(1);
         Select(item);
         Meet();
-        Assert.IsFalse(_floor.GetMerchantItems().Contains(item));
+        Assert.IsFalse(_floor.Merchant.GetMerchantItems().Contains(item));
     }
 
     [TestMethod]
@@ -264,7 +268,7 @@ public class BuySellTests
         ChooseService(1);
         Select(item);
         Meet();
-        Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
+        Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(item));
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
         Assert.AreEqual(100m, _player.AvailableGold());
     }
@@ -281,7 +285,7 @@ public class BuySellTests
         Assert.IsTrue(HasMessage("Unable to purchase item:"));
         Assert.AreEqual(100m, _player.AvailableGold());
         Assert.IsFalse(_player.Inventory.Items.Contains(item));
-        Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
+        Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(item));
     }
 
     [TestMethod]
@@ -431,7 +435,7 @@ public class BuySellTests
 
         Assert.AreEqual(exactBalance ? 0m : 23.67m, _player.AvailableGold());
         Assert.AreEqual(exactBalance, _player.Inventory.Items.Contains(item));
-        Assert.AreEqual(!exactBalance, _floor.GetMerchantItems().Contains(item));
+        Assert.AreEqual(!exactBalance, _floor.Merchant.GetMerchantItems().Contains(item));
         _itemFactory.Verify(f => f.TargetedStockRefresh(item, _floor.Level), exactBalance ? Times.Once() : Times.Never());
     }
 
@@ -450,7 +454,7 @@ public class BuySellTests
 
         Assert.AreEqual(3, _player.Inventory.Items.Count);
         Assert.AreEqual(100m, _player.AvailableGold());
-        Assert.IsTrue(_floor.GetMerchantItems().Contains(potion));
+        Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(potion));
         Assert.IsNull(potion.Inventory);
         Assert.IsTrue(HasMessage("Unable to purchase item:"));
         _itemFactory.Verify(f => f.TargetedStockRefresh(It.IsAny<Item>(), It.IsAny<int>()), Times.Never);
@@ -548,7 +552,7 @@ public class BuySellTests
         Assert.AreEqual(0, _player.Inventory.Items.Count);
 
         Assert.IsNull(item.Inventory);
-        Assert.AreSame(item, _floor.GetMerchantItems().Single());
+        Assert.AreSame(item, _floor.Merchant.GetMerchantItems().Single());
 
         _input.Verify(i => i.ConfirmAction(
             $"purchasing {item.Name} for {price:F2} gold"), Times.Once());
@@ -581,7 +585,7 @@ public class BuySellTests
         Assert.AreEqual(100m, _player.AvailableGold());
         Assert.AreEqual(0, _player.Inventory.Items.Count);
 
-        Assert.AreSame(stockedItem, _floor.GetMerchantItems().Single());
+        Assert.AreSame(stockedItem, _floor.Merchant.GetMerchantItems().Single());
 
         Assert.IsNull(unavailableItem.Inventory);
 
@@ -612,7 +616,7 @@ public class BuySellTests
                 "buy"))
             .Returns(() =>
             {
-                _floor.RemoveMerchantItem(item);
+                _floor.Merchant.RemoveMerchantItem(item);
                 return item;
             });
 
@@ -622,7 +626,7 @@ public class BuySellTests
         // Assert
         Assert.AreEqual(100m, _player.AvailableGold());
         Assert.AreEqual(0, _player.Inventory.Items.Count);
-        Assert.AreEqual(0, _floor.GetMerchantItems().Count);
+        Assert.AreEqual(0, _floor.Merchant.GetMerchantItems().Count);
 
         Assert.IsNull(item.Inventory);
 
@@ -648,10 +652,10 @@ public class BuySellTests
                 $"purchasing {item.Name} for {item.GetBuyPrice():F2} gold"))
             .Returns(() =>
             {
-                Assert.IsTrue(_floor.GetMerchantItems().Contains(item));
+                Assert.IsTrue(_floor.Merchant.GetMerchantItems().Contains(item));
                 Assert.AreEqual(100m, _player.AvailableGold());
 
-                _floor.RemoveMerchantItem(item);
+                _floor.Merchant.RemoveMerchantItem(item);
 
                 return true;
             });
@@ -664,7 +668,7 @@ public class BuySellTests
         Assert.AreEqual(0, _player.Inventory.Items.Count);
 
         Assert.IsNull(item.Inventory);
-        Assert.IsFalse(_floor.GetMerchantItems().Contains(item));
+        Assert.IsFalse(_floor.Merchant.GetMerchantItems().Contains(item));
 
         _input.Verify(i => i.ConfirmAction(It.IsAny<string>()), Times.Once());
 
@@ -704,7 +708,7 @@ public class BuySellTests
         Assert.AreEqual(100m, _player.AvailableGold());
         Assert.AreEqual(0, _player.Inventory.Items.Count);
 
-        Assert.AreSame(item, _floor.GetMerchantItems().Single());
+        Assert.AreSame(item, _floor.Merchant.GetMerchantItems().Single());
         Assert.IsNull(item.Inventory);
 
         _output.Verify(o => o.WriteLine(
@@ -922,7 +926,7 @@ public class BuySellTests
                 Assert.AreEqual(100m, _player.AvailableGold());
                 Assert.AreEqual(0, _player.Inventory.Items.Count);
 
-                Assert.AreSame(item, _floor.GetMerchantItems().Single());
+                Assert.AreSame(item, _floor.Merchant.GetMerchantItems().Single());
 
                 _itemFactory.Verify(f => f.TargetedStockRefresh(
                     It.IsAny<Item>(), It.IsAny<int>()), Times.Never());
@@ -940,7 +944,7 @@ public class BuySellTests
         Assert.AreSame(item, _player.Inventory.Items.Single());
         Assert.AreSame(_player.Inventory, item.Inventory);
 
-        Assert.IsFalse(_floor.GetMerchantItems().Contains(item));
+        Assert.IsFalse(_floor.Merchant.GetMerchantItems().Contains(item));
 
         _input.Verify(i => i.ConfirmAction(
             $"purchasing {item.Name} for {price:F2} gold"), Times.Exactly(2));
@@ -1041,7 +1045,7 @@ public class BuySellTests
         Assert.AreEqual(10m, _player.AvailableGold());
         Assert.AreEqual(0, _player.Inventory.Items.Count);
 
-        Assert.AreSame(item, _floor.GetMerchantItems().Single());
+        Assert.AreSame(item, _floor.Merchant.GetMerchantItems().Single());
         Assert.IsNull(item.Inventory);
 
         Assert.IsTrue(HasMessage("Unable to purchase item:"));

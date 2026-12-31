@@ -66,7 +66,7 @@ public static class DiagnosticEquipmentTransactionHelper
         // Reject a stale quote, invalid ownership or changed slot before spending anything.
         visitStock.Remove(item);
         var previous = player.Equipment.OfType<Item>().FirstOrDefault(i => (i is Weapon or Armor) && GetSlot(i) == GetSlot(item));
-        if (!ReferenceEquals(previous, candidate.DisplacedItem) || !floor.GetMerchantItems().Any(i => ReferenceEquals(i, item)) ||
+        if (!ReferenceEquals(previous, candidate.DisplacedItem) || !floor.Merchant.GetMerchantItems().Any(i => ReferenceEquals(i, item)) ||
             !ReferenceEquals(player.Inventory.Player, player) || !IsUsable(player, item) || item.Inventory != null || item.Monster != null || item is not IEquippable equippable || equippable.IsEquipped() ||
             item.GetBuyPrice() != candidate.GrossCost || candidate.GrossCost < 0M || item.Weight < 0M ||
             item.Weight > player.Inventory.Capacity - player.Inventory.GetCarryingWeight())
@@ -106,7 +106,7 @@ public static class DiagnosticEquipmentTransactionHelper
             stats.EquipmentInvestmentReplacements++;
             stats.EquipmentReplacementGrossSpend += spent;
         }
-        floor.RemoveMerchantItem(item);
+        floor.Merchant.RemoveMerchantItem(item);
         using (DiagnosticProfiler.Measure(ProfileArea.MerchantRestock))
             DiagnosticMerchantHelper.RestockPurchasedItem(floor, item);
         player.Equip(item);

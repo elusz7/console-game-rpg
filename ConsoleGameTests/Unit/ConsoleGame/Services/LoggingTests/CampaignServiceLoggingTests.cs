@@ -3,6 +3,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
@@ -40,7 +41,7 @@ public class CampaignPersistenceLoggingTests
         _service = new CampaignService(_playerHelper, _logger.Object);
     }
 
-    private GameSession CreateSession(bool campaign = true, AdventureStatus status = AdventureStatus.Running, string name = "Campaign Test Hero")
+    private GameSession CreateSession(bool campaign = true, ExplorationStatus status = ExplorationStatus.Running, string name = "Campaign Test Hero")
     {
         var player = new Player
         {
@@ -48,10 +49,11 @@ public class CampaignPersistenceLoggingTests
             Archetype = new Archetype { Name = "Warrior", HealthBase = 10, ArchetypeType = ArchetypeType.Martial }
         };
         player.Initialize();
-        var floor = new Floor(_itemFactory.Object, _random.Object) { Level = 5, Rooms = [new Room("Entrance", "Test entrance")] };
+        var merchant = new Merchant(_itemFactory.Object);
+        var floor = new Floor(_random.Object, merchant) { Level = 5, Rooms = [new Room("Entrance", "Test entrance")] };
         player.CurrentRoom = floor.GetEntrance();
         var session = new GameSession(player, floor, campaign);
-        if (status != AdventureStatus.Running) session.End(status);
+        if (status != ExplorationStatus.Running) session.End(status);
         return session;
     }
 
@@ -149,11 +151,11 @@ public class CampaignPersistenceLoggingTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Running)]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
-    [DataRow(AdventureStatus.Completed)]
-    public void SaveIfCampaign_AdventureSession_LogsOnlyNonCampaignSkip(AdventureStatus status)
+    [DataRow(ExplorationStatus.Running)]
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Completed)]
+    public void SaveIfCampaign_AdventureSession_LogsOnlyNonCampaignSkip(ExplorationStatus status)
     {
         var session = CreateSession(false, status);
 
@@ -170,15 +172,15 @@ public class CampaignPersistenceLoggingTests
 
         _service.SaveIfCampaign(session);
 
-        CheckOnly(SkipActiveSave, LogLevel.Debug, ("SessionStatus", AdventureStatus.Running));
+        CheckOnly(SkipActiveSave, LogLevel.Debug, ("SessionStatus", ExplorationStatus.Running));
         VerifySave(session, 0);
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
-    [DataRow(AdventureStatus.Completed)]
-    public void SaveIfCampaign_TerminalCampaign_LogsAttemptBeforePersistenceAndSuccessAfterwards(AdventureStatus status)
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Completed)]
+    public void SaveIfCampaign_TerminalCampaign_LogsAttemptBeforePersistenceAndSuccessAfterwards(ExplorationStatus status)
     {
         var session = CreateSession(true, status);
         _playerDao.Setup(d => d.SavePlayerState(session.Player)).Callback(() => CheckAttempt(session, false));
@@ -190,11 +192,11 @@ public class CampaignPersistenceLoggingTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Running)]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
-    [DataRow(AdventureStatus.Completed)]
-    public void Checkpoint_AdventureSession_LogsOnlyNonCampaignSkip(AdventureStatus status)
+    [DataRow(ExplorationStatus.Running)]
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Completed)]
+    public void Checkpoint_AdventureSession_LogsOnlyNonCampaignSkip(ExplorationStatus status)
     {
         var session = CreateSession(false, status);
 
@@ -205,10 +207,10 @@ public class CampaignPersistenceLoggingTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
-    [DataRow(AdventureStatus.Completed)]
-    public void Checkpoint_InactiveCampaign_LogsOnlyStatusSkip(AdventureStatus status)
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Completed)]
+    public void Checkpoint_InactiveCampaign_LogsOnlyStatusSkip(ExplorationStatus status)
     {
         var session = CreateSession(true, status);
 
@@ -231,11 +233,11 @@ public class CampaignPersistenceLoggingTests
     }
 
     [DataTestMethod]
-    [DataRow(false, AdventureStatus.Quit)]
-    [DataRow(false, AdventureStatus.PlayerDead)]
-    [DataRow(false, AdventureStatus.Completed)]
-    [DataRow(true, AdventureStatus.Running)]
-    public void PersistenceFails_LogsOnlyAttemptAndPropagatesOriginalException(bool checkpoint, AdventureStatus status)
+    [DataRow(false, ExplorationStatus.Quit)]
+    [DataRow(false, ExplorationStatus.PlayerDead)]
+    [DataRow(false, ExplorationStatus.Completed)]
+    [DataRow(true, ExplorationStatus.Running)]
+    public void PersistenceFails_LogsOnlyAttemptAndPropagatesOriginalException(bool checkpoint, ExplorationStatus status)
     {
         var session = CreateSession(true, status);
         var error = new InvalidOperationException("Persistence failed.");
@@ -250,11 +252,11 @@ public class CampaignPersistenceLoggingTests
     }
 
     [DataTestMethod]
-    [DataRow(false, AdventureStatus.Quit)]
-    [DataRow(false, AdventureStatus.PlayerDead)]
-    [DataRow(false, AdventureStatus.Completed)]
-    [DataRow(true, AdventureStatus.Running)]
-    public void PersistenceFailsThenRetry_LogsTwoAttemptsAndOnlyOneSuccess(bool checkpoint, AdventureStatus status)
+    [DataRow(false, ExplorationStatus.Quit)]
+    [DataRow(false, ExplorationStatus.PlayerDead)]
+    [DataRow(false, ExplorationStatus.Completed)]
+    [DataRow(true, ExplorationStatus.Running)]
+    public void PersistenceFailsThenRetry_LogsTwoAttemptsAndOnlyOneSuccess(bool checkpoint, ExplorationStatus status)
     {
         var session = CreateSession(true, status);
         var error = new InvalidOperationException("Transient failure.");
@@ -283,10 +285,10 @@ public class CampaignPersistenceLoggingTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
-    [DataRow(AdventureStatus.Completed)]
-    public void CampaignLifecycle_LogsSkipCheckpointAndTerminalSaveInExecutionOrder(AdventureStatus status)
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Completed)]
+    public void CampaignLifecycle_LogsSkipCheckpointAndTerminalSaveInExecutionOrder(ExplorationStatus status)
     {
         var session = CreateSession();
 
@@ -299,7 +301,7 @@ public class CampaignPersistenceLoggingTests
         VerifySave(session, 2);
         var logs = Logs();
         Assert.AreEqual(6, logs.Count);
-        CheckEntry(logs[0], SkipActiveSave, LogLevel.Debug, ("SessionStatus", AdventureStatus.Running));
+        CheckEntry(logs[0], SkipActiveSave, LogLevel.Debug, ("SessionStatus", ExplorationStatus.Running));
         CheckEntry(logs[1], CheckpointAttempt, LogLevel.Debug, ("PlayerName", session.Player.Name));
         CheckEntry(logs[2], CheckpointSuccess, LogLevel.Information, ("PlayerName", session.Player.Name));
         CheckEntry(logs[3], SkipInactiveCheckpoint, LogLevel.Debug, ("SessionStatus", status));

@@ -45,7 +45,7 @@ public static class DiagnosticMerchantHelper
         }
 
         // Purchase from real stock only. No paid refresh or infinite restock loop.
-        List<Item> list = [.. floor.GetMerchantItems()];
+        List<Item> list = [.. floor.Merchant.GetMerchantItems()];
         if (reportProgressionDetails) DiagnosticAdaptiveMerchantHelper.RecordStockOpportunities(p, list, s);
         foreach (var item in list.OrderBy(i => i switch
                  {
@@ -106,7 +106,7 @@ public static class DiagnosticMerchantHelper
             else
                 s.Equipment += before - p.AvailableGold();
 
-            floor.RemoveMerchantItem(item);
+            floor.Merchant.RemoveMerchantItem(item);
             RestockPurchasedItem(floor, item);
 
             EquipBest(p, s);
@@ -119,7 +119,7 @@ public static class DiagnosticMerchantHelper
     internal static void RestockPurchasedItem(Floor floor, Item item)
     {
         var state = CombatEnduranceRunState.Current;
-        if (state == null) floor.RestockPurchasedItem(item);
+        if (state == null) floor.Merchant.RestockPurchasedItem(item, floor.Level);
         else state.Restock(floor, item);
     }
 

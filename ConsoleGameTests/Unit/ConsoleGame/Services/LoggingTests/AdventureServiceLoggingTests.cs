@@ -5,6 +5,7 @@ using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
@@ -315,7 +316,7 @@ public class AdventureServiceLoggingTests
             ("MonsterName", monster.Name));
         _lootServiceMock.Verify(service => service.LootMonster(It.IsAny<GameSession>(), monster, true), Times.Once);
         _outputManagerMock.Verify(output => output.WriteLine($"\n{exception.Message}", ConsoleColor.Red), Times.Once);
-        AssertEnded(_existingPlayer, false, AdventureStatus.Quit);
+        AssertEnded(_existingPlayer, false, ExplorationStatus.Quit);
         AssertAllMenuChoicesUsed();
     }
 
@@ -353,7 +354,7 @@ public class AdventureServiceLoggingTests
 
         _service.Adventure();
 
-        AssertEnded(player, isCampaign, AdventureStatus.Quit);
+        AssertEnded(player, isCampaign, ExplorationStatus.Quit);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), isCampaign ? Times.Once() : Times.Never());
         AssertNoWarningOrError();
         AssertAllMenuChoicesUsed();
@@ -370,7 +371,7 @@ public class AdventureServiceLoggingTests
         // The gameplay loop recognizes defeat before requesting menu input.
         _service.Adventure();
 
-        AssertEnded(player, isCampaign, AdventureStatus.PlayerDead);
+        AssertEnded(player, isCampaign, ExplorationStatus.PlayerDead);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), isCampaign ? Times.Once() : Times.Never());
         _outputManagerMock.Verify(output => output.WriteLine(
             "\n=== Room Actions ===",
@@ -395,7 +396,7 @@ public class AdventureServiceLoggingTests
 
         _service.Adventure();
 
-        AssertEnded(player, true, AdventureStatus.Completed);
+        AssertEnded(player, true, ExplorationStatus.Completed);
         _playerDaoMock.Verify(dao => dao.SavePlayerState(player), Times.Once);
         _floorFactoryMock.Verify(
             factory => factory.CreateFloor(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(),
@@ -487,12 +488,15 @@ public class AdventureServiceLoggingTests
 
     private Floor CreateFloor(int level)
     {
-        return new Floor(_itemFactoryMock.Object, _randomProviderMock.Object)
+        var merchant = new Merchant(_itemFactoryMock.Object)
         {
-            Level = level,
-            Rooms = [new Room("Entrance", "Test entrance")],
             HasMetMerchant = true,
             HasReceivedStarterPack = true
+        };
+        return new Floor(_randomProviderMock.Object, merchant)
+        {
+            Level = level,
+            Rooms = [new Room("Entrance", "Test entrance")]
         };
     }
 
@@ -649,88 +653,111 @@ public class AdventureServiceLoggingTests
     }
 
     private void AssertAdvancementFailure(Exception exception, bool failDuringRewardCollection = false)
+{
+    Assert.IsTrue(_service.SetUpAdventure());
+
+    var originalRoom = _existingPlayer.CurrentRoom;
+    var originalInventory = _existingPlayer.Inventory;
+    var originalLevel = _existingPlayer.Level;
+
+    if (failDuringRewardCollection)
     {
-        Assert.IsTrue(_service.SetUpAdventure());
+        var entrance = _floor.GetEntrance();
 
-        if (failDuringRewardCollection)
+        var monster = new Monster(_randomProviderMock.Object)
         {
-            var monster = new Monster(_randomProviderMock.Object)
+            Id = 8,
+            Name = "Defeated Monster",
+            CurrentHealth = 0,
+            MaxHealth = 20,
+            Room = entrance
+        };
+
+        _floor.Monsters.Add(monster);
+        entrance.Monsters.Add(monster);
+
+        _floorFactoryMock.Setup(factory => factory.CreateFloor(2, false, false, _profile))
+            .Returns(CreateFloor(2));
+
+        _lootServiceMock.Setup(service => service.CollectRemainingRewards(It.IsAny<GameSession>()))
+            .Callback<GameSession>(session =>
             {
-                Id = 8,
-                Name = "Defeated Monster",
-                CurrentHealth = 0,
-                MaxHealth = 20
-            };
+                Assert.AreSame(_floor, session.CurrentFloor);
+                Assert.AreSame(_existingPlayer, session.Player);
+                Assert.AreSame(originalRoom, session.Player.CurrentRoom);
 
-            _floor.Monsters.Add(monster);
+                Assert.AreEqual(originalLevel, session.Player.Level);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
-            _floorFactoryMock.Setup(factory => factory.CreateFloor(2, false, false, _profile))
-                .Returns(CreateFloor(2));
+                AssertNoLog(FloorAdvancementFailed);
+                AssertNoLog(SessionEnded);
 
-            _lootServiceMock.Setup(service => service.LootMonster(
-                    It.IsAny<GameSession>(), monster, false))
-                .Throws(exception);
-        }
-        else
-        {
-            _floorFactoryMock.Setup(factory => factory.CreateFloor(2, false, false, _profile))
-                .Throws(exception);
-        }
-
-        // Attempt advancement using the configured map, then exit.
-        QueueFloorMapChoices(1);
-        QueueMenuChoices(max => max, _ => 0);
-
-        ConfirmQuit(false);
-
-        _service.Adventure();
-
-        AssertLog(LogLevel.Warning, FloorAdvancementFailed, exception,
-            ("PlayerName", _existingPlayer.Name),
-            ("PlayerId", _existingPlayer.Id),
-            ("FloorLevel", 1),
-            ("IsCampaign", false),
-            ("CompletingCampaign", false),
-            ("RandomMap", false));
-
-        _floorFactoryMock.Verify(
-            factory => factory.CreateFloor(2, false, false, _profile),
-            Times.Once());
-
-        Assert.AreEqual(1, _existingPlayer.Level);
-        Assert.AreSame(_floor.GetEntrance(), _existingPlayer.CurrentRoom);
-
-        _outputManagerMock.Verify(output => output.WriteLine(
-            $"\nUnable to advance: {exception.Message}",
-            ConsoleColor.Red), Times.Once());
-
-        _inputManagerMock.Verify(
-            input => input.ConfirmAction(AdvanceFloorPrompt),
-            Times.Once());
-
-        _inputManagerMock.Verify(
-            input => input.ConfirmAction(QuitAdventurePrompt),
-            Times.Once());
-
-        _scalingProfileMock.Verify(
-            service => service.CreateProfileAtLevel(_existingPlayer, 2),
-            Times.Once());
-
-        _playerDaoMock.Verify(
-            dao => dao.SavePlayerState(It.IsAny<Player>()),
-            Times.Never());
-
-        AssertEnded(_existingPlayer, false, AdventureStatus.Quit);
-
-        AssertSequence(
-            InitializationRequested,
-            SessionInitialized,
-            FloorAdvancementFailed,
-            SessionEnded);
-
-        AssertAllMenuChoicesUsed();
+                throw exception;
+            });
+    }
+    else
+    {
+        _floorFactoryMock.Setup(factory => factory.CreateFloor(2, false, false, _profile))
+            .Throws(exception);
     }
 
+    // Attempt advancement using the configured map, then exit.
+    QueueFloorMapChoices(1);
+    QueueMenuChoices(max => max, _ => 0);
+
+    ConfirmQuit(false);
+
+    // Act
+    _service.Adventure();
+
+    // Assert
+    AssertLog(LogLevel.Warning, FloorAdvancementFailed, exception,
+        ("PlayerName", _existingPlayer.Name),
+        ("PlayerId", _existingPlayer.Id),
+        ("FloorLevel", 1),
+        ("IsCampaign", false),
+        ("CompletingCampaign", false),
+        ("RandomMap", false));
+
+    _floorFactoryMock.Verify(
+        factory => factory.CreateFloor(2, false, false, _profile), Times.Once());
+
+    _lootServiceMock.Verify(
+        service => service.CollectRemainingRewards(It.IsAny<GameSession>()),
+        failDuringRewardCollection ? Times.Once() : Times.Never());
+
+    _lootServiceMock.VerifyNoOtherCalls();
+
+    Assert.AreEqual(originalLevel, _existingPlayer.Level);
+    Assert.AreSame(originalRoom, _existingPlayer.CurrentRoom);
+    Assert.AreSame(originalInventory, _existingPlayer.Inventory);
+
+    _outputManagerMock.Verify(output => output.WriteLine(
+        $"\nUnable to advance: {exception.Message}", ConsoleColor.Red), Times.Once());
+
+    _inputManagerMock.Verify(
+        input => input.ConfirmAction(AdvanceFloorPrompt), Times.Once());
+
+    _inputManagerMock.Verify(
+        input => input.ConfirmAction(QuitAdventurePrompt), Times.Once());
+
+    _scalingProfileMock.Verify(
+        service => service.CreateProfileAtLevel(_existingPlayer, 2), Times.Once());
+
+    _playerDaoMock.Verify(
+        dao => dao.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+    AssertEnded(_existingPlayer, false, ExplorationStatus.Quit);
+
+    AssertSequence(
+        InitializationRequested,
+        SessionInitialized,
+        FloorAdvancementFailed,
+        SessionEnded);
+
+    AssertAllMenuChoicesUsed();
+}
+    
     #endregion
 
     #region Structured Logging Assertions
@@ -748,7 +775,7 @@ public class AdventureServiceLoggingTests
         AssertOrder(InitializationRequested, SessionInitialized);
     }
 
-    private void AssertEnded(Player player, bool isCampaign, AdventureStatus status)
+    private void AssertEnded(Player player, bool isCampaign, ExplorationStatus status)
     {
         AssertLog(LogLevel.Information, SessionEnded, null,
             ("PlayerName", player.Name),
@@ -910,7 +937,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         Assert.AreEqual(2, confirmations);
-        AssertEnded(player, true, AdventureStatus.Quit);
+        AssertEnded(player, true, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
         AssertAllMenuChoicesUsed();
@@ -926,7 +953,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
         _service.Adventure();
 
-        AssertEnded(player, true, AdventureStatus.Quit);
+        AssertEnded(player, true, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
         AssertAllMenuChoicesUsed();
@@ -939,7 +966,7 @@ public class AdventureServiceLoggingTests
         var error = new InvalidOperationException("Terminal save failed.");
         _playerDaoMock.Setup(d => d.SavePlayerState(player)).Callback(() =>
         {
-            AssertEnded(player, true, AdventureStatus.Quit);
+            AssertEnded(player, true, ExplorationStatus.Quit);
             throw error;
         });
         QueueMenuChoices(_ => 0);
@@ -947,7 +974,7 @@ public class AdventureServiceLoggingTests
 
         Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.Adventure()));
 
-        AssertEnded(player, true, AdventureStatus.Quit);
+        AssertEnded(player, true, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
         AssertAllMenuChoicesUsed();
@@ -968,44 +995,119 @@ public class AdventureServiceLoggingTests
         AssertLog(LogLevel.Warning, FloorAdvancementFailed, error,
             ("PlayerName", player.Name), ("PlayerId", player.Id), ("FloorLevel", 1),
             ("IsCampaign", false), ("CompletingCampaign", false), ("RandomMap", true));
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
         AssertSequence(InitializationRequested, SessionInitialized, FloorAdvancementFailed, SessionEnded);
         AssertAllMenuChoicesUsed();
     }
 
     [TestMethod]
-    public void TryAdvanceFloor_FinalCampaignRewardFailureThenRetry_LogsWarningBeforeSuccessfulSessionEnd()
+public void TryAdvanceFloor_FinalCampaignRewardFailureThenRetry_LogsWarningBeforeSuccessfulSessionEnd()
+{
+    // Arrange
+    _floor = CreateFloor(20);
+
+    var player = StartSession(true);
+    player.Level = 20;
+
+    var entrance = _floor.GetEntrance();
+
+    var monster = new Monster(_randomProviderMock.Object)
     {
-        _floor = CreateFloor(20);
-        var player = StartSession(true);
-        player.Level = 20;
-        var monster = new Monster(_randomProviderMock.Object)
+        Name = "Defeated Boss",
+        CurrentHealth = 0,
+        MaxHealth = 20,
+        Room = entrance
+    };
+
+    _floor.Monsters.Add(monster);
+    entrance.Monsters.Add(monster);
+
+    var error = new TreasureException("Final reward failed.");
+    var calls = 0;
+
+    GameSession? originalSession = null;
+
+    _lootServiceMock.Setup(l => l.CollectRemainingRewards(It.IsAny<GameSession>()))
+        .Callback<GameSession>(session =>
         {
-            Name = "Defeated Boss", CurrentHealth = 0, MaxHealth = 20
-        };
-        _floor.Monsters.Add(monster);
-        var error = new TreasureException("Final reward failed.");
-        var calls = 0;
-        _lootServiceMock.Setup(l => l.LootMonster(It.IsAny<GameSession>(), monster, false)).Callback(() =>
-        {
-            if (++calls == 1) throw error;
+            originalSession ??= session;
+
+            Assert.AreSame(originalSession, session);
+            Assert.AreSame(player, session.Player);
+            Assert.AreSame(_floor, session.CurrentFloor);
+            Assert.AreSame(entrance, player.CurrentRoom);
+
+            Assert.AreEqual(20, player.Level);
+            Assert.AreEqual(ExplorationStatus.Running, session.Status);
+
             AssertNoLog(SessionEnded);
+
+            _playerDaoMock.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+            if (++calls == 1)
+            {
+                AssertNoLog(FloorAdvancementFailed);
+                throw error;
+            }
+
+            AssertLog(LogLevel.Warning, FloorAdvancementFailed, error,
+                ("PlayerName", player.Name),
+                ("PlayerId", player.Id),
+                ("FloorLevel", 20),
+                ("IsCampaign", true),
+                ("CompletingCampaign", true),
+                ("RandomMap", false));
         });
-        QueueMenuChoices(max => max, max => max);
 
-        _service.Adventure();
+    QueueMenuChoices(max => max, max => max);
 
-        Assert.AreEqual(2, calls);
-        AssertLog(LogLevel.Warning, FloorAdvancementFailed, error,
-            ("PlayerName", player.Name), ("PlayerId", player.Id), ("FloorLevel", 20),
-            ("IsCampaign", true), ("CompletingCampaign", true), ("RandomMap", false));
-        AssertEnded(player, true, AdventureStatus.Completed);
-        AssertSequence(InitializationRequested, SessionInitialized, FloorAdvancementFailed, SessionEnded);
-        _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
-        _scalingProfileMock.Verify(s => s.CreateProfileAtLevel(It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
-        AssertAllMenuChoicesUsed();
-    }
+    // Act
+    _service.Adventure();
 
+    // Assert
+    Assert.AreEqual(2, calls);
+
+    AssertLog(LogLevel.Warning, FloorAdvancementFailed, error,
+        ("PlayerName", player.Name),
+        ("PlayerId", player.Id),
+        ("FloorLevel", 20),
+        ("IsCampaign", true),
+        ("CompletingCampaign", true),
+        ("RandomMap", false));
+
+    AssertEnded(player, true, ExplorationStatus.Completed);
+
+    AssertSequence(
+        InitializationRequested,
+        SessionInitialized,
+        FloorAdvancementFailed,
+        SessionEnded);
+
+    Assert.AreEqual(20, player.Level);
+    Assert.AreSame(entrance, player.CurrentRoom);
+
+    _lootServiceMock.Verify(l => l.CollectRemainingRewards(
+        It.Is<GameSession>(s => ReferenceEquals(s, originalSession))), Times.Exactly(2));
+
+    _lootServiceMock.VerifyNoOtherCalls();
+
+    _playerDaoMock.Verify(d => d.SavePlayerState(player), Times.Once());
+
+    _scalingProfileMock.Verify(s => s.CreateProfileAtLevel(
+        It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
+
+    _floorFactoryMock.Verify(f => f.CreateFloor(
+        It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<bool>(),
+        It.IsAny<MonsterScalingProfile>()), Times.Once());
+
+    _inputManagerMock.Verify(i => i.ConfirmAction(CompleteCampaignPrompt), Times.Exactly(2));
+
+    _outputManagerMock.Verify(o => o.WriteLine(
+        $"\nUnable to advance: {error.Message}", ConsoleColor.Red), Times.Once());
+
+    AssertAllMenuChoicesUsed();
+}
+    
     [TestMethod]
     public void Adventure_AdvancesThenQuits_LogsFinalFloorAndPlayerLevel()
     {
@@ -1019,7 +1121,7 @@ public class AdventureServiceLoggingTests
 
         AssertLog(LogLevel.Information, SessionEnded, null,
             ("PlayerName", player.Name), ("PlayerId", player.Id), ("IsCampaign", true),
-            ("SessionStatus", AdventureStatus.Quit), ("FloorLevel", 2), ("PlayerLevel", 2),
+            ("SessionStatus", ExplorationStatus.Quit), ("FloorLevel", 2), ("PlayerLevel", 2),
             ("CurrentHealth", player.CurrentHealth));
         AssertSequence(InitializationRequested, SessionInitialized, SessionEnded);
         Assert.AreSame(nextFloor.GetEntrance(), player.CurrentRoom);
@@ -1418,7 +1520,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, isCampaign, AdventureStatus.Quit);
+        AssertEnded(player, isCampaign, ExplorationStatus.Quit);
 
         AssertNoLog(FloorAdvancementFailed);
         AssertNoWarningOrError();
@@ -1479,7 +1581,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
 
         AssertNoLog(FloorAdvancementFailed);
         AssertNoLog(InitializationMapCancelled);
@@ -1547,7 +1649,7 @@ public class AdventureServiceLoggingTests
         // Assert
         Assert.AreEqual(2, confirmations);
 
-        AssertEnded(player, true, AdventureStatus.Completed);
+        AssertEnded(player, true, ExplorationStatus.Completed);
 
         AssertNoLog(FloorAdvancementFailed);
         AssertNoWarningOrError();
@@ -1584,6 +1686,7 @@ public class AdventureServiceLoggingTests
         _scalingProfileMock.Verify(service => service.CreateProfileAtLevel(
             It.IsAny<Player>(), It.IsAny<int>()), Times.Never());
 
+        _lootServiceMock.Verify(l => l.CollectRemainingRewards(It.IsAny<GameSession>()), Times.Once());
         _lootServiceMock.VerifyNoOtherCalls();
 
         AssertAllMenuChoicesUsed();
@@ -1632,7 +1735,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
 
         AssertNoLog(TreasureCollectionFailed);
         AssertNoWarningOrError();
@@ -1696,7 +1799,7 @@ public class AdventureServiceLoggingTests
         _service.Adventure();
 
         // Assert
-        AssertEnded(player, false, AdventureStatus.Quit);
+        AssertEnded(player, false, ExplorationStatus.Quit);
 
         AssertNoWarningOrError();
 

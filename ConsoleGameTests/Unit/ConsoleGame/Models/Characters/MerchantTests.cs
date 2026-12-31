@@ -1,31 +1,25 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
-namespace ConsoleGameTests.Unit.ConsoleGame.Models.FloorTests;
+namespace ConsoleGameTests.Unit.ConsoleGame.Models.Characters;
 
 [TestClass]
 public class MerchantTests
 {
+    private const int FloorLevel = 5;
     private Mock<IItemFactory> _itemFactoryMock = null!;
-    private Mock<IRandomProvider> _randomProviderMock = null!;
-    private Floor _floor = null!;
+    private Merchant _merchant = null!;
 
     [TestInitialize]
     public void Setup()
     {
         _itemFactoryMock = new Mock<IItemFactory>();
-        _randomProviderMock = new Mock<IRandomProvider>();
-
-        _floor = new Floor(
-            _itemFactoryMock.Object,
-            _randomProviderMock.Object)
-        {
-            Level = 5
-        };
+        _merchant = new Merchant(_itemFactoryMock.Object);
     }
 
     private Item CreateItem(string name)
@@ -51,7 +45,7 @@ public class MerchantTests
     [TestMethod]
     public void GetMerchantName_MerchantNotMet_ReturnsMysteriousStranger()
     {
-        var name = _floor.GetMerchantName();
+        var name = _merchant.GetMerchantName();
 
         Assert.AreEqual("A Mysterious Stranger", name);
     }
@@ -59,9 +53,9 @@ public class MerchantTests
     [TestMethod]
     public void GetMerchantName_MerchantMet_ReturnsSenmothis()
     {
-        _floor.HasMetMerchant = true;
+        _merchant.HasMetMerchant = true;
 
-        var name = _floor.GetMerchantName();
+        var name = _merchant.GetMerchantName();
 
         Assert.AreEqual("Senmothis", name);
     }
@@ -71,13 +65,13 @@ public class MerchantTests
     {
         Assert.AreEqual(
             "A Mysterious Stranger",
-            _floor.GetMerchantName());
+            _merchant.GetMerchantName());
 
-        _floor.HasMetMerchant = true;
+        _merchant.HasMetMerchant = true;
 
         Assert.AreEqual(
             "Senmothis",
-            _floor.GetMerchantName());
+            _merchant.GetMerchantName());
     }
 
     // Inventory generation
@@ -85,7 +79,7 @@ public class MerchantTests
     [TestMethod]
     public void UpdateMerchantItems_CallsItemFactoryWithFloorLevel()
     {
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(5),
@@ -100,9 +94,9 @@ public class MerchantTests
 
         SetupMerchantItems(item1, item2);
 
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        var merchantItems = _floor.GetMerchantItems();
+        var merchantItems = _merchant.GetMerchantItems();
 
         Assert.AreEqual(2, merchantItems.Count);
         CollectionAssert.Contains(merchantItems.ToList(), item1);
@@ -114,9 +108,9 @@ public class MerchantTests
     {
         SetupMerchantItems();
 
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        Assert.AreEqual(0, _floor.GetMerchantItems().Count);
+        Assert.AreEqual(0, _merchant.GetMerchantItems().Count);
     }
 
     [TestMethod]
@@ -130,14 +124,14 @@ public class MerchantTests
             .Returns([originalItem])
             .Returns([newItem]);
 
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        Assert.AreEqual(1, _floor.GetMerchantItems().Count);
-        Assert.AreSame(originalItem, _floor.GetMerchantItems()[0]);
+        Assert.AreEqual(1, _merchant.GetMerchantItems().Count);
+        Assert.AreSame(originalItem, _merchant.GetMerchantItems()[0]);
 
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        var merchantItems = _floor.GetMerchantItems();
+        var merchantItems = _merchant.GetMerchantItems();
 
         Assert.AreEqual(1, merchantItems.Count);
         Assert.AreSame(newItem, merchantItems[0]);
@@ -151,7 +145,7 @@ public class MerchantTests
     [TestMethod]
     public void GetMerchantItems_BeforeUpdate_ReturnsEmptyCollection()
     {
-        var merchantItems = _floor.GetMerchantItems();
+        var merchantItems = _merchant.GetMerchantItems();
 
         Assert.IsNotNull(merchantItems);
         Assert.AreEqual(0, merchantItems.Count);
@@ -168,9 +162,9 @@ public class MerchantTests
 
         SetupMerchantItems(items.ToArray());
 
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        var merchantItems = _floor.GetMerchantItems();
+        var merchantItems = _merchant.GetMerchantItems();
 
         CollectionAssert.AreEqual(
             items,
@@ -182,9 +176,9 @@ public class MerchantTests
     {
         SetupMerchantItems(CreateItem("Sword"));
 
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        IReadOnlyList<Item> merchantItems = _floor.GetMerchantItems();
+        IReadOnlyList<Item> merchantItems = _merchant.GetMerchantItems();
 
         Assert.IsNotNull(merchantItems);
         Assert.AreEqual(1, merchantItems.Count);
@@ -198,11 +192,11 @@ public class MerchantTests
         var item = CreateItem("Sword");
 
         SetupMerchantItems(item);
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        _floor.RemoveMerchantItem(item);
+        _merchant.RemoveMerchantItem(item);
 
-        Assert.AreEqual(0, _floor.GetMerchantItems().Count);
+        Assert.AreEqual(0, _merchant.GetMerchantItems().Count);
     }
 
     [TestMethod]
@@ -212,12 +206,12 @@ public class MerchantTests
         var unknownItem = CreateItem("Shield");
 
         SetupMerchantItems(existingItem);
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        _floor.RemoveMerchantItem(unknownItem);
+        _merchant.RemoveMerchantItem(unknownItem);
 
-        Assert.AreEqual(1, _floor.GetMerchantItems().Count);
-        Assert.AreSame(existingItem, _floor.GetMerchantItems()[0]);
+        Assert.AreEqual(1, _merchant.GetMerchantItems().Count);
+        Assert.AreSame(existingItem, _merchant.GetMerchantItems()[0]);
     }
 
     [TestMethod]
@@ -226,12 +220,12 @@ public class MerchantTests
         var item = CreateItem("Sword");
 
         SetupMerchantItems(item);
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        _floor.RemoveMerchantItem(item);
+        _merchant.RemoveMerchantItem(item);
 
-        Assert.IsNotNull(_floor.GetMerchantItems());
-        Assert.AreEqual(0, _floor.GetMerchantItems().Count);
+        Assert.IsNotNull(_merchant.GetMerchantItems());
+        Assert.AreEqual(0, _merchant.GetMerchantItems().Count);
     }
 
     [TestMethod]
@@ -242,11 +236,11 @@ public class MerchantTests
         var item3 = CreateItem("Potion");
 
         SetupMerchantItems(item1, item2, item3);
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        _floor.RemoveMerchantItem(item2);
+        _merchant.RemoveMerchantItem(item2);
 
-        var merchantItems = _floor.GetMerchantItems();
+        var merchantItems = _merchant.GetMerchantItems();
 
         Assert.AreEqual(2, merchantItems.Count);
         CollectionAssert.Contains(merchantItems.ToList(), item1);
@@ -265,7 +259,7 @@ public class MerchantTests
                 It.IsAny<int>()))
             .Returns([]);
 
-        _floor.GetMerchantGifts(ArchetypeType.Magical, 5);
+        _merchant.GetMerchantGifts(ArchetypeType.Magical, 5);
 
         _itemFactoryMock.Verify(
             f => f.GetMerchantGifts(
@@ -283,7 +277,7 @@ public class MerchantTests
                 10))
             .Returns([]);
 
-        _floor.GetMerchantGifts(ArchetypeType.Martial, 10);
+        _merchant.GetMerchantGifts(ArchetypeType.Martial, 10);
 
         _itemFactoryMock.Verify(
             f => f.GetMerchantGifts(
@@ -307,7 +301,7 @@ public class MerchantTests
                 5))
             .Returns(gifts);
 
-        var result = _floor.GetMerchantGifts(
+        var result = _merchant.GetMerchantGifts(
             ArchetypeType.Martial,
             5);
 
@@ -324,7 +318,7 @@ public class MerchantTests
                 5))
             .Returns([]);
 
-        var gifts = _floor.GetMerchantGifts(
+        var gifts = _merchant.GetMerchantGifts(
             ArchetypeType.Martial,
             5);
 
@@ -346,13 +340,83 @@ public class MerchantTests
                 5))
             .Returns([giftItem]);
 
-        _floor.UpdateMerchantItems();
+        _merchant.UpdateMerchantItems(FloorLevel);
 
-        _floor.GetMerchantGifts(ArchetypeType.Martial, 5);
+        _merchant.GetMerchantGifts(ArchetypeType.Martial, 5);
 
-        var merchantItems = _floor.GetMerchantItems();
+        var merchantItems = _merchant.GetMerchantItems();
 
         Assert.AreEqual(1, merchantItems.Count);
         Assert.AreSame(merchantItem, merchantItems[0]);
+    }
+    
+    [TestMethod]
+    public void Constructor_NullItemFactory_ThrowsArgumentNullException()
+    {
+        var exception = Assert.ThrowsException<ArgumentNullException>(() => new Merchant(null!));
+
+        Assert.AreEqual("itemFactory", exception.ParamName);
+    }
+    
+    [TestMethod]
+    public void Constructor_NewInstance_HasNotMetMerchant()
+    {
+        // Act
+        var merchant = new Merchant(_itemFactoryMock.Object);
+
+        // Assert
+        Assert.IsFalse(merchant.HasMetMerchant);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+    }
+    [TestMethod]
+    public void Constructor_NewInstance_HasNotReceivedStarterPack()
+    {
+        // Act
+        var merchant = new Merchant(_itemFactoryMock.Object);
+
+        // Assert
+        Assert.IsFalse(merchant.HasReceivedStarterPack);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+    }
+    
+    [TestMethod]
+    public void UpdateMerchantItems_FactoryThrows_PreservesExistingStock()
+    {
+        // Arrange
+        var merchant = new Merchant(_itemFactoryMock.Object);
+
+        var originalItem = CreateItem("Original Sword");
+        var secondItem = CreateItem("Original Shield");
+
+        _itemFactoryMock.Setup(f => f.CreateMerchantItems(5))
+            .Returns([originalItem, secondItem]);
+
+        merchant.UpdateMerchantItems(5);
+
+        var originalStock = merchant.GetMerchantItems().ToList();
+        var originalPrice = merchant.StockRefreshPrice(5);
+
+        var expectedException = new InvalidOperationException("Merchant stock generation failed.");
+
+        _itemFactoryMock.Setup(f => f.CreateMerchantItems(5))
+            .Throws(expectedException);
+
+        // Act
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => merchant.UpdateMerchantItems(5));
+
+        // Assert
+        Assert.AreSame(expectedException, exception);
+
+        CollectionAssert.AreEqual(originalStock, merchant.GetMerchantItems().ToList());
+
+        Assert.AreEqual(originalPrice, merchant.StockRefreshPrice(5));
+
+        Assert.AreSame(originalItem, merchant.GetMerchantItems()[0]);
+        Assert.AreSame(secondItem, merchant.GetMerchantItems()[1]);
+
+        _itemFactoryMock.Verify(f => f.CreateMerchantItems(5), Times.Exactly(2));
+        _itemFactoryMock.VerifyNoOtherCalls();
     }
 }

@@ -1,9 +1,11 @@
 ﻿using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Skills;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -21,7 +23,7 @@ public class CombatHelper(
     CombatRoundCoordinator roundCoordinator,
     CombatDisplayHelper displayHelper,
     CombatSkillHelper combatSkillHelper,
-    ILogger<CombatHelper> logger)
+    ILogger<CombatHelper> logger) : ICombatHelper
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
@@ -41,7 +43,7 @@ public class CombatHelper(
 
     private const string FollowUpAttackPrompt = "making a follow-up attack";
 
-    public void CombatRunner(Player player, List<Monster> monsters)
+    public void CombatRunner(IPlayer player, List<Monster> monsters)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -52,7 +54,7 @@ public class CombatHelper(
 
         void DisplayPendingActions(List<Monster> participants)
         {
-            if (_displayHelper.DisplayActionItems(player, participants, includeHeading: !hasDisplayedResultsHeading))
+            if (_displayHelper.DisplayActionItems((Player)player, participants, includeHeading: !hasDisplayedResultsHeading))
                 hasDisplayedResultsHeading = true;
         }
 
@@ -61,7 +63,7 @@ public class CombatHelper(
             _logger.LogInformation("Combat encounter started for player {PlayerName}. Level: {PlayerLevel}, Health: {CurrentHealth}, Living monsters: {LivingMonsterCount}",
                 player.Name, player.Level, player.CurrentHealth, monsters.Count(m => m.CurrentHealth > 0));
 
-            _roundCoordinator.ConfigureDamageResolvers(player, monsters);
+            _roundCoordinator.ConfigureDamageResolvers((Player)player, monsters);
 
             var resourceBefore = player.Archetype.CurrentResource;
 
@@ -85,7 +87,7 @@ public class CombatHelper(
                     roundNumber, player.Name, player.CurrentHealth, player.Archetype.CurrentResource, aliveMonsters.Count);
 
                 _roundCoordinator.ExecuteRound(
-                    player,
+                    (Player)player,
                     aliveMonsters,
                     () =>
                     {
@@ -121,7 +123,7 @@ public class CombatHelper(
         }
         finally
         {
-            CleanupEncounter(player, monsters);
+            CleanupEncounter((Player)player, monsters);
 
             _logger.LogDebug("Completed combat encounter cleanup for player {PlayerName}. Monster effects cleared for {MonsterCount} monsters.",
                 player.Name, monsters.Count);
@@ -132,7 +134,7 @@ public class CombatHelper(
     /// Runs the player's combat menu until an action successfully consumes
     /// the turn or no living combat targets remain.
     /// </summary>
-    private void PlayerCombatTurn(Player player, List<Monster> validTargets)
+    private void PlayerCombatTurn(IPlayer player, List<Monster> validTargets)
     {
         var healthBeforeDoT = player.CurrentHealth;
 
@@ -176,7 +178,7 @@ public class CombatHelper(
 
             foreach (var deadMonster in result.DeadTargets)
             {
-                CleanupDeadMonster(deadMonster, player, validTargets);
+                CleanupDeadMonster(deadMonster, (Player)player, validTargets);
 
                 _logger.LogDebug("Completed combat death cleanup for monster {MonsterName} following player action {ActionType}.",
                     deadMonster.Name, action.GetType().Name);
@@ -195,7 +197,7 @@ public class CombatHelper(
     /// <summary>
     /// Displays current player health, resources, and living enemies.
     /// </summary>
-    private void DisplayCombatStatus(Player player, List<Monster> targets)
+    private void DisplayCombatStatus(IPlayer player, List<Monster> targets)
     {
         var resourceName = string.IsNullOrWhiteSpace(player.Archetype.ResourceName)
             ? "Resources"
@@ -223,7 +225,7 @@ public class CombatHelper(
     /// Displays the combat menu and creates the selected combat action.
     /// Returns null when selection is cancelled, invalid, or unavailable.
     /// </summary>
-    private CombatAction? SelectCombatAction(Player player, List<Monster> validTargets)
+    private CombatAction? SelectCombatAction(IPlayer player, List<Monster> validTargets)
     {
         var options = new Dictionary<string, CombatOptions>
         {
@@ -292,13 +294,13 @@ public class CombatHelper(
     /// Determines which skills are available and creates the selected skill action.
     /// No skills are activated during selection.
     /// </summary>
-    private CombatAction? SelectSkillAction(Player player, List<Monster> targets)
+    private CombatAction? SelectSkillAction(IPlayer player, List<Monster> targets)
     {
-        var availability = _skillHelper.GetAvailableSkills(player);
+        var availability = _skillHelper.GetAvailableSkills((Player)player);
 
         var usableSkills = availability.UsableSkills;
         var waitingSkills = availability.WaitingSkills;
-        var unavailableSkills = _skillHelper.GetUnavailableSkills(player)
+        var unavailableSkills = _skillHelper.GetUnavailableSkills((Player)player)
             .Where(skill => skill.RequiredLevel <= player.Level)
             .ToList();
 
@@ -360,7 +362,7 @@ public class CombatHelper(
     /// <summary>
     /// Executes a previously selected combat action.
     /// </summary>
-    private CombatActionResult ExecuteCombatAction(Player player, CombatAction action, List<Monster> targets)
+    private CombatActionResult ExecuteCombatAction(IPlayer player, CombatAction action, List<Monster> targets)
     {
         switch (action)
         {
@@ -396,7 +398,7 @@ public class CombatHelper(
     /// <summary>
     /// Executes an attack against a previously selected target.
     /// </summary>
-    private CombatActionResult ExecuteAttack(Player player, Monster target)
+    private CombatActionResult ExecuteAttack(IPlayer player, Monster target)
     {
         try
         {
@@ -423,7 +425,7 @@ public class CombatHelper(
 
             _outputManager.WriteLine("\nYou cannot attack with your bare hands!", ConsoleColor.Red);
 
-            _itemHelper.EquipWeapon(player);
+            _itemHelper.EquipWeapon((Player)player);
 
             _outputManager.WriteLine();
 
@@ -435,14 +437,14 @@ public class CombatHelper(
     /// Revalidates and activates a selected skill, then handles any
     /// optional follow-up attack.
     /// </summary>
-    private CombatActionResult ExecuteSkill(Player player, UseSkillAction action, List<Monster> targets)
+    private CombatActionResult ExecuteSkill(IPlayer player, UseSkillAction action, List<Monster> targets)
     {
         var skill = action.Skill;
 
         // Availability may have changed since the skill was selected.
-        if (!_skillHelper.IsSkillUsable(player, skill))
+        if (!_skillHelper.IsSkillUsable((Player)player, skill))
         {
-            var reason = _skillHelper.GetUnavailableSkillReason(player, skill)
+            var reason = _skillHelper.GetUnavailableSkillReason((Player)player, skill)
                          ?? "This skill is currently unavailable.";
 
             _logger.LogDebug("Selected skill {SkillName} is no longer available for player {PlayerName}. Reason: {Reason}",
@@ -555,7 +557,7 @@ public class CombatHelper(
     /// <summary>
     /// Selects and executes a follow-up or standalone attack.
     /// </summary>
-    private CombatActionResult Attack(Player player, List<Monster> targets)
+    private CombatActionResult Attack(IPlayer player, List<Monster> targets)
     {
         var target = SelectTarget(targets, "attack");
 
@@ -575,12 +577,12 @@ public class CombatHelper(
     /// <summary>
     /// Uses a consumable and handles any optional follow-up attack.
     /// </summary>
-    private CombatActionResult UseConsumable(Player player, List<Monster> validTargets)
+    private CombatActionResult UseConsumable(IPlayer player, List<Monster> validTargets)
     {
         var healthBefore = player.CurrentHealth;
         var resourceBefore = player.Archetype.CurrentResource;
 
-        var used = _itemHelper.UseConsumable(player);
+        var used = _itemHelper.UseConsumable((Player)player);
 
         if (!used)
         {
@@ -650,7 +652,7 @@ public class CombatHelper(
     /// Displays available skills and prompts the player to select one.
     /// Unavailable skills are displayed without selection numbers.
     /// </summary>
-    private Skill? SelectSkill(Player player, List<Skill> usableSkills, List<Skill> unavailableSkills)
+    private Skill? SelectSkill(IPlayer player, List<Skill> usableSkills, List<Skill> unavailableSkills)
     {
         _outputManager.WriteLine("\n=== Combat Skills ===", ConsoleColor.Cyan);
         _outputManager.WriteLine("Available Skills", ConsoleColor.Yellow);
@@ -660,7 +662,7 @@ public class CombatHelper(
             var skill = usableSkills[i];
 
             _outputManager.WriteLine(
-                $"{i + 1}. {ColorfulToStringHelper.SkillStatsString(player, skill)}",
+                $"{i + 1}. {ColorfulToStringHelper.SkillStatsString((Player)player, skill)}",
                 ColorfulToStringHelper.GetSkillColor(skill));
         }
 
@@ -686,7 +688,7 @@ public class CombatHelper(
     /// Displays contextual availability reasons without offering
     /// unavailable skills as selectable actions.
     /// </summary>
-    private void DisplayUnavailableSkills(Player player, List<Skill> unavailableSkills)
+    private void DisplayUnavailableSkills(IPlayer player, List<Skill> unavailableSkills)
     {
         if (unavailableSkills.Count == 0)
             return;
@@ -695,7 +697,7 @@ public class CombatHelper(
 
         foreach (var skill in unavailableSkills)
         {
-            var reason = _skillHelper.GetUnavailableSkillReason(player, skill);
+            var reason = _skillHelper.GetUnavailableSkillReason((Player)player, skill);
 
             if (reason == null)
                 continue;
@@ -710,7 +712,7 @@ public class CombatHelper(
     /// Offers an optional follow-up attack after successful use
     /// of a support skill or consumable.
     /// </summary>
-    private CombatActionResult OfferFollowUpAttack(Player player, List<Monster> targets)
+    private CombatActionResult OfferFollowUpAttack(IPlayer player, List<Monster> targets)
     {
         var livingTargets = targets
             .Where(target => target.CurrentHealth > 0)
@@ -746,8 +748,7 @@ public class CombatHelper(
     /// and belongs to the supplied combatant collection.
     /// </summary>
     private static bool IsAvailableTarget(IEnumerable<Monster> targets, Monster? target) =>
-        target != null &&
-        target.CurrentHealth > 0 &&
+        target is { CurrentHealth: > 0 } &&
         targets.Any(monster => ReferenceEquals(monster, target));
 
     private static string FormatTarget(Monster monster) =>

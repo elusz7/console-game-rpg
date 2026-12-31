@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.Interfaces;
+using ConsoleGame.Models;
 using ConsoleGameEntities.Models.Entities;
 using Microsoft.Extensions.Logging;
 
@@ -118,5 +119,37 @@ public class MapFactory(IRoomDao roomDao, IMapHelper mapHelper, ILogger<MapFacto
         }
 
         return clonedRooms;
+    }
+    
+    public List<Room> GenerateDungeonMap(DungeonSize size)
+    {
+        if (!Enum.IsDefined(size))
+            throw new ArgumentOutOfRangeException(nameof(size));
+
+        var totalRoomCount = (int)size + 1;
+
+        _logger.LogDebug(
+            "Generating dungeon map. Dungeon size: {DungeonSize}, Requested rooms: {RequestedRoomCount}",
+            size, totalRoomCount);
+
+        var roomTemplates = _roomDao.GetAllRooms();
+
+        _logger.LogDebug(
+            "Retrieved {RoomTemplateCount} room templates for dungeon generation.",
+            roomTemplates.Count);
+
+        var rooms = roomTemplates.Select(room => room.Clone()).ToList();
+
+        var entrance = rooms.FirstOrDefault(room =>
+                           room.Name.Equals("Entrance", StringComparison.OrdinalIgnoreCase))
+                       ?? throw new InvalidOperationException("Cannot generate a dungeon map without an entrance.");
+
+        var dungeonRooms = _mapHelper.CreateDungeonMap(totalRoomCount, entrance, rooms);
+
+        _logger.LogDebug(
+            "Completed dungeon map generation. Dungeon size: {DungeonSize}, Room count: {RoomCount}",
+            size, dungeonRooms.Count);
+
+        return dungeonRooms;
     }
 }

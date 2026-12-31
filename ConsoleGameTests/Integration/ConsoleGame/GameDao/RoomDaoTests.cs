@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
+using ConsoleGameEntities.Models.Entities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -384,8 +385,7 @@ public class RoomDaoTests
         room.IsCore = true;
         _roomDao.AddRoom(room);
 
-        Assert.ThrowsException<InvalidOperationException>(
-            () => _roomDao.DeleteRoom(room));
+        Assert.ThrowsException<InvalidOperationException>(() => _roomDao.DeleteRoom(room));
 
         _context.ChangeTracker.Clear();
 
@@ -1011,4 +1011,265 @@ public class RoomDaoTests
         // Assert
         Assert.AreEqual(0, rooms.Count);
     }
+
+    #region Room Visitation Persistence Isolation
+
+    [TestMethod]
+    public void RoomModel_VisitedState_IsNotMapped()
+    {
+        var entityType = _context.Model.FindEntityType(typeof(Room));
+
+        Assert.IsNotNull(entityType);
+
+        Assert.IsNull(entityType.FindProperty("_hasBeenVisited"));
+
+        Assert.IsFalse(entityType.GetProperties().Any(property =>
+                property.FieldInfo?.Name == "_hasBeenVisited"),
+            "Room visitation must remain runtime-only state.");
+    }
+
+    [TestMethod]
+    public void AddRoom_VisitedRoom_DoesNotPersistVisitationState()
+    {
+        var room = CreateRoom("Visited Room");
+        room.Visit();
+
+        _roomDao.AddRoom(room);
+
+        Assert.IsTrue(room.Visited());
+
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Rooms.Single(r => r.Id == room.Id);
+
+        Assert.AreEqual(room.Id, persisted.Id);
+        Assert.AreEqual(room.Name, persisted.Name);
+        Assert.AreEqual(room.Description, persisted.Description);
+
+        Assert.IsFalse(persisted.Visited());
+    }
+
+    [TestMethod]
+    public void UpdateRoom_VisitedRoom_PersistsPropertiesButNotVisitationState()
+    {
+        var room = CreateRoom("Original Room");
+        _roomDao.AddRoom(room);
+
+        room.Visit();
+        room.Name = "Updated Room";
+        room.Description = "Updated description.";
+
+        _roomDao.UpdateRoom(room);
+
+        Assert.IsTrue(room.Visited());
+
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Rooms.Single(r => r.Id == room.Id);
+
+        Assert.AreEqual("Updated Room", persisted.Name);
+        Assert.AreEqual("Updated description.", persisted.Description);
+        Assert.IsFalse(persisted.Visited());
+    }
+
+    [TestMethod]
+    public void UpdateAllRooms_MixedVisitationState_DoesNotPersistAnyVisitationState()
+    {
+        var first = CreateRoom("First Room");
+        var second = CreateRoom("Second Room");
+        var third = CreateRoom("Third Room");
+
+        _roomDao.AddRoom(first);
+        _roomDao.AddRoom(second);
+        _roomDao.AddRoom(third);
+
+        first.Visit();
+        third.Visit();
+
+        first.Description = "Updated first room.";
+        second.Description = "Updated second room.";
+        third.Description = "Updated third room.";
+
+        _roomDao.UpdateAllRooms([first, second, third]);
+
+        Assert.IsTrue(first.Visited());
+        Assert.IsFalse(second.Visited());
+        Assert.IsTrue(third.Visited());
+
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Rooms.ToList();
+
+        Assert.AreEqual(3, persisted.Count);
+        Assert.IsTrue(persisted.All(r => !r.Visited()));
+
+        Assert.AreEqual("Updated first room.",
+            persisted.Single(r => r.Id == first.Id).Description);
+
+        Assert.AreEqual("Updated second room.",
+            persisted.Single(r => r.Id == second.Id).Description);
+
+        Assert.AreEqual("Updated third room.",
+            persisted.Single(r => r.Id == third.Id).Description);
+    }
+
+    [TestMethod]
+    public void Visit_TrackedRoom_DoesNotMarkEntityAsModified()
+    {
+        var room = CreateRoom("Tracked Room");
+        _roomDao.AddRoom(room);
+
+        _context.ChangeTracker.Clear();
+
+        var tracked = _context.Rooms.Single(r => r.Id == room.Id);
+
+        Assert.AreEqual(EntityState.Unchanged, _context.Entry(tracked).State);
+
+        tracked.Visit();
+
+        _context.ChangeTracker.DetectChanges();
+
+        Assert.IsTrue(tracked.Visited());
+        Assert.AreEqual(EntityState.Unchanged, _context.Entry(tracked).State);
+        Assert.IsFalse(_context.ChangeTracker.HasChanges());
+
+        Assert.AreEqual(0, _context.SaveChanges());
+    }
+
+    [TestMethod]
+    public void Visit_SaveChangesAndReload_DoesNotPersistVisitationState()
+    {
+        var room = CreateRoom("Runtime Room");
+        _roomDao.AddRoom(room);
+
+        _context.ChangeTracker.Clear();
+
+        var tracked = _context.Rooms.Single(r => r.Id == room.Id);
+
+        tracked.Visit();
+
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var reloaded = _context.Rooms.Single(r => r.Id == room.Id);
+
+        Assert.IsTrue(tracked.Visited());
+        Assert.IsFalse(reloaded.Visited());
+
+        Assert.AreNotSame(tracked, reloaded);
+    }
+
+    [TestMethod]
+    public void GetAllRooms_AfterVisitingPreviouslyLoadedRoom_ReturnsUnvisitedDefinitions()
+    {
+        var room = CreateRoom("Room One");
+        _roomDao.AddRoom(room);
+
+        _context.ChangeTracker.Clear();
+
+        var firstResult = _roomDao.GetAllRooms().Single(r => r.Id == room.Id);
+        firstResult.Visit();
+
+        _context.ChangeTracker.Clear();
+
+        var secondResult = _roomDao.GetAllRooms().Single(r => r.Id == room.Id);
+
+        Assert.AreEqual(firstResult.Id, secondResult.Id);
+        Assert.AreNotSame(firstResult, secondResult);
+
+        Assert.IsTrue(firstResult.Visited());
+        Assert.IsFalse(secondResult.Visited());
+    }
+
+    [TestMethod]
+    public void FindRoomByName_AfterVisitingPreviouslyLoadedRoom_ReturnsUnvisitedDefinition()
+    {
+        var room = CreateRoom("Ancient Temple");
+        _roomDao.AddRoom(room);
+
+        _context.ChangeTracker.Clear();
+
+        var firstResult = _roomDao.FindRoomByName("Ancient Temple");
+        Assert.IsNotNull(firstResult);
+
+        firstResult.Visit();
+
+        _context.ChangeTracker.Clear();
+
+        var secondResult = _roomDao.FindRoomByName("Ancient Temple");
+        Assert.IsNotNull(secondResult);
+
+        Assert.AreEqual(firstResult.Id, secondResult.Id);
+        Assert.AreNotSame(firstResult, secondResult);
+
+        Assert.IsTrue(firstResult.Visited());
+        Assert.IsFalse(secondResult.Visited());
+    }
+
+    [TestMethod]
+    public void GetEntrance_AfterVisitingPreviouslyLoadedEntrance_ReturnsUnvisitedDefinition()
+    {
+        var entrance = CreateRoom("Entrance");
+        entrance.Id = 1;
+
+        _context.Rooms.Add(entrance);
+        _context.SaveChanges();
+        _context.ChangeTracker.Clear();
+
+        var firstResult = _roomDao.GetEntrance();
+        firstResult.Visit();
+
+        _context.ChangeTracker.Clear();
+
+        var secondResult = _roomDao.GetEntrance();
+
+        Assert.AreEqual(1, secondResult.Id);
+        Assert.AreNotSame(firstResult, secondResult);
+
+        Assert.IsTrue(firstResult.Visited());
+        Assert.IsFalse(secondResult.Visited());
+    }
+
+    [TestMethod]
+    public void AddRoom_VisitedConnectedRooms_PreservesConnectionsWithoutVisitationState()
+    {
+        var entrance = CreateRoom("Entrance");
+        var north = CreateRoom("North Room");
+
+        entrance.North = north;
+        north.South = entrance;
+
+        entrance.Visit();
+        north.Visit();
+
+        // Insert the rooms first, then persist their reciprocal connections.
+        // This avoids a circular foreign-key dependency during insertion.
+        entrance.North = null;
+        north.South = null;
+
+        _roomDao.AddRoom(entrance);
+        _roomDao.AddRoom(north);
+
+        entrance.North = north;
+        north.South = entrance;
+
+        _roomDao.UpdateAllRooms([entrance, north]);
+
+        _context.ChangeTracker.Clear();
+
+        var persisted = _context.Rooms
+            .Include(r => r.North)
+            .Single(r => r.Id == entrance.Id);
+
+        Assert.IsNotNull(persisted.North);
+        Assert.AreEqual(north.Id, persisted.North.Id);
+        Assert.AreEqual(north.Id, persisted.NorthId);
+
+        Assert.IsFalse(persisted.Visited());
+        Assert.IsFalse(persisted.North.Visited());
+
+        Assert.AreEqual(2, _context.Rooms.Count());
+    }
+
+    #endregion
 }

@@ -76,7 +76,7 @@ public sealed class FloorGenerationStats
         LootValue.Add(floor.Loot.Sum(i => i.Value)); LootSale.Add(floor.Loot.Sum(i => i.GetSellPrice()));
         foreach (var item in floor.Loot) Increment(LootTypes, item.GetType().Name);
         CursedLoot += floor.Loot.Count(i => i is Weapon w && w.IsCursed() || i is Armor a && a.IsCursed());
-        var stock = floor.GetMerchantItems();
+        var stock = floor.Merchant.GetMerchantItems();
         MerchantCount.Add(stock.Count); MerchantRetail.Add(stock.Sum(i => i.GetBuyPrice()));
         foreach (var item in stock) Increment(MerchantTypes, item.GetType().Name);
     }

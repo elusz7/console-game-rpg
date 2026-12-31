@@ -4,6 +4,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
@@ -86,13 +87,18 @@ public class CampaignLifecycleIntegrationTests
         return ingredient.Id;
     }
 
-    private static Floor CreateFloor(int level, bool metMerchant = false) => new(
-        Mock.Of<IItemFactory>(), Mock.Of<IRandomProvider>())
+    private static Floor CreateFloor(int level, bool metMerchant = false)
     {
-        Level = level,
-        HasMetMerchant = metMerchant,
-        Rooms = [new Room("Entrance", $"Entrance to floor {level}")]
-    };
+        var merchant = new Merchant(Mock.Of<IItemFactory>())
+        {
+            HasMetMerchant = metMerchant
+        };
+        return new Floor(Mock.Of<IRandomProvider>(), merchant)
+        {
+            Level = level,
+            Rooms = [new Room("Entrance", $"Entrance to floor {level}")]
+        };
+    }
 
     private static GameSession StartSession(Player player, Floor floor)
     {
@@ -161,7 +167,7 @@ public class CampaignLifecycleIntegrationTests
             Assert.AreEqual(2, player.Level);
             Assert.AreEqual(2, session.CurrentFloor.Level);
             Assert.AreSame(session.CurrentFloor.GetEntrance(), player.CurrentRoom);
-            Assert.IsTrue(session.CurrentFloor.HasMetMerchant);
+            Assert.IsTrue(session.CurrentFloor.Merchant.HasMetMerchant);
             Assert.AreSame(originalInventory, player.Inventory);
 
             Campaign(dao).Checkpoint(session);
@@ -176,7 +182,7 @@ public class CampaignLifecycleIntegrationTests
 
             Assert.AreEqual(3, player.Level);
             Assert.AreEqual(3, session.CurrentFloor.Level);
-            Assert.IsTrue(session.CurrentFloor.HasMetMerchant);
+            Assert.IsTrue(session.CurrentFloor.Merchant.HasMetMerchant);
 
             player.AddIngredient(ingredient, 1);
 
@@ -188,10 +194,10 @@ public class CampaignLifecycleIntegrationTests
             Assert.AreEqual(3, savedQuantity);
 
             // Quit persists the latest state even without a second checkpoint.
-            session.End(AdventureStatus.Quit);
+            session.End(ExplorationStatus.Quit);
             Campaign(dao).SaveIfCampaign(session);
 
-            Assert.AreEqual(AdventureStatus.Quit, session.Status);
+            Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
             factory.Verify(f => f.CreateFloor(2, true, false, levelTwoProfile), Times.Once);
             factory.Verify(f => f.CreateFloor(3, true, false, levelThreeProfile), Times.Once);
@@ -212,7 +218,7 @@ public class CampaignLifecycleIntegrationTests
 
             var session = StartSession(loaded, CreateFloor(loaded.Level, metMerchant: true));
 
-            Assert.AreEqual(AdventureStatus.Running, session.Status);
+            Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
             var originalInventory = loaded.Inventory;
             var (progression, factory, scalingService) = Progression(restarted);
@@ -231,7 +237,7 @@ public class CampaignLifecycleIntegrationTests
             Assert.AreEqual(savedLevel + 1, loaded.Level);
             Assert.AreEqual(savedLevel + 1, session.CurrentFloor.Level);
             Assert.AreSame(originalInventory, loaded.Inventory);
-            Assert.IsTrue(session.CurrentFloor.HasMetMerchant);
+            Assert.IsTrue(session.CurrentFloor.Merchant.HasMetMerchant);
             Assert.AreEqual(savedQuantity,
                 loaded.Inventory.Ingredients.Single(i => i.IngredientId == ingredientId).Quantity);
 
@@ -305,7 +311,7 @@ public class CampaignLifecycleIntegrationTests
                 "Unsaved level progression affected the persisted player's scaling profile.");
         }
 
-        session.End(AdventureStatus.Quit);
+        session.End(ExplorationStatus.Quit);
         Campaign(dao).SaveIfCampaign(session);
 
         using var finalContext = NewContext();
@@ -405,7 +411,7 @@ public class CampaignLifecycleIntegrationTests
 
         Assert.AreEqual(startingLevel + 1, player.Level);
         Assert.AreEqual(startingLevel + 1, session.CurrentFloor.Level);
-        Assert.IsTrue(session.CurrentFloor.HasMetMerchant);
+        Assert.IsTrue(session.CurrentFloor.Merchant.HasMetMerchant);
 
         Assert.AreSame(originalInventory, player.Inventory);
         Assert.AreSame(session.CurrentFloor.GetEntrance(), player.CurrentRoom);

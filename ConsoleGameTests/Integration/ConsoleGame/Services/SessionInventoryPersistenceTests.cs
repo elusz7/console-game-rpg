@@ -4,6 +4,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -124,7 +125,7 @@ public class SessionInventoryPersistenceTests
 
     private static GameSession Session(Player player, bool campaign = true)
     {
-        var floor = new Floor(Mock.Of<IItemFactory>(), Mock.Of<IRandomProvider>())
+        var floor = new Floor(Mock.Of<IRandomProvider>(), new Merchant(Mock.Of<IItemFactory>()))
         {
             Level = 1,
             Monsters = [],
@@ -215,13 +216,12 @@ public class SessionInventoryPersistenceTests
 
         var itemFactory = new Mock<IItemFactory>();
         itemFactory.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>()))
-            .Returns(new List<Item>());
+            .Returns([]);
         var random = new Mock<IRandomProvider>();
         random.Setup(r => r.Next(It.IsAny<int>())).Returns(0);
-        var floor = new Floor(itemFactory.Object, random.Object)
+        var floor = new Floor(random.Object, new Merchant(itemFactory.Object))
         {
-            Level = 1,
-            HasMetMerchant = false
+            Level = 1
         };
         session.SetCurrentFloor(floor);
         var merchant = new MerchantHelper(
@@ -352,7 +352,7 @@ public class SessionInventoryPersistenceTests
 
         var campaign = Campaign();
         campaign.Checkpoint(session); // Should ignore an adventure checkpoint.
-        session.End(AdventureStatus.Quit);
+        session.End(ExplorationStatus.Quit);
         campaign.SaveIfCampaign(session); // Should ignore an adventure exit.
 
         Assert.AreEqual(1, player.Inventory.Runes.Count);

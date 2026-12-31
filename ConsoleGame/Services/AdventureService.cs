@@ -4,6 +4,7 @@ using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 using Microsoft.Extensions.Logging;
@@ -13,17 +14,17 @@ namespace ConsoleGame.Services;
 public class AdventureService(
     IOutputManager outputManager,
     IInputManager inputManager,
-    PlayerHelper playerHelper,
+    IPlayerHelper playerHelper,
     IMapManager mapManager,
     IRoomNavigationService roomNavigationService,
-    CombatHelper combatHelper,
-    MerchantHelper merchantHelper,
-    EquipmentHelper equipmentHelper,
+    ICombatHelper combatHelper,
+    IMerchantHelper merchantHelper,
+    IEquipmentHelper equipmentHelper,
     IFloorFactory floorFactory,
     FloorProgressionService floorProgressionService,
     ILootService lootService,
     CampaignService campaignService,
-    CraftingHelper craftingHelper,
+    ICraftingHelper craftingHelper,
     IMonsterScalingProfileService monsterScalingProfileService,
     ILogger<AdventureService> logger) : IAdventureService
 {
@@ -35,21 +36,21 @@ public class AdventureService(
     private readonly IInputManager
         _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
 
-    private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
+    private readonly IPlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
     private readonly IMapManager _mapManager = mapManager ?? throw new ArgumentNullException(nameof(mapManager));
 
     private readonly IRoomNavigationService _roomNavigationService =
         roomNavigationService ?? throw new ArgumentNullException(nameof(roomNavigationService));
 
-    private readonly CombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
+    private readonly ICombatHelper _combatHelper = combatHelper ?? throw new ArgumentNullException(nameof(combatHelper));
 
-    private readonly EquipmentHelper _equipmentHelper =
+    private readonly IEquipmentHelper _equipmentHelper =
         equipmentHelper ?? throw new ArgumentNullException(nameof(equipmentHelper));
 
-    private readonly MerchantHelper _merchantHelper =
+    private readonly IMerchantHelper _merchantHelper =
         merchantHelper ?? throw new ArgumentNullException(nameof(merchantHelper));
 
-    private readonly CraftingHelper _craftingHelper = craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
+    private readonly ICraftingHelper _craftingHelper = craftingHelper ?? throw new ArgumentNullException(nameof(craftingHelper));
 
     private readonly IMonsterScalingProfileService _monsterScalingProfileService =
         monsterScalingProfileService ?? throw new ArgumentNullException(nameof(monsterScalingProfileService));
@@ -67,20 +68,6 @@ public class AdventureService(
     // Handles persistence of player upon quit or death
     private readonly CampaignService _campaignService =
         campaignService ?? throw new ArgumentNullException(nameof(campaignService));
-
-    private enum AdventureOptions
-    {
-        Attack = 0,
-        Examine = 1,
-        Rest = 3,
-        Merchant = 4,
-        Equipment = 5,
-        Move = 6,
-        Craft = 7,
-        ChangeFloors = 8,
-        Quit = 9,
-        ViewMap = 10
-    }
 
     // Holds the state for the current adventure or campaign.
     private GameSession? _session;
@@ -114,7 +101,7 @@ public class AdventureService(
 
         try
         {
-            player = _playerHelper.InitializePlayer(isCampaign);
+            player = (Player?)_playerHelper.InitializePlayer(isCampaign);
         }
         catch (InvalidOperationException ex)
         {
@@ -168,7 +155,10 @@ public class AdventureService(
         var floor = _floorFactory.CreateFloor(
             player.Level, isCampaign, generateRandomMap, profile);
 
-        player.CurrentRoom = floor.GetEntrance();
+        var entrance = floor.GetEntrance();
+        entrance.Visit();
+
+        player.CurrentRoom = entrance;
 
         _session = new GameSession(player, floor, isCampaign);
 
@@ -202,7 +192,7 @@ public class AdventureService(
 
     public void Adventure()
     {
-        while (Session.Status == AdventureStatus.Running)
+        while (Session.Status == ExplorationStatus.Running)
         {
             if (Session.Player.CurrentHealth <= 0)
             {
@@ -218,7 +208,7 @@ public class AdventureService(
 
             var floorCompleted = false;
 
-            while (!floorCompleted && Session.Status == AdventureStatus.Running)
+            while (!floorCompleted && Session.Status == ExplorationStatus.Running)
             {
                 DisplayCurrentRoom();
 
@@ -232,7 +222,7 @@ public class AdventureService(
 
                 var roomChanged = false;
 
-                while (!roomChanged && !floorCompleted && Session.Status == AdventureStatus.Running)
+                while (!roomChanged && !floorCompleted && Session.Status == ExplorationStatus.Running)
                 {
                     CheckFloorCompletion();
 
@@ -257,12 +247,12 @@ public class AdventureService(
                         options.Count, allowBack: true);
 
                     var choice = selection == 0
-                        ? AdventureOptions.Quit
+                        ? MenuOptions.Quit
                         : options[selection - 1].Action;
 
                     switch (choice)
                     {
-                        case AdventureOptions.Attack:
+                        case MenuOptions.Attack:
                         {
                             _outputManager.Clear();
 
@@ -313,11 +303,11 @@ public class AdventureService(
                             break;
                         }
 
-                        case AdventureOptions.Examine:
+                        case MenuOptions.Examine:
                             Examine();
                             break;
 
-                        case AdventureOptions.Rest:
+                        case MenuOptions.Rest:
                             _outputManager.Clear();
                             _outputManager.WriteLine();
 
@@ -327,7 +317,7 @@ public class AdventureService(
                             _hasRested = true;
                             break;
 
-                        case AdventureOptions.Merchant:
+                        case MenuOptions.Merchant:
                             _merchantHelper.Meeting(Session.CurrentFloor, Session.Player);
 
                             _outputManager.Clear();
@@ -336,7 +326,7 @@ public class AdventureService(
                             _mapManager.DisplayMap();
                             break;
 
-                        case AdventureOptions.Move:
+                        case MenuOptions.Move:
                             roomChanged = TryMoveRoom();
 
                             if (roomChanged)
@@ -348,11 +338,11 @@ public class AdventureService(
 
                             break;
 
-                        case AdventureOptions.ViewMap:
+                        case MenuOptions.ViewMap:
                             BrowseMap();
                             break;
 
-                        case AdventureOptions.Equipment:
+                        case MenuOptions.Equipment:
                             try
                             {
                                 _equipmentHelper.ManageEquipment(Session.Player);
@@ -368,7 +358,7 @@ public class AdventureService(
                             _mapManager.DisplayMap();
                             break;
 
-                        case AdventureOptions.Craft:
+                        case MenuOptions.Craft:
                             _outputManager.Clear();
 
                             _craftingHelper.CraftingTable(Session.Player);
@@ -379,10 +369,10 @@ public class AdventureService(
                             _mapManager.DisplayMap();
                             break;
 
-                        case AdventureOptions.ChangeFloors:
+                        case MenuOptions.ChangeFloors:
                             if (TryAdvanceFloor())
                             {
-                                if (Session.Status == AdventureStatus.Completed)
+                                if (Session.Status == ExplorationStatus.Completed)
                                 {
                                     HandleCampaignCompletion();
                                     return;
@@ -393,7 +383,7 @@ public class AdventureService(
 
                             break;
 
-                        case AdventureOptions.Quit:
+                        case MenuOptions.Quit:
                             if (TryQuit())
                                 return;
 
@@ -454,10 +444,10 @@ public class AdventureService(
                 ConsoleColor.Cyan);
 
             _outputManager.WriteLine(
-                $"\t{Session.CurrentFloor.GetMerchantName()} is sitting across the fountain, examining something shiny.",
+                $"\t{Session.CurrentFloor.Merchant.GetMerchantName()} is sitting across the fountain, examining something shiny.",
                 ConsoleColor.Cyan);
 
-            if (!Session.CurrentFloor.HasMetMerchant)
+            if (!Session.CurrentFloor.Merchant.HasMetMerchant)
             {
                 _merchantHelper.Meeting(Session.CurrentFloor, Session.Player);
             }
@@ -498,8 +488,8 @@ public class AdventureService(
         }
 
         var direction = _inputManager.Selector(
-            connections.Keys.ToList(),
-            key => $"{key} - {connections[key].Name}",
+            [.. connections.Keys],
+            key => $"{key} - {(connections[key].Visited() ? connections[key].Name : "???")}",
             "Select a direction to move");
 
         if (direction == null)
@@ -640,9 +630,9 @@ public class AdventureService(
         _outputManager.WriteLine("You wake up feeling refreshed and ready to take on the world!", ConsoleColor.Green);
     }
 
-    private List<(string Label, AdventureOptions Action)> GetMenuOptions()
+    private List<(string Label, MenuOptions Action)> GetMenuOptions()
     {
-        var options = new List<(string Label, AdventureOptions Action)>();
+        var options = new List<(string Label, MenuOptions Action)>();
 
         var currentRoom = Session.Player.CurrentRoom
                           ?? throw new InvalidOperationException("Current room is null.");
@@ -654,14 +644,14 @@ public class AdventureService(
 
         if (hasLivingMonsters)
         {
-            options.Add(("Fight Monsters", AdventureOptions.Attack));
+            options.Add(("Fight Monsters", MenuOptions.Attack));
 
             return options;
         }
 
         if (monsters.Any(monster => monster.CurrentHealth <= 0))
         {
-            options.Add(("Examine Monsters", AdventureOptions.Examine));
+            options.Add(("Examine Monsters", MenuOptions.Examine));
         }
 
         var isEntrance = ReferenceEquals(
@@ -670,18 +660,18 @@ public class AdventureService(
         if (isEntrance)
         {
             if (!_hasRested)
-                options.Add(("Rest", AdventureOptions.Rest));
+                options.Add(("Rest", MenuOptions.Rest));
 
-            options.Add(("Speak To Merchant", AdventureOptions.Merchant));
-            options.Add(("Manage Equipment", AdventureOptions.Equipment));
-            options.Add(("Craft Runes", AdventureOptions.Craft));
+            options.Add(("Speak To Merchant", MenuOptions.Merchant));
+            options.Add(("Manage Equipment", MenuOptions.Equipment));
+            options.Add(("Craft Runes", MenuOptions.Craft));
         }
 
-        options.Add(("View Map", AdventureOptions.ViewMap));
+        options.Add(("View Map", MenuOptions.ViewMap));
 
         if (currentRoom.GetConnections().Count > 0)
         {
-            options.Add(("Move to Another Room", AdventureOptions.Move));
+            options.Add(("Move to Another Room", MenuOptions.Move));
         }
 
         if (isEntrance && Session.IsFloorCleared)
@@ -690,7 +680,7 @@ public class AdventureService(
                 ? "Complete Campaign"
                 : "Progress To Next Floor";
 
-            options.Add((label, AdventureOptions.ChangeFloors));
+            options.Add((label, MenuOptions.ChangeFloors));
         }
 
         return options;
@@ -700,7 +690,7 @@ public class AdventureService(
     // The actual gameplay state changes are delegated to FloorProgressionService.
     private bool TryAdvanceFloor()
     {
-        if (Session.Status != AdventureStatus.Running ||
+        if (Session.Status != ExplorationStatus.Running ||
             Session.Player.CurrentHealth <= 0 ||
             !Session.IsFloorCleared ||
             !ReferenceEquals(Session.Player.CurrentRoom, Session.CurrentFloor.GetEntrance()))
@@ -803,7 +793,7 @@ public class AdventureService(
 
         DisplayPlayerActionItems();
 
-        if (Session.Status == AdventureStatus.Completed)
+        if (Session.Status == ExplorationStatus.Completed)
             return true;
 
         // Reset floor-specific state only after successful progression.
@@ -906,7 +896,7 @@ public class AdventureService(
 
     private void HandlePlayerDeath()
     {
-        Session.End(AdventureStatus.PlayerDead);
+        Session.End(ExplorationStatus.PlayerDead);
         LogSessionEnd();
 
         _outputManager.WriteLine(
@@ -940,7 +930,7 @@ public class AdventureService(
             return false;
         }
 
-        Session.End(AdventureStatus.Quit);
+        Session.End(ExplorationStatus.Quit);
 
         LogSessionEnd();
 

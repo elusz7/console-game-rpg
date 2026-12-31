@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Skills;
@@ -127,7 +128,6 @@ public class PlayerHelperAdditionalTests
         Assert.AreNotSame(archetype, result.Archetype);
 
         // The original archetype identity must be preserved.
-        Assert.AreEqual(archetype.Id, result.ArchetypeId);
         Assert.AreEqual(archetype.Id, result.Archetype.Id);
 
         // Starting archetype stats must be preserved.
@@ -155,7 +155,7 @@ public class PlayerHelperAdditionalTests
         Assert.AreEqual(34, result.Inventory.Id);
 
         _players.Verify(
-            x => x.AddPlayer(result),
+            x => x.AddPlayer((Player)result),
             Times.Once);
     }
 
@@ -569,7 +569,7 @@ public class PlayerHelperAdditionalTests
             Times.Never);
     }
 
-    private (Archetype Definition, Player First, Player Second)
+    private (Archetype Definition, IPlayer First, IPlayer Second)
         CreateCharactersWithSharedSkillDefinition(TestSkillType skillType)
     {
         var archetype = NewArchetype();
@@ -603,7 +603,7 @@ public class PlayerHelperAdditionalTests
         Assert.IsNotNull(first);
         Assert.IsNotNull(second);
 
-        return (archetype, first, second);
+        return (archetype, (Player)first, second);
     }
 
     [DataTestMethod]
@@ -1092,7 +1092,7 @@ public class PlayerHelperAdditionalTests
 
         _input.Verify(x => x.ReadOptionalString(CharacterNamePrompt, null), Times.Exactly(2));
 
-        _players.Verify(x => x.AddPlayer(result), Times.Once);
+        _players.Verify(x => x.AddPlayer((Player)result), Times.Once);
         _players.Verify(x => x.AddPlayer(It.IsAny<Player>()), Times.Once);
     }
 
@@ -1206,7 +1206,7 @@ public class PlayerHelperAdditionalTests
             It.IsAny<string>(),
             It.IsAny<string[]?>()), Times.Never);
 
-        _players.Verify(x => x.AddPlayer(result), Times.Once);
+        _players.Verify(x => x.AddPlayer((Player)result), Times.Once);
     }
 
     [TestMethod]
@@ -1507,7 +1507,7 @@ public class PlayerHelperAdditionalTests
             It.IsAny<string>(),
             It.IsAny<Func<Player, ConsoleColor>?>()), Times.Never);
 
-        _players.Verify(x => x.AddPlayer(result), Times.Once);
+        _players.Verify(x => x.AddPlayer((Player)result), Times.Once);
     }
 
     #endregion

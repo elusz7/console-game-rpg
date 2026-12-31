@@ -1930,7 +1930,7 @@ public class GeneralTests
         Assert.IsNotNull(player);
         Assert.AreEqual("New Campaign Warrior", player.Name);
         Assert.AreEqual(1, player.Level);
-        Assert.AreEqual(archetypeId, player.ArchetypeId);
+        Assert.AreEqual(archetypeId, player.Archetype.Id);
 
         Assert.IsTrue(player.Id > 0);
         Assert.IsTrue(player.Inventory.Id > 0);

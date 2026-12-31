@@ -1,7 +1,9 @@
 ﻿using System.Text;
 using ConsoleGame.Diagnostics.Profiling;
+using ConsoleGame.Exceptions;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
@@ -12,8 +14,13 @@ using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
 namespace ConsoleGame.Factories;
 
-public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonsterSkillAssignmentService skillAssignmentService, IMonsterSkillSelector skillSelector,
-    IRandomProvider randomProvider, ILogger<MonsterFactory> logger) : IMonsterFactory
+public class MonsterFactory(
+    IMonsterDao monsterDao,
+    ISkillDao skillDao,
+    IMonsterSkillAssignmentService skillAssignmentService,
+    IMonsterSkillSelector skillSelector,
+    IRandomProvider randomProvider,
+    ILogger<MonsterFactory> logger) : IMonsterFactory
 {
     private readonly IMonsterDao _monsterDao = monsterDao ?? throw new ArgumentNullException(nameof(monsterDao));
     private readonly ISkillDao _skillDao = skillDao ?? throw new ArgumentNullException(nameof(skillDao));
@@ -34,10 +41,14 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         .. Enum.GetValues<MonsterBehaviorType>()
             .Where(behavior => behavior != MonsterBehaviorType.Boss)
     ];
+
     private static readonly ElementType[] ElementTypes = Enum.GetValues<ElementType>();
 
     private const decimal ElementalPowerMultiplier = 0.15M;
     private const int MinimumElementalPower = 1;
+
+    private const decimal DungeonMonstersPerRoom = 1.50M;
+    private const decimal DungeonOverrunMultiplier = 1.50M;
 
 
     public List<Monster> GenerateMonsters(int level, bool campaign, int roomCount, MonsterScalingProfile profile)
@@ -90,7 +101,8 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
             {
                 _logger.LogTrace(
                     "Generated monster {MonsterName}. Level: {MonsterLevel}, Threat: {ThreatLevel}, Behavior: {BehaviorType}, Health: {MaxHealth}, Attack: {AttackPower}, Defense: {DefensePower}, Resistance: {Resistance}, Damage type: {DamageType}",
-                    monster.Name, monster.Level, monster.ThreatLevel, monster.BehaviorType, monster.MaxHealth, monster.AttackPower,
+                    monster.Name, monster.Level, monster.ThreatLevel, monster.BehaviorType, monster.MaxHealth,
+                    monster.AttackPower,
                     monster.DefensePower, monster.Resistance, monster.DamageType);
 
                 _logger.LogTrace(
@@ -103,7 +115,8 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         return selectedMonsters;
     }
 
-    private List<Monster> GenerateCampaignMonsters(int level, Dictionary<string, int> nameCounts, MonsterScalingProfile profile)
+    private List<Monster> GenerateCampaignMonsters(int level, Dictionary<string, int> nameCounts,
+        MonsterScalingProfile profile)
     {
         var monsters = new List<Monster>();
 
@@ -142,7 +155,8 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         return monsters;
     }
 
-    private List<Monster> GenerateRandomMonsters(int level, Dictionary<string, int> nameCounts, int roomCount, MonsterScalingProfile profile)
+    private List<Monster> GenerateRandomMonsters(int level, Dictionary<string, int> nameCounts, int roomCount,
+        MonsterScalingProfile profile)
     {
         List<Monster> allAvailableMonsters;
 
@@ -153,7 +167,7 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
 
         using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateSelection))
         {
-            availableMonsters = allAvailableMonsters.Where(m => m.ThreatLevel == ThreatLevel.Low).ToList();
+            availableMonsters = [.. allAvailableMonsters.Where(m => m.ThreatLevel == ThreatLevel.Low)];
 
             if (level > 2)
                 availableMonsters.AddRange(allAvailableMonsters.Where(m => m.ThreatLevel == ThreatLevel.Medium));
@@ -234,9 +248,12 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
 
             if (_logger.IsEnabled(LogLevel.Trace))
             {
-                _logger.LogTrace("Selected monster {MonsterName} for floor {FloorLevel}. Weight: {MonsterWeight:F2}, Current weight: {CurrentWeight:F2}, Remaining weight: {RemainingWeight:F2}, Elite count: {EliteCount}",
-                    selected.Monster.Name, level, selected.Weight, currentWeight, targetWeight - currentWeight, eliteCount);
+                _logger.LogTrace(
+                    "Selected monster {MonsterName} for floor {FloorLevel}. Weight: {MonsterWeight:F2}, Current weight: {CurrentWeight:F2}, Remaining weight: {RemainingWeight:F2}, Elite count: {EliteCount}",
+                    selected.Monster.Name, level, selected.Weight, currentWeight, targetWeight - currentWeight,
+                    eliteCount);
             }
+
             // Only retain the naming changes for the selected monster.
             nameCounts.Clear();
 
@@ -255,7 +272,8 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
     }
 
 
-    private Monster CreateMonster(Monster monsterBase, int level, Dictionary<string, int> nameCounts, MonsterScalingProfile profile)
+    private Monster CreateMonster(Monster monsterBase, int level, Dictionary<string, int> nameCounts,
+        MonsterScalingProfile profile)
     {
         using var timing = DiagnosticProfiler.Measure(ProfileArea.MonsterRuntimeConstruction);
 
@@ -509,4 +527,224 @@ public class MonsterFactory(IMonsterDao monsterDao, ISkillDao skillDao, IMonster
         return monster;
     }
 
+    public List<Monster> GenerateMonstersForDungeon(int level, DungeonSize size, DungeonBalance balance,
+        MonsterScalingProfile profile, MythosType? mythos, CreatureFamily? family)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+
+        if (!Enum.IsDefined(size))
+            throw new ArgumentOutOfRangeException(nameof(size));
+        if (!Enum.IsDefined(balance))
+            throw new ArgumentOutOfRangeException(nameof(balance));
+
+        if (mythos.HasValue && !Enum.IsDefined(mythos.Value))
+            throw new ArgumentOutOfRangeException(nameof(mythos));
+        if (family.HasValue && !Enum.IsDefined(family.Value))
+            throw new ArgumentOutOfRangeException(nameof(family));
+        if (mythos == null && family == null)
+            throw new InvalidDungeonConfiguration("Either mythos or creature family must be provided!");
+
+        ArgumentNullException.ThrowIfNull(profile);
+        profile.Validate();
+
+        _logger.LogDebug(
+            "Generating monsters for dungeon at level {DungeonLevel}. Size: {DungeonSize}, Balance: {DungeonBalance}, Mythos: {Mythos}, Creature family: {CreatureFamily}",
+            level, size, balance, mythos, family);
+
+        var requestedCounts = GetDungeonMonsterCounts(size, balance);
+
+        _logger.LogDebug(
+            "Dungeon monster population for level {DungeonLevel}. Total: {RequestedMonsterCount}, Low: {LowCount}, Medium: {MediumCount}, High: {HighCount}, Elite: {EliteCount}, Boss: {BossCount}",
+            level,
+            requestedCounts.Values.Sum(),
+            requestedCounts[ThreatLevel.Low],
+            requestedCounts[ThreatLevel.Medium],
+            requestedCounts[ThreatLevel.High],
+            requestedCounts[ThreatLevel.Elite],
+            requestedCounts[ThreatLevel.Boss]);
+
+        List<Monster> availableMonsters;
+
+        // When both are provided, Mythos takes precedence over CreatureFamily.
+        using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateLookup))
+        {
+            availableMonsters = mythos.HasValue
+                ? _monsterDao.GetMonstersByMaxLevelAndMythos(level, mythos.Value)
+                : _monsterDao.GetMonstersByMaxLevelAndFamily(level, family!.Value);
+        }
+
+        _logger.LogDebug(
+            "Retrieved {AvailableTemplateCount} monster templates for dungeon at level {DungeonLevel}. Mythos: {Mythos}, Creature family: {CreatureFamily}",
+            availableMonsters.Count, level, mythos, family);
+
+        if (availableMonsters.Count == 0)
+        {
+            throw new MonsterGenerationException(
+                $"No monsters available for given configuration: Level {level}, Mythos: {mythos?.ToString() ?? "Not Provided"}, Family: {family?.ToString() ?? "Not Provided"}.");
+        }
+
+        // Build all threat pools before generating any runtime monsters.
+        var threatPools = availableMonsters
+            .OrderBy(m => m.Id)
+            .GroupBy(m => m.ThreatLevel)
+            .ToDictionary(group => group.Key, group => group.ToList());
+
+        foreach (var (threatLevel, requestedCount) in requestedCounts)
+        {
+            var availableCount = threatPools.TryGetValue(threatLevel, out var templates)
+                ? templates.Count
+                : 0;
+
+            _logger.LogDebug(
+                "Dungeon threat pool {ThreatLevel}. Requested monsters: {RequestedMonsterCount}, Available templates: {AvailableTemplateCount}",
+                threatLevel, requestedCount, availableCount);
+        }
+
+        // Reject incomplete configurations before consuming generation randomness.
+        var missingThreats = requestedCounts
+            .Where(entry => entry.Value > 0 && !threatPools.ContainsKey(entry.Key))
+            .Select(entry => entry.Key)
+            .ToList();
+
+        if (missingThreats.Count > 0)
+        {
+            _logger.LogWarning(
+                "Dungeon monster generation rejected for level {DungeonLevel}. Missing threat templates: {MissingThreatLevels}",
+                level, string.Join(", ", missingThreats));
+
+            throw new MonsterGenerationException(
+                $"Dungeon configuration has no eligible monster templates for the following threat levels: {string.Join(", ", missingThreats)}.");
+        }
+
+        var nameCounts = new Dictionary<string, int>();
+        var generatedMonsters = new List<Monster>(requestedCounts.Values.Sum());
+
+        foreach (var (threatLevel, requestedCount) in requestedCounts)
+        {
+            if (requestedCount == 0)
+                continue;
+
+            generatedMonsters.AddRange(
+                GenerateDungeonMonstersByThreat(
+                    level, requestedCount, threatPools[threatLevel], nameCounts, profile));
+        }
+
+        SetMonsterSkills(level, generatedMonsters);
+
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            var threatCounts = generatedMonsters
+                .GroupBy(m => m.ThreatLevel)
+                .ToDictionary(group => group.Key, group => group.Count());
+
+            _logger.LogDebug(
+                "Generated {MonsterCount} monsters for dungeon at level {DungeonLevel}. Low: {LowCount}, Medium: {MediumCount}, High: {HighCount}, Elite: {EliteCount}, Boss: {BossCount}",
+                generatedMonsters.Count,
+                level,
+                threatCounts.GetValueOrDefault(ThreatLevel.Low),
+                threatCounts.GetValueOrDefault(ThreatLevel.Medium),
+                threatCounts.GetValueOrDefault(ThreatLevel.High),
+                threatCounts.GetValueOrDefault(ThreatLevel.Elite),
+                threatCounts.GetValueOrDefault(ThreatLevel.Boss));
+        }
+
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            foreach (var monster in generatedMonsters)
+            {
+                _logger.LogTrace(
+                    "Generated dungeon monster {MonsterName}. Level: {MonsterLevel}, Threat: {ThreatLevel}, Behavior: {BehaviorType}, Health: {MaxHealth}, Attack: {AttackPower}, Defense: {DefensePower}, Resistance: {Resistance}, Damage type: {DamageType}",
+                    monster.Name, monster.Level, monster.ThreatLevel, monster.BehaviorType,
+                    monster.MaxHealth, monster.AttackPower, monster.DefensePower,
+                    monster.Resistance, monster.DamageType);
+
+                _logger.LogTrace(
+                    "Dungeon monster {MonsterName} elemental properties. Attack element: {AttackElement}, Elemental power: {ElementalPower}, Vulnerability: {Vulnerability}, Resilience: {Resilience}",
+                    monster.Name, monster.AttackElement, monster.ElementalPower,
+                    monster.Vulnerability, monster.Resilience);
+            }
+        }
+
+        return generatedMonsters;
+    }
+
+    internal static Dictionary<ThreatLevel, int> GetDungeonMonsterCounts(DungeonSize size, DungeonBalance balance)
+    {
+        if (!Enum.IsDefined(size))
+            throw new ArgumentOutOfRangeException(nameof(size));
+
+        if (!Enum.IsDefined(balance))
+            throw new ArgumentOutOfRangeException(nameof(balance));
+
+        var balanceMultiplier = balance == DungeonBalance.Overrun
+            ? DungeonOverrunMultiplier
+            : 1.00M;
+
+        var nonBossCount = (int)((int)size * DungeonMonstersPerRoom * balanceMultiplier);
+
+        var remainingCount = nonBossCount;
+
+        var lowCount = Math.Max(1, remainingCount / 2);
+        remainingCount -= lowCount;
+
+        var mediumCount = Math.Max(1, remainingCount / 2);
+        remainingCount -= mediumCount;
+
+        var highCount = Math.Max(1, remainingCount / 2);
+        remainingCount -= highCount;
+
+        var eliteCount = remainingCount;
+
+        return new Dictionary<ThreatLevel, int>
+        {
+            [ThreatLevel.Low] = lowCount,
+            [ThreatLevel.Medium] = mediumCount,
+            [ThreatLevel.High] = highCount,
+            [ThreatLevel.Elite] = eliteCount,
+            [ThreatLevel.Boss] = 1
+        };
+    }
+
+    private List<Monster> GenerateDungeonMonstersByThreat(int level, int count,
+        List<Monster> availableMonsters, Dictionary<string, int> nameCounts,
+        MonsterScalingProfile profile)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentNullException.ThrowIfNull(availableMonsters);
+
+        if (count == 0)
+            return [];
+
+        if (availableMonsters.Count == 0)
+            throw new MonsterGenerationException(
+                "No eligible monster templates are available for the requested dungeon threat level.");
+
+        var monsters = new List<Monster>(count);
+
+        for (var i = 0; i < count; i++)
+        {
+            Monster monsterBase;
+
+            using (DiagnosticProfiler.Measure(ProfileArea.MonsterTemplateSelection))
+                monsterBase = availableMonsters[_randomProvider.Next(availableMonsters.Count)];
+
+            monsters.Add(CreateMonster(monsterBase, level, nameCounts, profile));
+        }
+
+        return monsters;
+    }
+    
+    public List<MythosType> GetEligibleDungeonMythos(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+
+        return _monsterDao.GetEligibleDungeonMythos(level);
+    }
+
+    public List<CreatureFamily> GetEligibleDungeonFamilies(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, DungeonRules.MinimumLevel);
+
+        return _monsterDao.GetEligibleDungeonFamilies(level);
+    }
 }

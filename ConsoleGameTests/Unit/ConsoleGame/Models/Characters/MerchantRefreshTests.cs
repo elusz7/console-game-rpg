@@ -1,12 +1,11 @@
-﻿
-using ConsoleGame.Factories.Interfaces;
+﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Items;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 
-namespace ConsoleGameTests.Unit.ConsoleGame.Models;
+namespace ConsoleGameTests.Unit.ConsoleGame.Models.Characters;
 
 [TestClass]
 public class FloorMerchantRefreshTests
@@ -14,16 +13,14 @@ public class FloorMerchantRefreshTests
     private Mock<IItemFactory> _itemFactoryMock = null!;
     private Mock<IRandomProvider> _randomProviderMock = null!;
     private Floor _floor = null!;
-
+    
     [TestInitialize]
     public void Setup()
     {
         _itemFactoryMock = new Mock<IItemFactory>();
         _randomProviderMock = new Mock<IRandomProvider>();
 
-        _floor = new Floor(
-            _itemFactoryMock.Object,
-            _randomProviderMock.Object)
+        _floor = new Floor(_randomProviderMock.Object, new Merchant(_itemFactoryMock.Object))
         {
             Level = 5
         };
@@ -33,9 +30,9 @@ public class FloorMerchantRefreshTests
     {
         _itemFactoryMock
             .Setup(f => f.CreateMerchantItems(_floor.Level))
-            .Returns(items.ToList());
+            .Returns([.. items]);
 
-        _floor.UpdateMerchantItems();
+        _floor.Merchant.UpdateMerchantItems(_floor.Level);
 
         _itemFactoryMock.Invocations.Clear();
     }
@@ -62,7 +59,7 @@ public class FloorMerchantRefreshTests
             Name = "Steel Sword"
         };
 
-        var originalPrice = _floor.StockRefreshPrice;
+        var originalPrice = _floor.Merchant.StockRefreshPrice(_floor.Level);
 
         // Simulate the purchased item already being removed.
         SetInitialStock(remainingArmor);
@@ -73,10 +70,10 @@ public class FloorMerchantRefreshTests
             .Returns(replacementWeapon);
 
         // Act
-        _floor.RestockPurchasedItem(purchasedWeapon);
+        _floor.Merchant.RestockPurchasedItem(purchasedWeapon, _floor.Level);
 
         // Assert
-        var stock = _floor.GetMerchantItems();
+        var stock = _floor.Merchant.GetMerchantItems();
 
         Assert.AreEqual(2, stock.Count);
         CollectionAssert.Contains(stock.ToList(), remainingArmor);
@@ -90,7 +87,7 @@ public class FloorMerchantRefreshTests
 
         Assert.AreEqual(
             originalPrice,
-            _floor.StockRefreshPrice);
+            _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(It.IsAny<int>()),
@@ -113,7 +110,7 @@ public class FloorMerchantRefreshTests
             Name = "Leather Armor"
         };
 
-        var originalPrice = _floor.StockRefreshPrice;
+        var originalPrice = _floor.Merchant.StockRefreshPrice(_floor.Level);
 
         SetInitialStock(remainingArmor);
 
@@ -122,13 +119,13 @@ public class FloorMerchantRefreshTests
                 purchasedWeapon, _floor.Level))
             .Returns((Item?)null);
 
-        var originalStock = _floor.GetMerchantItems().ToList();
+        var originalStock = _floor.Merchant.GetMerchantItems().ToList();
 
         // Act
-        _floor.RestockPurchasedItem(purchasedWeapon);
+        _floor.Merchant.RestockPurchasedItem(purchasedWeapon, _floor.Level);
 
         // Assert
-        var stock = _floor.GetMerchantItems();
+        var stock = _floor.Merchant.GetMerchantItems();
 
         Assert.AreEqual(originalStock.Count, stock.Count);
         CollectionAssert.AreEqual(
@@ -142,7 +139,7 @@ public class FloorMerchantRefreshTests
 
         Assert.AreEqual(
             originalPrice,
-            _floor.StockRefreshPrice);
+            _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(It.IsAny<int>()),
@@ -173,8 +170,8 @@ public class FloorMerchantRefreshTests
 
         SetInitialStock(existingArmor, existingWeapon);
 
-        var originalStock = _floor.GetMerchantItems().ToList();
-        var originalPrice = _floor.StockRefreshPrice;
+        var originalStock = _floor.Merchant.GetMerchantItems().ToList();
+        var originalPrice = _floor.Merchant.StockRefreshPrice(_floor.Level);
 
         _itemFactoryMock
             .Setup(f => f.TargetedStockRefresh(
@@ -184,18 +181,18 @@ public class FloorMerchantRefreshTests
 
         // Act
         var ex = Assert.ThrowsException<InvalidOperationException>(
-            () => _floor.RestockPurchasedItem(purchasedWeapon));
+            () => _floor.Merchant.RestockPurchasedItem(purchasedWeapon, _floor.Level));
 
         // Assert
         Assert.AreEqual("Targeted restock failed.", ex.Message);
 
         CollectionAssert.AreEqual(
             originalStock,
-            _floor.GetMerchantItems().ToList());
+            _floor.Merchant.GetMerchantItems().ToList());
 
         Assert.AreEqual(
             originalPrice,
-            _floor.StockRefreshPrice);
+            _floor.Merchant.StockRefreshPrice(_floor.Level));
     }
 
     [TestMethod]
@@ -239,10 +236,10 @@ public class FloorMerchantRefreshTests
             .Returns(newStock);
 
         // Act
-        _floor.RefreshMerchantStock();
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
         // Assert
-        var stock = _floor.GetMerchantItems();
+        var stock = _floor.Merchant.GetMerchantItems();
 
         Assert.AreEqual(2, stock.Count);
 
@@ -274,25 +271,25 @@ public class FloorMerchantRefreshTests
                 new Weapon { Name = "New Sword" }
             ]);
 
-        Assert.AreEqual(15, _floor.StockRefreshPrice);
+        Assert.AreEqual(15, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         // Act - first refresh.
-        _floor.RefreshMerchantStock();
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
         // Assert
-        Assert.AreEqual(30, _floor.StockRefreshPrice);
+        Assert.AreEqual(30, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         // Act - second refresh.
-        _floor.RefreshMerchantStock();
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
         // Assert
-        Assert.AreEqual(60, _floor.StockRefreshPrice);
+        Assert.AreEqual(60, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         // Act - third refresh.
-        _floor.RefreshMerchantStock();
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
         // Assert
-        Assert.AreEqual(120, _floor.StockRefreshPrice);
+        Assert.AreEqual(120, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(_floor.Level),
@@ -317,8 +314,8 @@ public class FloorMerchantRefreshTests
 
         SetInitialStock(existingWeapon, existingArmor);
 
-        var originalStock = _floor.GetMerchantItems().ToList();
-        var originalPrice = _floor.StockRefreshPrice;
+        var originalStock = _floor.Merchant.GetMerchantItems().ToList();
+        var originalPrice = _floor.Merchant.StockRefreshPrice(_floor.Level);
 
         _itemFactoryMock
             .Setup(f => f.CreateMerchantItems(_floor.Level))
@@ -327,7 +324,7 @@ public class FloorMerchantRefreshTests
 
         // Act
         var ex = Assert.ThrowsException<InvalidOperationException>(
-            () => _floor.RefreshMerchantStock());
+            () => _floor.Merchant.RefreshMerchantStock(_floor.Level));
 
         // Assert
         Assert.AreEqual(
@@ -336,11 +333,11 @@ public class FloorMerchantRefreshTests
 
         CollectionAssert.AreEqual(
             originalStock,
-            _floor.GetMerchantItems().ToList());
+            _floor.Merchant.GetMerchantItems().ToList());
 
         Assert.AreEqual(
             originalPrice,
-            _floor.StockRefreshPrice);
+            _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(_floor.Level),
@@ -358,46 +355,41 @@ public class FloorMerchantRefreshTests
                 new Weapon { Name = "Merchant Sword" }
             ]);
 
-        _floor.RefreshMerchantStock();
-        _floor.RefreshMerchantStock();
-        _floor.RefreshMerchantStock();
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
-        Assert.AreEqual(120, _floor.StockRefreshPrice);
+        Assert.AreEqual(120, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
-        // Act - create a new floor.
-        var nextFloor = new Floor(
-            _itemFactoryMock.Object,
-            _randomProviderMock.Object)
+        // Act - create a new floor with an independent merchant.
+        var nextFloor = new Floor(_randomProviderMock.Object, new Merchant(_itemFactoryMock.Object))
         {
             Level = 6
         };
 
         // Assert
-        Assert.AreEqual(17, nextFloor.StockRefreshPrice);
+        Assert.AreNotSame(_floor.Merchant, nextFloor.Merchant);
+        Assert.AreEqual(17, nextFloor.Merchant.StockRefreshPrice(nextFloor.Level));
 
         // The previous floor retains its refresh price.
-        Assert.AreEqual(120, _floor.StockRefreshPrice);
+        Assert.AreEqual(120, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         // The new floor starts its own refresh progression.
-        nextFloor.RefreshMerchantStock();
+        nextFloor.Merchant.RefreshMerchantStock(nextFloor.Level);
 
-        Assert.AreEqual(34, nextFloor.StockRefreshPrice);
-        Assert.AreEqual(120, _floor.StockRefreshPrice);
+        Assert.AreEqual(34, nextFloor.Merchant.StockRefreshPrice(nextFloor.Level));
+        Assert.AreEqual(120, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
-        _itemFactoryMock.Verify(
-            f => f.CreateMerchantItems(6),
-            Times.Once);
-
-        _itemFactoryMock.Verify(
-            f => f.CreateMerchantItems(5),
-            Times.Exactly(3));
+        _itemFactoryMock.Verify(f => f.CreateMerchantItems(6), Times.Once);
+        _itemFactoryMock.Verify(f => f.CreateMerchantItems(5), Times.Exactly(3));
+        _itemFactoryMock.VerifyNoOtherCalls();
     }
 
     private void AdvanceRefreshPrice(int refreshCount)
     {
         for (int i = 0; i < refreshCount; i++)
         {
-            _floor.RefreshMerchantStock();
+            _floor.Merchant.RefreshMerchantStock(_floor.Level);
         }
 
         _itemFactoryMock.Invocations.Clear();
@@ -414,20 +406,16 @@ public class FloorMerchantRefreshTests
     [DataRow(100, 205)]
     [DataRow(497, 999)]
     [DataRow(498, 1000)]
-    public void StockRefreshPrice_ScalesWithFloorLevel(
-        int level,
-        int expectedPrice)
+    public void StockRefreshPrice_ScalesWithFloorLevel(int level, int expectedPrice)
     {
         // Arrange
-        var floor = new Floor(
-            _itemFactoryMock.Object,
-            _randomProviderMock.Object)
+        var floor = new Floor(_randomProviderMock.Object, new Merchant(_itemFactoryMock.Object))
         {
             Level = level
         };
 
         // Act
-        var price = floor.StockRefreshPrice;
+        var price = floor.Merchant.StockRefreshPrice(floor.Level);
 
         // Assert
         Assert.AreEqual(expectedPrice, price);
@@ -441,19 +429,16 @@ public class FloorMerchantRefreshTests
     [DataRow(1000)]
     [DataRow(1000000)]
     [DataRow(int.MaxValue)]
-    public void StockRefreshPrice_ExtremeLevel_CapsAtMaximum(
-        int level)
+    public void StockRefreshPrice_ExtremeLevel_CapsAtMaximum(int level)
     {
         // Arrange
-        var floor = new Floor(
-            _itemFactoryMock.Object,
-            _randomProviderMock.Object)
+        var floor = new Floor(_randomProviderMock.Object, new Merchant(_itemFactoryMock.Object))
         {
             Level = level
         };
 
         // Act
-        var price = floor.StockRefreshPrice;
+        var price = floor.Merchant.StockRefreshPrice(floor.Level);
 
         // Assert
         Assert.AreEqual(1000, price);
@@ -470,7 +455,7 @@ public class FloorMerchantRefreshTests
 
         AdvanceRefreshPrice(6);
 
-        Assert.AreEqual(960, _floor.StockRefreshPrice);
+        Assert.AreEqual(960, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         var replacement = new Weapon
         {
@@ -482,14 +467,14 @@ public class FloorMerchantRefreshTests
             .Returns([replacement]);
 
         // Act
-        _floor.RefreshMerchantStock();
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
         // Assert
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         CollectionAssert.AreEqual(
             new List<Item> { replacement },
-            _floor.GetMerchantItems().ToList());
+            _floor.Merchant.GetMerchantItems().ToList());
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(_floor.Level),
@@ -505,7 +490,7 @@ public class FloorMerchantRefreshTests
 
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         const int refreshCount = 100;
 
@@ -519,11 +504,11 @@ public class FloorMerchantRefreshTests
         // Act and Assert
         for (int i = 0; i < refreshCount; i++)
         {
-            _floor.RefreshMerchantStock();
+            _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
             Assert.AreEqual(
                 1000,
-                _floor.StockRefreshPrice,
+                _floor.Merchant.StockRefreshPrice(_floor.Level),
                 $"Refresh price changed on iteration {i + 1}.");
         }
 
@@ -549,7 +534,7 @@ public class FloorMerchantRefreshTests
         SetInitialStock(originalWeapon, originalArmor);
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         var replacementWeapon = new Weapon
         {
@@ -572,12 +557,12 @@ public class FloorMerchantRefreshTests
             .Returns(replacementStock);
 
         // Act
-        _floor.RefreshMerchantStock();
+        _floor.Merchant.RefreshMerchantStock(_floor.Level);
 
         // Assert
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
-        var stock = _floor.GetMerchantItems().ToList();
+        var stock = _floor.Merchant.GetMerchantItems().ToList();
 
         CollectionAssert.AreEqual(
             replacementStock,
@@ -606,9 +591,9 @@ public class FloorMerchantRefreshTests
 
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
-        var originalStock = _floor.GetMerchantItems().ToList();
+        var originalStock = _floor.Merchant.GetMerchantItems().ToList();
 
         _itemFactoryMock
             .Setup(f => f.CreateMerchantItems(_floor.Level))
@@ -618,18 +603,18 @@ public class FloorMerchantRefreshTests
         // Act
         var exception =
             Assert.ThrowsException<InvalidOperationException>(
-                () => _floor.RefreshMerchantStock());
+                () => _floor.Merchant.RefreshMerchantStock(_floor.Level));
 
         // Assert
         Assert.AreEqual(
             "Merchant stock generation failed.",
             exception.Message);
 
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         CollectionAssert.AreEqual(
             originalStock,
-            _floor.GetMerchantItems().ToList());
+            _floor.Merchant.GetMerchantItems().ToList());
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(_floor.Level),
@@ -654,7 +639,7 @@ public class FloorMerchantRefreshTests
 
         Assert.AreEqual(
             expectedPrice,
-            _floor.StockRefreshPrice);
+            _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         var replacement = new Weapon
         {
@@ -666,16 +651,16 @@ public class FloorMerchantRefreshTests
             .Returns([replacement]);
 
         // Act
-        _floor.UpdateMerchantItems();
+        _floor.Merchant.UpdateMerchantItems(_floor.Level);
 
         // Assert
         Assert.AreEqual(
             expectedPrice,
-            _floor.StockRefreshPrice);
+            _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         CollectionAssert.AreEqual(
             new List<Item> { replacement },
-            _floor.GetMerchantItems().ToList());
+            _floor.Merchant.GetMerchantItems().ToList());
 
         _itemFactoryMock.Verify(
             f => f.CreateMerchantItems(_floor.Level),
@@ -704,7 +689,7 @@ public class FloorMerchantRefreshTests
         SetInitialStock(remainingArmor);
         AdvanceRefreshPrice(7);
 
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         _itemFactoryMock
             .Setup(f => f.TargetedStockRefresh(
@@ -712,10 +697,10 @@ public class FloorMerchantRefreshTests
             .Returns(replacementWeapon);
 
         // Act
-        _floor.RestockPurchasedItem(purchasedWeapon);
+        _floor.Merchant.RestockPurchasedItem(purchasedWeapon, _floor.Level);
 
         // Assert
-        Assert.AreEqual(1000, _floor.StockRefreshPrice);
+        Assert.AreEqual(1000, _floor.Merchant.StockRefreshPrice(_floor.Level));
 
         CollectionAssert.AreEquivalent(
             new List<Item>
@@ -723,7 +708,7 @@ public class FloorMerchantRefreshTests
                 remainingArmor,
                 replacementWeapon
             },
-            _floor.GetMerchantItems().ToList());
+            _floor.Merchant.GetMerchantItems().ToList());
 
         _itemFactoryMock.Verify(
             f => f.TargetedStockRefresh(

@@ -21,4 +21,8 @@ public interface IItemDao
     List<Item> GetAllNonCoreItems();
     List<Item> GetItemsByType(ItemType type);
     List<Item> GetItemsAvailableAtLevel(int level);
+    
+    List<Item> GetDungeonReward(int level, ArchetypeType archetypeType);
+    List<Item> GetHealingConsumablesAtLevel(int level);
+    List<Item> GetValuablesAvailableAtLevel(int level);
 }

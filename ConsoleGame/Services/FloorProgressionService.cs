@@ -1,7 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
-using ConsoleGameEntities.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
@@ -24,7 +23,7 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
 
         _logger.LogDebug("Attempting floor advancement for player {PlayerName}. Current floor: {FloorLevel}, Campaign: {Campaign}, Random map: {RandomMap}", player.Name, currentFloor.Level, session.IsCampaign, generateRandomMap);
 
-        if (session.Status != AdventureStatus.Running)
+        if (session.Status != ExplorationStatus.Running)
         {
             _logger.LogDebug("Floor advancement rejected for player {PlayerName}: Session status {SessionStatus} is not running.", player.Name, session.Status);
             throw new InvalidOperationException("The adventure is no longer running.");
@@ -53,9 +52,9 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         {
             _logger.LogDebug("Final campaign floor cleared by player {PlayerName}. Collecting remaining rewards before campaign completion.", player.Name);
 
-            CollectRemainingRewards(session);
+            _lootService.CollectRemainingRewards(session);
 
-            session.End(AdventureStatus.Completed);
+            session.End(ExplorationStatus.Completed);
 
             _logger.LogInformation("Player {PlayerName} completed the campaign on floor {FloorLevel}. Player level: {PlayerLevel}", player.Name, currentFloor.Level, player.Level);
 
@@ -74,38 +73,25 @@ public class FloorProgressionService(IFloorFactory floorFactory, ILootService lo
         var nextFloor = _floorFactory.CreateFloor(nextLevel, session.IsCampaign, generateRandomMap, profile);
 
         var entrance = nextFloor.GetEntrance();
+        entrance.Visit();
 
         _logger.LogDebug("Prepared floor {NextFloorLevel} for player {PlayerName}. Entrance: {RoomName}", nextFloor.Level, player.Name, entrance.Name);
 
-        nextFloor.HasMetMerchant = currentFloor.HasMetMerchant;
-        nextFloor.HasReceivedStarterPack = currentFloor.HasReceivedStarterPack;
+        nextFloor.Merchant.HasMetMerchant = currentFloor.Merchant.HasMetMerchant;
+        nextFloor.Merchant.HasReceivedStarterPack = currentFloor.Merchant.HasReceivedStarterPack;
 
-        _logger.LogDebug("Transferred merchant state to floor {NextFloorLevel}. Has met merchant: {HasMetMerchant}, Has received starter pack: {HasReceivedStarterPack}", nextFloor.Level, nextFloor.HasMetMerchant, nextFloor.HasReceivedStarterPack);
+        _logger.LogDebug("Transferred merchant state to floor {NextFloorLevel}. Has met merchant: {HasMetMerchant}, Has received starter pack: {HasReceivedStarterPack}", nextFloor.Level, nextFloor.Merchant.HasMetMerchant, nextFloor.Merchant.HasReceivedStarterPack);
 
-        CollectRemainingRewards(session);
+        _lootService.CollectRemainingRewards(session);
 
         var previousPlayerLevel = player.Level;
 
         // Commit progression.
         player.LevelUp();
 
-        player.CurrentRoom = entrance;
+        session.Player.CurrentRoom = entrance;
         session.SetCurrentFloor(nextFloor);
 
         _logger.LogInformation("Player {PlayerName} advanced from floor {PreviousFloorLevel} to floor {CurrentFloorLevel}. Player level: {PreviousPlayerLevel} -> {CurrentPlayerLevel}", player.Name, currentFloor.Level, nextFloor.Level, previousPlayerLevel, player.Level);
-    }
-
-    private void CollectRemainingRewards(GameSession session)
-    {
-        var monsters = session.CurrentFloor.Monsters.ToList();
-
-        _logger.LogDebug("Collecting remaining rewards for player {PlayerName} on floor {FloorLevel}. Monsters to process: {MonsterCount}", session.Player.Name, session.CurrentFloor.Level, monsters.Count);
-
-        foreach (var monster in monsters)
-        {
-            _lootService.LootMonster(session, monster, false);
-        }
-
-        _logger.LogDebug("Completed remaining reward collection for player {PlayerName} on floor {FloorLevel}. Monsters processed: {MonsterCount}", session.Player.Name, session.CurrentFloor.Level, monsters.Count);
     }
 }

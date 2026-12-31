@@ -7,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NReco.Logging.File;
-using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Menus;
 using ConsoleGame.Factories;
 using ConsoleGame.Helpers;
@@ -111,17 +110,19 @@ public static class Startup
         services.AddTransient<ArchetypeMenu>();
         services.AddTransient<ArchetypeManagement>();
 
-        services.AddTransient<CraftingHelper>();
+        services.AddTransient<ICraftingHelper, CraftingHelper>();
         services.AddTransient<RecipeMenu>();
 
         services.AddTransient<IFloorFactory, FloorFactory>();
+        services.AddTransient<IDungeonFactory, DungeonFactory>();
         services.AddTransient<IMonsterFactory, MonsterFactory>();
         services.AddTransient<IMonsterSkillAssignmentService, MonsterSkillAssignmentService>();
         services.AddTransient<IItemFactory, ItemFactory>();
         services.AddTransient<IMapFactory, MapFactory>();
         services.AddSingleton<IRandomProvider, RandomProvider>();
-
+        
         services.AddTransient<IAdventureService, AdventureService>();
+        services.AddTransient<IDungeonService, DungeonService>();
         // Handles player leveling, automatic loot, and floor transitions.
         services.AddTransient<FloorProgressionService>();
         // Handles monster treasure collection and monster cleanup.
@@ -145,12 +146,16 @@ public static class Startup
         services.AddTransient<CombatSkillHelper>();
         services.AddTransient<CombatItemHelper>();
         services.AddTransient<CombatConsumableHelper>();
-        services.AddTransient<CombatHelper>();
+        services.AddTransient<ICombatHelper, CombatHelper>();
 
-        services.AddTransient<MerchantHelper>();
-        services.AddTransient<EquipmentHelper>();
-        services.AddTransient<PlayerHelper>();
+        services.AddTransient<IMerchantHelper, MerchantHelper>();
+        services.AddTransient<IEquipmentHelper, EquipmentHelper>();
+        services.AddTransient<ILootHelper, LootHelper>();
+        services.AddTransient<IPlayerHelper, PlayerHelper>();
+        services.AddTransient<IDungeonConfigurationHelper, DungeonConfigurationHelper>();
+        services.AddTransient<IRoomNavigationHelper, RoomNavigationHelper>();
 
+        services.AddSingleton<IIoManager, IoManager>();
         services.AddSingleton<IInputManager, InputManager>();
         services.AddSingleton<IOutputManager, OutputManager>();
         services.AddSingleton<IConsoleTerminal, ConsoleTerminal>();

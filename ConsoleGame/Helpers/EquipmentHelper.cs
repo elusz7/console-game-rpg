@@ -1,10 +1,11 @@
 ﻿using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Entities.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
@@ -12,13 +13,13 @@ using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Helpers;
 
-public class EquipmentHelper(IInputManager inputManager, IOutputManager outputManager, ILogger<EquipmentHelper> logger)
+public class EquipmentHelper(IInputManager inputManager, IOutputManager outputManager, ILogger<EquipmentHelper> logger) : IEquipmentHelper
 {
     private readonly IInputManager _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
     private readonly IOutputManager _outputManager = outputManager ?? throw new ArgumentNullException(nameof(outputManager));
     private readonly ILogger<EquipmentHelper> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    public void ManageEquipment(Player player)
+    public void ManageEquipment(IPlayer player)
     {
         ArgumentNullException.ThrowIfNull(player);
 
@@ -64,7 +65,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         }
     }
 
-    private void DisplayEquipment(Player player)
+    private void DisplayEquipment(IPlayer player)
     {
         var equipment = OrderEquipment(player.Equipment.OfType<Item>());
 
@@ -100,7 +101,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         _outputManager.WriteLine();
     }
 
-    private void DisplayAvailableRunes(Player player)
+    private void DisplayAvailableRunes(IPlayer player)
     {
         _outputManager.WriteLine("\nAvailable Runes", ConsoleColor.Yellow);
 
@@ -122,18 +123,18 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         }
     }
 
-    private static List<InventoryRune> GetAvailableRunes(Player player)
+    private static List<InventoryRune> GetAvailableRunes(IPlayer player)
     {
         return player.Inventory.Runes
             .Where(rune => rune.GetNumberOfUnequippedCopies() > 0)
-            .OrderBy(rune => ColorfulToStringHelper.RuneTypeString(rune.Rune))
+            .OrderBy(rune => ColorfulToStringHelper.RuneTypeString(rune.Rune), StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(rune => rune.Rune.Rarity)
             .ThenByDescending(rune => rune.Tier)
             .ThenBy(rune => rune.Rune.Element)
             .ToList();
     }
 
-    private void UnequipItem(Player player)
+    private void UnequipItem(IPlayer player)
     {
         var equippedItems = OrderEquipment(player.Equipment.OfType<Item>());
 
@@ -168,7 +169,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         OutputActionItems(player);
     }
 
-    public bool EquipItem(Player player, bool weaponsOnly = false)
+    public bool EquipItem(IPlayer player, bool weaponsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(player);
 
@@ -236,7 +237,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         return true;
     }
 
-    public void EquipRune(Player player)
+    public void EquipRune(IPlayer player)
     {
         ArgumentNullException.ThrowIfNull(player);
 
@@ -387,7 +388,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
             ConsoleColor.Green);
     }
 
-    private void OutputActionItems(Player player, Item? previousItem = null, Item? newItem = null)
+    private void OutputActionItems(IPlayer player, Item? previousItem = null, Item? newItem = null)
     {
         _outputManager.WriteLine();
 
@@ -413,7 +414,7 @@ public class EquipmentHelper(IInputManager inputManager, IOutputManager outputMa
         player.ClearActionItems();
     }
 
-    private static Item? GetReplacedEquipment(Player player, Item selectedItem)
+    private static Item? GetReplacedEquipment(IPlayer player, Item selectedItem)
     {
         return selectedItem switch
         {

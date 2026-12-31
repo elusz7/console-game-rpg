@@ -951,7 +951,7 @@ public class FloorFactoryIntegrationTests
     {
         var floor = CreateFloor(level, false, true);
 
-        var merchantItems = floor.GetMerchantItems();
+        var merchantItems = floor.Merchant.GetMerchantItems();
 
         Assert.IsNotNull(merchantItems);
         Assert.IsTrue(merchantItems.Count > 0);
@@ -1133,14 +1133,14 @@ public class FloorFactoryIntegrationTests
 
         // Assert
         Assert.IsTrue(floor.Loot.Count > 0);
-        Assert.IsTrue(floor.GetMerchantItems().Count > 0);
+        Assert.IsTrue(floor.Merchant.GetMerchantItems().Count > 0);
 
         Assert.IsFalse(
             floor.Loot.Any(item =>
                 item.Name == nonCoreItem.Name));
 
         Assert.IsFalse(
-            floor.GetMerchantItems().Any(item =>
+            floor.Merchant.GetMerchantItems().Any(item =>
                 item.Name == nonCoreItem.Name));
     }
 

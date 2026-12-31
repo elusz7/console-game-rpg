@@ -6,6 +6,7 @@ using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
@@ -202,10 +203,13 @@ public partial class AdventureServiceSuccessTests
 
     private Floor CreateFloor(int level)
     {
-        var floor = new Floor(_itemFactory.Object, _random.Object)
+        var merchant = new Merchant(_itemFactory.Object)
         {
-            Level = level,
             HasMetMerchant = true
+        };
+        var floor = new Floor(_random.Object, merchant)
+        {
+            Level = level
         };
         floor.Rooms.Add(new Room("Entrance", "A quiet entrance."));
         return floor;
@@ -251,7 +255,7 @@ public partial class AdventureServiceSuccessTests
         Assert.IsTrue(session.IsCampaign);
 
         Assert.AreEqual(
-            AdventureStatus.Running,
+            ExplorationStatus.Running,
             session.Status);
 
         _scalingService.Verify(s => s.CreateProfile(It.Is<Player>(p => ReferenceEquals(p, session.Player))),
@@ -461,7 +465,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
         Assert.IsFalse(session.IsCampaign);
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         // Runtime initialization.
         Assert.AreEqual(player.MaxHealth, player.CurrentHealth);
@@ -510,7 +514,7 @@ public partial class AdventureServiceSuccessTests
 
         _service.Adventure();
 
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), player.CurrentRoom);
         Assert.AreSame(originalInventory, player.Inventory);
@@ -543,7 +547,7 @@ public partial class AdventureServiceSuccessTests
         _service.Adventure();
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             firstSession.Status);
 
         var secondFloor = CreateFloor(1);
@@ -561,7 +565,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreNotSame(firstSession, secondSession);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             secondSession.Status);
 
         _output.Verify(
@@ -604,7 +608,7 @@ public partial class AdventureServiceSuccessTests
             {
                 confirmationCount++;
 
-                Assert.AreEqual(AdventureStatus.Running, session.Status);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
                 Assert.AreSame(originalRoom, player.CurrentRoom);
                 Assert.AreSame(originalInventory, player.Inventory);
 
@@ -642,7 +646,7 @@ public partial class AdventureServiceSuccessTests
         _service.Adventure();
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(originalInventory, player.Inventory);
@@ -698,7 +702,7 @@ public partial class AdventureServiceSuccessTests
                 confirmationCount++;
 
                 Assert.IsFalse(session.IsCampaign);
-                Assert.AreEqual(AdventureStatus.Running, session.Status);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
                 Assert.AreSame(originalRoom, player.CurrentRoom);
                 Assert.AreSame(originalInventory, player.Inventory);
                 Assert.AreEqual(expectedGold, player.Inventory.Gold);
@@ -724,7 +728,7 @@ public partial class AdventureServiceSuccessTests
         _service.Adventure();
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         Assert.IsFalse(session.IsCampaign);
 
         Assert.AreSame(floor, session.CurrentFloor);
@@ -781,7 +785,7 @@ public partial class AdventureServiceSuccessTests
         _service.Adventure();
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         Assert.AreEqual(isCampaign, session.IsCampaign);
         Assert.AreSame(floor, session.CurrentFloor);
         Assert.AreSame(floor.GetEntrance(), session.Player.CurrentRoom);
@@ -842,7 +846,7 @@ public partial class AdventureServiceSuccessTests
         _service.Adventure();
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         Assert.AreSame(entrance, player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
 
@@ -899,7 +903,7 @@ public partial class AdventureServiceSuccessTests
             session.Player.CurrentHealth);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         Assert.IsFalse(session.IsCampaign);
@@ -931,7 +935,7 @@ public partial class AdventureServiceSuccessTests
         _service.Adventure();
 
         // Assert: campaign progress is saved.
-        Assert.AreEqual(AdventureStatus.Quit, campaignSession.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, campaignSession.Status);
         Assert.IsTrue(campaignSession.IsCampaign);
 
         _playerDao.Verify(d => d.SavePlayerState(campaignPlayer), Times.Once);
@@ -957,8 +961,8 @@ public partial class AdventureServiceSuccessTests
         Assert.IsTrue(campaignSession.IsCampaign);
         Assert.IsFalse(adventureSession.IsCampaign);
 
-        Assert.AreEqual(AdventureStatus.Quit, campaignSession.Status);
-        Assert.AreEqual(AdventureStatus.Quit, adventureSession.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, campaignSession.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, adventureSession.Status);
 
         Assert.AreEqual(adventurePlayer.MaxHealth, adventurePlayer.CurrentHealth);
 
@@ -998,7 +1002,7 @@ public partial class AdventureServiceSuccessTests
         _service.Adventure();
 
         // Assert: Adventure progress is not saved.
-        Assert.AreEqual(AdventureStatus.Quit, adventureSession.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, adventureSession.Status);
         Assert.IsFalse(adventureSession.IsCampaign);
 
         _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
@@ -1025,8 +1029,8 @@ public partial class AdventureServiceSuccessTests
         Assert.IsFalse(adventureSession.IsCampaign);
         Assert.IsTrue(campaignSession.IsCampaign);
 
-        Assert.AreEqual(AdventureStatus.Quit, adventureSession.Status);
-        Assert.AreEqual(AdventureStatus.Quit, campaignSession.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, adventureSession.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, campaignSession.Status);
 
         Assert.AreEqual(campaignPlayer.MaxHealth, campaignPlayer.CurrentHealth);
         Assert.AreSame(campaignFloor, campaignSession.CurrentFloor);

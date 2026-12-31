@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Monsters;
@@ -10,8 +11,15 @@ namespace ConsoleGameTests.Unit.ConsoleGame.Models;
 [TestClass]
 public class GameSessionTests
 {
-    private Mock<IItemFactory> _itemFactory = new();
-    private Mock<IRandomProvider> _randomProvider = new();
+    private readonly Mock<IItemFactory> _itemFactory = new();
+    private readonly Mock<IRandomProvider> _randomProvider = new();
+    private Merchant _merchant = null!;
+
+    [TestInitialize]
+    public void Setup()
+    {
+        _merchant = new Merchant(_itemFactory.Object);
+    }
 
     // Creates a player with the dependencies required by Player.Initialize().
     private static Player CreatePlayer()
@@ -37,7 +45,7 @@ public class GameSessionTests
     public void IsFloorCleared_WhenLivingMonsterExists_ReturnsFalse()
     {
         // Arrange
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
 
         // Add a living monster to the floor.
         floor.Monsters.Add(new Monster
@@ -59,7 +67,7 @@ public class GameSessionTests
     public void IsFloorCleared_WhenNoLivingMonstersExist_ReturnsTrue()
     {
         // Arrange
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
 
         // Add a defeated monster to confirm dead monsters don't prevent completion.
         floor.Monsters.Add(new Monster
@@ -83,61 +91,61 @@ public class GameSessionTests
     {
         // Arrange
         var player = CreatePlayer();
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
 
         // Act
         var session = new GameSession(player, floor, false);
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
     }
 
     [TestMethod]
     public void End_WithQuit_SetsStatusToQuit()
     {
         // Arrange
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
         var session = new GameSession(CreatePlayer(), floor, false);
 
         // Act
-        session.End(AdventureStatus.Quit);
+        session.End(ExplorationStatus.Quit);
 
         // Assert
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
     }
 
     [TestMethod]
     public void End_WithPlayerDead_SetsStatusToPlayerDead()
     {
         // Arrange
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
         var session = new GameSession(CreatePlayer(), floor, false);
 
         // Act
-        session.End(AdventureStatus.PlayerDead);
+        session.End(ExplorationStatus.PlayerDead);
 
         // Assert
-        Assert.AreEqual(AdventureStatus.PlayerDead, session.Status);
+        Assert.AreEqual(ExplorationStatus.PlayerDead, session.Status);
     }
 
     [TestMethod]
     public void End_WithRunningOrNotStartedOrInvalidEnum_ThrowsArgumentOutOfRangeException()
     {
         // Arrange
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
         var session = new GameSession(CreatePlayer(), floor, false);
 
         // Act and Assert
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.Running));
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(AdventureStatus.NotStarted));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(ExplorationStatus.Running));
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => session.End(ExplorationStatus.NotStarted));
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
     }
 
     [TestMethod]
     public void Constructor_NullPlayer_ThrowsArgumentNullException()
     {
-        var floor = new Floor(_itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
 
         Assert.ThrowsException<ArgumentNullException>(
             () => new GameSession(null!, floor, false));
@@ -154,7 +162,7 @@ public class GameSessionTests
     public void SetCurrentFloor_NullFloor_ThrowsWithoutModification()
     {
         var originalFloor = new Floor(
-            _itemFactory.Object, _randomProvider.Object);
+            _randomProvider.Object, _merchant);
 
         var session = new GameSession(
             CreatePlayer(), originalFloor, false);
@@ -168,11 +176,8 @@ public class GameSessionTests
     [TestMethod]
     public void SetCurrentFloor_ValidFloor_UpdatesCurrentFloor()
     {
-        var originalFloor = new Floor(
-            _itemFactory.Object, _randomProvider.Object);
-
-        var newFloor = new Floor(
-            _itemFactory.Object, _randomProvider.Object);
+        var originalFloor = new Floor(_randomProvider.Object, _merchant);
+        var newFloor = new Floor(_randomProvider.Object, _merchant);
 
         var session = new GameSession(
             CreatePlayer(), originalFloor, false);
@@ -185,29 +190,27 @@ public class GameSessionTests
     [TestMethod]
     public void End_InvalidStatus_DoesNotModifyStatus()
     {
-        var floor = new Floor(
-            _itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
 
         var session = new GameSession(
             CreatePlayer(), floor, false);
 
         Assert.ThrowsException<ArgumentOutOfRangeException>(
-            () => session.End((AdventureStatus)999));
+            () => session.End((ExplorationStatus)999));
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
     }
 
     [TestMethod]
     public void End_CompletedStatus_ModifiesStatus()
     {
-        var floor = new Floor(
-            _itemFactory.Object, _randomProvider.Object);
+        var floor = new Floor(_randomProvider.Object, _merchant);
 
         var session = new GameSession(
             CreatePlayer(), floor, false);
 
-        session.End(AdventureStatus.Completed);
+        session.End(ExplorationStatus.Completed);
 
-        Assert.AreEqual(AdventureStatus.Completed, session.Status);
+        Assert.AreEqual(ExplorationStatus.Completed, session.Status);
     }
 }

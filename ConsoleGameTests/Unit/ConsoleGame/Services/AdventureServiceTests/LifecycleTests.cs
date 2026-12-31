@@ -46,7 +46,7 @@ public partial class AdventureServiceTests
         Assert.AreSame(originalRoom, player.CurrentRoom);
         Assert.AreSame(floor, session.CurrentFloor);
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
 
         _input.Verify(i => i.ReadMenuChoice(It.IsAny<int>(), true), Times.Once());
 
@@ -66,10 +66,10 @@ public partial class AdventureServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
     public void Adventure_TerminalSaveFailed_RepeatedAdventureCallDoesNotRestartOrSaveAgain(
-        AdventureStatus terminalStatus)
+        ExplorationStatus terminalStatus)
     {
         // Arrange
         var floor = CreateFloor();
@@ -84,7 +84,7 @@ public partial class AdventureServiceTests
         var expectedException = new InvalidOperationException(
             "Terminal save failed.");
 
-        if (terminalStatus == AdventureStatus.PlayerDead)
+        if (terminalStatus == ExplorationStatus.PlayerDead)
         {
             player.CurrentHealth = 0;
         }
@@ -139,10 +139,10 @@ public partial class AdventureServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.PlayerDead)]
     public void Adventure_SuccessfullyTerminatedSession_RepeatedAdventureCallDoesNotRepeatTerminalActions(
-        AdventureStatus terminalStatus)
+        ExplorationStatus terminalStatus)
     {
         // Arrange
         var floor = CreateFloor();
@@ -151,7 +151,7 @@ public partial class AdventureServiceTests
         var session = StartCampaign(floor);
         var player = session.Player;
 
-        if (terminalStatus == AdventureStatus.PlayerDead)
+        if (terminalStatus == ExplorationStatus.PlayerDead)
         {
             player.CurrentHealth = 0;
         }
@@ -190,11 +190,11 @@ public partial class AdventureServiceTests
 
         _input.Verify(
             i => i.ConfirmAction(QuitCampaignPrompt),
-            terminalStatus == AdventureStatus.Quit ? Times.Once() : Times.Never());
+            terminalStatus == ExplorationStatus.Quit ? Times.Once() : Times.Never());
 
         _input.Verify(
             i => i.ReadKey(),
-            terminalStatus == AdventureStatus.PlayerDead ? Times.Once() : Times.Never());
+            terminalStatus == ExplorationStatus.PlayerDead ? Times.Once() : Times.Never());
 
         _lootService.VerifyNoOtherCalls();
         AssertNoProjectedScalingCalls();
@@ -224,7 +224,7 @@ public partial class AdventureServiceTests
         _playerDao.Setup(d => d.SavePlayerState(player))
             .Callback(() =>
             {
-                Assert.AreEqual(AdventureStatus.Quit, session.Status);
+                Assert.AreEqual(ExplorationStatus.Quit, session.Status);
                 throw expectedException;
             });
 
@@ -233,7 +233,7 @@ public partial class AdventureServiceTests
 
         // Assert
         Assert.AreSame(expectedException, exception);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         Assert.AreSame(player, session.Player);
         Assert.AreSame(originalInventory, player.Inventory);
@@ -280,7 +280,7 @@ public partial class AdventureServiceTests
         Assert.AreSame(expectedException, exception);
 
         Assert.AreEqual(
-            AdventureStatus.PlayerDead,
+            ExplorationStatus.PlayerDead,
             session.Status);
 
         Assert.AreEqual(0, player.CurrentHealth);
@@ -346,7 +346,7 @@ public partial class AdventureServiceTests
 
         // Assert
         Assert.AreEqual(
-            AdventureStatus.PlayerDead,
+            ExplorationStatus.PlayerDead,
             session.Status);
 
         Assert.AreEqual(
@@ -388,11 +388,11 @@ public partial class AdventureServiceTests
     }
 
     [DataTestMethod]
-    [DataRow(AdventureStatus.Quit)]
-    [DataRow(AdventureStatus.Completed)]
-    [DataRow(AdventureStatus.PlayerDead)]
+    [DataRow(ExplorationStatus.Quit)]
+    [DataRow(ExplorationStatus.Completed)]
+    [DataRow(ExplorationStatus.PlayerDead)]
     public void Adventure_EndedSession_DoesNotRestartGameplay(
-        AdventureStatus status)
+        ExplorationStatus status)
     {
         // Arrange
         var floor = CreateFloor();

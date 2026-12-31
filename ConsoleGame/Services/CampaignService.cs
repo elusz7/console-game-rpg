@@ -1,12 +1,13 @@
 ﻿using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Models;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;
 
-public class CampaignService(PlayerHelper playerHelper, ILogger<CampaignService> logger)
+public class CampaignService(IPlayerHelper playerHelper, ILogger<CampaignService> logger)
 {
-    private readonly PlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
+    private readonly IPlayerHelper _playerHelper = playerHelper ?? throw new ArgumentNullException(nameof(playerHelper));
     private readonly ILogger<CampaignService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     // Saves player progress when a campaign reaches a terminal status.
@@ -22,7 +23,7 @@ public class CampaignService(PlayerHelper playerHelper, ILogger<CampaignService>
         }
 
         // Only persist sessions that have ended.
-        if (session.Status is not (AdventureStatus.Quit or AdventureStatus.PlayerDead or AdventureStatus.Completed))
+        if (session.Status is not (ExplorationStatus.Quit or ExplorationStatus.PlayerDead or ExplorationStatus.Completed))
         {
             _logger.LogDebug("Skipping terminal campaign save: Session status {SessionStatus} is not terminal.", session.Status);
             return;
@@ -48,7 +49,7 @@ public class CampaignService(PlayerHelper playerHelper, ILogger<CampaignService>
         }
 
         // Checkpoints are only available during active campaigns.
-        if (session.Status != AdventureStatus.Running)
+        if (session.Status != ExplorationStatus.Running)
         {
             _logger.LogDebug("Skipping campaign checkpoint: Session status {SessionStatus} is not active.", session.Status);
             return;

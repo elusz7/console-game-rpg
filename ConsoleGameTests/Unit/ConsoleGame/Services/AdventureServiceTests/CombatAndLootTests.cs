@@ -65,7 +65,7 @@ public partial class AdventureServiceTests
 
         Assert.IsFalse(session.IsFloorCleared);
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         Assert.AreEqual(20, livingMonster.CurrentHealth);
         Assert.AreEqual(0, defeatedMonster.CurrentHealth);
@@ -164,7 +164,7 @@ public partial class AdventureServiceTests
         _lootService.VerifyNoOtherCalls();
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         AssertNoProjectedScalingCalls();
@@ -266,7 +266,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreSame(entrance, session.Player.CurrentRoom);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         _floorFactory.Verify(
@@ -348,7 +348,7 @@ public partial class AdventureServiceSuccessTests
             "Select a monster to examine",
             It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Once());
 
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
 
@@ -386,7 +386,7 @@ public partial class AdventureServiceSuccessTests
             It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Never());
 
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _lootService.VerifyNoOtherCalls();
         AssertNoProjectedScalingCalls();
@@ -447,7 +447,7 @@ public partial class AdventureServiceSuccessTests
             It.IsAny<Func<Monster, ConsoleColor>?>()), Times.Never());
 
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         Assert.AreEqual(0, entrance.Monsters.Count);
         Assert.AreEqual(0, floor.Monsters.Count);
@@ -510,7 +510,7 @@ public partial class AdventureServiceSuccessTests
             ConsoleColor.Yellow), Times.Once());
 
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _lootService.VerifyNoOtherCalls();
         AssertNoProjectedScalingCalls();
@@ -565,7 +565,7 @@ public partial class AdventureServiceSuccessTests
             "1. Fight Monsters",
             ConsoleColor.Yellow), Times.Once());
 
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _lootService.VerifyNoOtherCalls();
         AssertNoProjectedScalingCalls();
@@ -631,7 +631,7 @@ public partial class AdventureServiceSuccessTests
             ConsoleColor.Yellow), Times.Once());
 
         Assert.AreSame(entrance, session.Player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _lootService.VerifyNoOtherCalls();
         AssertNoProjectedScalingCalls();
@@ -728,7 +728,7 @@ public partial class AdventureServiceSuccessTests
         _lootService.VerifyNoOtherCalls();
 
         Assert.AreSame(entrance, player.CurrentRoom);
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
         _playerDao.Verify(d => d.SavePlayerState(player), Times.Once());
 
@@ -888,7 +888,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(0, player.ActionItems.Count);
 
         Assert.AreEqual(
-            AdventureStatus.Quit,
+            ExplorationStatus.Quit,
             session.Status);
 
         AssertNoProjectedScalingCalls();
@@ -950,7 +950,7 @@ public partial class AdventureServiceSuccessTests
         Assert.AreEqual(!completeLoot, floor.Monsters.Contains(monster));
         Assert.IsTrue(room.Monsters.Contains(previouslyDefeated));
         Assert.IsTrue(floor.Monsters.Contains(previouslyDefeated));
-        Assert.AreEqual(AdventureStatus.Quit, session.Status);
+        Assert.AreEqual(ExplorationStatus.Quit, session.Status);
         _output.Verify(o => o.WriteLine("\nYou have defeated all the monsters in the room!", ConsoleColor.Green),
             Times.Once());
         _output.Verify(o => o.WriteLine(
@@ -1033,7 +1033,7 @@ public void Adventure_CombatVictory_DisplaysResultsBeforeClearingAndReturningToR
     // Assert
     Assert.IsTrue(pauseObserved);
     Assert.AreEqual(0, monster.CurrentHealth);
-    Assert.AreEqual(AdventureStatus.Quit, session.Status);
+    Assert.AreEqual(ExplorationStatus.Quit, session.Status);
 
     _input.Verify(i => i.ReadKey(), Times.Once());
     _playerDao.Verify(d => d.SavePlayerState(session.Player), Times.Once());
@@ -1057,7 +1057,7 @@ public void Adventure_CombatVictory_DisplaysResultsBeforeClearingAndReturningToR
         _service.Adventure();
 
         Assert.AreEqual(1, monster.Attacks);
-        Assert.AreEqual(AdventureStatus.PlayerDead, session.Status);
+        Assert.AreEqual(ExplorationStatus.PlayerDead, session.Status);
         Assert.AreEqual(0, session.Player.CurrentHealth);
         Assert.IsTrue(floor.Monsters.Contains(monster));
         _output.Verify(o => o.WriteLine("\nYou have defeated all the monsters in the room!", ConsoleColor.Green),
@@ -1085,7 +1085,7 @@ public void Adventure_CombatVictory_DisplaysResultsBeforeClearingAndReturningToR
 
         Assert.AreSame(error, Assert.ThrowsException<NotSupportedException>(() => _service.Adventure()));
 
-        Assert.AreEqual(AdventureStatus.Running, session.Status);
+        Assert.AreEqual(ExplorationStatus.Running, session.Status);
         _output.Verify(o => o.WriteLine("Reward collected before failure.", ConsoleColor.Magenta), Times.Once());
         Assert.AreEqual(0, session.Player.ActionItems.Count);
         _playerDao.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never());

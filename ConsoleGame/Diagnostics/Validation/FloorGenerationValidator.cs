@@ -70,9 +70,9 @@ public static class FloorGenerationValidator
                 Require(loot.Contains(item) && treasure.Add(item) && ReferenceEquals(item.Monster, monster), "Unknown, multiply assigned or mismatched treasure.");
         Require(treasure.SetEquals(loot), "Unassigned loot.");
         var stock = new HashSet<Item>(ReferenceEqualityComparer.Instance);
-        foreach (var item in floor.GetMerchantItems())
+        foreach (var item in floor.Merchant.GetMerchantItems())
             Require(stock.Add(item) && !loot.Contains(item), "Duplicate merchant instance or shared loot/stock instance.");
-        Require(!floor.HasMetMerchant && !floor.HasReceivedStarterPack, "New floor already has merchant history.");
+        Require(!floor.Merchant.HasMetMerchant && !floor.Merchant.HasReceivedStarterPack, "New floor already has merchant history.");
         return entrance;
     }
 }

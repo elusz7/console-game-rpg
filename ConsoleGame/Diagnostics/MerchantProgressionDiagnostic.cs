@@ -145,7 +145,7 @@ public static class MerchantProgressionDiagnostic
         {
             var floor = NewFloor(factory, randomProvider, level);
 
-            var candidates = floor.GetMerchantItems().Where(need.Matches).ToList();
+            var candidates = floor.Merchant.GetMerchantItems().Where(need.Matches).ToList();
 
             var purchased = PickItem(candidates, random);
 
