@@ -630,3 +630,16 @@ For each task: confirm current behavior and scope; settle open design decisions;
 
 **Source basis:** Latest available historical roadmap (`DEVELOPMENT-ROADMAP(3).md`), Step 16–18 follow-up decisions, earlier economy/diagnostic deferred proposals, and Step 17 licensing/developer documentation. Additional sources: owner-provided May–June 2025 issue list (#1, #3–#7 and unnumbered item rarity), owner discussion of mythos/family-specific dungeons, December 28 expansion discussion, and static review of the supplied ConsoleGame, ConsoleGameEntities and ConsoleGameTests archives. Older proposals with intervening implementations are explicitly framed as verification or design candidates rather than confirmed outstanding defects. No source modifications, tests, builds or diagnostic runs were performed during this backlog update.
 
+
+
+###Notes for future
+//side note dungeon is useful for if someone completes a campaign or dies before the finish but what if someobody dies at level 6
+//they can only do adventure, which doesn't allow character progression?
+//should i allow re-entering a campaign - add a flag in player model for admin modified - only allow re-entry if this flag is false
+
+        //should i then save dungeons level 20 existing characters? like its a progression reward for completing the campaign? 
+        //and then remove the ability to create a new character ? thoughts to be decided later
+
+//also allow adventures to change starting level to higher level ? since it doesn't affect persistence, maybe they want to have fun at higher levels
+
+//eventually with the limited number of rooms and the mosnter factory generation limits, higher levels with start to produce pretty much the same thing in every floor, though randomization will keep the combinations different, i think?

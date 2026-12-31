@@ -58,7 +58,6 @@ public class EquipmentTests
 
     private readonly List<Room> _displayedRooms = [];
     private readonly Queue<(string Menu, string Label)> _actions = new();
-    private readonly List<string> _entranceNames = [];
     private readonly List<string[]> _roomMenus = [];
 
     [TestInitialize]
@@ -91,47 +90,50 @@ public class EquipmentTests
         _recipes.Setup(r => r.GetAllRecipes()).Returns([]);
         _items.Setup(f => f.GetMerchantGifts(It.IsAny<ArchetypeType>(), It.IsAny<int>())).Returns([]);
         _items.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(() => new List<Item>());
-        var merchantHelper = new MerchantHelper(_input.Object, _output.Object, _random.Object, _recipes.Object, NullLogger<MerchantHelper>.Instance);
+        var merchantHelper = new MerchantHelper(_input.Object, _output.Object, _random.Object, _recipes.Object,
+            NullLogger<MerchantHelper>.Instance);
         var recipeMenu = new RecipeMenu(_craftingRecipes.Object, _input.Object, _output.Object);
-        var craftingHelper = new CraftingHelper(_output.Object, _input.Object, _craftingRecipes.Object, _crafting.Object, recipeMenu);
+        var craftingHelper = new CraftingHelper(_output.Object, _input.Object, _craftingRecipes.Object,
+            _crafting.Object, recipeMenu);
 
         var playerHelper = new PlayerHelper(_input.Object, _output.Object, _players.Object, _archetypes.Object,
             NullLogger<PlayerHelper>.Instance);
         var equipment = new EquipmentHelper(_input.Object, _output.Object, _equipmentLogger.Object);
         var consumableHelper = new CombatConsumableHelper(
-    _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+            _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
 
-var combatItemHelper = new CombatItemHelper(equipment, consumableHelper);
+        var combatItemHelper = new CombatItemHelper(equipment, consumableHelper);
 
-var turnScheduler = new CombatTurnScheduler(
-    NullLogger<CombatTurnScheduler>.Instance);
+        var turnScheduler = new CombatTurnScheduler(
+            NullLogger<CombatTurnScheduler>.Instance);
 
-var roundCoordinator = new CombatRoundCoordinator(
-    turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
-    NullLogger<DamageResolver>.Instance);
+        var roundCoordinator = new CombatRoundCoordinator(
+            turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+            NullLogger<DamageResolver>.Instance);
 
-var combatDisplayHelper = new CombatDisplayHelper(
-    new CombatActionDisplayHelper(_output.Object),
-    new CombatMenuDisplayHelper(_output.Object));
+        var combatDisplayHelper = new CombatDisplayHelper(
+            new CombatActionDisplayHelper(_output.Object),
+            new CombatMenuDisplayHelper(_output.Object));
 
-var combatSkillHelper = new CombatSkillHelper(
-    NullLogger<CombatSkillHelper>.Instance);
+        var combatSkillHelper = new CombatSkillHelper(
+            NullLogger<CombatSkillHelper>.Instance);
 
-var combat = new CombatHelper(
-    _input.Object, _output.Object, combatItemHelper, roundCoordinator,
-    combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
+        var combat = new CombatHelper(
+            _input.Object, _output.Object, combatItemHelper, roundCoordinator,
+            combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
 
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
-            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipment, combat, Mock.Of<ILootHelper>(), _logger.Object);
+            _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipment,
+            combat, Mock.Of<ILootHelper>(), _logger.Object);
 
         _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
         _roomMenus.Clear();
 
         _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
             .Callback<Room>(room => _displayedRooms.Add(room));
-        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>())).Callback<string>(name => _entranceNames.Add(name));
+
+        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
     }
 
     private void StartSession(bool familyTheme = false, int level = Level, int playerId = 42)
@@ -182,7 +184,7 @@ var combat = new CombatHelper(
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -206,16 +208,17 @@ var combat = new CombatHelper(
         _navigation.Invocations.Clear();
         _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
         _roomMenus.Clear();
 
-        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ResolveSelection(count));
+        _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true))
+            .Returns((int count, bool _) => ResolveSelection(count));
     }
 
 
     private int ResolveSelection(int count)
     {
-        var lines = _output.Invocations.Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0)
+        var lines = _output.Invocations
+            .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0)
             .Select(i => i.Arguments[0]).OfType<string>().ToArray();
         var start = Array.FindLastIndex(lines, line => line == NavigationMenu || line == EquipmentMenu);
         Assert.IsTrue(start >= 0, "No action menu was displayed.");
@@ -411,8 +414,10 @@ var combat = new CombatHelper(
         Assert.IsFalse(weapon.IsEquipped());
         Assert.IsFalse(_player.Equipment.Contains(weapon));
         Assert.IsTrue(_player.Inventory.Items.Contains(weapon));
-        _input.Verify(i => i.SelectItem("Select an item to equip", It.IsAny<List<Item>>(), It.IsAny<string?>()), Times.Once());
-        _input.Verify(i => i.SelectItem("Select an item to unequip", It.IsAny<List<Item>>(), It.IsAny<string?>()), Times.Once());
+        _input.Verify(i => i.SelectItem("Select an item to equip", It.IsAny<List<Item>>(), It.IsAny<string?>()),
+            Times.Once());
+        _input.Verify(i => i.SelectItem("Select an item to unequip", It.IsAny<List<Item>>(), It.IsAny<string?>()),
+            Times.Once());
     }
 
     [TestMethod]
@@ -427,9 +432,12 @@ var combat = new CombatHelper(
         var calls = _output.Invocations.ToList();
         var clears = calls.Select((call, index) => (call, index))
             .Where(x => x.call.Method.Name == nameof(IOutputManager.Clear)).Select(x => x.index).ToArray();
-        var equipment = calls.FindIndex(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0 && Equals(i.Arguments[0], EquipmentMenu));
+        var equipment = calls.FindIndex(i =>
+            i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count > 0 &&
+            Equals(i.Arguments[0], EquipmentMenu));
         var roomMenus = calls.Select((call, index) => (call, index))
-            .Where(x => x.call.Method.Name == nameof(IOutputManager.WriteLine) && x.call.Arguments.Count > 0 && Equals(x.call.Arguments[0], NavigationMenu))
+            .Where(x => x.call.Method.Name == nameof(IOutputManager.WriteLine) && x.call.Arguments.Count > 0 &&
+                        Equals(x.call.Arguments[0], NavigationMenu))
             .Select(x => x.index).ToArray();
         Assert.AreEqual(2, roomMenus.Length);
         Assert.AreEqual(2, clears.Length);
@@ -442,7 +450,8 @@ var combat = new CombatHelper(
     {
         StartSession();
         var weapon = GiveWeapon();
-        _input.Setup(i => i.SelectItem("Select an item to equip", It.IsAny<List<Item>>(), It.IsAny<string?>())).Returns((Item?)null);
+        _input.Setup(i => i.SelectItem("Select an item to equip", It.IsAny<List<Item>>(), It.IsAny<string?>()))
+            .Returns((Item?)null);
         RoomAction(EquipmentAction);
         EquipmentActionSelect("Equip Item");
         EquipmentActionSelect(QuitEquipment);
@@ -469,7 +478,8 @@ var combat = new CombatHelper(
         VerifyRooms(_entrance);
         _output.Verify(o => o.WriteLine(NavigationMenu, ConsoleColor.Cyan), Times.Once());
         _output.Verify(o => o.WriteLine(EquipmentMenu, ConsoleColor.Cyan), Times.Once());
-        _output.Verify(o => o.WriteLine("You have died! Your dungeon expedition is over.", ConsoleColor.Red), Times.Once());
+        _output.Verify(o => o.WriteLine("You have died! Your dungeon expedition is over.", ConsoleColor.Red),
+            Times.Once());
         _output.Verify(o => o.WriteLine("Press any key to continue...", ConsoleColor.Gray), Times.Once());
         _input.Verify(i => i.ReadKey(), Times.Once());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -481,7 +491,8 @@ var combat = new CombatHelper(
         StartSession();
         GiveWeapon();
         var error = new InvalidOperationException("Unexpected equipment selection failure.");
-        _input.Setup(i => i.SelectItem("Select an item to equip", It.IsAny<List<Item>>(), It.IsAny<string?>())).Throws(error);
+        _input.Setup(i => i.SelectItem("Select an item to equip", It.IsAny<List<Item>>(), It.IsAny<string?>()))
+            .Throws(error);
         RoomAction(EquipmentAction);
         EquipmentActionSelect("Equip Item");
 

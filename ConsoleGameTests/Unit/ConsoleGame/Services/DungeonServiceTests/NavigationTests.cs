@@ -180,7 +180,7 @@ public class NavigationTests
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);

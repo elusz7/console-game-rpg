@@ -134,6 +134,7 @@ public class DungeonService(
                 configuration.Size,
                 configuration.Balance,
                 profile,
+                player.Archetype.ArchetypeType,
                 configuration.Mythos,
                 configuration.Family);
 

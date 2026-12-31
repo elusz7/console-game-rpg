@@ -462,12 +462,12 @@ public void Initialize()
         observer.Setup(f => f.GetEligibleDungeonFamilies(It.IsAny<int>()))
             .Returns((int level) => realFactory.GetEligibleDungeonFamilies(level));
         observer.Setup(f => f.CreateDungeon(It.IsAny<int>(), It.IsAny<DungeonSize>(), It.IsAny<DungeonBalance>(),
-            It.IsAny<MonsterScalingProfile>(), It.IsAny<MythosType?>(), It.IsAny<CreatureFamily?>()))
-            .Returns((int level, DungeonSize size, DungeonBalance balance, MonsterScalingProfile profile,
+            It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), It.IsAny<MythosType?>(), It.IsAny<CreatureFamily?>()))
+            .Returns((int level, DungeonSize size, DungeonBalance balance, MonsterScalingProfile profile, ArchetypeType type,
                 MythosType? mythos, CreatureFamily? family) =>
             {
                 _generationAttempts++;
-                var dungeon = realFactory.CreateDungeon(level, size, balance, profile, mythos, family);
+                var dungeon = realFactory.CreateDungeon(level, size, balance, profile, type, mythos, family);
                 _generated.Add(new GeneratedDungeon(new DungeonConfiguration(level, mythos, family, size, balance),
                     profile, dungeon));
                 return dungeon;
@@ -506,18 +506,20 @@ public void Initialize()
             {
                 var levels = threat == ThreatLevel.Boss ? new[] { 10, 15 } : new[] { 1, 3, 5, 7, 9, 10, 15 };
                 foreach (var level in levels)
-                foreach (var damage in new[] { DamageType.Martial, DamageType.Magical, DamageType.Hybrid })
                 {
-                    var monster = MonsterDefinitionRules.Create(threat);
-                    monster.Name = $"{mythos} {family} {threat} {damage} {level}";
-                    monster.Description = $"Test template for {monster.Name}.";
-                    monster.Level = level;
-                    monster.Mythos = mythos;
-                    monster.CreatureFamily = family;
-                    monster.DamageType = damage;
-                    // Non-core fixtures allow the eligibility regression to change boss levels.
-                    monster.IsCore = false;
-                    _context.Monsters.Add(monster);
+                    foreach (var damage in new[] { DamageType.Martial, DamageType.Magical, DamageType.Hybrid })
+                    {
+                        var monster = MonsterDefinitionRules.Create(threat);
+                        monster.Name = $"{mythos} {family} {threat} {damage} {level}";
+                        monster.Description = $"Test template for {monster.Name}.";
+                        monster.Level = level;
+                        monster.Mythos = mythos;
+                        monster.CreatureFamily = family;
+                        monster.DamageType = damage;
+                        // Non-core fixtures allow the eligibility regression to change boss levels.
+                        monster.IsCore = false;
+                        _context.Monsters.Add(monster);
+                    }
                 }
             }
         }

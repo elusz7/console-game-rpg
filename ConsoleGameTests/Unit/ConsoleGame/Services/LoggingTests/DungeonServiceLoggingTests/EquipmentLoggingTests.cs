@@ -10,7 +10,6 @@ using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -29,7 +28,6 @@ public class EquipmentLoggingTests
     private const string NavigationMenu = "\n=== Room Actions ===";
     private const string EquipmentMenu = "\n=== Equipment Management ===";
     private const string EquipmentAction = "Manage Equipment";
-    private const string MoveAction = "Move to Another Room";
     private const string QuitRoom = "0. Return to Main Menu";
     private const string QuitEquipment = "0. Back";
     private readonly MonsterScalingProfile _profile = new(20M, 60);
@@ -58,8 +56,6 @@ public class EquipmentLoggingTests
 
     private readonly List<Room> _displayedRooms = [];
     private readonly Queue<(string Menu, string Label)> _actions = new();
-    private readonly List<string> _entranceNames = [];
-    private readonly List<string[]> _roomMenus = [];
 
     [TestInitialize]
     public void Initialize()
@@ -125,12 +121,11 @@ var combat = new CombatHelper(
 
         _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
-        _roomMenus.Clear();
 
         _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
             .Callback<Room>(room => _displayedRooms.Add(room));
-        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>())).Callback<string>(name => _entranceNames.Add(name));
+        
+        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
     }
 
     private void StartSession(bool familyTheme = false, int level = Level, int playerId = 42)
@@ -181,7 +176,7 @@ var combat = new CombatHelper(
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -205,8 +200,6 @@ var combat = new CombatHelper(
         _navigation.Invocations.Clear();
         _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
-        _roomMenus.Clear();
 
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ResolveSelection(count));
     }
@@ -220,8 +213,6 @@ var combat = new CombatHelper(
         Assert.IsTrue(start >= 0, "No action menu was displayed.");
         var menu = lines[start];
         var options = lines.Skip(start + 1).ToArray();
-        if (menu == NavigationMenu)
-            _roomMenus.Add(options);
 
         Assert.IsTrue(_actions.Count > 0, "Unexpected additional menu.");
         var action = _actions.Dequeue();
@@ -239,21 +230,7 @@ var combat = new CombatHelper(
 
     private void RoomAction(string label) => _actions.Enqueue((NavigationMenu, label));
     private void EquipmentActionSelect(string label) => _actions.Enqueue((EquipmentMenu, label));
-
-    private void ArrangeMoveNorth()
-    {
-        _helper.Setup(h => h.TryMoveRoom(_player, It.IsAny<Func<string, bool>>()))
-            .Returns((IPlayer _, Func<string, bool> changeRoom) => changeRoom("North"));
-        _navigation.Setup(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "North"))
-            .Returns((DungeonSession session, string _) =>
-            {
-                Assert.AreSame(_dungeon, session.Dungeon);
-                Assert.AreSame(_player, session.Player);
-                session.Player.CurrentRoom = _north;
-                return true;
-            });
-    }
-
+    
     private void Enter()
     {
         _service.EnterDungeon();
@@ -266,9 +243,6 @@ var combat = new CombatHelper(
         _crafting.VerifyNoOtherCalls();
         _craftingRecipes.VerifyNoOtherCalls();
     }
-
-    private static bool HasOption(string[] options, string label)
-        => options.Any(line => line.EndsWith($". {label}", StringComparison.Ordinal));
 
     private void VerifyRooms(params Room[] rooms)
         => CollectionAssert.AreEqual(rooms, _displayedRooms.ToArray());
@@ -318,7 +292,7 @@ var combat = new CombatHelper(
     private const string Entered = "Entering initialized dungeon session.";
     private const string Ended = "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
 
-    private sealed record LogEntry(LogLevel Level, string Template, Dictionary<string, object?> Properties, Exception? Exception);
+    private sealed record LogEntry(LogLevel LogLevel, string Template, Dictionary<string, object?> Properties, Exception? Exception);
 
     private static List<LogEntry> Logs<T>(Mock<ILogger<T>> logger)
         => logger.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log)).Select(i =>
@@ -334,7 +308,7 @@ var combat = new CombatHelper(
         var matching = logs.Where(l => l.Template == template).ToArray();
         Assert.AreEqual(1, matching.Length, template);
         var entry = matching.Single();
-        Assert.AreEqual(level, entry.Level);
+        Assert.AreEqual(level, entry.LogLevel);
         Assert.IsNull(entry.Exception);
         foreach (var (key, expected) in properties)
         {
@@ -392,10 +366,7 @@ var combat = new CombatHelper(
         EquipmentActionSelect("Equip Item");
         EquipmentActionSelect(QuitEquipment);
         RoomAction(QuitRoom);
-        _output.Setup(o => o.WriteLine(NavigationMenu, ConsoleColor.Cyan)).Callback(() =>
-        {
-            CheckActiveSession();
-        });
+        _output.Setup(o => o.WriteLine(NavigationMenu, ConsoleColor.Cyan)).Callback(CheckActiveSession);
 
         Enter();
 
@@ -419,7 +390,7 @@ var combat = new CombatHelper(
         CheckTerminalLog();
         var encounters = Logs(_equipmentLogger).Where(l => l.Template == Opened || l.Template == Closed).ToArray();
         CollectionAssert.AreEqual(new[] { Opened, Closed, Opened, Closed, Opened, Closed }, encounters.Select(l => l.Template).ToArray());
-        Assert.IsTrue(encounters.All(l => l.Level == LogLevel.Debug && Equals(l.Properties["PlayerName"], _player.Name)));
+        Assert.IsTrue(encounters.All(l => l.LogLevel == LogLevel.Debug && Equals(l.Properties["PlayerName"], _player.Name)));
     }
 
     [TestMethod]

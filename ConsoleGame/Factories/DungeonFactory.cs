@@ -4,6 +4,7 @@ using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -19,7 +20,7 @@ public class DungeonFactory(IMapFactory mapFactory, IMonsterFactory monsterFacto
     private readonly ILogger<DungeonFactory> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public Dungeon CreateDungeon(int level, DungeonSize size, DungeonBalance balance, MonsterScalingProfile profile,
-        MythosType? mythos = null, CreatureFamily? family = null)
+        ArchetypeType archetypeType, MythosType? mythos = null, CreatureFamily? family = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 5);
 
@@ -28,6 +29,9 @@ public class DungeonFactory(IMapFactory mapFactory, IMonsterFactory monsterFacto
 
         if (!Enum.IsDefined(balance))
             throw new ArgumentOutOfRangeException(nameof(balance));
+        
+        if (!Enum.IsDefined(archetypeType))
+            throw new ArgumentOutOfRangeException(nameof(archetypeType));
 
         if (mythos.HasValue && !Enum.IsDefined(mythos.Value))
             throw new ArgumentOutOfRangeException(nameof(mythos));
@@ -68,6 +72,22 @@ public class DungeonFactory(IMapFactory mapFactory, IMonsterFactory monsterFacto
         _logger.LogDebug(
             "Completed monster room assignment for dungeon at level {DungeonLevel}.",
             level);
+        
+        // Generate Dungeon Loot
+        var eliteCount = dungeon.Monsters.OfType<EliteMonster>().Count();
+
+        var regularMonsterCount = dungeon.Monsters.Count(
+            monster => monster is not BossMonster && monster is not EliteMonster);
+
+        var loot = _itemFactory.GenerateDungeonLoot(
+            level, archetypeType, eliteCount, regularMonsterCount);
+
+        dungeon.AssignItemsToMonsters(loot);
+
+        _logger.LogDebug(
+            "Assigned {LootCount} loot items to dungeon monsters. Dungeon level: {DungeonLevel}, Elites: {EliteCount}, Regular monsters: {RegularMonsterCount}",
+            loot.Count, level, eliteCount, regularMonsterCount);
+        
 
         // Establish merchant and generate initial stock.
         dungeon.Merchant = new Merchant(_itemFactory);

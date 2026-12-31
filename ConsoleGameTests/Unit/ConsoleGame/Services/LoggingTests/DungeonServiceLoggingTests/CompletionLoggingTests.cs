@@ -48,9 +48,7 @@ public class CompletionLoggingTests
     private Room _north = null!;
     private Room _east = null!;
     private DungeonSession? _observedSession;
-    private readonly List<Room> _displayedRooms = [];
     private readonly Queue<string> _actions = new();
-    private readonly List<string[]> _roomMenus = [];
 
     [TestInitialize]
     public void Initialize()
@@ -96,13 +94,10 @@ public class CompletionLoggingTests
             _lootHelper.Object,
             _logger.Object);
 
-        _displayedRooms.Clear();
         _observedSession = null;
 
-        _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
-            .Callback<Room>(room => _displayedRooms.Add(room));
-
         _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
+        _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()));
     }
 
     private void StartSession(bool familyTheme = false, int level = Level, int playerId = 42)
@@ -151,7 +146,7 @@ public class CompletionLoggingTests
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         _lootHelper.Invocations.Clear();
 
@@ -186,10 +181,8 @@ public class CompletionLoggingTests
         _playerLogger.Invocations.Clear();
         _helper.Invocations.Clear();
         _navigation.Invocations.Clear();
-        _displayedRooms.Clear();
         _observedSession = null;
         _actions.Clear();
-        _roomMenus.Clear();
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ResolveMenu(count));
         _players.Setup(p => p.SavePlayerState(_player));
     }
@@ -202,8 +195,6 @@ public class CompletionLoggingTests
         var start = Array.FindLastIndex(lines, line => line == NavigationMenu);
         Assert.IsTrue(start >= 0, "No room menu displayed.");
         var options = lines.Skip(start + 1).ToArray();
-        _roomMenus.Add(options);
-
         Assert.IsTrue(_actions.Count > 0, "Unexpected room menu after terminal action.");
         var action = _actions.Dequeue();
         if (action == "0. Return to Main Menu")
@@ -731,5 +722,106 @@ public class CompletionLoggingTests
 
         VerifySavedOnce();
         VerifyNoSuccessFeedback();
+    }
+
+    [TestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    public void CompleteDungeon_RemainingEquipmentCollected_SavingLogIncludesUpdatedItemCount(TestItemType type)
+    {
+        StartSession();
+
+        var inventory = _player.Inventory;
+        inventory.Capacity = 1000M;
+
+        var originalItemCount = inventory.Items.Count;
+
+        var reward = CreateItem("Dungeon Boss Reward", Level + 1, 30, type);
+        reward.Weight = 1M;
+        reward.IsCore = false;
+
+        var rewardsCollected = false;
+        var saveObserved = false;
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                Assert.AreSame(_player, session.Player);
+                Assert.AreSame(_dungeon, session.Dungeon);
+                Assert.AreSame(inventory, session.Player.Inventory);
+
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(Level, session.Player.Level);
+
+                NoSaveLogs();
+
+                Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+                session.Player.Inventory.AddItem(reward);
+
+                Assert.AreEqual(originalItemCount + 1, inventory.Items.Count);
+
+                rewardsCollected = true;
+                _observedSession = session;
+            });
+
+        _players.Setup(p => p.SavePlayerState(_player)).Callback<Player>(player =>
+        {
+            Assert.IsTrue(rewardsCollected);
+            Assert.AreSame(inventory, player.Inventory);
+            Assert.AreEqual(Level + 1, player.Level);
+
+            Assert.AreEqual(ExplorationStatus.Completed, _observedSession!.Status);
+
+            Assert.AreEqual(originalItemCount + 1, player.Inventory.Items.Count);
+
+            Assert.IsTrue(player.Inventory.Items.Any(item => ReferenceEquals(item, reward)));
+
+            Check(Logs(_playerLogger), SavingCompletion, LogLevel.Debug,
+                ("PlayerName", player.Name));
+
+            Check(Logs(_playerLogger), SavingPlayer, LogLevel.Debug,
+                ("PlayerName", player.Name),
+                ("PlayerId", player.Id),
+                ("PlayerLevel", Level + 1),
+                ("CurrentGold", player.Inventory.Gold),
+                ("ItemCount", originalItemCount + 1));
+
+            Assert.IsFalse(Logs(_playerLogger).Any(l =>
+                l.Template == SavedPlayer || l.Template == SavedCompletion));
+
+            Assert.IsFalse(Logs(_logger).Any(l => l.Template == Ended));
+
+            VerifyNoSuccessFeedback();
+
+            saveObserved = true;
+        });
+
+        _service.CompleteDungeon();
+
+        Assert.IsTrue(rewardsCollected);
+        Assert.IsTrue(saveObserved);
+
+        Assert.AreEqual(originalItemCount + 1, inventory.Items.Count);
+        Assert.AreEqual(Level + 1, _player.Level);
+
+        Check(Logs(_playerLogger), SavedPlayer, LogLevel.Debug,
+            ("PlayerName", _player.Name),
+            ("PlayerId", _player.Id));
+
+        Check(Logs(_playerLogger), SavedCompletion, LogLevel.Information,
+            ("PlayerName", _player.Name));
+
+        CheckEnd(ExplorationStatus.Completed);
+
+        CollectionAssert.AreEqual(
+            new[] { SavingCompletion, SavingPlayer, SavedPlayer, SavedCompletion },
+            Logs(_playerLogger).Select(l => l.Template).ToArray());
+
+        CollectionAssert.AreEqual(
+            new[] { Ended },
+            Logs(_logger).Select(l => l.Template).ToArray());
+
+        VerifySavedOnce();
     }
 }

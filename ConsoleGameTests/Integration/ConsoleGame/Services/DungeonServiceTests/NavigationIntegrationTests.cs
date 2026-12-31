@@ -94,10 +94,6 @@ public class NavigationIntegrationTests
         var map = new MapManager(_output.Object, _input.Object);
         var navigation = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
         var navigationHelper = new RoomNavigationHelper(io.Object, map);
-
-        var merchantHelper = new MerchantHelper(
-            _input.Object, _output.Object, _random.Object, _recipes.Object,
-            NullLogger<MerchantHelper>.Instance);
         
         var craftingRecipes = new Mock<IRecipeDao>(MockBehavior.Strict);
         var craftingService = new Mock<ICraftingService>(MockBehavior.Strict);
@@ -174,8 +170,8 @@ public class NavigationIntegrationTests
         _input.Setup(i => i.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Navigation Hero");
         _input.Setup(i => i.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>()))
-            .Returns((List<Archetype> choices, Func<Archetype, string> display, string prompt,
-                Func<Archetype, ConsoleColor>? color) => choices.Single(a => a.Id == _archetypeId));
+            .Returns((List<Archetype> choices, Func<Archetype, string> _, string _,
+                Func<Archetype, ConsoleColor>? _) => choices.Single(a => a.Id == _archetypeId));
 
         // Persist an existing character using the real player initialization and save path.
         var player = _playerHelper.InitializePlayer(true)
@@ -221,8 +217,8 @@ public class NavigationIntegrationTests
         _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(2);
         _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>()))
-            .Returns((List<Player> choices, Func<Player, string> display, string prompt,
-                Func<Player, ConsoleColor>? color) => choices.Single(p => p.Id == _savedPlayerId));
+            .Returns((List<Player> choices, Func<Player, string> _, string _,
+                Func<Player, ConsoleColor>? _) => choices.Single(p => p.Id == _savedPlayerId));
 
         _configuration.Setup(c => c.EstablishDungeonConfiguration(It.IsAny<IPlayer>()))
             .Returns((IPlayer player) =>
@@ -236,7 +232,7 @@ public class NavigationIntegrationTests
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
 
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            It.IsAny<MonsterScalingProfile>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
@@ -275,8 +271,8 @@ public class NavigationIntegrationTests
                 It.IsAny<Func<string, string>>(),
                 DirectionPrompt,
                 It.IsAny<Func<string, ConsoleColor>?>()))
-            .Returns((List<string> options, Func<string, string> display, string prompt,
-                Func<string, ConsoleColor>? color) =>
+            .Returns((List<string> options, Func<string, string> display, string _,
+                Func<string, ConsoleColor>? _) =>
             {
                 var room = _runtimePlayer.CurrentRoom!;
                 var connections = room.GetConnections();
@@ -302,7 +298,7 @@ public class NavigationIntegrationTests
         var messages = WrittenLines();
 
         var menuStart = messages.FindLastIndex(message =>
-            message.Text == NavigationMenu && message.Color == ConsoleColor.Cyan);
+            message is { Text: NavigationMenu, Color: ConsoleColor.Cyan });
 
         Assert.IsTrue(menuStart >= 0, "No navigation menu was displayed.");
 
@@ -419,8 +415,7 @@ public class NavigationIntegrationTests
     private sealed record WrittenLine(string Text, ConsoleColor Color);
 
     private List<WrittenLine> WrittenLines() => _output.Invocations
-        .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments.Count == 2 &&
-            i.Arguments[0] is string && i.Arguments[1] is ConsoleColor)
+        .Where(i => i.Method.Name == nameof(IOutputManager.WriteLine) && i.Arguments is [string, ConsoleColor])
         .Select(i => new WrittenLine((string)i.Arguments[0], (ConsoleColor)i.Arguments[1]))
         .ToList();
 
@@ -454,7 +449,7 @@ public class NavigationIntegrationTests
         return monster;
     }
 
-    private record SavedState(int Id, string Name, int Level, int MaxHealth, int InventoryId,
+    private record SavedState(int Id, string Name, int SavedLevel, int MaxHealth, int InventoryId,
         decimal Gold, int ItemCount);
 
     private SavedState ReadSavedState()

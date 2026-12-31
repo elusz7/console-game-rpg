@@ -12,7 +12,6 @@ using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -33,12 +32,6 @@ public class CombatLoggingTests
     private const string RoomMenu = "\n=== Room Actions ===";
     private const string Fight = "Fight Monsters";
     private const string QuitLabel = "0. Return to Main Menu";
-    private const string Victory = "\nYou have defeated all the monsters in the room!";
-    private const string Continue = "You are now free to continue exploring.";
-    private const string Cleared = "You have cleared the dungeon of monsters. Congratulations!";
-    private const string Pause = "\nPress any key to continue...";
-    private const string Death = "You have died! Your dungeon expedition is over.";
-    private const string Saved = "Your character progress has been saved.";
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
     private Mock<IDungeonFactory> _factory = null!;
@@ -52,10 +45,8 @@ public class CombatLoggingTests
     private Room _east = null!;
     private readonly Queue<string> _roomActions = new();
     private readonly Queue<int> _combatActions = new();
-    private readonly List<string[]> _roomMenus = [];
     private Action<string>? _beforeRoomAction;
     private Action? _beforeCombatAction;
-    private int _combatReads;
 
     private static IRandomProvider FixedRandom()
     {
@@ -66,7 +57,7 @@ public class CombatLoggingTests
         return mock.Object;
     }
 
-    private static Weapon GiveWeapon(Player player)
+    private static void GiveWeapon(Player player)
     {
         var weapon = new Weapon(FixedRandom())
         {
@@ -76,7 +67,6 @@ public class CombatLoggingTests
         };
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
-        return weapon;
     }
 
     private CombatHelper BuildCombat(EquipmentHelper equipment) => new(
@@ -132,7 +122,7 @@ public class CombatLoggingTests
             });
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(config)).Returns(true);
         _factory.Setup(f => f.CreateDungeon(config.Level, config.Size, config.Balance,
-            It.IsAny<MonsterScalingProfile>(), config.Mythos, config.Family)).Returns(_dungeon);
+            It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), config.Mythos, config.Family)).Returns(_dungeon);
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
 
@@ -143,16 +133,13 @@ public class CombatLoggingTests
         _configuration.Invocations.Clear();
         _roomActions.Clear();
         _combatActions.Clear();
-        _roomMenus.Clear();
         _beforeRoomAction = null;
         _beforeCombatAction = null;
-        _combatReads = 0;
 
         // Room menus allow Back; the basic combat menu does not.
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ReadRoomChoice(count));
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), false)).Returns((int count, bool _) =>
         {
-            _combatReads++;
             _beforeCombatAction?.Invoke();
             Assert.IsTrue(_combatActions.Count > 0, "Unexpected combat menu request.");
             var selection = _combatActions.Dequeue();
@@ -170,7 +157,6 @@ public class CombatLoggingTests
         var start = Array.FindLastIndex(lines, line => line == RoomMenu);
         Assert.IsTrue(start >= 0, "Room menu was not displayed.");
         var options = lines.Skip(start + 1).ToArray();
-        _roomMenus.Add(options);
         Assert.IsTrue(_roomActions.Count > 0, "Unexpected room menu request.");
         var action = _roomActions.Dequeue();
         _beforeRoomAction?.Invoke(action);
@@ -256,22 +242,11 @@ public class CombatLoggingTests
         Assert.IsFalse(room.Monsters.Any(m => ReferenceEquals(m, monster)));
         Assert.IsFalse(_dungeon.Monsters.Any(m => ReferenceEquals(m, monster)));
     }
-
-    private void AssertMessage(string message, ConsoleColor color, int count = 1)
-        => _output.Verify(o => o.WriteLine(message, color), Times.Exactly(count));
-
-    private void AssertNoVictory()
-    {
-        AssertMessage(Victory, ConsoleColor.Green, 0);
-        AssertMessage(Continue, ConsoleColor.Cyan, 0);
-        AssertMessage(Cleared, ConsoleColor.Green, 0);
-        AssertMessage(Saved, ConsoleColor.Cyan, 0);
-    }
+    
     private Mock<IPlayerDao> _players = null!;
     private Mock<IRoomNavigationService> _navigation = null!;
     private Mock<IRoomNavigationHelper> _roomHelper = null!;
     private DungeonSession? _cleanedSession;
-    private readonly List<Room> _displayedRooms = [];
 
     [TestInitialize]
     public void Initialize()
@@ -283,8 +258,9 @@ public class CombatLoggingTests
         scaling.Setup(s => s.CreateProfile(It.IsAny<Player>())).Returns(new MonsterScalingProfile(20M, 60));
         _navigation = new Mock<IRoomNavigationService>(MockBehavior.Strict);
         _roomHelper = new Mock<IRoomNavigationHelper>(MockBehavior.Strict);
-        _roomHelper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>())).Callback<Room>(room => _displayedRooms.Add(room));
+        _roomHelper = new Mock<IRoomNavigationHelper>(MockBehavior.Strict);
         _roomHelper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
+        _roomHelper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()));
         // Observe the orchestration boundary without duplicating eligibility rules.
         var actualCleanup = new RoomNavigationService(NullLogger<RoomNavigationService>.Instance);
         _navigation.Setup(n => n.CleanUpDeadMonsters(It.IsAny<DungeonSession>()))
@@ -330,7 +306,6 @@ public class CombatLoggingTests
         _players.Invocations.Clear();
         _navigation.Invocations.Clear();
         _roomHelper.Invocations.Clear();
-        _displayedRooms.Clear();
         _cleanedSession = null;
         // Combat unit tests start from a non-entrance room; movement has its own suite.
         _player.CurrentRoom = _north;
@@ -357,7 +332,7 @@ public class CombatLoggingTests
     private const string CombatDeath = "Player {PlayerName} died during combat in room {RoomName} in dungeon {DungeonLevel}. Player ID: {PlayerId}, Defeated monsters: {DefeatedMonsterCount}, Surviving monsters: {SurvivingMonsterCount}";
     private const string SessionEnd = "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
 
-    private sealed record LogEntry(LogLevel Level, Dictionary<string, object?> State, Exception? Error)
+    private sealed record LogEntry(LogLevel LogLevel, Dictionary<string, object?> State, Exception? Error)
     {
         public string Template => (string)State["{OriginalFormat}"]!;
     }
@@ -374,7 +349,7 @@ public class CombatLoggingTests
         Assert.AreEqual(count, logs.Count, template);
         foreach (var log in logs)
         {
-            Assert.AreEqual(level, log.Level, template);
+            Assert.AreEqual(level, log.LogLevel, template);
             Assert.IsNull(log.Error);
         }
     }
@@ -407,7 +382,7 @@ public class CombatLoggingTests
             ("MonsterCount", 1));
         Check(LogLevel.Trace, Participant, 1, ("MonsterName", monster.Name), ("RoomName", _north.Name),
             ("MonsterLevel", monster.Level), ("CurrentHealth", 1), ("PlayerName", _player.Name));
-        Check(LogLevel.Trace, Participant, 1);
+        Check(LogLevel.Trace, Participant);
         Order(AttackStart, Participant, AttackEnd, RoomVictory, SessionEnd);
     }
 

@@ -68,7 +68,7 @@ public class CombatIntegrationTests
         return mock.Object;
     }
 
-    private static Weapon GiveWeapon(Player player)
+    private static void GiveWeapon(Player player)
     {
         var weapon = new Weapon(FixedRandom())
         {
@@ -78,7 +78,6 @@ public class CombatIntegrationTests
         };
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
-        return weapon;
     }
 
     private CombatHelper BuildCombat(EquipmentHelper equipment) => new(
@@ -134,7 +133,7 @@ public class CombatIntegrationTests
             });
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(config)).Returns(true);
         _factory.Setup(f => f.CreateDungeon(config.Level, config.Size, config.Balance,
-            It.IsAny<MonsterScalingProfile>(), config.Mythos, config.Family)).Returns(_dungeon);
+            It.IsAny<MonsterScalingProfile>(),It.IsAny<ArchetypeType>(), config.Mythos, config.Family)).Returns(_dungeon);
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
 
@@ -312,8 +311,8 @@ public class CombatIntegrationTests
     [TestCleanup]
     public void Cleanup()
     {
-        _context?.Dispose();
-        _connection?.Dispose();
+        _context.Dispose();
+        _connection.Dispose();
     }
 
     private GameContext NewContext() => new(
@@ -367,7 +366,7 @@ public class CombatIntegrationTests
 
     private static Weapon Sword(Player player) => player.Inventory.Items.OfType<Weapon>().Single();
 
-    private sealed record SavedState(int Level, int MaxHealth, decimal Gold, decimal Capacity, int InventoryId,
+    private sealed record SavedState(int SavedLevel, int MaxHealth, decimal Gold, decimal Capacity, int InventoryId,
         int WeaponId, int Durability, bool Equipped, int IngredientQuantity, int RuneQuantity, int Items);
 
     private SavedState ReadSavedState()
@@ -394,7 +393,7 @@ public class CombatIntegrationTests
     {
         var saved = Reload();
         var weapon = Sword(saved);
-        Assert.AreEqual(before.Level + 1, saved.Level);
+        Assert.AreEqual(before.SavedLevel + 1, saved.Level);
         Assert.AreEqual(_player.Level, saved.Level);
         Assert.AreEqual(_player.MaxHealth, saved.MaxHealth);
         Assert.AreEqual(_player.Inventory.Gold, saved.Inventory.Gold);
@@ -431,7 +430,7 @@ public class CombatIntegrationTests
         AssertPresent(_east, other);
         Assert.AreEqual(50, other.CurrentHealth);
         Assert.AreEqual(before.Durability - 1, Sword(_player).Durability);
-        Assert.AreEqual(before.Level, _player.Level);
+        Assert.AreEqual(before.SavedLevel, _player.Level);
         AssertMessage(Victory, ConsoleColor.Green);
         AssertMessage(Cleared, ConsoleColor.Green, 0);
         AssertNoPersistence(before);
@@ -452,7 +451,7 @@ public class CombatIntegrationTests
             if (action == "Exit Dungeon")
             {
                 AssertRemoved(_north, monster);
-                Assert.AreEqual(before.Level, _player.Level);
+                Assert.AreEqual(before.SavedLevel, _player.Level);
                 Assert.AreEqual(before.Durability - 1, Sword(_player).Durability);
                 Assert.AreEqual(before, ReadSavedState(), "Combat changes must not reach SQLite before completion.");
             }
@@ -560,10 +559,10 @@ public class CombatIntegrationTests
 
         AssertRemoved(_north, monster);
         Assert.AreSame(_entrance, _player.CurrentRoom);
-        Assert.IsTrue(_roomMenus.Last().Any(line => line.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
+        Assert.IsTrue(_roomMenus[^1].Any(line => line.EndsWith(". Exit Dungeon", StringComparison.Ordinal)));
         AssertMessage(Cleared, ConsoleColor.Green);
         Assert.AreEqual(before.Durability - 1, Sword(_player).Durability);
-        Assert.AreEqual(before.Level, _player.Level);
+        Assert.AreEqual(before.SavedLevel, _player.Level);
         AssertNoPersistence(before);
     }
 

@@ -94,7 +94,7 @@ public class RestTests
         config.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         scaling.Setup(s => s.CreateProfile(_player)).Returns(profile);
         factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         _service = new DungeonService(io.Object, _players.Object, scaling.Object, factory.Object, config.Object,
             _navigation.Object, _helper.Object, new Mock<IMerchantHelper>(MockBehavior.Strict).Object,

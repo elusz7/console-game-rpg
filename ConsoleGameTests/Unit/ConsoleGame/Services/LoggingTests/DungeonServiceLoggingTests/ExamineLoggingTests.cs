@@ -30,7 +30,6 @@ public class ExamineLoggingTests
     private const string MoveAction = "Move to Another Room";
     private const string QuitAction = "Return to Main Menu";
     private readonly Queue<(string Label, Action? Before)> _actions = new();
-    private readonly List<string[]> _menus = [];
 
     private void QueueAction(string label, Action? before = null) => _actions.Enqueue((label, before));
 
@@ -48,7 +47,6 @@ public class ExamineLoggingTests
         Assert.IsTrue(start >= 0, "No room actions menu was displayed.");
         var options = lines.Skip(start + 1).ToArray();
         CollectionAssert.Contains(options, $"0. {QuitAction}");
-        _menus.Add(options);
         Assert.IsTrue(_actions.Count > 0, "Unexpected additional room menu.");
         var (label, before) = _actions.Dequeue();
 
@@ -63,13 +61,7 @@ public class ExamineLoggingTests
         before?.Invoke();
         return matching.Single();
     }
-
-    private static bool HasOption(string[] options, string label)
-        => options.Any(line => line.EndsWith($". {label}", StringComparison.Ordinal));
-
-    private void CheckMenu(int index, string label, bool available)
-        => Assert.AreEqual(available, HasOption(_menus[index], label), $"Unexpected availability of {label} in menu {index + 1}.");
-
+    
     private const int Level = 10;
     private readonly MonsterScalingProfile _profile = new(20M, 60);
     private Mock<IInputManager> _input = null!;
@@ -90,7 +82,6 @@ public class ExamineLoggingTests
     private Room _north = null!;
     private Room _east = null!;
     private DungeonSession? _observed;
-    private readonly List<Room> _displayedRooms = [];
 
     [TestInitialize]
     public void Initialize()
@@ -128,8 +119,8 @@ public class ExamineLoggingTests
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object, _configuration.Object,
             _navigation.Object, _navigationHelper.Object, merchant, crafting, equipment, combat, _loot.Object, _logger.Object);
 
-        _navigationHelper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>())).Callback<Room>(room => _displayedRooms.Add(room));
         _navigationHelper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
+        _navigationHelper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()));
     }
 
     private void Start(bool uncleared = true, int level = Level)
@@ -167,7 +158,7 @@ public class ExamineLoggingTests
         _configuration.Setup(c => c.EstablishDungeonConfiguration(_player)).Returns(configuration);
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
-        _factory.Setup(f => f.CreateDungeon(level, configuration.Size, configuration.Balance, _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+        _factory.Setup(f => f.CreateDungeon(level, configuration.Size, configuration.Balance, _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -183,9 +174,7 @@ public class ExamineLoggingTests
         _navigation.Invocations.Clear();
         _navigationHelper.Invocations.Clear();
         _loot.Invocations.Clear();
-        _displayedRooms.Clear();
         _actions.Clear();
-        _menus.Clear();
         _observed = null;
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ReadRoomAction(count));
     }
@@ -261,7 +250,7 @@ public class ExamineLoggingTests
     private const string Cleared = "Player {PlayerName} cleared dungeon {DungeonLevel} of all monsters. Player ID: {PlayerId}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
     private const string Ended = "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
 
-    private sealed record LogEntry(LogLevel Level, string Template, Dictionary<string, object?> Properties, Exception? Exception);
+    private sealed record LogEntry(LogLevel LogLevel, string Template, Dictionary<string, object?> Properties, Exception? Exception);
 
     private List<LogEntry> Logs() => _logger.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log)).Select(i =>
     {
@@ -274,7 +263,7 @@ public class ExamineLoggingTests
     private void Check(string template, params (string Key, object? Value)[] properties)
     {
         var log = Logs().Single(l => l.Template == template);
-        Assert.AreEqual(LogLevel.Information, log.Level);
+        Assert.AreEqual(LogLevel.Information, log.LogLevel);
         Assert.IsNull(log.Exception);
         Assert.AreEqual(properties.Length, log.Properties.Count);
         foreach (var (key, expected) in properties)

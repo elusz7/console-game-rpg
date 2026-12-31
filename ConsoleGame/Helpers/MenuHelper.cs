@@ -36,7 +36,13 @@ public static class MenuHelper
             if (session.CanRest())
                 options.Add(("Rest", MenuOptions.Rest));
 
-            options.Add(("Speak To Merchant", MenuOptions.Merchant));
+            var merchant = session.Dungeon.Merchant;
+            var merchantLabel = $"Speak to {merchant.GetMerchantName()}";
+
+            if (merchant.HasMetMerchant)
+                merchantLabel += " [Merchant]";
+
+            options.Add((merchantLabel, MenuOptions.Merchant));
             options.Add(("Manage Equipment", MenuOptions.Equipment));
             options.Add(("Craft Runes", MenuOptions.Craft));
         }

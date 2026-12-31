@@ -281,7 +281,7 @@ var combat = new CombatHelper(
         VerifyConfiguration(configuration);
         _scaling.Verify(s => s.CreateProfile(_player), Times.Once);
         _factory.Verify(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family), Times.Once);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family), Times.Once);
         _factory.VerifyNoOtherCalls();
     }
 
@@ -295,7 +295,7 @@ var combat = new CombatHelper(
 
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Throws(error);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Throws(error);
 
         Assert.IsFalse(_service.SetUpDungeon());
 
@@ -337,7 +337,7 @@ var combat = new CombatHelper(
         {
             _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
             _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-                _profile, configuration.Mythos, configuration.Family)).Throws(error);
+                _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Throws(error);
         }
 
         Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(() => _service.SetUpDungeon()));
@@ -385,7 +385,7 @@ var combat = new CombatHelper(
 
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.SetupSequence(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family))
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family))
             .Throws(error)
             .Returns(NewDungeon(configuration));
 
@@ -484,7 +484,7 @@ var combat = new CombatHelper(
     {
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(() => NewDungeon(configuration));
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(() => NewDungeon(configuration));
     }
 
     private void VerifyConfiguration(DungeonConfiguration configuration)
@@ -539,7 +539,7 @@ var combat = new CombatHelper(
             ("DungeonLevel", configuration.Level), ("Mythos", configuration.Mythos), ("CreatureFamily", configuration.Family));
     }
 
-    private sealed record LogEntry(LogLevel Level, string Template, Dictionary<string, object?> Properties, Exception? Exception);
+    private sealed record LogEntry(LogLevel LogLevel, string Template, Dictionary<string, object?> Properties, Exception? Exception);
 
     private List<LogEntry> Logs()
     {
@@ -567,7 +567,7 @@ var combat = new CombatHelper(
         Assert.AreEqual(1, matching.Count, $"Expected exactly one log with template: {template}");
 
         var log = matching.Single();
-        Assert.AreEqual(level, log.Level, template);
+        Assert.AreEqual(level, log.LogLevel, template);
         Assert.AreSame(exception, log.Exception, $"Incorrect exception for: {template}");
         Assert.AreEqual(properties.Length, log.Properties.Count, $"Incorrect property count: {template}");
 

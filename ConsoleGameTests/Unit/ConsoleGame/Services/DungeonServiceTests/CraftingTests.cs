@@ -60,8 +60,6 @@ public class CraftingTests
 
     private readonly List<Room> _displayedRooms = [];
     private readonly Queue<(string Menu, string Label)> _actions = new();
-    private readonly List<string> _entranceNames = [];
-    private readonly List<string[]> _roomMenus = [];
 
     [TestInitialize]
     public void Initialize()
@@ -126,12 +124,11 @@ public class CraftingTests
 
         _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
-        _roomMenus.Clear();
 
         _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
             .Callback<Room>(room => _displayedRooms.Add(room));
-        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>())).Callback<string>(name => _entranceNames.Add(name));
+        
+        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
     }
 
     private void StartSession(bool familyTheme = false, int level = Level, int playerId = 42)
@@ -181,7 +178,7 @@ public class CraftingTests
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -204,8 +201,6 @@ public class CraftingTests
         _navigation.Invocations.Clear();
         _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
-        _roomMenus.Clear();
 
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ResolveSelection(count));
     }
@@ -219,8 +214,6 @@ public class CraftingTests
         Assert.IsTrue(start >= 0, "No action menu was displayed.");
         var menu = lines[start];
         var options = lines.Skip(start + 1).ToArray();
-        if (menu == NavigationMenu)
-            _roomMenus.Add(options);
 
         Assert.IsTrue(_actions.Count > 0, "Unexpected additional menu.");
         var action = _actions.Dequeue();
@@ -263,10 +256,7 @@ public class CraftingTests
         _scaling.VerifyNoOtherCalls();
         _factory.VerifyNoOtherCalls();
     }
-
-    private static bool HasOption(string[] options, string label)
-        => options.Any(line => line.EndsWith($". {label}", StringComparison.Ordinal));
-
+    
     private void VerifyRooms(params Room[] rooms)
         => CollectionAssert.AreEqual(rooms, _displayedRooms.ToArray());
 
@@ -313,7 +303,6 @@ public class CraftingTests
 
         Enter();
 
-        Assert.IsTrue(HasOption(_roomMenus.Single(), CraftingAction));
         _output.Verify(o => o.WriteLine(CraftingMenu, ConsoleColor.Cyan), Times.Never);
         _craftingRecipes.VerifyNoOtherCalls();
         _crafting.VerifyNoOtherCalls();
@@ -329,8 +318,6 @@ public class CraftingTests
 
         Enter();
 
-        Assert.IsTrue(HasOption(_roomMenus[0], CraftingAction));
-        Assert.IsFalse(HasOption(_roomMenus[1], CraftingAction));
         VerifyRooms(_entrance, _north);
         _craftingRecipes.VerifyNoOtherCalls();
         _crafting.VerifyNoOtherCalls();

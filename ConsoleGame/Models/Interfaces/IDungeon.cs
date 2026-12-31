@@ -1,5 +1,6 @@
 using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 namespace ConsoleGame.Models.Interfaces;
@@ -22,4 +23,5 @@ public interface IDungeon
 
     Room GetEntrance();
     void AssignMonstersToRooms();
+    void AssignItemsToMonsters(List<Item> loot);
 }

@@ -11,6 +11,7 @@ namespace ConsoleGame.Factories.Interfaces;
 public interface IItemFactory
 {
     List<Item> GenerateLoot(int level, int numMonsters, bool campaign);
+    List<Item> GenerateDungeonLoot(int level, ArchetypeType archetypeType, int eliteCount, int regularMonsterCount);
     List<Item> CreateMerchantItems(int level);
     List<Item> GetMerchantGifts(ArchetypeType type, int level);
     Item? TargetedStockRefresh(Item soldItem, int level);

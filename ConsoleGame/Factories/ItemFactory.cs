@@ -908,4 +908,131 @@ public class ItemFactory(IItemDao itemDao, IRandomProvider randomProvider, ILogg
 
         return budget * MAXIMUM_BUDGET_MULTIPLIER;
     }
+
+    public List<Item> GenerateDungeonLoot(int level, ArchetypeType archetypeType, int eliteCount, int regularMonsterCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(level);
+        ArgumentOutOfRangeException.ThrowIfNegative(eliteCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(regularMonsterCount);
+
+        if (!Enum.IsDefined(archetypeType))
+            throw new ArgumentOutOfRangeException(nameof(archetypeType));
+
+        _logger.LogDebug(
+            "Generating dungeon loot at level {DungeonLevel}. Archetype: {ArchetypeType}, Elites: {EliteCount}, Regular monsters: {RegularMonsterCount}",
+            level, archetypeType, eliteCount, regularMonsterCount);
+
+        List<Item> generatedLoot = [];
+
+        var reward = SelectDungeonReward(level, archetypeType);
+
+        if (reward is not null)
+            generatedLoot.Add(reward);
+
+        var consumables = SelectDungeonConsumables(level, eliteCount);
+        generatedLoot.AddRange(consumables);
+
+        var valuables = SelectDungeonValuables(level, regularMonsterCount);
+        generatedLoot.AddRange(valuables);
+
+        _logger.LogDebug(
+            "Generated dungeon loot at level {DungeonLevel}. Total items: {LootCount}, Boss reward: {HasBossReward}, Consumables: {ConsumableCount}, Valuables: {ValuableCount}, Total value: {TotalLootValue:F2}",
+            level, generatedLoot.Count, reward is not null,
+            consumables.Count, valuables.Count, generatedLoot.Sum(item => item.Value));
+
+        return generatedLoot;
+    }
+    
+    private Item? SelectDungeonReward(int level, ArchetypeType archetypeType)
+    {
+        var rewardOptions = _itemDao.GetDungeonReward(level, archetypeType);
+
+        if (rewardOptions.Count == 0)
+        {
+            _logger.LogWarning(
+                "No compatible dungeon boss reward templates available. Dungeon level: {DungeonLevel}, Archetype: {ArchetypeType}",
+                level, archetypeType);
+
+            return null;
+        }
+
+        var reward = CreateItem(rewardOptions[_randomProvider.Next(rewardOptions.Count)]);
+
+        _logger.LogDebug(
+            "Generated dungeon boss reward {ItemName}. Dungeon level: {DungeonLevel}, Required level: {RequiredLevel}, Item type: {ItemType}, Value: {ItemValue:F2}",
+            reward.Name, level, reward.RequiredLevel, reward.ItemType, reward.Value);
+
+        return reward;
+    }
+
+    private List<Item> SelectDungeonConsumables(int level, int eliteCount)
+    {
+        if (eliteCount == 0)
+            return [];
+
+        var availableConsumables = _itemDao.GetHealingConsumablesAtLevel(level);
+
+        if (availableConsumables.Count == 0)
+        {
+            _logger.LogDebug(
+                "No healing consumable templates available for dungeon level {DungeonLevel}.",
+                level);
+
+            return [];
+        }
+
+        var numAllowedConsumables = Math.Max(1, eliteCount / 2);
+
+        List<Item> selectedConsumables = [];
+
+        for (var c = 0; c < numAllowedConsumables; c++)
+        {
+            var template = availableConsumables[_randomProvider.Next(availableConsumables.Count)];
+
+            selectedConsumables.Add(CreateItem(template));
+        }
+
+        _logger.LogDebug(
+            "Generated {ConsumableCount} healing consumables for {EliteCount} elite monsters.",
+            selectedConsumables.Count, eliteCount);
+
+        return selectedConsumables;
+    }
+
+    private List<Item> SelectDungeonValuables(int level, int regularMonsterCount)
+    {
+        if (regularMonsterCount == 0)
+            return [];
+
+        var availableValuables = _itemDao.GetValuablesAvailableAtLevel(level);
+
+        if (availableValuables.Count == 0)
+        {
+            _logger.LogDebug(
+                "No valuable templates available for dungeon level {DungeonLevel}.",
+                level);
+
+            return [];
+        }
+
+        var valuableMin = Math.Max(1, (int)Math.Ceiling(regularMonsterCount / 4M));
+        var valuableMax = Math.Max(valuableMin, regularMonsterCount / 2);
+
+        var numAllowedValuables = _randomProvider.Next(valuableMin, valuableMax + 1);
+
+        List<Item> selectedValuables = [];
+
+        for (var v = 0; v < numAllowedValuables; v++)
+        {
+            var template = availableValuables[_randomProvider.Next(availableValuables.Count)];
+
+            selectedValuables.Add(CreateItem(template));
+        }
+
+        _logger.LogDebug(
+            "Generated {ValuableCount} valuables for {RegularMonsterCount} regular monsters. Minimum: {MinimumValuables}, Maximum: {MaximumValuables}",
+            selectedValuables.Count, regularMonsterCount, valuableMin, valuableMax);
+
+        return selectedValuables;
+    }
 }

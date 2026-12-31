@@ -43,12 +43,6 @@ public class ExamineIntegrationTests
 
     private void QueueAction(string label, Action? before = null) => _actions.Enqueue((label, before));
 
-    private void QueueActions(params string[] labels)
-    {
-        foreach (var label in labels)
-            QueueAction(label);
-    }
-
     private int ReadRoomAction(int count)
     {
         var lines = _output.Invocations
@@ -171,8 +165,8 @@ public class ExamineIntegrationTests
     [TestCleanup]
     public void Cleanup()
     {
-        _context?.Dispose();
-        _connection?.Dispose();
+        _context.Dispose();
+        _connection.Dispose();
     }
 
     private GameContext NewContext() => new(new DbContextOptionsBuilder<GameContext>().UseSqlite(_connection).Options);
@@ -257,8 +251,7 @@ public class ExamineIntegrationTests
             return config;
         });
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(config)).Returns(true);
-        _factory.Setup(f => f.CreateDungeon(Level, config.Size, config.Balance, It.IsAny<MonsterScalingProfile>(),
-            config.Mythos, config.Family)).Returns(_dungeon);
+        _factory.Setup(f => f.CreateDungeon(Level, config.Size, config.Balance, It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), config.Mythos, config.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -382,7 +375,7 @@ public class ExamineIntegrationTests
         Assert.IsTrue(_dungeon.Monsters.Any(m => ReferenceEquals(m, monster)));
     }
 
-    private int Quantity(Player player, int id) =>
+    private static int Quantity(Player player, int id) =>
         player.Inventory.Ingredients.SingleOrDefault(i => i.IngredientId == id)?.Quantity ?? 0;
 
     private int ExpectedRolls(ThreatLevel threat) => new MonsterDropDao(_context)
@@ -411,7 +404,7 @@ public class ExamineIntegrationTests
         Assert.AreEqual(Level, state["DungeonLevel"]);
         Assert.AreEqual(monster.Room!.Name, state["RoomName"]);
         Assert.AreEqual(monster.Name, state["MonsterName"]);
-        var error = (TreasureException)log.Arguments[3]!;
+        var error = (TreasureException)log.Arguments[3];
         _output.Verify(o => o.WriteLine($"\n{error.Message}", ConsoleColor.Red), Times.Once());
     }
 
@@ -580,8 +573,8 @@ public class ExamineIntegrationTests
         first.Treasure = NewTreasure("First Goblin Sword");
         second.Treasure = NewTreasure("Second Goblin Sword");
         var remote = AddCorpse("Remote Goblin", room: _east);
-        var firstTreasure = first.Treasure!;
-        var secondTreasure = second.Treasure!;
+        var firstTreasure = first.Treasure;
+        var secondTreasure = second.Treasure;
         var remoteTreasure = remote.Treasure!;
         QueueMove("North");
         QueueExamination(second, choices =>

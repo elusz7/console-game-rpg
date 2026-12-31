@@ -27,6 +27,7 @@ public class DungeonFactoryLoggingTests
     private List<Room> _rooms = null!;
     private List<Monster> _generatedMonsters = null!;
     private List<Item> _stock = null!;
+    private List<Item> _loot = null!;
 
     private readonly MonsterScalingProfile _profile = new(20M, 60);
 
@@ -46,6 +47,9 @@ public class DungeonFactoryLoggingTests
 
     private const string AssignmentCompleted =
         "Completed monster room assignment for dungeon at level {DungeonLevel}.";
+
+    private const string LootAssigned =
+        "Assigned {LootCount} loot items to dungeon monsters. Dungeon level: {DungeonLevel}, Elites: {EliteCount}, Regular monsters: {RegularMonsterCount}";
 
     private const string MerchantGenerated =
         "Generated {MerchantItemCount} merchant items for dungeon at level {DungeonLevel}.";
@@ -88,6 +92,9 @@ public class DungeonFactoryLoggingTests
                 It.IsAny<CreatureFamily?>()))
             .Returns(() => _generatedMonsters);
 
+        _items.Setup(i => i.GenerateDungeonLoot(It.IsAny<int>(), It.IsAny<ArchetypeType>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Returns(() => _loot);
+
         _items.Setup(i => i.CreateMerchantItems(It.IsAny<int>()))
             .Returns(() => _stock);
 
@@ -105,16 +112,14 @@ public class DungeonFactoryLoggingTests
     {
         _rooms =
         [
-            new Room { Id = 1, Name = "Entrance" }
-        ];
-
-        _rooms.AddRange(
-            Enumerable.Range(2, (int)size)
+            new Room { Id = 1, Name = "Entrance" },
+            .. Enumerable.Range(2, (int)size)
                 .Select(id => new Room
                 {
                     Id = id,
                     Name = $"Dungeon Room {id}"
-                }));
+                })
+        ];
 
         _generatedMonsters =
         [
@@ -123,6 +128,33 @@ public class DungeonFactoryLoggingTests
             CreateMonster(ThreatLevel.High, 3),
             CreateMonster(ThreatLevel.Elite, 4),
             CreateMonster(ThreatLevel.Boss, 5)
+        ];
+
+        _loot =
+        [
+            new Weapon
+            {
+                Name = "Boss Reward",
+                RequiredLevel = DungeonLevel + 1,
+                AttackPower = 30,
+                DamageType = DamageType.Martial,
+                Durability = 10,
+                Value = 50M
+            },
+            new Consumable
+            {
+                Name = "Elite Health Potion",
+                RequiredLevel = DungeonLevel,
+                ConsumableType = ConsumableType.Health,
+                Power = 20,
+                Value = 10M
+            },
+            new Valuable
+            {
+                Name = "Regular Monster Gem",
+                RequiredLevel = DungeonLevel,
+                Value = 15M
+            }
         ];
 
         _stock =
@@ -168,11 +200,12 @@ public class DungeonFactoryLoggingTests
         int level = DungeonLevel,
         DungeonSize size = DungeonSize.Small,
         DungeonBalance balance = DungeonBalance.Balanced,
+        ArchetypeType type = ArchetypeType.Martial,
         MythosType? mythos = Mythos,
         CreatureFamily? family = null)
     {
         return _factory.CreateDungeon(
-            level, size, balance, _profile, mythos, family);
+            level, size, balance, _profile, type, mythos, family);
     }
 
     #endregion
@@ -450,6 +483,99 @@ public class DungeonFactoryLoggingTests
 
     #endregion
 
+    #region Dungeon loot assignment logging
+
+    [TestMethod]
+    public void CreateDungeon_LootAssigned_LogsActualLootAndPopulationCounts()
+    {
+        var dungeon = Create();
+
+        var assignedCount = dungeon.Monsters.Count(m => m.Treasure != null);
+        Assert.AreEqual(_loot.Count, assignedCount);
+
+        Check(
+            LootAssigned,
+            LogLevel.Debug,
+            ("LootCount", assignedCount),
+            ("DungeonLevel", dungeon.Level),
+            ("EliteCount", 1),
+            ("RegularMonsterCount", 3));
+    }
+
+    [TestMethod]
+    public void CreateDungeon_LargerMonsterPopulation_LogsActualEliteAndRegularCounts()
+    {
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.Elite, 6));
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.Low, 7));
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.High, 8));
+
+        var dungeon = Create(level: 15, type: ArchetypeType.Magical);
+
+        Check(
+            LootAssigned,
+            LogLevel.Debug,
+            ("LootCount", dungeon.Monsters.Count(m => m.Treasure != null)),
+            ("DungeonLevel", 15),
+            ("EliteCount", 2),
+            ("RegularMonsterCount", 5));
+
+        // The boss is not included in either population count.
+        Assert.AreEqual(8, dungeon.Monsters.Count);
+    }
+
+    [TestMethod]
+    public void CreateDungeon_EmptyLootPool_LogsZeroAndStillReportsCompletion()
+    {
+        _loot.Clear();
+
+        var dungeon = Create();
+
+        Assert.IsTrue(dungeon.Monsters.All(m => m.Treasure == null));
+
+        Check(
+            LootAssigned,
+            LogLevel.Debug,
+            ("LootCount", 0),
+            ("DungeonLevel", DungeonLevel),
+            ("EliteCount", 1),
+            ("RegularMonsterCount", 3));
+
+        Check(DungeonCreated, LogLevel.Information, ("DungeonLevel", DungeonLevel));
+        Order(GenerationRequested, MapGenerated, MonstersGenerated, AssignmentCompleted,
+            LootAssigned, MerchantGenerated, DungeonCreated);
+    }
+
+    [DataTestMethod]
+    [DataRow(ItemType.Weapon)]
+    [DataRow(ItemType.Consumable)]
+    [DataRow(ItemType.Valuable)]
+    public void CreateDungeon_PartialLootPool_LogsOnlyAssignedItems(ItemType missingType)
+    {
+        _loot.RemoveAll(i => missingType switch
+        {
+            ItemType.Weapon => i is Weapon,
+            ItemType.Consumable => i is Consumable,
+            ItemType.Valuable => i is Valuable,
+            _ => false
+        });
+
+        var dungeon = Create();
+
+        Assert.AreEqual(2, dungeon.Monsters.Count(m => m.Treasure != null));
+
+        Check(
+            LootAssigned,
+            LogLevel.Debug,
+            ("LootCount", 2),
+            ("DungeonLevel", DungeonLevel),
+            ("EliteCount", 1),
+            ("RegularMonsterCount", 3));
+
+        Check(DungeonCreated, LogLevel.Information);
+    }
+
+    #endregion
+
     #region Merchant generation logging
 
     [TestMethod]
@@ -528,6 +654,7 @@ public class DungeonFactoryLoggingTests
             MapGenerated,
             MonstersGenerated,
             AssignmentCompleted,
+            LootAssigned,
             MerchantGenerated,
             DungeonCreated);
     }
@@ -539,10 +666,10 @@ public class DungeonFactoryLoggingTests
 
         var logs = Logs();
 
-        Assert.AreEqual(6, logs.Count);
+        Assert.AreEqual(7, logs.Count);
 
         Assert.AreEqual(
-            5,
+            6,
             logs.Count(log => log.Level == LogLevel.Debug));
 
         Assert.AreEqual(
@@ -582,10 +709,10 @@ public class DungeonFactoryLoggingTests
                 return _generatedMonsters;
             });
 
-        _items.Setup(i => i.CreateMerchantItems(DungeonLevel))
+        _items.Setup(i => i.GenerateDungeonLoot(DungeonLevel, ArchetypeType.Martial, 1, 3))
             .Returns(() =>
             {
-                // Monster assignment must be complete before merchant generation.
+                // Room assignment must be complete before loot generation.
                 Order(
                     GenerationRequested,
                     MapGenerated,
@@ -593,6 +720,29 @@ public class DungeonFactoryLoggingTests
                     AssignmentCompleted);
 
                 Assert.IsTrue(_generatedMonsters.All(m => m.Room != null));
+                Assert.IsTrue(_generatedMonsters.All(m => m.Treasure == null));
+                Absent(LootAssigned);
+                Absent(MerchantGenerated);
+                Absent(DungeonCreated);
+
+                return _loot;
+            });
+
+        _items.Setup(i => i.CreateMerchantItems(DungeonLevel))
+            .Returns(() =>
+            {
+                // Monster and loot assignment must be complete before merchant generation.
+                Order(
+                    GenerationRequested,
+                    MapGenerated,
+                    MonstersGenerated,
+                    AssignmentCompleted,
+                    LootAssigned);
+
+                Assert.IsTrue(_generatedMonsters.All(m => m.Room != null));
+                var assignedLoot = _generatedMonsters.Where(m => m.Treasure != null).Select(m => m.Treasure!).ToList();
+                Assert.AreEqual(_loot.Count, assignedLoot.Count);
+                Assert.IsTrue(assignedLoot.ToHashSet<Item>(ReferenceEqualityComparer.Instance).SetEquals(_loot));
 
                 Absent(MerchantGenerated);
                 Absent(DungeonCreated);
@@ -609,6 +759,7 @@ public class DungeonFactoryLoggingTests
             MapGenerated,
             MonstersGenerated,
             AssignmentCompleted,
+            LootAssigned,
             MerchantGenerated,
             DungeonCreated);
     }
@@ -620,6 +771,9 @@ public class DungeonFactoryLoggingTests
         Create(level: 10);
 
         ResetFixtures(DungeonSize.Large);
+        _loot.RemoveAll(i => i is Valuable);
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.Elite, 6));
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.Low, 7));
 
         // Act
         Create(
@@ -630,7 +784,23 @@ public class DungeonFactoryLoggingTests
         // Assert
         var logs = Logs();
 
-        Assert.AreEqual(12, logs.Count);
+        Assert.AreEqual(14, logs.Count);
+
+        var lootLogs = logs.Where(log => log.Template == LootAssigned).ToList();
+
+        Assert.AreEqual(2, lootLogs.Count);
+        Assert.AreEqual(10, lootLogs[0].Properties["DungeonLevel"]);
+        Assert.AreEqual(3, lootLogs[0].Properties["LootCount"]);
+        Assert.AreEqual(1, lootLogs[0].Properties["EliteCount"]);
+        Assert.AreEqual(3, lootLogs[0].Properties["RegularMonsterCount"]);
+
+        Assert.AreEqual(15, lootLogs[1].Properties["DungeonLevel"]);
+        Assert.AreEqual(2, lootLogs[1].Properties["LootCount"]);
+        Assert.AreEqual(2, lootLogs[1].Properties["EliteCount"]);
+        Assert.AreEqual(4, lootLogs[1].Properties["RegularMonsterCount"]);
+
+        Assert.AreEqual(LogLevel.Debug, lootLogs[0].Level);
+        Assert.AreEqual(LogLevel.Debug, lootLogs[1].Level);
 
         var completionLogs = logs
             .Where(log => log.Template == DungeonCreated)
@@ -695,6 +865,18 @@ public class DungeonFactoryLoggingTests
     [DataTestMethod]
     [DataRow(-1)]
     [DataRow(int.MaxValue)]
+    public void CreateDungeon_InvalidArchetype_DoesNotLogGenerationRequest(int archetype)
+    {
+        var exception = Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            Create(type: (ArchetypeType)archetype));
+
+        Assert.AreEqual("archetypeType", exception.ParamName);
+        VerifyNoLogs();
+    }
+
+    [DataTestMethod]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
     public void CreateDungeon_InvalidMythos_DoesNotLogGenerationRequest(int mythos)
     {
         Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
@@ -732,6 +914,7 @@ public class DungeonFactoryLoggingTests
                 DungeonSize.Small,
                 DungeonBalance.Balanced,
                 null!,
+                ArchetypeType.Hybrid,
                 Mythos));
 
         VerifyNoLogs();
@@ -753,6 +936,7 @@ public class DungeonFactoryLoggingTests
                 DungeonSize.Small,
                 DungeonBalance.Balanced,
                 invalidProfile,
+                ArchetypeType.Magical,
                 Mythos));
 
         VerifyNoLogs();
@@ -784,6 +968,7 @@ public class DungeonFactoryLoggingTests
         Absent(MapGenerated);
         Absent(MonstersGenerated);
         Absent(AssignmentCompleted);
+        Absent(LootAssigned);
         Absent(MerchantGenerated);
 
         VerifyNoCompletionLog();
@@ -818,6 +1003,7 @@ public class DungeonFactoryLoggingTests
 
         Absent(MonstersGenerated);
         Absent(AssignmentCompleted);
+        Absent(LootAssigned);
         Absent(MerchantGenerated);
 
         VerifyNoCompletionLog();
@@ -846,6 +1032,7 @@ public class DungeonFactoryLoggingTests
             MonstersGenerated);
 
         Absent(AssignmentCompleted);
+        Absent(LootAssigned);
         Absent(MerchantGenerated);
 
         VerifyNoCompletionLog();
@@ -877,6 +1064,7 @@ public class DungeonFactoryLoggingTests
             MonstersGenerated);
 
         Absent(AssignmentCompleted);
+        Absent(LootAssigned);
         Absent(MerchantGenerated);
 
         VerifyNoCompletionLog();
@@ -910,8 +1098,51 @@ public class DungeonFactoryLoggingTests
             MonstersGenerated);
 
         Absent(AssignmentCompleted);
+        Absent(LootAssigned);
         Absent(MerchantGenerated);
 
+        VerifyNoCompletionLog();
+    }
+
+    [TestMethod]
+    public void CreateDungeon_LootGenerationFails_DoesNotLogLootOrSubsequentMilestones()
+    {
+        var expectedException = new InvalidOperationException("Dungeon loot generation failed.");
+
+        _items.Setup(i => i.GenerateDungeonLoot(DungeonLevel, ArchetypeType.Martial, 1, 3))
+            .Throws(expectedException);
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => Create());
+
+        Assert.AreSame(expectedException, exception);
+
+        Order(GenerationRequested, MapGenerated, MonstersGenerated, AssignmentCompleted);
+
+        Absent(LootAssigned);
+        Absent(MerchantGenerated);
+        VerifyNoCompletionLog();
+    }
+
+    [TestMethod]
+    public void CreateDungeon_LootAssignmentFails_DoesNotLogLootOrSubsequentMilestones()
+    {
+        // Two equipment rewards cannot be assigned to a single boss.
+        _loot.Add(new Armor
+        {
+            Name = "Unexpected Extra Boss Reward",
+            RequiredLevel = DungeonLevel + 1,
+            ArmorType = ArmorType.Chest,
+            DefensePower = 20,
+            Durability = 10,
+            Value = 40M
+        });
+
+        Assert.ThrowsException<InvalidOperationException>(() => Create());
+
+        Order(GenerationRequested, MapGenerated, MonstersGenerated, AssignmentCompleted);
+
+        Absent(LootAssigned);
+        Absent(MerchantGenerated);
         VerifyNoCompletionLog();
     }
 
@@ -936,7 +1167,11 @@ public class DungeonFactoryLoggingTests
             GenerationRequested,
             MapGenerated,
             MonstersGenerated,
-            AssignmentCompleted);
+            AssignmentCompleted,
+            LootAssigned);
+
+        Check(LootAssigned, LogLevel.Debug, ("LootCount", _loot.Count), ("DungeonLevel", DungeonLevel),
+            ("EliteCount", 1), ("RegularMonsterCount", 3));
 
         Absent(MerchantGenerated);
 
@@ -955,6 +1190,7 @@ public class DungeonFactoryLoggingTests
         Assert.ThrowsException<InvalidOperationException>(() =>
             Create());
 
+        Absent(LootAssigned);
         Absent(DungeonCreated);
 
         // Resolve the underlying issue.
@@ -973,8 +1209,17 @@ public class DungeonFactoryLoggingTests
             MapGenerated,
             MonstersGenerated,
             AssignmentCompleted,
+            LootAssigned,
             MerchantGenerated,
             DungeonCreated);
+
+        Check(
+            LootAssigned,
+            LogLevel.Debug,
+            ("LootCount", _loot.Count),
+            ("DungeonLevel", DungeonLevel),
+            ("EliteCount", 1),
+            ("RegularMonsterCount", 3));
 
         Check(
             DungeonCreated,
@@ -986,6 +1231,43 @@ public class DungeonFactoryLoggingTests
         Assert.AreEqual(
             1,
             Logs().Count(log => log.Level == LogLevel.Information));
+    }
+
+    [TestMethod]
+    public void CreateDungeon_LootGenerationFailsThenFreshRetry_LogsOnlyOneLootAssignmentAndCompletion()
+    {
+        var expectedException = new InvalidOperationException("Temporary loot generation failure.");
+
+        _items.SetupSequence(i => i.GenerateDungeonLoot(DungeonLevel, ArchetypeType.Martial, 1, 3))
+            .Throws(expectedException)
+            .Returns(() => _loot);
+
+        Assert.AreSame(expectedException, Assert.ThrowsException<InvalidOperationException>(() => Create()));
+
+        Absent(LootAssigned);
+        Absent(DungeonCreated);
+
+        ResetFixtures();
+
+        var dungeon = Create();
+
+        Order(
+            GenerationRequested,
+            MapGenerated,
+            MonstersGenerated,
+            AssignmentCompleted,
+
+            GenerationRequested,
+            MapGenerated,
+            MonstersGenerated,
+            AssignmentCompleted,
+            LootAssigned,
+            MerchantGenerated,
+            DungeonCreated);
+
+        Check(LootAssigned, LogLevel.Debug, ("LootCount", _loot.Count), ("DungeonLevel", dungeon.Level),
+            ("EliteCount", 1), ("RegularMonsterCount", 3));
+        Check(DungeonCreated, LogLevel.Information, ("DungeonLevel", dungeon.Level));
     }
 
     #endregion

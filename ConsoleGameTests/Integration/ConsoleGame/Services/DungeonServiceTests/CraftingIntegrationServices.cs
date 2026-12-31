@@ -34,14 +34,12 @@ namespace ConsoleGameTests.Integration.ConsoleGame.Services.DungeonServiceTests;
 public class CraftingIntegrationTests
 {
     private const int Level = 10;
-    private const string DirectionPrompt = "Select a direction to move";
     private const string NavigationMenu = "\n=== Room Actions ===";
     private const string MerchantMenu = "\n=== Merchant ===";
     private const string CraftingMenu = "\n=== Crafting Table ===";
     private const string CraftingAction = "Craft Runes";
     private const string QuitCrafting = "0. Back";
-    private const string MerchantAction = "Speak To Merchant";
-    private const string MoveAction = "Move to Another Room";
+    private const string MerchantAction = "Speak to A Mysterious Stranger";
     private const string QuitRoom = "0. Return to Main Menu";
     private const string QuitMerchant = "0. Leave Merchant";
 
@@ -72,8 +70,6 @@ public class CraftingIntegrationTests
     private Room _west = null!;
 
     private readonly Queue<(string Menu, string Label)> _actions = new();
-    private readonly Queue<string> _directions = new();
-    private readonly List<string[]> _roomMenus = [];
 
     [TestInitialize]
     public void Initialize()
@@ -173,8 +169,8 @@ public class CraftingIntegrationTests
         _input.Setup(i => i.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Crafting Integration Hero");
         _input.Setup(i => i.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>()))
-            .Returns((List<Archetype> choices, Func<Archetype, string> display, string prompt,
-                Func<Archetype, ConsoleColor>? color) => choices.Single(a => a.Id == _archetypeId));
+            .Returns((List<Archetype> choices, Func<Archetype, string> _, string _,
+                Func<Archetype, ConsoleColor>? _) => choices.Single(a => a.Id == _archetypeId));
 
         // Persist an existing character using the real player initialization and save path.
         var player = _playerHelper.InitializePlayer(true)
@@ -220,8 +216,8 @@ public class CraftingIntegrationTests
         _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(2);
         _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>()))
-            .Returns((List<Player> choices, Func<Player, string> display, string prompt,
-                Func<Player, ConsoleColor>? color) => choices.Single(p => p.Id == _savedPlayerId));
+            .Returns((List<Player> choices, Func<Player, string> _, string _,
+                Func<Player, ConsoleColor>? _) => choices.Single(p => p.Id == _savedPlayerId));
 
         _configuration.Setup(c => c.EstablishDungeonConfiguration(It.IsAny<IPlayer>()))
             .Returns((IPlayer player) =>
@@ -235,7 +231,7 @@ public class CraftingIntegrationTests
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
 
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            It.IsAny<MonsterScalingProfile>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
@@ -249,19 +245,8 @@ public class CraftingIntegrationTests
         _itemFactory.Invocations.Clear();
 
         _actions.Clear();
-        _directions.Clear();
-        _roomMenus.Clear();
 
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ResolveSelection(count));
-        _input.Setup(i => i.Selector(It.IsAny<List<string>>(), It.IsAny<Func<string, string>>(),
-            DirectionPrompt, It.IsAny<Func<string, ConsoleColor>?>()))
-            .Returns((List<string> options, Func<string, string> _, string _, Func<string, ConsoleColor>? _) =>
-            {
-                Assert.IsTrue(_directions.Count > 0, "Unexpected movement selection.");
-                var selected = _directions.Dequeue();
-                CollectionAssert.Contains(options, selected);
-                return selected;
-            });
     }
 
     private int ResolveSelection(int count)
@@ -270,8 +255,6 @@ public class CraftingIntegrationTests
         var start = Array.FindLastIndex(lines, line => line == NavigationMenu || line == MerchantMenu || line == CraftingMenu);
         Assert.IsTrue(start >= 0, "No action menu displayed.");
         var options = lines.Skip(start + 1).ToArray();
-        if (lines[start] == NavigationMenu)
-            _roomMenus.Add(options);
 
         Assert.IsTrue(_actions.Count > 0, "Unexpected additional menu.");
         var action = _actions.Dequeue();
@@ -298,16 +281,11 @@ public class CraftingIntegrationTests
         CraftingActionSelect(operation);
         CraftingActionSelect(QuitCrafting);
     }
-    private void Move(string direction) { RoomAction(MoveAction); _directions.Enqueue(direction); }
-
-    private void AllowPause()
-        => _input.Setup(i => i.ReadKey()).Returns(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false));
-
+    
     private void Enter()
     {
         _service.EnterDungeon();
         Assert.AreEqual(0, _actions.Count);
-        Assert.AreEqual(0, _directions.Count);
         _factory.VerifyNoOtherCalls();
         _configuration.VerifyNoOtherCalls();
     }
@@ -411,7 +389,7 @@ public class CraftingIntegrationTests
     private string CommonRuneName => _context.Runes.AsNoTracking().Where(r => r.Id == _commonRuneId).Select(r => r.Name).Single();
     private string CommonEssenceName => _context.Ingredients.AsNoTracking().Where(i => i.Id == _commonEssenceId).Select(i => i.Name).Single();
 
-    private sealed record SavedState(int PlayerId, int Level, decimal Gold, int ItemCount, int TotalItems,
+    private sealed record SavedState(int PlayerId, int SavedLevel, decimal Gold, int ItemCount, int TotalItems,
         string RuneQuantities, string IngredientQuantities);
 
     private SavedState ReadSavedState()

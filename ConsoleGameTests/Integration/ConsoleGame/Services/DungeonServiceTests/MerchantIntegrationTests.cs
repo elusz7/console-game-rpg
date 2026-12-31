@@ -43,6 +43,11 @@ public class MerchantIntegrationTests
     private const string MoveAction = "Move to Another Room";
     private const string QuitRoom = "0. Return to Main Menu";
     private const string QuitMerchant = "0. Leave Merchant";
+    
+    private string CurrentMerchantLabel =>
+        _dungeon.Merchant.HasMetMerchant
+            ? "Speak to Senmothis [Merchant]"
+            : "Speak to A Mysterious Stranger";
 
     private SqliteConnection _connection = null!;
     private GameContext _context = null!;
@@ -175,8 +180,8 @@ public class MerchantIntegrationTests
         _input.Setup(i => i.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("Merchant Integration Hero");
         _input.Setup(i => i.Selector(It.IsAny<List<Archetype>>(), It.IsAny<Func<Archetype, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Archetype, ConsoleColor>?>()))
-            .Returns((List<Archetype> choices, Func<Archetype, string> display, string prompt,
-                Func<Archetype, ConsoleColor>? color) => choices.Single(a => a.Id == _archetypeId));
+            .Returns((List<Archetype> choices, Func<Archetype, string> _, string _,
+                Func<Archetype, ConsoleColor>? _) => choices.Single(a => a.Id == _archetypeId));
 
         // Persist an existing character using the real player initialization and save path.
         var player = _playerHelper.InitializePlayer(true)
@@ -222,8 +227,8 @@ public class MerchantIntegrationTests
         _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(2);
         _input.Setup(i => i.Selector(It.IsAny<List<Player>>(), It.IsAny<Func<Player, string>>(),
             It.IsAny<string>(), It.IsAny<Func<Player, ConsoleColor>?>()))
-            .Returns((List<Player> choices, Func<Player, string> display, string prompt,
-                Func<Player, ConsoleColor>? color) => choices.Single(p => p.Id == _savedPlayerId));
+            .Returns((List<Player> choices, Func<Player, string> _, string _,
+                Func<Player, ConsoleColor>? _) => choices.Single(p => p.Id == _savedPlayerId));
 
         _configuration.Setup(c => c.EstablishDungeonConfiguration(It.IsAny<IPlayer>()))
             .Returns((IPlayer player) =>
@@ -237,7 +242,7 @@ public class MerchantIntegrationTests
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
 
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            It.IsAny<MonsterScalingProfile>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
@@ -273,20 +278,26 @@ public class MerchantIntegrationTests
         var start = Array.FindLastIndex(lines, line => line == NavigationMenu || line == MerchantMenu);
         Assert.IsTrue(start >= 0, "No action menu displayed.");
         var options = lines.Skip(start + 1).ToArray();
+
         if (lines[start] == NavigationMenu)
             _roomMenus.Add(options);
 
         Assert.IsTrue(_actions.Count > 0, "Unexpected additional menu.");
         var action = _actions.Dequeue();
         Assert.AreEqual(action.Menu, lines[start]);
+
         if (action.Label == QuitRoom || action.Label == QuitMerchant)
         {
             CollectionAssert.Contains(options, action.Label);
             return 0;
         }
 
-        var matches = Enumerable.Range(1, count).Where(i => options.Contains($"{i}. {action.Label}")).ToArray();
-        Assert.AreEqual(1, matches.Length, $"Expected one option for {action.Label}.");
+        var label = action.Label == MerchantAction
+            ? CurrentMerchantLabel
+            : action.Label;
+
+        var matches = Enumerable.Range(1, count).Where(i => options.Contains($"{i}. {label}")).ToArray();
+        Assert.AreEqual(1, matches.Length, $"Expected one option for {label}.");
         return matches.Single();
     }
 
@@ -329,11 +340,11 @@ public class MerchantIntegrationTests
 
     private void Stock(params Item[] items)
     {
-        _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(() => items.ToList());
+        _itemFactory.Setup(f => f.CreateMerchantItems(It.IsAny<int>())).Returns(items.ToList);
         _dungeon.Merchant.UpdateMerchantItems(_dungeon.Level);
     }
 
-    private sealed record SavedState(int PlayerId, int Level, decimal Gold, int ItemCount, int TotalItems, int InventoryRunes, int InventoryIngredients);
+    private sealed record SavedState(int PlayerId, int SavedLevel, decimal Gold, int ItemCount, int TotalItems, int InventoryRunes, int InventoryIngredients);
     private SavedState ReadSavedState()
     {
         using var db = NewContext();
@@ -427,6 +438,7 @@ public class MerchantIntegrationTests
     {
         var before = ReadSavedState();
         StartSession();
+        _dungeon.Merchant.HasMetMerchant = false;
         var recipe = RareRecipe();
         _recipes.Setup(r => r.GetAllRecipes()).Returns([recipe]);
         var stock = StockWeapon("Retained Stock");
@@ -464,8 +476,14 @@ public class MerchantIntegrationTests
         Enter();
 
         Assert.AreEqual(2, _roomMenus.Count);
-        Assert.IsTrue(_roomMenus[0].Any(l => l.EndsWith($". {MerchantAction}", StringComparison.Ordinal)));
-        Assert.IsFalse(_roomMenus[1].Any(l => l.EndsWith($". {MerchantAction}", StringComparison.Ordinal)));
+        Assert.IsTrue(_roomMenus[0].Any(l =>
+            l.EndsWith(". Speak to A Mysterious Stranger", StringComparison.Ordinal)));
+
+        Assert.IsFalse(_roomMenus[1].Any(l =>
+            l.EndsWith(". Speak to A Mysterious Stranger", StringComparison.Ordinal)));
+
+        Assert.IsFalse(_roomMenus[1].Any(l =>
+            l.EndsWith($". Speak to {Merchant.MerchantName} [Merchant]", StringComparison.Ordinal)));
         Assert.IsFalse(_dungeon.Merchant.HasMetMerchant);
         _recipes.VerifyNoOtherCalls();
         AssertNoPersistence(before);

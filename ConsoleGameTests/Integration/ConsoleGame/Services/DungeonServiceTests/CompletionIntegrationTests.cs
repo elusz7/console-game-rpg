@@ -302,7 +302,7 @@ public void Initialize()
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
 
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            It.IsAny<MonsterScalingProfile>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _runtimePlayer.CurrentRoom);
@@ -669,7 +669,7 @@ public void Initialize()
         SelectItem("Select an item to equip", purchased);
         SelectCraftedRune();
         SelectIceRune(purchased);
-        RoomAction("Speak To Merchant");
+        RoomAction($"Speak to {Merchant.MerchantName} [Merchant]");
         _actions.Enqueue((MerchantMenu, "Buy Items"));
         _actions.Enqueue((MerchantMenu, "0. Leave Merchant"));
         Equipment("Equip Item");

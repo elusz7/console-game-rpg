@@ -4,6 +4,7 @@ using ConsoleGame.Models.Interfaces;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
 
@@ -11,9 +12,12 @@ namespace ConsoleGame.Models;
 
 public class Dungeon(IRandomProvider randomProvider) : IDungeon
 {
-    private readonly IRandomProvider _randomProvider = randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
+    private readonly IRandomProvider _randomProvider =
+        randomProvider ?? throw new ArgumentNullException(nameof(randomProvider));
 
-    public Dungeon() : this(new RandomProvider()) { }
+    public Dungeon() : this(new RandomProvider())
+    {
+    }
 
     private const int MaximumMonstersPerRoom = 3;
 
@@ -58,7 +62,7 @@ public class Dungeon(IRandomProvider randomProvider) : IDungeon
     public Room GetEntrance()
     {
         return Rooms.SingleOrDefault(IsEntrance)
-            ?? throw new InvalidOperationException("Dungeon is missing an entrance.");
+               ?? throw new InvalidOperationException("Dungeon is missing an entrance.");
     }
 
     public void AssignMonstersToRooms()
@@ -157,7 +161,8 @@ public class Dungeon(IRandomProvider randomProvider) : IDungeon
             throw new InvalidOperationException("Dungeon monsters must be unassigned before room assignment.");
     }
 
-    private static void ValidateMonsterRoomAssignment(int bossCount, int eliteCount, int regularMonsterCount, int roomCount)
+    private static void ValidateMonsterRoomAssignment(int bossCount, int eliteCount, int regularMonsterCount,
+        int roomCount)
     {
         if (bossCount != 1)
             throw new InvalidOperationException("Dungeon must contain exactly one boss monster.");
@@ -188,6 +193,84 @@ public class Dungeon(IRandomProvider randomProvider) : IDungeon
     private static bool IsEntrance(Room room)
     {
         return string.Equals(room.Name, "Entrance", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void AssignItemsToMonsters(List<Item> loot)
+    {
+        ArgumentNullException.ThrowIfNull(loot);
+
+        var bosses = Monsters.OfType<BossMonster>().ToList();
+        var elites = Monsters.OfType<EliteMonster>().ToList();
+
+        var regularMonsters = Monsters
+            .Where(monster => monster is not BossMonster && monster is not EliteMonster)
+            .ToList();
+
+        var bossRewards = loot
+            .Where(item => item is Weapon or Armor)
+            .ToList();
+
+        var consumables = loot
+            .OfType<Consumable>()
+            .ToList();
+
+        var valuables = loot
+            .OfType<Valuable>()
+            .ToList();
+
+        // Validate the complete assignment before modifying any monsters.
+        if (bosses.Count != 1)
+            throw new InvalidOperationException("Dungeon must contain exactly one boss monster.");
+
+        if (bossRewards.Count > 1)
+            throw new InvalidOperationException("Dungeon cannot contain multiple boss rewards.");
+
+        if (loot.Count != bossRewards.Count + consumables.Count + valuables.Count)
+            throw new InvalidOperationException("Dungeon contains unsupported loot types.");
+
+        if (consumables.Any(item => item.ConsumableType != ConsumableType.Health))
+            throw new InvalidOperationException("Dungeon consumable loot must restore health.");
+
+        if (loot.Distinct<Item>(ReferenceEqualityComparer.Instance).Count() != loot.Count)
+            throw new InvalidOperationException("Dungeon loot contains duplicate item instances.");
+
+        if (Monsters.Any(monster => monster.Treasure != null))
+            throw new InvalidOperationException("Dungeon monsters must not have existing treasure before assignment.");
+
+        if (consumables.Count > elites.Count)
+            throw new InvalidOperationException("Not enough elite monsters for consumable assignment.");
+
+        if (valuables.Count > regularMonsters.Count)
+            throw new InvalidOperationException("Not enough regular monsters for valuable assignment.");
+
+        // Assign the boss reward.
+        if (bossRewards.Count == 1)
+            bosses.Single().SetLoot(bossRewards.Single());
+
+        // Assign healing consumables to random elites.
+        AssignRandomLoot(elites, consumables);
+
+        // Assign valuables to random regular monsters.
+        AssignRandomLoot(regularMonsters, valuables);
+    }
+
+    private void AssignRandomLoot<TMonster, TItem>(
+        List<TMonster> monsters, List<TItem> items)
+        where TMonster : Monster
+        where TItem : Item
+    {
+        var availableMonsters = monsters.ToList();
+
+        foreach (var item in items)
+        {
+            var index = _randomProvider.Next(availableMonsters.Count);
+
+            var monster = availableMonsters[index];
+
+            monster.SetLoot(item);
+
+            availableMonsters.RemoveAt(index);
+        }
     }
 }
 

@@ -39,6 +39,14 @@ public class ItemDaoTests
         "Copper Sword"
     ];
 
+    private static readonly string[] ExpectedValuables =
+    [
+        "Minimum Level Gem",
+        "Older Gem",
+        "Middle Level Gem",
+        "Highest Level Gem"
+    ];
+
     [TestInitialize]
     public void Initialize()
     {
@@ -2233,17 +2241,1101 @@ public class ItemDaoTests
         Assert.AreEqual(1, result.OfType<Weapon>().Count());
 
         CollectionAssert.AreEquivalent(
-            new[]
-            {
-                "Minimum Level Gem",
-                "Older Gem",
-                "Middle Level Gem",
-                "Highest Level Gem"
-            },
+            ExpectedValuables,
             valuables.Select(item => item.Name).ToArray());
 
         Assert.IsTrue(valuables.All(item => item.RequiredLevel >= 12));
         Assert.IsTrue(result.All(item => item.IsCore));
         Assert.IsFalse(result.Any(item => item.Name == "Below Minimum Gem"));
+    }
+
+    private void SeedCoreWeapon(string name, int level, DamageType damageType)
+    {
+        var weapon = (Weapon)CreateCoreItem(name, level, 10, TestItemType.Weapon);
+
+        weapon.DamageType = damageType;
+
+        SeedCoreItem(weapon);
+    }
+
+    private void SeedCoreConsumable(string name, int level, ConsumableType consumableType)
+    {
+        var consumable = (Consumable)CreateCoreItem(name, level, 10, TestItemType.Consumable);
+
+        consumable.ConsumableType = consumableType;
+
+        SeedCoreItem(consumable);
+    }
+
+    private static void AssertItemNames(List<Item> items, params string[] expectedNames)
+    {
+        CollectionAssert.AreEquivalent(
+            expectedNames,
+            items.Select(item => item.Name).ToArray());
+    }
+
+    private void AssertUntrackedCoreTemplates(List<Item> items)
+    {
+        Assert.IsTrue(items.All(item => item.IsCore));
+
+        foreach (var item in items)
+            Assert.AreEqual(EntityState.Detached, _context.Entry(item).State);
+
+        Assert.AreEqual(0, _context.ChangeTracker.Entries<Item>().Count());
+        Assert.IsFalse(_context.ChangeTracker.HasChanges());
+    }
+
+    #region Dungeon boss reward queries
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-10)]
+    [DataRow(int.MinValue)]
+    public void GetDungeonReward_InvalidLevel_ThrowsArgumentOutOfRangeException(int level)
+    {
+        var exception =
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+                _itemDao.GetDungeonReward(level, ArchetypeType.Martial));
+
+        Assert.AreEqual("level", exception.ParamName);
+        Assert.AreEqual(level, exception.ActualValue);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_InvalidArchetypeType_ThrowsArgumentOutOfRangeException()
+    {
+        var exception =
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+                _itemDao.GetDungeonReward(10, (ArchetypeType)999));
+
+        Assert.AreEqual("archetypeType", exception.ParamName);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_NextLevelAvailable_ReturnsOnlyNextLevelEquipment()
+    {
+        // Arrange
+        SeedCoreWeapon("Previous Sword", 9, DamageType.Martial);
+        SeedCoreWeapon("Current Sword", 10, DamageType.Martial);
+        SeedCoreWeapon("Reward Sword", 11, DamageType.Martial);
+        SeedCoreWeapon("Future Sword", 12, DamageType.Martial);
+
+        SeedCoreItem(CreateCoreItem("Reward Armor", 11, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result, "Reward Sword", "Reward Armor");
+
+        Assert.IsTrue(result.All(item => item.RequiredLevel == 11));
+        Assert.AreEqual(1, result.OfType<Weapon>().Count());
+        Assert.AreEqual(1, result.OfType<Armor>().Count());
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [DataTestMethod]
+    [DataRow(10, 9)]
+    [DataRow(15, 14)]
+    [DataRow(18, 19)]
+    [DataRow(19, 19)]
+    [DataRow(20, 19)]
+    [DataRow(25, 19)]
+    [DataRow(50, 19)]
+    [DataRow(100, 19)]
+    public void GetDungeonReward_MissingTargetLevel_ReturnsHighestEligibleEquipment(
+        int dungeonLevel, int expectedRewardLevel)
+    {
+        // Arrange
+        SeedCoreWeapon("Early Sword", 5, DamageType.Martial);
+        SeedCoreWeapon("Intermediate Sword", 9, DamageType.Martial);
+        SeedCoreWeapon("Advanced Sword", 14, DamageType.Martial);
+        SeedCoreWeapon("Highest Sword", 19, DamageType.Martial);
+
+        SeedCoreItem(CreateCoreItem("Highest Armor", 19, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(dungeonLevel, ArchetypeType.Martial);
+
+        // Assert
+        Assert.IsTrue(result.Count > 0);
+
+        Assert.IsTrue(result.All(item =>
+            item.RequiredLevel == expectedRewardLevel));
+
+        Assert.IsTrue(result.All(item =>
+            item.RequiredLevel <= dungeonLevel + 1));
+
+        Assert.AreEqual(expectedRewardLevel == 19 ? 2 : 1, result.Count);
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_GapInSeededLevels_DoesNotSelectEquipmentAboveTarget()
+    {
+        // Arrange
+        SeedCoreWeapon("Earlier Sword", 7, DamageType.Martial);
+        SeedCoreWeapon("Eligible Sword", 9, DamageType.Martial);
+        SeedCoreWeapon("Future Sword", 12, DamageType.Martial);
+
+        SeedCoreItem(CreateCoreItem("Eligible Armor", 9, 10, TestItemType.Armor));
+        SeedCoreItem(CreateCoreItem("Future Armor", 13, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result, "Eligible Sword", "Eligible Armor");
+
+        Assert.IsTrue(result.All(item => item.RequiredLevel == 9));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial, DamageType.Martial, DamageType.Magical)]
+    [DataRow(ArchetypeType.Magical, DamageType.Magical, DamageType.Martial)]
+    public void GetDungeonReward_WeaponCompatibility_ExcludesIncompatibleWeapons(
+        ArchetypeType archetypeType, DamageType compatibleType, DamageType incompatibleType)
+    {
+        // Arrange
+        SeedCoreWeapon("Compatible Weapon", 11, compatibleType);
+        SeedCoreWeapon("Incompatible Weapon", 11, incompatibleType);
+
+        SeedCoreItem(CreateCoreItem("Reward Armor", 11, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, archetypeType);
+
+        // Assert
+        AssertItemNames(result, "Compatible Weapon", "Reward Armor");
+
+        Assert.AreEqual(compatibleType, result.OfType<Weapon>().Single().DamageType);
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_HybridArchetype_CanReceiveHybridWeapon()
+    {
+        // Arrange
+        SeedCoreWeapon("Hybrid Weapon", 11, DamageType.Hybrid);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Hybrid);
+
+        // Assert
+        AssertItemNames(result, "Hybrid Weapon");
+
+        Assert.AreEqual(
+            DamageType.Hybrid,
+            result.OfType<Weapon>().Single().DamageType);
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
+    public void GetDungeonReward_ArmorAvailable_ReturnsArmorRegardlessOfArchetype(
+        ArchetypeType archetypeType)
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Reward Helmet", 11, 10, TestItemType.Armor));
+        SeedCoreItem(CreateCoreItem("Reward Chestplate", 11, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, archetypeType);
+
+        // Assert
+        AssertItemNames(result, "Reward Helmet", "Reward Chestplate");
+
+        Assert.IsTrue(result.All(item => item is Armor));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_HighestLevelWeaponsIncompatible_FallsBackToCompatibleLevel()
+    {
+        // Arrange
+        SeedCoreWeapon("Compatible Sword", 9, DamageType.Martial);
+        SeedCoreWeapon("Incompatible Staff", 11, DamageType.Magical);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result, "Compatible Sword");
+
+        Assert.AreEqual(9, result.Single().RequiredLevel);
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_HigherLevelCompatibleArmor_TakesPriorityOverLowerLevelWeapon()
+    {
+        // Arrange
+        SeedCoreWeapon("Compatible Sword", 9, DamageType.Martial);
+        SeedCoreWeapon("Incompatible Staff", 11, DamageType.Magical);
+
+        SeedCoreItem(CreateCoreItem("Reward Armor", 11, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result, "Reward Armor");
+
+        Assert.IsInstanceOfType<Armor>(result.Single());
+        Assert.AreEqual(11, result.Single().RequiredLevel);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_OnlyIncompatibleWeaponsAvailable_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreWeapon("Magic Staff", 9, DamageType.Magical);
+        SeedCoreWeapon("Advanced Magic Staff", 11, DamageType.Magical);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_HigherLevelNonCoreEquipment_DoesNotAffectRewardLevel()
+    {
+        // Arrange
+        SeedCoreWeapon("Core Sword", 9, DamageType.Martial);
+        SeedCoreItem(CreateCoreItem("Core Armor", 9, 10, TestItemType.Armor));
+
+        _itemDao.AddItem(CreateItem("Generated Sword", 11, 10, TestItemType.Weapon));
+        _itemDao.AddItem(CreateItem("Generated Armor", 11, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result, "Core Sword", "Core Armor");
+
+        Assert.IsTrue(result.All(item => item.RequiredLevel == 9));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_ConsumablesAndValuables_DoNotAffectRewardLevel()
+    {
+        // Arrange
+        SeedCoreWeapon("Core Sword", 9, DamageType.Martial);
+
+        SeedCoreItem(CreateCoreItem("Advanced Potion", 11, 10, TestItemType.Consumable));
+        SeedCoreItem(CreateCoreItem("Rare Ruby", 11, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result, "Core Sword");
+
+        Assert.AreEqual(9, result.Single().RequiredLevel);
+
+        Assert.IsFalse(result.Any(item => item is Consumable or Valuable));
+    }
+
+    [DataTestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    public void GetDungeonReward_InvalidRequiredLevels_AreExcluded(TestItemType type)
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Negative Level Equipment", -1, 10, type));
+        SeedCoreItem(CreateCoreItem("Zero Level Equipment", 0, 10, type));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_OnlyFutureEquipmentAvailable_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreWeapon("Future Sword", 12, DamageType.Martial);
+
+        SeedCoreItem(CreateCoreItem("Future Armor", 15, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_NoEquipmentAvailable_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Health Potion", 10, 10, TestItemType.Consumable));
+        SeedCoreItem(CreateCoreItem("Ruby", 11, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_OnlyNonCoreEquipmentAvailable_ReturnsEmptyList()
+    {
+        // Arrange
+        _itemDao.AddItem(CreateItem("Generated Sword", 11, 10, TestItemType.Weapon));
+        _itemDao.AddItem(CreateItem("Generated Armor", 11, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetDungeonReward_MultipleEligibleTemplates_ReturnsAllTemplatesInIdOrder()
+    {
+        // Arrange
+        SeedCoreWeapon("Reward Sword A", 11, DamageType.Martial);
+        SeedCoreItem(CreateCoreItem("Reward Armor A", 11, 10, TestItemType.Armor));
+        SeedCoreWeapon("Reward Sword B", 11, DamageType.Martial);
+        SeedCoreItem(CreateCoreItem("Reward Armor B", 11, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Gameplay template selection should not depend on administrative sorting.
+        _itemDao.SortOrder = "DESC";
+
+        // Act
+        var result = _itemDao.GetDungeonReward(10, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result,
+            "Reward Sword A",
+            "Reward Armor A",
+            "Reward Sword B",
+            "Reward Armor B");
+
+        CollectionAssert.AreEqual(
+            result.Select(item => item.Id).OrderBy(id => id).ToArray(),
+            result.Select(item => item.Id).ToArray());
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    #endregion
+
+    #region Dungeon healing consumable queries
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-10)]
+    [DataRow(int.MinValue)]
+    public void GetHealingConsumablesAtLevel_InvalidLevel_ThrowsArgumentOutOfRangeException(
+        int level)
+    {
+        var exception =
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => _itemDao.GetHealingConsumablesAtLevel(level));
+
+        Assert.AreEqual("level", exception.ParamName);
+        Assert.AreEqual(level, exception.ActualValue);
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_MixedConsumableTypes_ReturnsOnlyHealthConsumables()
+    {
+        // Arrange
+        SeedCoreConsumable("Health Potion", 10, ConsumableType.Health);
+        SeedCoreConsumable("Greater Health Potion", 10, ConsumableType.Health);
+        SeedCoreConsumable("Resource Potion", 10, ConsumableType.Resource);
+        SeedCoreConsumable("Repair Kit", 10, ConsumableType.Durability);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(10);
+
+        // Assert
+        AssertItemNames(result, "Health Potion", "Greater Health Potion");
+
+        Assert.IsTrue(result.All(item =>
+            item is Consumable { ConsumableType: ConsumableType.Health }));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_PreservesFiveLevelAvailabilityWindow()
+    {
+        // Arrange
+        SeedCoreConsumable("Old Potion", 4, ConsumableType.Health);
+        SeedCoreConsumable("Minimum Level Potion", 5, ConsumableType.Health);
+        SeedCoreConsumable("Middle Level Potion", 7, ConsumableType.Health);
+        SeedCoreConsumable("Current Level Potion", 10, ConsumableType.Health);
+        SeedCoreConsumable("Future Potion", 11, ConsumableType.Health);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(10);
+
+        // Assert
+        AssertItemNames(result,
+            "Minimum Level Potion",
+            "Middle Level Potion",
+            "Current Level Potion");
+
+        Assert.IsTrue(result.All(item =>
+            item.RequiredLevel is >= 5 and <= 10));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_NonCoreHealthConsumables_AreExcluded()
+    {
+        // Arrange
+        SeedCoreConsumable("Core Health Potion", 10, ConsumableType.Health);
+
+        var generatedPotion = (Consumable)CreateItem(
+            "Generated Health Potion", 10, 10, TestItemType.Consumable);
+
+        generatedPotion.ConsumableType = ConsumableType.Health;
+
+        _itemDao.AddItem(generatedPotion);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(10);
+
+        // Assert
+        AssertItemNames(result, "Core Health Potion");
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_OtherItemTypes_AreExcluded()
+    {
+        // Arrange
+        SeedCoreConsumable("Health Potion", 10, ConsumableType.Health);
+
+        SeedCoreItem(CreateCoreItem("Sword", 10, 10, TestItemType.Weapon));
+        SeedCoreItem(CreateCoreItem("Armor", 10, 10, TestItemType.Armor));
+        SeedCoreItem(CreateCoreItem("Ruby", 10, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(10);
+
+        // Assert
+        AssertItemNames(result, "Health Potion");
+
+        Assert.IsTrue(result.All(item => item is Consumable));
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_InvalidRequiredLevels_AreExcluded()
+    {
+        // Arrange
+        SeedCoreConsumable("Negative Level Potion", -1, ConsumableType.Health);
+        SeedCoreConsumable("Zero Level Potion", 0, ConsumableType.Health);
+        SeedCoreConsumable("Valid Potion", 1, ConsumableType.Health);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(1);
+
+        // Assert
+        AssertItemNames(result, "Valid Potion");
+
+        Assert.AreEqual(1, result.Single().RequiredLevel);
+    }
+
+    [DataTestMethod]
+    [DataRow(19)]
+    [DataRow(20)]
+    [DataRow(25)]
+    [DataRow(50)]
+    [DataRow(100)]
+    [DataRow(int.MaxValue)]
+    public void GetHealingConsumablesAtLevel_BeyondMaximumLevel_PreservesEligibleConsumables(
+        int dungeonLevel)
+    {
+        // Arrange
+        SeedCoreConsumable("Old Health Potion", 13, ConsumableType.Health);
+        SeedCoreConsumable("Minimum Level Potion", 14, ConsumableType.Health);
+        SeedCoreConsumable("Advanced Health Potion", 17, ConsumableType.Health);
+        SeedCoreConsumable("Highest Health Potion", 19, ConsumableType.Health);
+
+        SeedCoreConsumable("Highest Repair Kit", 19, ConsumableType.Durability);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(dungeonLevel);
+
+        // Assert
+        AssertItemNames(result,
+            "Minimum Level Potion",
+            "Advanced Health Potion",
+            "Highest Health Potion");
+
+        Assert.IsTrue(result.All(item =>
+            item.RequiredLevel is >= 14 and <= 19));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_NoHealthConsumablesAvailable_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreConsumable("Resource Potion", 10, ConsumableType.Resource);
+        SeedCoreConsumable("Repair Kit", 10, ConsumableType.Durability);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(10);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_OnlyFutureHealthConsumables_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreConsumable("Future Health Potion", 11, ConsumableType.Health);
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(10);
+
+        // Assert
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetHealingConsumablesAtLevel_OnlyOutdatedHealingTemplates_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreConsumable("Old Health Potion", 4, ConsumableType.Health);
+        SeedCoreConsumable("Current Resource Potion", 10, ConsumableType.Resource);
+
+        SeedCoreItem(CreateCoreItem("Current Sword", 10, 10, TestItemType.Weapon));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetHealingConsumablesAtLevel(10);
+
+        // Assert
+        Assert.AreEqual(0, result.Count);
+    }
+
+    #endregion
+
+    #region Dungeon valuable queries
+
+    [DataTestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    [DataRow(-10)]
+    [DataRow(int.MinValue)]
+    public void GetValuablesAvailableAtLevel_InvalidLevel_ThrowsArgumentOutOfRangeException(
+        int level)
+    {
+        var exception =
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => _itemDao.GetValuablesAvailableAtLevel(level));
+
+        Assert.AreEqual("level", exception.ParamName);
+        Assert.AreEqual(level, exception.ActualValue);
+    }
+
+    [TestMethod]
+    public void GetValuablesAvailableAtLevel_MixedItemTypes_ReturnsOnlyValuables()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Ruby", 10, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Sapphire", 10, 10, TestItemType.Valuable));
+
+        SeedCoreItem(CreateCoreItem("Sword", 10, 10, TestItemType.Weapon));
+        SeedCoreItem(CreateCoreItem("Armor", 10, 10, TestItemType.Armor));
+        SeedCoreItem(CreateCoreItem("Potion", 10, 10, TestItemType.Consumable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(10);
+
+        // Assert
+        AssertItemNames(result, "Ruby", "Sapphire");
+
+        Assert.IsTrue(result.All(item => item is Valuable));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetValuablesAvailableAtLevel_PreservesSevenLevelAvailabilityWindow()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Current Sword", 10, 10, TestItemType.Weapon));
+
+        SeedCoreItem(CreateCoreItem("Old Gem", 2, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Minimum Level Gem", 3, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Middle Level Gem", 7, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Current Gem", 10, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Future Gem", 11, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(10);
+
+        // Assert
+        AssertItemNames(result,
+            "Minimum Level Gem",
+            "Middle Level Gem",
+            "Current Gem");
+
+        Assert.IsTrue(result.All(item =>
+            item.RequiredLevel is >= 3 and <= 10));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetValuablesAvailableAtLevel_NonCoreValuables_AreExcluded()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Core Ruby", 10, 10, TestItemType.Valuable));
+
+        _itemDao.AddItem(CreateItem("Generated Ruby", 10, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(10);
+
+        // Assert
+        AssertItemNames(result, "Core Ruby");
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [DataTestMethod]
+    [DataRow(20)]
+    [DataRow(25)]
+    [DataRow(50)]
+    [DataRow(100)]
+    [DataRow(int.MaxValue)]
+    public void GetValuablesAvailableAtLevel_BeyondFunctionalMaximum_PreservesSevenLevelWindow(
+        int dungeonLevel)
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Highest Sword", 19, 10, TestItemType.Weapon));
+
+        SeedCoreItem(CreateCoreItem("Old Gem", 11, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Minimum Level Gem", 12, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Middle Level Gem", 15, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Higher Level Gem", 19, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(dungeonLevel);
+
+        // Assert
+        AssertItemNames(result,
+            "Minimum Level Gem",
+            "Middle Level Gem",
+            "Higher Level Gem");
+
+        Assert.IsTrue(result.All(item => item.RequiredLevel >= 12));
+        Assert.IsTrue(result.All(item => item.RequiredLevel <= dungeonLevel));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetValuablesAvailableAtLevel_ValuablesAboveFunctionalMaximum_RemainAvailable()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Highest Functional Item", 19, 10, TestItemType.Weapon));
+
+        SeedCoreItem(CreateCoreItem("Epic Gem", 19, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Legendary Gem", 25, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Future Gem", 26, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(25);
+
+        // Assert
+        AssertItemNames(result, "Epic Gem", "Legendary Gem");
+
+        Assert.AreEqual(25, result.Max(item => item.RequiredLevel));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [DataTestMethod]
+    [DataRow(1, 1)]
+    [DataRow(5, 2)]
+    [DataRow(10, 3)]
+    [DataRow(25, 4)]
+    [DataRow(100, 4)]
+    public void GetValuablesAvailableAtLevel_WithoutFunctionalTemplates_ReturnsEligibleValuables(
+        int dungeonLevel, int expectedCount)
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Common Gem", 1, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Uncommon Gem", 5, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Rare Gem", 10, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Legendary Gem", 25, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(dungeonLevel);
+
+        // Assert
+        Assert.AreEqual(expectedCount, result.Count);
+
+        Assert.IsTrue(result.All(item => item.RequiredLevel <= dungeonLevel));
+        Assert.IsTrue(result.All(item => item is Valuable));
+
+        Assert.IsTrue(result.Any(item => item.Name == "Common Gem"));
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [TestMethod]
+    public void GetValuablesAvailableAtLevel_InvalidRequiredLevels_AreExcluded()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Negative Level Gem", -1, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Zero Level Gem", 0, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Valid Gem", 1, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(1);
+
+        // Assert
+        AssertItemNames(result, "Valid Gem");
+    }
+
+    [TestMethod]
+    public void GetValuablesAvailableAtLevel_NoValuablesAvailable_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Sword", 10, 10, TestItemType.Weapon));
+        SeedCoreItem(CreateCoreItem("Armor", 10, 10, TestItemType.Armor));
+        SeedCoreItem(CreateCoreItem("Health Potion", 10, 10, TestItemType.Consumable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(10);
+
+        // Assert
+        Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    public void GetValuablesAvailableAtLevel_OnlyFutureValuables_ReturnsEmptyList()
+    {
+        // Arrange
+        SeedCoreItem(CreateCoreItem("Future Gem", 11, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetValuablesAvailableAtLevel(10);
+
+        // Assert
+        Assert.AreEqual(0, result.Count);
+    }
+
+    #endregion
+
+    #region Dungeon loot query integrity
+
+    private List<Item> QueryDungeonLoot(string query, int level = 10)
+    {
+        return query switch
+        {
+            "reward" => _itemDao.GetDungeonReward(level, ArchetypeType.Martial),
+            "healing" => _itemDao.GetHealingConsumablesAtLevel(level),
+            "valuables" => _itemDao.GetValuablesAvailableAtLevel(level),
+
+            _ => throw new ArgumentOutOfRangeException(nameof(query))
+        };
+    }
+
+    [DataTestMethod]
+    [DataRow("reward")]
+    [DataRow("healing")]
+    [DataRow("valuables")]
+    public void DungeonLootQuery_EmptyDatabase_ReturnsEmptyList(string query)
+    {
+        // Arrange
+        Assert.IsFalse(_context.Items.Any());
+
+        // Act
+        var result = QueryDungeonLoot(query);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(0, result.Count);
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [DataTestMethod]
+    [DataRow("reward")]
+    [DataRow("healing")]
+    [DataRow("valuables")]
+    public void DungeonLootQuery_ReturnsDetachedCoreTemplates(string query)
+    {
+        // Arrange
+        SeedCoreWeapon("Core Sword", 10, DamageType.Martial);
+        SeedCoreConsumable("Core Health Potion", 10, ConsumableType.Health);
+        SeedCoreItem(CreateCoreItem("Core Ruby", 10, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = QueryDungeonLoot(query);
+
+        // Assert
+        Assert.AreEqual(1, result.Count);
+
+        AssertUntrackedCoreTemplates(result);
+    }
+
+    [DataTestMethod]
+    [DataRow("reward")]
+    [DataRow("healing")]
+    [DataRow("valuables")]
+    public void DungeonLootQuery_ModifyingReturnedTemplate_DoesNotModifyPersistedItem(string query)
+    {
+        // Arrange
+        SeedCoreWeapon("Core Sword", 10, DamageType.Martial);
+        SeedCoreConsumable("Core Health Potion", 10, ConsumableType.Health);
+        SeedCoreItem(CreateCoreItem("Core Ruby", 10, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        var template = QueryDungeonLoot(query).Single();
+
+        var itemId = template.Id;
+        var originalName = template.Name;
+        var originalLevel = template.RequiredLevel;
+        var originalValue = template.Value;
+        var originalDurability = template.Durability;
+
+        // Act
+        template.Name = "Modified Runtime Template";
+        template.RequiredLevel = 99;
+        template.Value = 999M;
+        template.IsCore = false;
+
+        Assert.IsFalse(_context.ChangeTracker.HasChanges());
+        Assert.AreEqual(0, _context.SaveChanges());
+
+        _context.ChangeTracker.Clear();
+
+        // Assert
+        var persisted = _context.Items.AsNoTracking()
+            .Single(item => item.Id == itemId);
+
+        Assert.AreEqual(originalName, persisted.Name);
+        Assert.AreEqual(originalLevel, persisted.RequiredLevel);
+        Assert.AreEqual(originalValue, persisted.Value);
+        Assert.AreEqual(originalDurability, persisted.Durability);
+
+        Assert.IsTrue(persisted.IsCore);
+        Assert.AreEqual(3, _context.Items.Count());
+    }
+
+    [DataTestMethod]
+    [DataRow("reward")]
+    [DataRow("healing")]
+    [DataRow("valuables")]
+    public void DungeonLootQuery_RepeatedQueries_ReturnIndependentTemplateInstances(string query)
+    {
+        // Arrange
+        SeedCoreWeapon("Core Sword", 10, DamageType.Martial);
+        SeedCoreConsumable("Core Health Potion", 10, ConsumableType.Health);
+        SeedCoreItem(CreateCoreItem("Core Ruby", 10, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var first = QueryDungeonLoot(query).Single();
+        var originalName = first.Name;
+
+        first.Name = "Modified Template";
+
+        var second = QueryDungeonLoot(query).Single();
+
+        // Assert
+        Assert.AreNotSame(first, second);
+        Assert.AreEqual(first.Id, second.Id);
+        Assert.AreEqual(originalName, second.Name);
+
+        Assert.IsTrue(second.IsCore);
+
+        Assert.AreEqual(EntityState.Detached, _context.Entry(first).State);
+        Assert.AreEqual(EntityState.Detached, _context.Entry(second).State);
+
+        Assert.IsFalse(_context.ChangeTracker.HasChanges());
+    }
+
+    [DataTestMethod]
+    [DataRow("reward")]
+    [DataRow("healing")]
+    [DataRow("valuables")]
+    public void DungeonLootQuery_ReturnsResultsInIdOrderRegardlessOfAdministrativeSortOrder(
+        string query)
+    {
+        // Arrange
+        SeedCoreWeapon("Sword Z", 10, DamageType.Martial);
+        SeedCoreWeapon("Sword A", 10, DamageType.Martial);
+
+        SeedCoreConsumable("Potion Z", 10, ConsumableType.Health);
+        SeedCoreConsumable("Potion A", 10, ConsumableType.Health);
+
+        SeedCoreItem(CreateCoreItem("Gem Z", 10, 10, TestItemType.Valuable));
+        SeedCoreItem(CreateCoreItem("Gem A", 10, 10, TestItemType.Valuable));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        _itemDao.SortOrder = "ASC";
+        var ascending = QueryDungeonLoot(query);
+
+        _itemDao.SortOrder = "DESC";
+        var descending = QueryDungeonLoot(query);
+
+        _itemDao.SortOrder = "INVALID";
+        var invalid = QueryDungeonLoot(query);
+
+        // Assert
+        Assert.AreEqual(2, ascending.Count);
+        Assert.AreEqual(2, descending.Count);
+        Assert.AreEqual(2, invalid.Count);
+
+        var expectedIds = ascending.Select(item => item.Id)
+            .OrderBy(id => id)
+            .ToArray();
+
+        CollectionAssert.AreEqual(
+            expectedIds,
+            ascending.Select(item => item.Id).ToArray());
+
+        CollectionAssert.AreEqual(
+            expectedIds,
+            descending.Select(item => item.Id).ToArray());
+
+        CollectionAssert.AreEqual(
+            expectedIds,
+            invalid.Select(item => item.Id).ToArray());
+
+        AssertUntrackedCoreTemplates(ascending);
+        AssertUntrackedCoreTemplates(descending);
+        AssertUntrackedCoreTemplates(invalid);
+    }
+
+    #endregion
+
+    [DataTestMethod]
+    [DataRow(1000)]
+    [DataRow(1000000)]
+    [DataRow(int.MaxValue)]
+    public void GetDungeonReward_ExtremeRequestedLevel_ReturnsHighestCompatibleEquipment(
+        int dungeonLevel)
+    {
+        // Arrange
+        SeedCoreWeapon("Lower Sword", 15, DamageType.Martial);
+        SeedCoreWeapon("Highest Compatible Sword", 19, DamageType.Martial);
+        SeedCoreWeapon("Incompatible Staff", 25, DamageType.Magical);
+
+        SeedCoreItem(CreateCoreItem("Highest Armor", 19, 10, TestItemType.Armor));
+
+        _context.ChangeTracker.Clear();
+
+        // Act
+        var result = _itemDao.GetDungeonReward(dungeonLevel, ArchetypeType.Martial);
+
+        // Assert
+        AssertItemNames(result, "Highest Compatible Sword", "Highest Armor");
+
+        Assert.IsTrue(result.All(item => item.RequiredLevel == 19));
+
+        AssertUntrackedCoreTemplates(result);
     }
 }

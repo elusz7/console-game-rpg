@@ -46,7 +46,6 @@ public class NavigationLoggingTests
     private Room _north = null!;
     private Room _east = null!;
     private DungeonSession? _observedSession;
-    private readonly List<Room> _displayedRooms = [];
 
     private record Move(string Direction, bool Succeeded = true);
 
@@ -114,12 +113,10 @@ var combat = new CombatHelper(
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
             _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, combat, Mock.Of<ILootHelper>(), _logger.Object);
 
-        _displayedRooms.Clear();
         _observedSession = null;
 
-        _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
-            .Callback<Room>(room => _displayedRooms.Add(room));
         _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
+        _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()));
     }
 
     private void StartSession(bool familyTheme = false, int level = Level, int playerId = 42)
@@ -183,7 +180,7 @@ var combat = new CombatHelper(
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -199,7 +196,6 @@ var combat = new CombatHelper(
         _logger.Invocations.Clear();
         _helper.Invocations.Clear();
         _navigation.Invocations.Clear();
-        _displayedRooms.Clear();
         _observedSession = null;
     }
 
@@ -538,7 +534,7 @@ var combat = new CombatHelper(
     #region Structured log assertions
 
     private sealed record LogEntry(
-        LogLevel Level,
+        LogLevel LogLevel,
         string Template,
         Dictionary<string, object?> Properties,
         Exception? Exception);
@@ -560,7 +556,7 @@ var combat = new CombatHelper(
         Assert.AreEqual(1, matching.Length, $"Expected one log: {template}");
         var log = matching.Single();
 
-        Assert.AreEqual(level, log.Level);
+        Assert.AreEqual(level, log.LogLevel);
         Assert.IsNull(log.Exception);
         Assert.AreEqual(properties.Length, log.Properties.Count);
 

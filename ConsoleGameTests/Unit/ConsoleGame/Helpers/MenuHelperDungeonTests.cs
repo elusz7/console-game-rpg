@@ -29,8 +29,10 @@ public class MenuHelperDungeonTests
     private static readonly (string Label, MenuOptions Action) RestOption =
         ("Rest", MenuOptions.Rest);
 
-    private static readonly (string Label, MenuOptions Action) MerchantOption =
-        ("Speak To Merchant", MenuOptions.Merchant);
+    private (string Label, MenuOptions Action) MerchantOption =>
+        (_dungeon.Merchant.HasMetMerchant
+            ? "Speak to Senmothis [Merchant]"
+            : "Speak to A Mysterious Stranger", MenuOptions.Merchant);
 
     private static readonly (string Label, MenuOptions Action) EquipmentOption =
         ("Manage Equipment", MenuOptions.Equipment);
@@ -1048,4 +1050,19 @@ public class MenuHelperDungeonTests
     }
 
     #endregion
+    
+    [DataTestMethod]
+    [DataRow(false, "Speak to A Mysterious Stranger")]
+    [DataRow(true, "Speak to Senmothis [Merchant]")]
+    public void GetMenuOptions_MerchantMeetingStatus_DisplaysCorrectLabel(
+        bool hasMetMerchant, string expectedLabel)
+    {
+        _dungeon.Merchant.HasMetMerchant = hasMetMerchant;
+
+        var options = GetOptions();
+
+        var merchantOption = options.Single(o => o.Action == MenuOptions.Merchant);
+
+        Assert.AreEqual(expectedLabel, merchantOption.Label);
+    }
 }

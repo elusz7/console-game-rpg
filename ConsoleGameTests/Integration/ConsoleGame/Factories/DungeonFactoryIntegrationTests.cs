@@ -22,7 +22,7 @@ using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 namespace ConsoleGameTests.Integration.ConsoleGame.Factories;
 
 [TestClass]
-public class DungeonFactoryIntegrationTests
+public partial class DungeonFactoryIntegrationTests
 {
     private SqliteConnection _connection = null!;
     private GameContext _context = null!;
@@ -122,11 +122,12 @@ public class DungeonFactoryIntegrationTests
         int level = 10,
         DungeonSize size = DungeonSize.Small,
         DungeonBalance balance = DungeonBalance.Balanced,
+        ArchetypeType archetypeType = ArchetypeType.Martial,
         MythosType? mythos = MythosType.Primordial,
         CreatureFamily? family = null)
     {
         return _dungeonFactory.CreateDungeon(
-            level, size, balance, CreateScalingProfile(level), mythos, family);
+            level, size, balance, CreateScalingProfile(level), archetypeType, mythos, family);
     }
 
     private void SeedRooms()
@@ -291,6 +292,7 @@ public class DungeonFactoryIntegrationTests
             10,
             DungeonSize.Medium,
             DungeonBalance.Overrun,
+            ArchetypeType.Magical,
             MythosType.Primordial,
             CreatureFamily.Beast);
 
@@ -526,7 +528,7 @@ public class DungeonFactoryIntegrationTests
 
         foreach (var monster in dungeon.Monsters)
         {
-            Assert.IsTrue(monster.Level >= 1 && monster.Level <= level);
+            Assert.IsTrue(monster.Level is >= 1 and <= level);
             Assert.IsTrue(monster.MaxHealth > 0);
             Assert.IsTrue(monster.CurrentHealth > 0);
             Assert.IsTrue(monster.CurrentHealth <= monster.MaxHealth);
@@ -940,8 +942,8 @@ public class DungeonFactoryIntegrationTests
 
         // Runtime changes must not propagate to database definitions.
         dungeon.GetEntrance().Name = "Modified runtime entrance";
-        dungeon.Monsters.First().Name = "Modified runtime monster";
-        dungeon.Merchant.GetMerchantItems().First().Name = "Modified runtime item";
+        dungeon.Monsters[0].Name = "Modified runtime monster";
+        dungeon.Merchant.GetMerchantItems()[0].Name = "Modified runtime item";
 
         _context.ChangeTracker.DetectChanges();
 

@@ -156,7 +156,7 @@ public class CompletionTests
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         _lootHelper.Invocations.Clear();
 
@@ -864,6 +864,151 @@ public class CompletionTests
             _input.Invocations.Count, _output.Invocations.Count,
             _helper.Invocations.Count, _navigation.Invocations.Count, _logger.Invocations.Count
         });
+        VerifySavedOnce();
+    }
+
+    [TestMethod]
+    [DataRow(TestItemType.Weapon)]
+    [DataRow(TestItemType.Armor)]
+    public void CompleteDungeon_CollectedEquipment_IsIncludedInPersistedInventory(TestItemType type)
+    {
+        StartSession();
+
+        var inventory = _player.Inventory;
+        inventory.Capacity = 1000M;
+
+        var originalLevel = _player.Level;
+        var originalItemCount = inventory.Items.Count;
+
+        var reward = CreateItem("Dungeon Boss Reward", Level + 1, 30, type);
+        reward.Weight = 1M;
+        reward.IsCore = false;
+
+        var rewardsCollected = false;
+        var saveObserved = false;
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                Assert.AreSame(_player, session.Player);
+                Assert.AreSame(_dungeon, session.Dungeon);
+                Assert.AreSame(inventory, session.Player.Inventory);
+
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+                Assert.AreEqual(originalLevel, session.Player.Level);
+
+                Assert.IsFalse(inventory.Items.Any(i => ReferenceEquals(i, reward)));
+
+                _players.Verify(p => p.SavePlayerState(It.IsAny<Player>()), Times.Never());
+
+                session.Player.Inventory.AddItem(reward);
+
+                rewardsCollected = true;
+                _observedSession = session;
+            });
+
+        _players.Setup(p => p.SavePlayerState(_player)).Callback<Player>(player =>
+        {
+            Assert.IsTrue(rewardsCollected);
+            Assert.AreSame(inventory, player.Inventory);
+
+            Assert.AreEqual(originalLevel + 1, player.Level);
+            Assert.AreEqual(ExplorationStatus.Completed, _observedSession!.Status);
+
+            Assert.AreEqual(originalItemCount + 1, player.Inventory.Items.Count);
+
+            Assert.AreSame(reward, player.Inventory.Items.Single(i => ReferenceEquals(i, reward)));
+
+            Assert.AreEqual(player.Level, reward.RequiredLevel);
+            Assert.IsFalse(reward.IsCore);
+
+            saveObserved = true;
+        });
+
+        _service.CompleteDungeon();
+
+        Assert.IsTrue(rewardsCollected);
+        Assert.IsTrue(saveObserved);
+        Assert.AreEqual(originalLevel + 1, _player.Level);
+        Assert.AreSame(inventory, _player.Inventory);
+
+        Assert.AreEqual(originalItemCount + 1, inventory.Items.Count);
+        Assert.AreEqual(1, inventory.Items.Count(i => ReferenceEquals(i, reward)));
+
+        VerifySavedOnce();
+    }
+
+    [TestMethod]
+    public void CompleteDungeon_PreviouslyCollectedEquipment_IsPreservedWithoutDuplication()
+    {
+        StartSession();
+
+        var inventory = _player.Inventory;
+        inventory.Capacity = 1000M;
+
+        var previouslyCollected = CreateItem(
+            "Previously Collected Sword", Level, 20, TestItemType.Weapon);
+
+        previouslyCollected.Weight = 1M;
+        previouslyCollected.IsCore = false;
+
+        var remainingReward = CreateItem(
+            "Dungeon Boss Armor", Level + 1, 30, TestItemType.Armor);
+
+        remainingReward.Weight = 1M;
+        remainingReward.IsCore = false;
+
+        inventory.AddItem(previouslyCollected);
+
+        var originalItemCount = inventory.Items.Count;
+        var saveObserved = false;
+
+        _lootHelper.Setup(h => h.CollectRemainingRewards(It.IsAny<DungeonSession>()))
+            .Callback<DungeonSession>(session =>
+            {
+                Assert.AreSame(inventory, session.Player.Inventory);
+                Assert.AreEqual(ExplorationStatus.Running, session.Status);
+
+                Assert.AreEqual(1, inventory.Items.Count(i => ReferenceEquals(i, previouslyCollected)));
+
+                Assert.IsFalse(inventory.Items.Any(i => ReferenceEquals(i, remainingReward)));
+
+                session.Player.Inventory.AddItem(remainingReward);
+
+                _observedSession = session;
+            });
+
+        _players.Setup(p => p.SavePlayerState(_player)).Callback<Player>(player =>
+        {
+            Assert.AreSame(inventory, player.Inventory);
+            Assert.AreEqual(Level + 1, player.Level);
+            Assert.AreEqual(ExplorationStatus.Completed, _observedSession!.Status);
+
+            Assert.AreEqual(originalItemCount + 1, player.Inventory.Items.Count);
+
+            Assert.AreEqual(1, player.Inventory.Items.Count(i => ReferenceEquals(i, previouslyCollected)));
+
+            Assert.AreEqual(1, player.Inventory.Items.Count(i => ReferenceEquals(i, remainingReward)));
+
+            saveObserved = true;
+        });
+
+        _service.CompleteDungeon();
+
+        Assert.IsTrue(saveObserved);
+        Assert.AreEqual(originalItemCount + 1, inventory.Items.Count);
+
+        // Repeated completion must not duplicate either reward.
+        Assert.ThrowsException<InvalidOperationException>(() => _service.CompleteDungeon());
+
+        Assert.AreEqual(originalItemCount + 1, inventory.Items.Count);
+
+        Assert.AreEqual(1, inventory.Items.Count(i => ReferenceEquals(i, previouslyCollected)));
+
+        Assert.AreEqual(1, inventory.Items.Count(i => ReferenceEquals(i, remainingReward)));
+
+        Assert.AreEqual(Level + 1, _player.Level);
+
         VerifySavedOnce();
     }
 }

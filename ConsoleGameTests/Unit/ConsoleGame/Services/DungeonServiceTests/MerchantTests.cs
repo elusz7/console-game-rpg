@@ -36,6 +36,11 @@ public class MerchantTests
     private const string QuitMerchant = "0. Leave Merchant";
     private const string Pause = "\nPress any key to continue...";
     private readonly MonsterScalingProfile _profile = new(20M, 60);
+    
+    private string CurrentMerchantLabel =>
+        _dungeon.Merchant.HasMetMerchant
+            ? "Speak to Senmothis [Merchant]"
+            : "Speak to A Mysterious Stranger";
 
     private Mock<IInputManager> _input = null!;
     private Mock<IOutputManager> _output = null!;
@@ -189,7 +194,7 @@ var combat = new CombatHelper(
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -238,7 +243,12 @@ var combat = new CombatHelper(
             return 0;
         }
 
-        var matching = Enumerable.Range(1, count).Where(i => options.Contains($"{i}. {action.Label}")).ToArray();
+        var label = action.Label == MerchantAction
+            ? CurrentMerchantLabel
+            : action.Label;
+
+        var matching = Enumerable.Range(1, count)
+            .Where(i => options.Contains($"{i}. {label}")).ToArray();
         Assert.AreEqual(1, matching.Length, $"Expected one option for {action.Label}.");
         return matching.Single();
     }
@@ -299,7 +309,7 @@ var combat = new CombatHelper(
 
         Enter();
 
-        Assert.IsTrue(HasOption(_roomMenus.Single(), MerchantAction));
+        Assert.IsTrue(HasOption(_roomMenus.Single(), "Speak to A Mysterious Stranger"));
         Assert.IsFalse(_dungeon.Merchant.HasMetMerchant);
         _recipes.VerifyNoOtherCalls();
         _items.VerifyNoOtherCalls();
@@ -316,8 +326,9 @@ var combat = new CombatHelper(
 
         Enter();
 
-        Assert.IsTrue(HasOption(_roomMenus[0], MerchantAction));
-        Assert.IsFalse(HasOption(_roomMenus[1], MerchantAction));
+        Assert.IsTrue(HasOption(_roomMenus[0], "Speak to A Mysterious Stranger"));
+        Assert.IsFalse(HasOption(_roomMenus[1], "Speak to A Mysterious Stranger"));
+        Assert.IsFalse(HasOption(_roomMenus[1], "Speak to Senmothis [Merchant]"));
         VerifyRooms(_entrance, _north);
         _recipes.VerifyNoOtherCalls();
         _items.VerifyNoOtherCalls();
@@ -344,6 +355,13 @@ var combat = new CombatHelper(
         Assert.AreEqual(health, _player.CurrentHealth);
         Assert.AreSame(_entrance, _player.CurrentRoom);
         VerifyRooms(_entrance, _entrance);
+        
+        Assert.IsTrue(HasOption(_roomMenus[0], "Speak to A Mysterious Stranger"));
+        Assert.IsFalse(HasOption(_roomMenus[0], "Speak to Senmothis [Merchant]"));
+
+        Assert.IsTrue(HasOption(_roomMenus[1], "Speak to Senmothis [Merchant]"));
+        Assert.IsFalse(HasOption(_roomMenus[1], "Speak to A Mysterious Stranger"));
+        
         CollectionAssert.AreEqual(new[] { "A Mysterious Stranger", Merchant.MerchantName }, _entranceNames);
         _recipes.Verify(r => r.GetAllRecipes(), Times.Once);
         _input.Verify(i => i.ReadKey(), Times.Once);

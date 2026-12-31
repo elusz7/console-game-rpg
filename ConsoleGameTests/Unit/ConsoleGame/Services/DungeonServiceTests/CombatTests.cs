@@ -12,7 +12,6 @@ using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -66,7 +65,7 @@ public class CombatTests
         return mock.Object;
     }
 
-    private static Weapon GiveWeapon(Player player)
+    private static void GiveWeapon(Player player)
     {
         var weapon = new Weapon(FixedRandom())
         {
@@ -76,7 +75,6 @@ public class CombatTests
         };
         player.Inventory.AddItem(weapon);
         player.Equip(weapon);
-        return weapon;
     }
 
     private CombatHelper BuildCombat(EquipmentHelper equipment) => new(
@@ -132,7 +130,7 @@ public class CombatTests
             });
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(config)).Returns(true);
         _factory.Setup(f => f.CreateDungeon(config.Level, config.Size, config.Balance,
-            It.IsAny<MonsterScalingProfile>(), config.Mythos, config.Family)).Returns(_dungeon);
+            It.IsAny<MonsterScalingProfile>(), It.IsAny<ArchetypeType>(), config.Mythos, config.Family)).Returns(_dungeon);
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
 

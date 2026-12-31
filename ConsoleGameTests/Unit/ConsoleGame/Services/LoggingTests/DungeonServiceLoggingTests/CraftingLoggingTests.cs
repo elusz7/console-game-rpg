@@ -10,7 +10,6 @@ using ConsoleGame.Models.Characters;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
@@ -33,7 +32,6 @@ public class CraftingLoggingTests
     private const string NavigationMenu = "\n=== Room Actions ===";
     private const string CraftingMenu = "\n=== Crafting Table ===";
     private const string CraftingAction = "Craft Runes";
-    private const string MoveAction = "Move to Another Room";
     private const string QuitRoom = "0. Return to Main Menu";
     private const string QuitCrafting = "0. Back";
     private readonly MonsterScalingProfile _profile = new(20M, 60);
@@ -59,10 +57,7 @@ public class CraftingLoggingTests
     private Room _entrance = null!;
     private Room _north = null!;
 
-    private readonly List<Room> _displayedRooms = [];
     private readonly Queue<(string Menu, string Label)> _actions = new();
-    private readonly List<string> _entranceNames = [];
-    private readonly List<string[]> _roomMenus = [];
 
     [TestInitialize]
     public void Initialize()
@@ -125,14 +120,10 @@ var combat = new CombatHelper(
         _service = new DungeonService(io.Object, playerHelper, _scaling.Object, _factory.Object,
             _configuration.Object, _navigation.Object, _helper.Object, merchantHelper, craftingHelper, equipmentHelper, combat, Mock.Of<ILootHelper>(), _logger.Object);
 
-        _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
-        _roomMenus.Clear();
-
-        _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()))
-            .Callback<Room>(room => _displayedRooms.Add(room));
-        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>())).Callback<string>(name => _entranceNames.Add(name));
+        
+        _helper.Setup(h => h.DisplayEntrance(It.IsAny<string>()));
+        _helper.Setup(h => h.DisplayCurrentRoom(It.IsAny<Room>()));
     }
 
     private void StartSession(bool familyTheme = false, int level = Level, int playerId = 42)
@@ -194,7 +185,7 @@ var combat = new CombatHelper(
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.Setup(s => s.CreateProfile(_player)).Returns(_profile);
         _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(_dungeon);
+            _profile, It.IsAny<ArchetypeType>(), configuration.Mythos, configuration.Family)).Returns(_dungeon);
 
         Assert.IsTrue(_service.SetUpDungeon());
         Assert.AreSame(_entrance, _player.CurrentRoom);
@@ -215,10 +206,7 @@ var combat = new CombatHelper(
         _random.Invocations.Clear();
         _helper.Invocations.Clear();
         _navigation.Invocations.Clear();
-        _displayedRooms.Clear();
         _actions.Clear();
-        _entranceNames.Clear();
-        _roomMenus.Clear();
 
         _input.Setup(i => i.ReadMenuChoice(It.IsAny<int>(), true)).Returns((int count, bool _) => ResolveSelection(count));
     }
@@ -232,8 +220,6 @@ var combat = new CombatHelper(
         Assert.IsTrue(start >= 0, "No action menu was displayed.");
         var menu = lines[start];
         var options = lines.Skip(start + 1).ToArray();
-        if (menu == NavigationMenu)
-            _roomMenus.Add(options);
 
         Assert.IsTrue(_actions.Count > 0, "Unexpected additional menu.");
         var action = _actions.Dequeue();
@@ -251,21 +237,7 @@ var combat = new CombatHelper(
 
     private void RoomAction(string label) => _actions.Enqueue((NavigationMenu, label));
     private void CraftingActionSelect(string label) => _actions.Enqueue((CraftingMenu, label));
-
-    private void ArrangeMoveNorth()
-    {
-        _helper.Setup(h => h.TryMoveRoom(_player, It.IsAny<Func<string, bool>>()))
-            .Returns((IPlayer _, Func<string, bool> changeRoom) => changeRoom("North"));
-        _navigation.Setup(n => n.ChangeCurrentRoom(It.IsAny<DungeonSession>(), "North"))
-            .Returns((DungeonSession session, string _) =>
-            {
-                Assert.AreSame(_dungeon, session.Dungeon);
-                Assert.AreSame(_player, session.Player);
-                session.Player.CurrentRoom = _north;
-                return true;
-            });
-    }
-
+    
     private void Enter()
     {
         _service.EnterDungeon();
@@ -276,12 +248,6 @@ var combat = new CombatHelper(
         _scaling.VerifyNoOtherCalls();
         _factory.VerifyNoOtherCalls();
     }
-
-    private static bool HasOption(string[] options, string label)
-        => options.Any(line => line.EndsWith($". {label}", StringComparison.Ordinal));
-
-    private void VerifyRooms(params Room[] rooms)
-        => CollectionAssert.AreEqual(rooms, _displayedRooms.ToArray());
 
     private static Recipe TestRecipe()
     {
@@ -320,7 +286,7 @@ var combat = new CombatHelper(
     private const string Entered = "Entering initialized dungeon session.";
     private const string Ended = "Game session ended for player {PlayerName}. Player ID: {PlayerId}, Session status: {SessionStatus}, Dungeon: {DungeonLevel}, Player level: {PlayerLevel}, Current health: {CurrentHealth}";
 
-    private sealed record LogEntry(LogLevel Level, string Template, Dictionary<string, object?> Properties, Exception? Exception);
+    private sealed record LogEntry(LogLevel LogLevel, string Template, Dictionary<string, object?> Properties, Exception? Exception);
 
     private static List<LogEntry> Logs<T>(Mock<ILogger<T>> logger)
         => logger.Invocations.Where(i => i.Method.Name == nameof(ILogger.Log)).Select(i =>
@@ -336,7 +302,7 @@ var combat = new CombatHelper(
         var matching = logs.Where(l => l.Template == template).ToArray();
         Assert.AreEqual(1, matching.Length, template);
         var entry = matching.Single();
-        Assert.AreEqual(level, entry.Level);
+        Assert.AreEqual(level, entry.LogLevel);
         Assert.IsNull(entry.Exception);
         foreach (var (key, expected) in properties)
         {

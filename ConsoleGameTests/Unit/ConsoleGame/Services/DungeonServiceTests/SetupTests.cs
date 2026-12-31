@@ -77,7 +77,7 @@ public class SetupTests
             Mock.Of<IRandomProvider>(),
             new Mock<IRecipeDao>(MockBehavior.Strict).Object,
             NullLogger<MerchantHelper>.Instance);
-        
+
         var craftingRecipes = new Mock<IRecipeDao>(MockBehavior.Strict);
         var craftingService = new Mock<ICraftingService>(MockBehavior.Strict);
 
@@ -87,30 +87,28 @@ public class SetupTests
         _craftingHelper = new CraftingHelper(
             _output.Object, _input.Object, craftingRecipes.Object,
             craftingService.Object, recipeMenu);
-        
+
         _equipmentHelper = new EquipmentHelper(_input.Object, _output.Object, NullLogger<EquipmentHelper>.Instance);
         var consumableHelper = new CombatConsumableHelper(
-    _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
+            _input.Object, _output.Object, NullLogger<CombatConsumableHelper>.Instance);
 
-var combatItemHelper = new CombatItemHelper(_equipmentHelper, consumableHelper);
+        var combatItemHelper = new CombatItemHelper(_equipmentHelper, consumableHelper);
+        var turnScheduler = new CombatTurnScheduler(NullLogger<CombatTurnScheduler>.Instance);
 
-var turnScheduler = new CombatTurnScheduler(
-    NullLogger<CombatTurnScheduler>.Instance);
+        var roundCoordinator = new CombatRoundCoordinator(
+            turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
+            NullLogger<DamageResolver>.Instance);
 
-var roundCoordinator = new CombatRoundCoordinator(
-    turnScheduler, NullLogger<CombatRoundCoordinator>.Instance,
-    NullLogger<DamageResolver>.Instance);
+        var combatDisplayHelper = new CombatDisplayHelper(
+            new CombatActionDisplayHelper(_output.Object),
+            new CombatMenuDisplayHelper(_output.Object));
 
-var combatDisplayHelper = new CombatDisplayHelper(
-    new CombatActionDisplayHelper(_output.Object),
-    new CombatMenuDisplayHelper(_output.Object));
+        var combatSkillHelper = new CombatSkillHelper(NullLogger<CombatSkillHelper>.Instance);
 
-var combatSkillHelper = new CombatSkillHelper(
-    NullLogger<CombatSkillHelper>.Instance);
+        _combatHelper = new CombatHelper(
+            _input.Object, _output.Object, combatItemHelper, roundCoordinator,
+            combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
 
-_combatHelper = new CombatHelper(
-    _input.Object, _output.Object, combatItemHelper, roundCoordinator,
-    combatDisplayHelper, combatSkillHelper, NullLogger<CombatHelper>.Instance);
         _service = new DungeonService(
             _io.Object, _playerHelper, _scaling.Object, _factory.Object,
             _configuration.Object, _navigationService.Object, _navigationHelper.Object, merchantHelper, _craftingHelper,
@@ -151,12 +149,12 @@ _combatHelper = new CombatHelper(
             parameter == "craftingHelper" ? null! : _craftingHelper,
             parameter == "equipmentHelper" ? null!: _equipmentHelper,
             parameter == "combatHelper" ? null! : _combatHelper, Mock.Of<ILootHelper>(),
-            
+
             parameter == "logger" ? null! : NullLogger<DungeonService>.Instance));
 
         Assert.AreEqual(parameter, exception.ParamName);
     }
-    
+
     [TestMethod]
     public void Constructor_NullLootHelper_ThrowsArgumentNullException()
     {
@@ -242,6 +240,32 @@ _combatHelper = new CombatHelper(
     }
 
     [TestMethod]
+    [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
+    public void SetUpDungeon_ReloadedExistingPlayer_UsesReloadedArchetypeForGeneration(ArchetypeType archetypeType)
+    {
+        var listed = NewPlayer();
+        var reloaded = NewPlayer(id: listed.Id, archetypeType: archetypeType);
+        var configuration = StandardConfiguration(reloaded.Level);
+
+        Assert.AreNotSame(listed, reloaded);
+        Assert.AreNotEqual(listed.Archetype.ArchetypeType, reloaded.Archetype.ArchetypeType);
+
+        ArrangeExistingPlayer(listed);
+        _players.Setup(d => d.GetPlayerByIdNoTracking(listed.Id)).Returns(reloaded);
+        ArrangeConfiguration(reloaded, configuration);
+        _scaling.Setup(s => s.CreateProfile(reloaded)).Returns(_profile);
+        SetupFactory(configuration, archetypeType);
+
+        Assert.IsTrue(_service.SetUpDungeon());
+
+        _players.Verify(d => d.GetPlayerByIdNoTracking(listed.Id), Times.Once);
+        VerifyGenerationAttempt(reloaded, configuration);
+        VerifyNoExistingPlayerPersistence();
+        AssertAvailableSession();
+    }
+
+    [TestMethod]
     public void SetUpDungeon_NewCharacterNameCancelled_DoesNotGenerateDungeon()
     {
         _archetypes.Setup(d => d.GetAllArchetypes()).Returns([NewArchetype()]);
@@ -256,9 +280,12 @@ _combatHelper = new CombatHelper(
     }
 
     [TestMethod]
-    public void SetUpDungeon_NewCharacterStartsAtMinimumLevel_UsesLevelTenForConfigurationAndScaling()
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
+    public void SetUpDungeon_NewCharacterStartsAtMinimumLevel_UsesLevelTenForConfigurationAndScaling(ArchetypeType archetypeType)
     {
-        var definition = NewArchetype();
+        var definition = NewArchetype(archetypeType);
         _archetypes.Setup(d => d.GetAllArchetypes()).Returns([definition]);
         _input.Setup(i => i.ReadMenuChoice(2, true)).Returns(1);
         _input.Setup(i => i.ReadOptionalString(It.IsAny<string>(), It.IsAny<string[]?>())).Returns("New Dungeon Hero");
@@ -291,13 +318,14 @@ _combatHelper = new CombatHelper(
             Assert.AreEqual(MinimumLevel, created.Level);
             return _profile;
         });
-        SetupFactory(configuration);
+        SetupFactory(configuration, archetypeType);
 
         Assert.IsTrue(_service.SetUpDungeon());
 
         Assert.IsNotNull(created);
         Assert.AreEqual("New Dungeon Hero", created.Name);
         Assert.AreEqual(MinimumLevel, created.Level);
+        Assert.AreEqual(archetypeType, created.Archetype.ArchetypeType);
         _players.Verify(d => d.AddPlayer(created), Times.Once);
         _players.Verify(d => d.SavePlayerState(It.IsAny<Player>()), Times.Never);
         VerifyGenerationAttempt(created, configuration);
@@ -324,12 +352,18 @@ _combatHelper = new CombatHelper(
     }
 
     [TestMethod]
-    [DataRow(10)]
-    [DataRow(17)]
-    [DataRow(25)]
-    public void SetUpDungeon_ExistingPlayer_PassesPlayerAndLevelThroughToGeneration(int level)
+    [DataRow(10, ArchetypeType.Martial)]
+    [DataRow(17, ArchetypeType.Martial)]
+    [DataRow(25, ArchetypeType.Martial)]
+    [DataRow(10, ArchetypeType.Magical)]
+    [DataRow(17, ArchetypeType.Magical)]
+    [DataRow(25, ArchetypeType.Magical)]
+    [DataRow(10, ArchetypeType.Hybrid)]
+    [DataRow(17, ArchetypeType.Hybrid)]
+    [DataRow(25, ArchetypeType.Hybrid)]
+    public void SetUpDungeon_ExistingPlayer_PassesPlayerAndLevelThroughToGeneration(int level, ArchetypeType archetypeType)
     {
-        var player = NewPlayer(level);
+        var player = NewPlayer(level, archetypeType: archetypeType);
         var configuration = StandardConfiguration(player.Level);
         ArrangeConfirmedSession(player, configuration);
 
@@ -395,7 +429,7 @@ _combatHelper = new CombatHelper(
         _configuration.InSequence(sequence).Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(true);
         _scaling.InSequence(sequence).Setup(s => s.CreateProfile(player)).Returns(_profile);
         _factory.InSequence(sequence).Setup(f => f.CreateDungeon(configuration.Level, configuration.Size,
-            configuration.Balance, _profile, configuration.Mythos, configuration.Family))
+            configuration.Balance, _profile, player.Archetype.ArchetypeType, configuration.Mythos, configuration.Family))
             .Returns(() => NewDungeon(configuration));
 
         Assert.IsTrue(_service.SetUpDungeon());
@@ -418,7 +452,7 @@ _combatHelper = new CombatHelper(
         if (failScaling)
             _scaling.Setup(s => s.CreateProfile(player)).Throws(error);
         else
-            SetupFactoryFailure(configuration, error);
+            SetupFactoryFailure(configuration, player.Archetype.ArchetypeType, error);
 
         Assert.IsFalse(_service.SetUpDungeon());
 
@@ -427,7 +461,7 @@ _combatHelper = new CombatHelper(
         if (failScaling)
             _factory.VerifyNoOtherCalls();
         else
-            VerifyFactory(configuration);
+            VerifyFactory(configuration, player.Archetype.ArchetypeType);
         _output.Verify(o => o.WriteLine(GenerationFailureMessage, ConsoleColor.Yellow), Times.Once);
         AssertUnavailableSession();
     }
@@ -445,7 +479,7 @@ _combatHelper = new CombatHelper(
         if (failScaling)
             _scaling.Setup(s => s.CreateProfile(player)).Throws(expected);
         else
-            SetupFactoryFailure(configuration, expected);
+            SetupFactoryFailure(configuration, player.Archetype.ArchetypeType, expected);
 
         Assert.AreSame(expected, Assert.ThrowsException<InvalidOperationException>(() => _service.SetUpDungeon()));
 
@@ -454,7 +488,7 @@ _combatHelper = new CombatHelper(
         if (failScaling)
             _factory.VerifyNoOtherCalls();
         else
-            VerifyFactory(configuration);
+            VerifyFactory(configuration, player.Archetype.ArchetypeType);
         _output.Verify(o => o.WriteLine(GenerationFailureMessage, ConsoleColor.Yellow), Times.Never);
         AssertUnavailableSession();
     }
@@ -531,7 +565,7 @@ _combatHelper = new CombatHelper(
         _configuration.Verify(c => c.EstablishDungeonConfiguration(player), Times.Exactly(2));
         _configuration.Verify(c => c.ConfirmDungeonConfiguration(configuration), Times.Once);
         _scaling.Verify(s => s.CreateProfile(player), Times.Once);
-        VerifyFactory(configuration);
+        VerifyFactory(configuration, player.Archetype.ArchetypeType);
     }
 
     [TestMethod]
@@ -549,7 +583,7 @@ _combatHelper = new CombatHelper(
         AssertUnavailableSession();
         VerifyConfiguration(player, configuration, 2);
         _scaling.Verify(s => s.CreateProfile(player), Times.Once);
-        VerifyFactory(configuration);
+        VerifyFactory(configuration, player.Archetype.ArchetypeType);
     }
 
     [TestMethod]
@@ -565,7 +599,7 @@ _combatHelper = new CombatHelper(
         Exception error = recoverable
             ? new MonsterGenerationException("Monster generation failed.")
             : new InvalidOperationException("Unexpected generation failure.");
-        SetupFactoryFailure(configuration, error);
+        SetupFactoryFailure(configuration, player.Archetype.ArchetypeType, error);
 
         if (recoverable)
             Assert.IsFalse(_service.SetUpDungeon());
@@ -575,7 +609,7 @@ _combatHelper = new CombatHelper(
         AssertUnavailableSession();
         VerifyConfiguration(player, configuration, 2);
         _scaling.Verify(s => s.CreateProfile(player), Times.Exactly(2));
-        VerifyFactory(configuration, 2);
+        VerifyFactory(configuration, player.Archetype.ArchetypeType, 2);
     }
 
     [TestMethod]
@@ -598,7 +632,7 @@ _combatHelper = new CombatHelper(
 
         AssertUnavailableSession();
         _scaling.Verify(s => s.CreateProfile(player), Times.Once);
-        VerifyFactory(configuration);
+        VerifyFactory(configuration, player.Archetype.ArchetypeType);
     }
 
     [TestMethod]
@@ -608,7 +642,7 @@ _combatHelper = new CombatHelper(
         var configuration = StandardConfiguration(player.Level);
         ArrangeConfirmedSession(player, configuration);
         _factory.SetupSequence(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family))
+            _profile, player.Archetype.ArchetypeType, configuration.Mythos, configuration.Family))
             .Throws(new MonsterGenerationException("Templates unavailable."))
             .Returns(NewDungeon(configuration));
 
@@ -619,7 +653,7 @@ _combatHelper = new CombatHelper(
 
         VerifyConfiguration(player, configuration, 2);
         _scaling.Verify(s => s.CreateProfile(player), Times.Exactly(2));
-        VerifyFactory(configuration, 2);
+        VerifyFactory(configuration, player.Archetype.ArchetypeType, 2);
         AssertAvailableSession();
     }
 
@@ -631,7 +665,7 @@ _combatHelper = new CombatHelper(
         InitializeSession(first, firstConfiguration);
         AssertAvailableSession();
 
-        var second = NewPlayer(12, 22);
+        var second = NewPlayer(12, 22, ArchetypeType.Magical);
         var secondConfiguration = new DungeonConfiguration(second.Level, null, CreatureFamily.Beast,
             DungeonSize.Large, DungeonBalance.Overrun);
         ArrangeConfirmedSession(second, secondConfiguration);
@@ -645,9 +679,40 @@ _combatHelper = new CombatHelper(
         _configuration.VerifyNoOtherCalls();
         _scaling.Verify(s => s.CreateProfile(first), Times.Once);
         _scaling.Verify(s => s.CreateProfile(second), Times.Once);
-        VerifyFactory(firstConfiguration);
-        VerifyFactory(secondConfiguration);
+        VerifyFactory(firstConfiguration, first.Archetype.ArchetypeType);
+        VerifyFactory(secondConfiguration, second.Archetype.ArchetypeType);
         _factory.VerifyNoOtherCalls();
+        AssertAvailableSession();
+    }
+
+    [TestMethod]
+    public void SetUpDungeon_SameConfigurationDifferentPlayer_UsesCurrentArchetypeForEachGeneration()
+    {
+        var first = NewPlayer(archetypeType: ArchetypeType.Martial);
+        var second = NewPlayer(id: 22, archetypeType: ArchetypeType.Hybrid);
+        var configuration = StandardConfiguration(MinimumLevel);
+
+        InitializeSession(first, configuration);
+        AssertAvailableSession();
+
+        ArrangeConfirmedSession(second, configuration);
+
+        Assert.IsTrue(_service.SetUpDungeon());
+
+        _configuration.Verify(c => c.EstablishDungeonConfiguration(first), Times.Once);
+        _configuration.Verify(c => c.EstablishDungeonConfiguration(second), Times.Once);
+        _configuration.Verify(c => c.ConfirmDungeonConfiguration(configuration), Times.Exactly(2));
+        _configuration.VerifyNoOtherCalls();
+
+        _scaling.Verify(s => s.CreateProfile(first), Times.Once);
+        _scaling.Verify(s => s.CreateProfile(second), Times.Once);
+        _scaling.VerifyNoOtherCalls();
+
+        VerifyFactory(configuration, ArchetypeType.Martial);
+        VerifyFactory(configuration, ArchetypeType.Hybrid);
+        _factory.VerifyNoOtherCalls();
+
+        VerifyNoExistingPlayerPersistence();
         AssertAvailableSession();
     }
 
@@ -655,17 +720,17 @@ _combatHelper = new CombatHelper(
 
     #region Helpers
 
-    private static Archetype NewArchetype()
+    private static Archetype NewArchetype(ArchetypeType archetypeType = ArchetypeType.Martial)
     {
-        var definition = CreateArchetype("Dungeon Warrior", ArchetypeType.Martial, 30);
+        var definition = CreateArchetype($"Dungeon {archetypeType}", archetypeType, 30);
         definition.Id = 7;
         definition.IsCore = true;
         return definition;
     }
 
-    private static Player NewPlayer(int level = MinimumLevel, int id = 21)
+    private static Player NewPlayer(int level = MinimumLevel, int id = 21, ArchetypeType archetypeType = ArchetypeType.Martial)
     {
-        var definition = NewArchetype();
+        var definition = NewArchetype(archetypeType);
         var player = new Player
         {
             Id = id,
@@ -734,20 +799,20 @@ _combatHelper = new CombatHelper(
         _configuration.Setup(c => c.ConfirmDungeonConfiguration(configuration)).Returns(confirm);
     }
 
-    private void SetupFactory(DungeonConfiguration configuration)
+    private void SetupFactory(DungeonConfiguration configuration, ArchetypeType archetypeType)
         => _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Returns(() => NewDungeon(configuration));
+            _profile, archetypeType, configuration.Mythos, configuration.Family)).Returns(() => NewDungeon(configuration));
 
-    private void SetupFactoryFailure(DungeonConfiguration configuration, Exception error)
+    private void SetupFactoryFailure(DungeonConfiguration configuration, ArchetypeType archetypeType, Exception error)
         => _factory.Setup(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family)).Throws(error);
+            _profile, archetypeType, configuration.Mythos, configuration.Family)).Throws(error);
 
     private void ArrangeConfirmedSession(Player player, DungeonConfiguration configuration)
     {
         ArrangeExistingPlayer(player);
         ArrangeConfiguration(player, configuration);
         _scaling.Setup(s => s.CreateProfile(player)).Returns(_profile);
-        SetupFactory(configuration);
+        SetupFactory(configuration, player.Archetype.ArchetypeType);
     }
 
     private void InitializeSession(Player player, DungeonConfiguration configuration)
@@ -763,15 +828,15 @@ _combatHelper = new CombatHelper(
         _configuration.VerifyNoOtherCalls();
     }
 
-    private void VerifyFactory(DungeonConfiguration configuration, int count = 1)
+    private void VerifyFactory(DungeonConfiguration configuration, ArchetypeType archetypeType, int count = 1)
         => _factory.Verify(f => f.CreateDungeon(configuration.Level, configuration.Size, configuration.Balance,
-            _profile, configuration.Mythos, configuration.Family), Times.Exactly(count));
+            _profile, archetypeType, configuration.Mythos, configuration.Family), Times.Exactly(count));
 
     private void VerifyGenerationAttempt(Player player, DungeonConfiguration configuration)
     {
         VerifyConfiguration(player, configuration);
         _scaling.Verify(s => s.CreateProfile(player), Times.Once);
-        VerifyFactory(configuration);
+        VerifyFactory(configuration, player.Archetype.ArchetypeType);
         _scaling.VerifyNoOtherCalls();
         _factory.VerifyNoOtherCalls();
     }
@@ -835,7 +900,7 @@ _combatHelper = new CombatHelper(
     }
 
     #endregion
-    
+
     private static bool IsEntryMessage(string message)
     {
         return message.StartsWith(EnteredMessagePrefix, StringComparison.Ordinal)

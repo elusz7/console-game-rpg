@@ -7,7 +7,6 @@ using ConsoleGameEntities.Interfaces.Attributes;
 using ConsoleGameEntities.Models.Entities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using static ConsoleGameEntities.Models.Entities.ModelEnums;
@@ -27,6 +26,7 @@ public class DungeonFactoryTests
     private List<Room> _rooms = null!;
     private List<Monster> _generatedMonsters = null!;
     private List<Item> _stock = null!;
+    private List<Item> _loot = null!;
 
     private readonly MonsterScalingProfile _profile = new(20M, 60);
 
@@ -64,6 +64,9 @@ public class DungeonFactoryTests
                 It.IsAny<CreatureFamily?>()))
             .Returns(() => _generatedMonsters);
 
+        _items.Setup(i => i.GenerateDungeonLoot(It.IsAny<int>(), It.IsAny<ArchetypeType>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Returns(() => _loot);
+
         _items.Setup(i => i.CreateMerchantItems(It.IsAny<int>()))
             .Returns(() => _stock);
 
@@ -81,16 +84,14 @@ public class DungeonFactoryTests
     {
         _rooms =
         [
-            new Room { Id = 1, Name = "Entrance" }
-        ];
-
-        _rooms.AddRange(
-            Enumerable.Range(2, (int)size)
+            new Room { Id = 1, Name = "Entrance" },
+            .. Enumerable.Range(2, (int)size)
                 .Select(id => new Room
                 {
                     Id = id,
                     Name = $"Dungeon Room {id}"
-                }));
+                })
+        ];
 
         _generatedMonsters =
         [
@@ -99,6 +100,33 @@ public class DungeonFactoryTests
             CreateMonster(ThreatLevel.High, 3),
             CreateMonster(ThreatLevel.Elite, 4),
             CreateMonster(ThreatLevel.Boss, 5)
+        ];
+
+        _loot =
+        [
+            new Weapon
+            {
+                Name = "Boss Reward",
+                RequiredLevel = DungeonLevel + 1,
+                AttackPower = 30,
+                DamageType = DamageType.Martial,
+                Durability = 10,
+                Value = 50M
+            },
+            new Consumable
+            {
+                Name = "Elite Health Potion",
+                RequiredLevel = DungeonLevel,
+                ConsumableType = ConsumableType.Health,
+                Power = 20,
+                Value = 10M
+            },
+            new Valuable
+            {
+                Name = "Regular Monster Gem",
+                RequiredLevel = DungeonLevel,
+                Value = 15M
+            }
         ];
 
         _stock =
@@ -145,11 +173,12 @@ public class DungeonFactoryTests
         int level = DungeonLevel,
         DungeonSize size = DungeonSize.Small,
         DungeonBalance balance = DungeonBalance.Balanced,
+        ArchetypeType type = ArchetypeType.Martial,
         MythosType? mythos = Mythos,
         CreatureFamily? family = null)
     {
         return _factory.CreateDungeon(
-            level, size, balance, _profile, mythos, family);
+            level, size, balance, _profile, type, mythos, family);
     }
 
     private void VerifyNoDependencyCalls()
@@ -218,6 +247,28 @@ public class DungeonFactoryTests
                 ReferenceEqualityComparer.Instance).Count());
 
         Assert.IsTrue(elites.All(e => !ReferenceEquals(e.Room, boss.Room)));
+    }
+
+    private void VerifyLootGeneration(int level = DungeonLevel, ArchetypeType type = ArchetypeType.Martial,
+        int eliteCount = 1, int regularCount = 3, int times = 1)
+    {
+        _items.Verify(i => i.GenerateDungeonLoot(level, type, eliteCount, regularCount), Times.Exactly(times));
+    }
+
+    private static List<Item> GetTreasure(Dungeon dungeon)
+        => dungeon.Monsters.Where(m => m.Treasure != null).Select(m => m.Treasure!).ToList();
+
+    private static void AssertLootAssignments(Dungeon dungeon, IEnumerable<Item> expected)
+    {
+        var expectedItems = expected.ToArray();
+        var treasure = GetTreasure(dungeon);
+
+        Assert.AreEqual(expectedItems.Length, treasure.Count);
+        Assert.AreEqual(treasure.Count, treasure.Distinct<Item>(ReferenceEqualityComparer.Instance).Count());
+        Assert.IsTrue(treasure.ToHashSet<Item>(ReferenceEqualityComparer.Instance).SetEquals(expectedItems));
+
+        foreach (var monster in dungeon.Monsters.Where(m => m.Treasure != null))
+            Assert.AreSame(monster, monster.Treasure!.Monster);
     }
 
     #endregion
@@ -318,6 +369,16 @@ public class DungeonFactoryTests
         VerifyNoDependencyCalls();
     }
 
+    [DataTestMethod]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
+    public void CreateDungeon_InvalidArchetype_ThrowsBeforeAccessingDependencies(int archetype)
+    {
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => Create(type: (ArchetypeType)archetype));
+
+        VerifyNoDependencyCalls();
+    }
+
     [TestMethod]
     public void CreateDungeon_ValidMythosAndInvalidFamily_RejectsConfiguration()
     {
@@ -362,7 +423,8 @@ public class DungeonFactoryTests
                 DungeonSize.Small,
                 DungeonBalance.Balanced,
                 null!,
-                Mythos));
+                ArchetypeType.Hybrid,
+                mythos: Mythos));
 
         Assert.AreEqual("profile", exception.ParamName);
 
@@ -385,6 +447,7 @@ public class DungeonFactoryTests
                 DungeonSize.Small,
                 DungeonBalance.Balanced,
                 invalidProfile,
+                ArchetypeType.Magical,
                 Mythos));
 
         VerifyNoDependencyCalls();
@@ -425,6 +488,7 @@ public class DungeonFactoryTests
             Mythos,
             null), Times.Once);
 
+        VerifyLootGeneration(level);
         _items.Verify(i => i.CreateMerchantItems(level), Times.Once);
 
         _map.VerifyNoOtherCalls();
@@ -549,6 +613,18 @@ public class DungeonFactoryTests
                 return _generatedMonsters;
             });
 
+        _items.Setup(i => i.GenerateDungeonLoot(DungeonLevel, ArchetypeType.Martial, 1, 3))
+            .Returns(() =>
+            {
+                calls.Add("loot");
+
+                // Room assignments precede loot generation.
+                Assert.IsTrue(_generatedMonsters.All(m => m.Room != null));
+                Assert.IsTrue(_generatedMonsters.All(m => m.Treasure == null));
+
+                return _loot;
+            });
+
         _items.Setup(i => i.CreateMerchantItems(DungeonLevel))
             .Returns(() =>
             {
@@ -561,6 +637,11 @@ public class DungeonFactoryTests
                     Assert.IsTrue(monster.Room.Monsters.Contains(monster));
                 }
 
+                // All generated loot must already be assigned.
+                var assignedLoot = _generatedMonsters.Where(m => m.Treasure != null).Select(m => m.Treasure!).ToList();
+                Assert.AreEqual(_loot.Count, assignedLoot.Count);
+                Assert.IsTrue(assignedLoot.ToHashSet<Item>(ReferenceEqualityComparer.Instance).SetEquals(_loot));
+
                 return _stock;
             });
 
@@ -569,23 +650,144 @@ public class DungeonFactoryTests
 
         // Assert
         CollectionAssert.AreEqual(
-            new[] { "map", "monsters", "merchant" },
+            new[] { "map", "monsters", "loot", "merchant" },
             calls);
     }
 
     [TestMethod]
     public void CreateDungeon_DoesNotGenerateFloorLoot()
     {
-        var dungeon = Create();
+        Create();
 
         _items.Verify(i => i.GenerateLoot(
             It.IsAny<int>(),
             It.IsAny<int>(),
             It.IsAny<bool>()), Times.Never);
 
+        VerifyLootGeneration();
         _items.Verify(i => i.CreateMerchantItems(DungeonLevel), Times.Once);
 
         _items.VerifyNoOtherCalls();
+    }
+
+    #endregion
+
+    #region Dungeon loot generation and assignment
+
+    [DataTestMethod]
+    [DataRow(ArchetypeType.Martial)]
+    [DataRow(ArchetypeType.Magical)]
+    [DataRow(ArchetypeType.Hybrid)]
+    public void CreateDungeon_ForwardsArchetypeAndActualMonsterCountsToItemFactory(ArchetypeType archetype)
+    {
+        // Add one elite and two regular monsters to the default generated population.
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.Elite, 6));
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.Low, 7));
+        _generatedMonsters.Add(CreateMonster(ThreatLevel.High, 8));
+
+        var dungeon = Create(level: 15, type: archetype);
+
+        Assert.AreEqual(8, dungeon.Monsters.Count);
+        VerifyLootGeneration(15, archetype, eliteCount: 2, regularCount: 5);
+        _items.Verify(i => i.CreateMerchantItems(15), Times.Once);
+        _items.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void CreateDungeon_AssignsGeneratedLootToExpectedMonsterCategories()
+    {
+        var dungeon = Create();
+
+        var boss = dungeon.Monsters.OfType<BossMonster>().Single();
+        var elite = dungeon.Monsters.OfType<EliteMonster>().Single();
+        var regulars = dungeon.Monsters.Where(m => m is not BossMonster && m is not EliteMonster).ToList();
+
+        Assert.AreSame(_loot.OfType<Weapon>().Single(), boss.Treasure);
+        Assert.AreSame(_loot.OfType<Consumable>().Single(), elite.Treasure);
+        Assert.AreSame(_loot.OfType<Valuable>().Single(), regulars.Single(m => m.Treasure != null).Treasure);
+
+        AssertLootAssignments(dungeon, _loot);
+        AssertValidAssignments(dungeon);
+        VerifyLootGeneration();
+    }
+
+    [TestMethod]
+    public void CreateDungeon_EmptyLootPool_StillCreatesPlayableDungeon()
+    {
+        _loot.Clear();
+
+        var dungeon = Create();
+
+        AssertLootAssignments(dungeon, _loot);
+        AssertValidAssignments(dungeon);
+        CollectionAssert.AreEqual(_stock, dungeon.Merchant.GetMerchantItems().ToList());
+
+        VerifyLootGeneration();
+        _items.Verify(i => i.CreateMerchantItems(DungeonLevel), Times.Once);
+        _items.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void CreateDungeon_MissingBossReward_StillAssignsOtherLoot()
+    {
+        _loot.RemoveAll(i => i is Weapon or Armor);
+
+        var dungeon = Create();
+
+        Assert.IsNull(dungeon.Monsters.OfType<BossMonster>().Single().Treasure);
+        AssertLootAssignments(dungeon, _loot);
+        AssertValidAssignments(dungeon);
+        VerifyLootGeneration();
+    }
+
+    [TestMethod]
+    public void CreateDungeon_TreasureAndMerchantInventory_RemainIndependent()
+    {
+        var dungeon = Create();
+        var stock = dungeon.Merchant.GetMerchantItems().ToList();
+        var treasure = GetTreasure(dungeon);
+
+        CollectionAssert.AreEqual(_stock, stock);
+        AssertLootAssignments(dungeon, _loot);
+        Assert.IsFalse(treasure.ToHashSet<Item>(ReferenceEqualityComparer.Instance).Overlaps(stock));
+        Assert.IsTrue(stock.All(i => i.Monster == null));
+    }
+
+    [TestMethod]
+    public void CreateDungeon_LootGenerationThrows_StopsBeforeMerchantGeneration()
+    {
+        var expected = new InvalidOperationException("Dungeon loot generation failed.");
+
+        _items.Setup(i => i.GenerateDungeonLoot(DungeonLevel, ArchetypeType.Martial, 1, 3)).Throws(expected);
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => Create());
+
+        Assert.AreSame(expected, exception);
+        VerifyLootGeneration();
+        _items.Verify(i => i.CreateMerchantItems(It.IsAny<int>()), Times.Never());
+        _items.VerifyNoOtherCalls();
+
+        Assert.IsTrue(_generatedMonsters.All(m => m.Treasure == null));
+    }
+
+    [TestMethod]
+    public void CreateDungeon_InvalidGeneratedLoot_StopsBeforeMerchantGeneration()
+    {
+        // The fixture has one elite; two potions cannot be distributed uniquely.
+        _loot.Add(new Consumable
+        {
+            Name = "Extra Healing Potion",
+            ConsumableType = ConsumableType.Health,
+            RequiredLevel = DungeonLevel,
+            Power = 20
+        });
+
+        Assert.ThrowsException<InvalidOperationException>(() => Create());
+
+        VerifyLootGeneration();
+        _items.Verify(i => i.CreateMerchantItems(It.IsAny<int>()), Times.Never());
+        _items.VerifyNoOtherCalls();
+        Assert.IsTrue(_generatedMonsters.All(m => m.Treasure == null));
     }
 
     #endregion
@@ -613,7 +815,7 @@ public class DungeonFactoryTests
         // Assert
         var boss = dungeon.Monsters.OfType<BossMonster>().Single();
 
-        Assert.AreSame(_rooms.Last(), boss.Room);
+        Assert.AreSame(_rooms[^1], boss.Room);
 
         _random.Verify(r => r.Next(0, (int)DungeonSize.Small), Times.Once);
 
@@ -658,6 +860,7 @@ public class DungeonFactoryTests
             _stock,
             dungeon.Merchant.GetMerchantItems().ToList());
 
+        VerifyLootGeneration(15);
         _items.Verify(i => i.CreateMerchantItems(15), Times.Once);
         _items.VerifyNoOtherCalls();
     }
@@ -707,6 +910,7 @@ public class DungeonFactoryTests
         var originalRooms = first.Rooms.ToList();
         var originalMonsters = first.Monsters.ToList();
         var originalStock = first.Merchant.GetMerchantItems().ToList();
+        var originalLoot = GetTreasure(first);
 
         first.Merchant.HasMetMerchant = true;
         first.Merchant.HasReceivedStarterPack = true;
@@ -735,6 +939,11 @@ public class DungeonFactoryTests
             second.Merchant.GetMerchantItems().Any(secondItem =>
                 ReferenceEquals(firstItem, secondItem))));
 
+        Assert.IsTrue(originalLoot.Count > 0);
+        Assert.IsFalse(originalLoot.ToHashSet<Item>(ReferenceEqualityComparer.Instance).Overlaps(GetTreasure(second)));
+        AssertLootAssignments(first, originalLoot);
+        AssertLootAssignments(second, _loot);
+
         Assert.IsTrue(first.Merchant.HasMetMerchant);
         Assert.IsTrue(first.Merchant.HasReceivedStarterPack);
 
@@ -744,9 +953,11 @@ public class DungeonFactoryTests
         AssertValidAssignments(first);
         AssertValidAssignments(second);
 
+        VerifyLootGeneration(times: 2);
         _items.Verify(
             i => i.CreateMerchantItems(DungeonLevel),
             Times.Exactly(2));
+        _items.VerifyNoOtherCalls();
     }
 
     #endregion
@@ -931,11 +1142,14 @@ public class DungeonFactoryTests
         // Assert
         Assert.AreSame(expectedException, exception);
 
+        VerifyLootGeneration();
         _items.Verify(i => i.CreateMerchantItems(DungeonLevel), Times.Once);
         _items.VerifyNoOtherCalls();
 
         // Assignment occurs before merchant generation.
         Assert.IsTrue(_generatedMonsters.All(m => m.Room != null));
+        var assignedLoot = _generatedMonsters.Where(m => m.Treasure != null).Select(m => m.Treasure!).ToList();
+        Assert.IsTrue(assignedLoot.ToHashSet<Item>(ReferenceEqualityComparer.Instance).SetEquals(_loot));
     }
 
     [TestMethod]
@@ -968,9 +1182,11 @@ public class DungeonFactoryTests
             m => m.GenerateDungeonMap(DungeonSize.Small),
             Times.Exactly(2));
 
+        VerifyLootGeneration();
         _items.Verify(
             i => i.CreateMerchantItems(DungeonLevel),
             Times.Once);
+        _items.VerifyNoOtherCalls();
     }
 
     #endregion
