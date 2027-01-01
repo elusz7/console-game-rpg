@@ -1,12 +1,12 @@
 ﻿using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticLoadoutHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Combat;
 

@@ -2,7 +2,7 @@ using ConsoleGame.Diagnostics.Combat;
 using ConsoleGame.Diagnostics.Progression;
 using ConsoleGame.Diagnostics.Models.Results;
 using ConsoleGame.Diagnostics.Models.Stats.Monsters;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Models.Stats;
 

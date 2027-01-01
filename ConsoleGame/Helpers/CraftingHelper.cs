@@ -7,8 +7,8 @@ using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.Entities;
-using static ConsoleGame.Models.Results.Crafting.CraftingResults;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using static ConsoleGame.Models.Results.CraftingResults;
 
 namespace ConsoleGame.Helpers;
 

@@ -1,9 +1,9 @@
 using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.Diagnostics.Progression;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Models;
 

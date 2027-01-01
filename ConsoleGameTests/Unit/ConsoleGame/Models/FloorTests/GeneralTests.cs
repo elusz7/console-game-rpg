@@ -1,8 +1,10 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Rooms;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Models.FloorTests;

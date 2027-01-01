@@ -1,6 +1,7 @@
 ﻿using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;

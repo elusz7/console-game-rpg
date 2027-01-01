@@ -1,5 +1,5 @@
 using ConsoleGame.Diagnostics.Combat;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Models;
 

@@ -5,8 +5,9 @@ using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Rules;
 
 namespace ConsoleGame.Helpers.CrudHelpers;
 

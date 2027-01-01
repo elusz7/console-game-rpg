@@ -1,4 +1,4 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Combat;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

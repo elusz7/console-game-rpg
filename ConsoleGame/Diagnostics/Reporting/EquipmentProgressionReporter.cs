@@ -5,7 +5,7 @@ using ConsoleGameEntities.Models.Items;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticEquipmentHelper;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticItemHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Reporting;
 

@@ -1,9 +1,9 @@
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Items.Weapons;
 

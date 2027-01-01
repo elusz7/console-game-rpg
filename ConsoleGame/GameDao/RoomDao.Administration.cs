@@ -1,6 +1,7 @@
 using System.Data;
 using ConsoleGame.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Rooms;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConsoleGame.GameDao;

@@ -1,11 +1,12 @@
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
 using Moq;

@@ -2,8 +2,9 @@
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 

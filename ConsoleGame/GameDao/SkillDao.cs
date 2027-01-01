@@ -1,8 +1,9 @@
 ﻿using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rules;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.EntityFrameworkCore;
 

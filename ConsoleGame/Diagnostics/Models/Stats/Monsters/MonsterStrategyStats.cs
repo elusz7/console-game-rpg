@@ -1,7 +1,7 @@
 ﻿using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Models.Stats.Monsters;
 

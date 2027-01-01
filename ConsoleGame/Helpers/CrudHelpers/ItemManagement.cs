@@ -4,8 +4,9 @@ using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Models.Items;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
-using static ConsoleGameEntities.Models.Items.ItemDefinitionRules;
+using ConsoleGameEntities.Models.Rules;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
+using static ConsoleGameEntities.Models.Rules.ItemDefinitionRules;
 
 namespace ConsoleGame.Helpers.CrudHelpers;
 

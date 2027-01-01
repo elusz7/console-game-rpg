@@ -1,5 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Combat;
 
 namespace ConsoleGameEntities.Models.Skills;

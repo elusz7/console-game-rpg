@@ -1,11 +1,13 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
+using ConsoleGame.Helpers.DungeonHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Helpers;

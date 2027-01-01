@@ -4,7 +4,9 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using ConsoleGame.Models;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGame.Models.Dungeons;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Rooms;
 
 namespace ConsoleGame.Factories.Interfaces;
 

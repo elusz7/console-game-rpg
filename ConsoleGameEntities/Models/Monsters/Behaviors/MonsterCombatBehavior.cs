@@ -1,12 +1,12 @@
 ﻿using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
 using ConsoleGameEntities.Models.Combat.Messages;
 using Microsoft.Extensions.Logging;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Behaviors;
 

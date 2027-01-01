@@ -1,5 +1,5 @@
 ﻿using ConsoleGameEntities.Interfaces;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Combat.ActiveEffects;
 

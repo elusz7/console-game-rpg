@@ -2,14 +2,17 @@ using ConsoleGame.Exceptions;
 using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Dungeons;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rules;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories;
@@ -379,7 +382,7 @@ public class GenerateMonstersForDungeonTests
     [TestMethod]
     public void GenerateMonstersForDungeon_NoThemeProvided_ThrowsInvalidDungeonConfiguration()
     {
-        var exception = Assert.ThrowsException<InvalidDungeonConfiguration>(() =>
+        var exception = Assert.ThrowsException<InvalidDungeonConfigurationException>(() =>
             Generate(mythos: null, family: null));
 
         Assert.AreEqual(

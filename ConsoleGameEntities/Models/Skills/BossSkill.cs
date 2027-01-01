@@ -1,9 +1,9 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Skills;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Combat;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGameEntities.Models.Skills;

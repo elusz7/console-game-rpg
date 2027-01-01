@@ -1,7 +1,8 @@
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Rooms;
 
 namespace ConsoleGame.Helpers;
 

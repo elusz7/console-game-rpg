@@ -2,7 +2,8 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGameEntities.Data;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Rooms;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConsoleGame.GameDao;

@@ -1,5 +1,5 @@
-﻿using ConsoleGameEntities.Models.Entities;
-using static ConsoleGame.Models.Results.Crafting.CraftingResults;
+﻿using ConsoleGameEntities.Models.PlayableCharacters;
+using static ConsoleGame.Models.Results.CraftingResults;
 
 namespace ConsoleGame.Services.Interfaces;
 

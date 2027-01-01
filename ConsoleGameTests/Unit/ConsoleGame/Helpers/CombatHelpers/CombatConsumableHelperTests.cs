@@ -1,11 +1,11 @@
 ﻿using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Managers.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging.Abstractions;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 using Moq;
 

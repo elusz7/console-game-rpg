@@ -3,12 +3,14 @@ using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Data;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Rooms;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.Helpers.CrudHelpers;

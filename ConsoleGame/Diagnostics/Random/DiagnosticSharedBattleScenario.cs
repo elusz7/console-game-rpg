@@ -3,16 +3,18 @@ using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.Diagnostics.Validation;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Extensions.DependencyInjection;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticLoadoutHelper;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticItemHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Random;
 

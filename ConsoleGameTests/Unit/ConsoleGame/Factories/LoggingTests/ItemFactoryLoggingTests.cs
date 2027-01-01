@@ -1,11 +1,12 @@
 using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories.LoggingTests;
 

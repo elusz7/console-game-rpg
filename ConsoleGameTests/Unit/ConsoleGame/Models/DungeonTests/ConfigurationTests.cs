@@ -1,10 +1,13 @@
 using ConsoleGame.Exceptions;
 using ConsoleGame.Models;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGame.Models.Dungeons;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Models.DungeonTests;
 
@@ -182,7 +185,7 @@ public class ConfigurationTests
     {
         var dungeon = new Dungeon(_random.Object);
 
-        var exception = Assert.ThrowsException<InvalidDungeonConfiguration>(() =>
+        var exception = Assert.ThrowsException<InvalidDungeonConfigurationException>(() =>
             dungeon.SetParameters(10, DungeonSize.Small, DungeonBalance.Balanced));
 
         Assert.AreEqual(
@@ -297,7 +300,7 @@ public class ConfigurationTests
 
         if (invalidParameter == "theme")
         {
-            Assert.ThrowsException<InvalidDungeonConfiguration>(() =>
+            Assert.ThrowsException<InvalidDungeonConfigurationException>(() =>
                 dungeon.SetParameters(level, size, balance, mythos, family));
         }
         else

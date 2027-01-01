@@ -1,10 +1,10 @@
 using ConsoleGameEntities.Exceptions.Inventory;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.GameDao;
 

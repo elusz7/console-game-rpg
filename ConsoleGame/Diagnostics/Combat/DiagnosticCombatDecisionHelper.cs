@@ -4,9 +4,9 @@ using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Combat;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
@@ -16,7 +16,7 @@ using static ConsoleGame.Diagnostics.Combat.DiagnosticSkillHelper;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticDamagePreviewHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticConsumableHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticEquipmentHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Combat;
 

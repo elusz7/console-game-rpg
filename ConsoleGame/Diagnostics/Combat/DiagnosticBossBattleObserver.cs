@@ -2,14 +2,14 @@ using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGameEntities.Models.Combat;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticBossPhaseHelper;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticRecoveryHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using Metric = ConsoleGame.Diagnostics.Models.DiagnosticMetric;
 
 namespace ConsoleGame.Diagnostics.Combat;

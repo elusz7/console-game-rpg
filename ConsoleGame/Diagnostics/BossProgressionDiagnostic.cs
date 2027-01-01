@@ -10,7 +10,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes;
@@ -20,7 +20,7 @@ using static ConsoleGame.Diagnostics.Progression.DiagnosticLoadoutHelper;
 using static ConsoleGame.Diagnostics.Reporting.BossProgressionReporter;
 using static ConsoleGame.Diagnostics.Validation.BossProgressionValidator;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticItemHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

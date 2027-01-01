@@ -1,9 +1,10 @@
 using ConsoleGame.Models;
-using ConsoleGameEntities.Models.Entities.Behaviors;
+using ConsoleGame.Models.Dungeons;
+using ConsoleGameEntities.Models.PlayableCharacters.Behaviors;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.EntityFrameworkCore;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.Factories;

@@ -9,7 +9,7 @@ using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticMonsterScalingHelper;
 using static ConsoleGame.Diagnostics.Reporting.RuneProgressionReporter;
 using static ConsoleGame.Diagnostics.Validation.RuneProgressionValidator;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

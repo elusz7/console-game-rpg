@@ -1,11 +1,11 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.EntityFrameworkCore;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Inventory;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.GameDao;
 

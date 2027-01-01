@@ -1,9 +1,9 @@
 ﻿using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Helpers.DisplayHelpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Runes.Recipes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Menus;
 

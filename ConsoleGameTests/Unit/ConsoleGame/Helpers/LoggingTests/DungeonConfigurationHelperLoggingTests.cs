@@ -1,11 +1,13 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.DungeonHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Interfaces;
 using Microsoft.Extensions.Logging;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.LoggingTests;
 

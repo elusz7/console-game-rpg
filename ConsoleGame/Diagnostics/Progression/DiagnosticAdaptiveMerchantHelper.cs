@@ -4,8 +4,8 @@ using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Exceptions.Items;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticEquipmentHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticConsumableHelper;
@@ -13,7 +13,7 @@ using static ConsoleGame.Diagnostics.Progression.DiagnosticHealthSupplyHelper;
 using PurchaseRestriction = ConsoleGame.Diagnostics.Progression.DiagnosticRepairSupplyHelper.PurchaseRestriction;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticMerchantHelper;
 using static ConsoleGame.Diagnostics.Reporting.CombatEnduranceReporter;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Progression;
 

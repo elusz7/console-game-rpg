@@ -2,9 +2,10 @@ using ConsoleGame.Diagnostics.Random;
 using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGame.Diagnostics.Progression;

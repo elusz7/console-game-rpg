@@ -1,5 +1,5 @@
 using ConsoleGame.Models;
-
+using ConsoleGame.Models.Sessions;
 namespace ConsoleGame.Helpers;
 
 public static class MenuHelper

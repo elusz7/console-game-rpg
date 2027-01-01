@@ -1,6 +1,6 @@
 ﻿using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticDamagePreviewHelper;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticSkillHelper;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;

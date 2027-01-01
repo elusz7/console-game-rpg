@@ -1,8 +1,8 @@
 using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGameEntities.Exceptions.Items;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticConsumableHelper;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticItemHelper;

@@ -1,11 +1,11 @@
 ﻿using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Items;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.Logging;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Helpers.CombatHelpers;
 

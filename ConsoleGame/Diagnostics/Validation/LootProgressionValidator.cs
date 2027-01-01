@@ -1,6 +1,6 @@
 ﻿using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGameEntities.Models.Items;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Validation;
 

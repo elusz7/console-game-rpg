@@ -1,10 +1,10 @@
 using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Diagnostics.Profiling;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Behaviors;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Behaviors;
 using ConsoleGameEntities.Models.Items;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Progression;
 
@@ -454,7 +454,7 @@ public static class DiagnosticEquipmentHelper
         scores?.Validate(p, context);
         DiagnosticEquipmentScoreContext Scores() => scores ??= new DiagnosticEquipmentScoreContext(p, context);
         using var profileSpareRetention = DiagnosticProfiler.Measure(ProfileArea.SpareRetention);
-        if (!DiagnosticEquipmentInvestmentHelper.IsUsable(p, spare) || spare is not ConsoleGameEntities.Interfaces.ItemAttributes.IEquippable e || e.IsEquipped()) return false;
+        if (!DiagnosticEquipmentInvestmentHelper.IsUsable(p, spare) || spare is not ConsoleGameEntities.Interfaces.ItemCapabilities.IEquippable e || e.IsEquipped()) return false;
         var current = p.Equipment.OfType<Item>().FirstOrDefault(i => (i is Weapon or Armor) &&
             DiagnosticEquipmentInvestmentHelper.GetSlot(i) == DiagnosticEquipmentInvestmentHelper.GetSlot(spare));
         if (current == null) return true;

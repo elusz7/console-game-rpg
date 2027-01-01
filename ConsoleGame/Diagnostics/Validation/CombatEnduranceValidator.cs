@@ -4,7 +4,7 @@ using ConsoleGameEntities.Models.Items;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Progression;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Validation;
 

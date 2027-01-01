@@ -1,9 +1,9 @@
 ﻿using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 
 namespace ConsoleGameEntities.Models.Items;
 

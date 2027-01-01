@@ -1,7 +1,8 @@
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Helpers;
+using ConsoleGameEntities.Interfaces;
 using ConsoleGameEntities.Models.Monsters;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Sampling;
 

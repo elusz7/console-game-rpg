@@ -1,7 +1,7 @@
-﻿using ConsoleGameEntities.Models.Entities;
+﻿using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Helpers.CombatHelpers;
 

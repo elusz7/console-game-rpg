@@ -1,5 +1,5 @@
 using ConsoleGame.Diagnostics.Random;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGame.Diagnostics.Combat;
 using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Stats;
@@ -10,9 +10,11 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
 using ConsoleGameEntities.Models.Runes;
 using Microsoft.Extensions.DependencyInjection;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticSurvivalHelper;
@@ -21,7 +23,7 @@ using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticLoadoutHelper;
 using static ConsoleGame.Diagnostics.Reporting.CombatSurvivalReporter;
 using static ConsoleGame.Diagnostics.Validation.CombatSurvivalValidator;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

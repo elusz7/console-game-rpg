@@ -1,8 +1,10 @@
 ﻿using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services.AdventureServiceTests;

@@ -1,6 +1,6 @@
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGameEntities.Models.Items;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 namespace ConsoleGame.Models.Characters;
 
 public class Merchant(IItemFactory itemFactory)

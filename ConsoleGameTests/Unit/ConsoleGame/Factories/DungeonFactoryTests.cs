@@ -2,14 +2,18 @@ using ConsoleGame.Exceptions;
 using ConsoleGame.Factories;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
+using ConsoleGameEntities.Models.Rules;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Factories;
 
@@ -404,7 +408,7 @@ public class DungeonFactoryTests
     [TestMethod]
     public void CreateDungeon_NoThemeProvided_ThrowsInvalidDungeonConfiguration()
     {
-        var exception = Assert.ThrowsException<InvalidDungeonConfiguration>(() =>
+        var exception = Assert.ThrowsException<InvalidDungeonConfigurationException>(() =>
             Create(mythos: null, family: null));
 
         Assert.AreEqual(

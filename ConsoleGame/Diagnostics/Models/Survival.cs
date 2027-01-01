@@ -1,4 +1,4 @@
-﻿using ConsoleGameEntities.Models.Entities;
+﻿using ConsoleGameEntities.Models.PlayableCharacters;
 using SurvivalMetric = ConsoleGame.Diagnostics.Models.DiagnosticMetric;
 
 namespace ConsoleGame.Diagnostics.Models;

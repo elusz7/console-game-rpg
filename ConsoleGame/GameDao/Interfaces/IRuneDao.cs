@@ -1,5 +1,5 @@
-﻿using static ConsoleGameEntities.Models.Entities.ModelEnums;
-using ConsoleGameEntities.Models.Entities.Inventories;
+﻿using static ConsoleGameEntities.Models.Enums.ModelEnums;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Runes;
 
 namespace ConsoleGame.GameDao.Interfaces;

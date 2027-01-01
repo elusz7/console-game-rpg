@@ -5,7 +5,7 @@ using ConsoleGame.Diagnostics.Reporting;
 using ConsoleGame.Diagnostics.Validation;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.DependencyInjection;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
@@ -14,7 +14,7 @@ using static ConsoleGame.Diagnostics.Progression.DiagnosticEnchantmentHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticLoadoutHelper;
 using static ConsoleGame.Diagnostics.Reporting.EquipmentProgressionReporter;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticItemHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

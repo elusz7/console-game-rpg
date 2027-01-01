@@ -6,13 +6,13 @@ using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Results;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Diagnostics.Progression;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticRecoveryHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using ConsoleGame.Diagnostics.Models.Stats.Monsters;
 
 namespace ConsoleGame.Diagnostics.Reporting;

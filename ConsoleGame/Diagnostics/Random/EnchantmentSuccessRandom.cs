@@ -1,4 +1,5 @@
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
 
 namespace ConsoleGame.Diagnostics.Random;
 

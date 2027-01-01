@@ -16,10 +16,12 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Helpers.CombatHelpers;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGame.Helpers.DungeonHelpers;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Services.Interfaces;
+using ConsoleGameEntities.Interfaces;
 
 namespace ConsoleGame;
 
@@ -38,7 +40,7 @@ public static class Startup
         ArgumentNullException.ThrowIfNull(services);
 
         // Build configuration.
-        var configuration = ConfigurationHelper.GetConfiguration();
+        var configuration = DatabaseConfiguration.GetConfiguration();
 
         var fileLoggerOptions = new FileLoggerOptions();
         configuration.GetSection("Logging:File").Bind(fileLoggerOptions);
@@ -70,7 +72,7 @@ public static class Startup
 
         services.AddDbContext<GameContext>(options =>
         {
-            ConfigurationHelper.ConfigureDbContextOptions(options, connectionString);
+            DatabaseConfiguration.ConfigureDbContextOptions(options, connectionString);
         });
 
         services.AddScoped<IRoomDao, RoomDao>();

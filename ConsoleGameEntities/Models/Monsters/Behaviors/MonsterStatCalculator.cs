@@ -1,6 +1,6 @@
 ﻿using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Combat;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Behaviors;
 

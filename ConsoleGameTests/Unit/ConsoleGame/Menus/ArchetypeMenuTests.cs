@@ -3,8 +3,8 @@ using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
-using ConsoleGameEntities.Models.Entities;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Menus;

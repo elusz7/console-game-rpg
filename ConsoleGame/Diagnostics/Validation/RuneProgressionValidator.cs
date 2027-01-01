@@ -2,7 +2,7 @@
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGameEntities.Models.Runes;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticRuneEffectHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Validation;
 

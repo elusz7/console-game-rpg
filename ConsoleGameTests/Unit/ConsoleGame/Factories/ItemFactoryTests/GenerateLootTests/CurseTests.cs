@@ -1,5 +1,6 @@
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
 using ConsoleGameEntities.Models.Items;
 using Moq;
 

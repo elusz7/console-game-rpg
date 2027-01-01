@@ -1,11 +1,11 @@
 ﻿using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.GameDao;

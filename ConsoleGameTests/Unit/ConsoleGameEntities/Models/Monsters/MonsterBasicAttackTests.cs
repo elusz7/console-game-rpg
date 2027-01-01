@@ -1,7 +1,7 @@
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Combat.ActiveEffects;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.StrategyHelper;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Monsters;

@@ -4,7 +4,7 @@ using static ConsoleGame.Diagnostics.Combat.DiagnosticDamagePreviewHelper;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticSkillHelper;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
 using static ConsoleGame.Diagnostics.Validation.MonsterLoadoutValidator;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using Metric = ConsoleGame.Diagnostics.Models.DiagnosticMetric;
 
 namespace ConsoleGame.Diagnostics.Models.Stats.Monsters;

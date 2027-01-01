@@ -1,7 +1,8 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Combat;
-using ConsoleGameEntities.Models.Entities;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameEntities.Models.Monsters.Strategies;
 

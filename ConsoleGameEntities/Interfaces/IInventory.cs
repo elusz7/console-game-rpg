@@ -1,7 +1,7 @@
-﻿using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Models.Items;
+﻿using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.PlayableCharacters;
 
-namespace ConsoleGameEntities.Models.Entities;
+namespace ConsoleGameEntities.Interfaces;
 
 public interface IInventory
 {

@@ -3,11 +3,12 @@ using ConsoleGame.Diagnostics.Models.Results;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Items;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticConsumableHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticEquipmentHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Sampling;
 

@@ -3,14 +3,15 @@ using ConsoleGame.Diagnostics.Models.Stats.Merchant;
 using ConsoleGame.Diagnostics.Reporting;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Items;
 using Microsoft.Extensions.DependencyInjection;
 using static ConsoleGame.Diagnostics.Reporting.MerchantProgressionReporter;
 using static ConsoleGame.Diagnostics.Validation.MerchantProgressionValidator;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticMerchantSamplingHelper;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticItemHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

@@ -1,9 +1,9 @@
 ﻿using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Combat;
 using ConsoleGameEntities.Models.Monsters.Strategies;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.StrategyHelper;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Monsters.Strategies;

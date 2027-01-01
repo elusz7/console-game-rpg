@@ -1,7 +1,7 @@
 ﻿using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Stats;
-using ConsoleGameEntities.Models.Entities;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using ConsoleGameEntities.Models.Items;
 
 namespace ConsoleGame.Diagnostics.Progression;

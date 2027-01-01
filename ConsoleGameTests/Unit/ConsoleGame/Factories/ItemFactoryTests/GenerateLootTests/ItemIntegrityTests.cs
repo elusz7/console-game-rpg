@@ -1,4 +1,5 @@
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Enums;
 using ConsoleGameEntities.Models.Items;
 using Moq;
 

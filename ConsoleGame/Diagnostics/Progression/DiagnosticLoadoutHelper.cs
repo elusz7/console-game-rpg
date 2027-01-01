@@ -1,14 +1,15 @@
 
 using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.Diagnostics.Random;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Behaviors;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Behaviors;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Progression;
 

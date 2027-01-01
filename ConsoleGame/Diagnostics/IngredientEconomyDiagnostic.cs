@@ -8,12 +8,12 @@ using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using Microsoft.Extensions.DependencyInjection;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticMonsterScalingHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticRuneProgressionHelper;
 using static ConsoleGame.Diagnostics.Reporting.IngredientEconomyReporter;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

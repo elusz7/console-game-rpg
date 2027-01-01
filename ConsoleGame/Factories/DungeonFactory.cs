@@ -2,11 +2,13 @@ using ConsoleGame.Exceptions;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
+using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Factories;
 
@@ -40,7 +42,7 @@ public class DungeonFactory(IMapFactory mapFactory, IMonsterFactory monsterFacto
             throw new ArgumentOutOfRangeException(nameof(family));
 
         if (mythos == null && family == null)
-            throw new InvalidDungeonConfiguration("Either mythos or creature family must be provided!");
+            throw new InvalidDungeonConfigurationException("Either mythos or creature family must be provided!");
 
         ArgumentNullException.ThrowIfNull(profile);
         profile.Validate();

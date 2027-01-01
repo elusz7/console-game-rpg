@@ -1,10 +1,12 @@
 ﻿using System.Reflection;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using ConsoleGameEntities.Exceptions.Items;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Rooms;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Services.AdventureServiceTests;

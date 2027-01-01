@@ -1,13 +1,15 @@
 using ConsoleGame.Exceptions;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.DungeonHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.Extensions.Logging;
 

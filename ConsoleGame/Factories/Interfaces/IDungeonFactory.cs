@@ -1,6 +1,7 @@
 using ConsoleGame.Models;
+using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Helpers;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Factories.Interfaces;
 

@@ -1,4 +1,4 @@
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticLoadoutHelper;
 
 namespace ConsoleGame.Diagnostics.Models;

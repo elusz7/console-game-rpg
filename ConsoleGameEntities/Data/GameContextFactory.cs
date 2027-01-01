@@ -12,7 +12,7 @@ namespace ConsoleGameEntities.Data
             // Build configuration
             var basePath = Directory.GetCurrentDirectory();
 
-            var configuration = ConfigurationHelper.GetConfiguration(basePath);
+            var configuration = DatabaseConfiguration.GetConfiguration(basePath);
 
             // Get connection string
             var connectionString = configuration.GetConnectionString("DefaultConnection")
@@ -23,7 +23,7 @@ namespace ConsoleGameEntities.Data
 
             // Build options
             var optionsBuilder = new DbContextOptionsBuilder<GameContext>();
-            ConfigurationHelper.ConfigureDbContextOptions(optionsBuilder, connectionString);
+            DatabaseConfiguration.ConfigureDbContextOptions(optionsBuilder, connectionString);
 
             // Create and return the context
             return new GameContext(optionsBuilder.Options);

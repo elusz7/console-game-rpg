@@ -1,5 +1,5 @@
 ﻿using ConsoleGameEntities.Models.Monsters;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using Metric = ConsoleGame.Diagnostics.Models.DiagnosticMetric;
 
 namespace ConsoleGame.Diagnostics.Models.Stats.Monsters;

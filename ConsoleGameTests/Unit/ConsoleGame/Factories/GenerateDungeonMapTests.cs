@@ -2,8 +2,10 @@ using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Models;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGame.Models.Dungeons;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 

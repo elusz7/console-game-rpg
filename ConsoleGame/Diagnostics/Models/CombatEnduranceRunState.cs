@@ -1,8 +1,9 @@
 using ConsoleGame.Diagnostics.Random;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Models.Monsters;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Rooms;
 
 namespace ConsoleGame.Diagnostics.Models;
 

@@ -2,7 +2,7 @@ using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Results;
 using ConsoleGame.Diagnostics.Reporting;
 using ConsoleGame.Diagnostics.Validation;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGame.Diagnostics.Models.ArchetypeProgressionSettings;
 

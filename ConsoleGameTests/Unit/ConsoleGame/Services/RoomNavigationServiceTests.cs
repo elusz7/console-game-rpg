@@ -1,11 +1,15 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
+using ConsoleGame.Models.Dungeons;
+using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
 using Microsoft.Extensions.Logging;
 using Moq;
 

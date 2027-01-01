@@ -1,13 +1,14 @@
 using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Random;
 using ConsoleGame.Diagnostics.Validation;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Diagnostics.Models.Stats.Monsters;
 using ConsoleGame.Diagnostics.Reporting;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes;
@@ -19,7 +20,7 @@ using static ConsoleGame.Diagnostics.Progression.DiagnosticMonsterScalingHelper;
 using static ConsoleGame.Diagnostics.Reporting.CombatStatProgressionReporter;
 using static ConsoleGame.Diagnostics.Validation.CombatStatProgressionValidator;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticMonsterSampleHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

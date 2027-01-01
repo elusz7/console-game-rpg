@@ -4,7 +4,8 @@ using ConsoleGame.Helpers.DisplayHelpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.Rooms;
 using Moq;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Menus;

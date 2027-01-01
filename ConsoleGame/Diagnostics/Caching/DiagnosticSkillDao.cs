@@ -1,6 +1,6 @@
 ﻿using ConsoleGame.GameDao;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
 

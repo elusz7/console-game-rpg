@@ -7,7 +7,7 @@ using ConsoleGame.Diagnostics.Reporting;
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.CombatHelpers;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes;
@@ -20,7 +20,7 @@ using static ConsoleGame.Diagnostics.Progression.DiagnosticLoadoutHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticMonsterScalingHelper;
 using static ConsoleGame.Diagnostics.Reporting.SkillProgressionReporter;
 using static ConsoleGame.Diagnostics.Validation.SkillProgressionValidator;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

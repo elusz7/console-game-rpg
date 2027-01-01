@@ -1,8 +1,10 @@
 ﻿using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rooms;
 using Microsoft.Extensions.Logging;
 
 namespace ConsoleGame.Services;

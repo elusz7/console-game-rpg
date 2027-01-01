@@ -1,10 +1,11 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
+﻿using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
 using ConsoleGameEntities.Models.Combat;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Inventories;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Rooms;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 

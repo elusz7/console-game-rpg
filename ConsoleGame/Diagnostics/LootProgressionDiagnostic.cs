@@ -11,7 +11,7 @@ using static ConsoleGame.Diagnostics.Progression.DiagnosticLootUpgradeHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticMonsterScalingHelper;
 using static ConsoleGame.Diagnostics.Reporting.LootProgressionReporter;
 using static ConsoleGame.Diagnostics.Validation.LootProgressionValidator;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

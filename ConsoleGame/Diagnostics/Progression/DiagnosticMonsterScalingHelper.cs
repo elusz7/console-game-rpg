@@ -1,5 +1,5 @@
 ﻿using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 
 namespace ConsoleGame.Diagnostics.Progression;
 

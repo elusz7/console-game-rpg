@@ -1,6 +1,6 @@
 ﻿using ConsoleGameEntities.Models.Items;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticEquipmentHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using Metric = ConsoleGame.Diagnostics.Models.DiagnosticDecimalMetric;
 
 namespace ConsoleGame.Diagnostics.Models.Stats.Merchant;

@@ -1,4 +1,4 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Monsters;
 
 namespace ConsoleGame.Helpers.CombatHelpers;

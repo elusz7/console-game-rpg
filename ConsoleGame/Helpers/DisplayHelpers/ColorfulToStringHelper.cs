@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text;
 using ConsoleGameEntities.Models.Items;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
+using ConsoleGameEntities.Models.Rooms;
+using ConsoleGameEntities.Models.Rules;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Rune = ConsoleGameEntities.Models.Runes.Rune;

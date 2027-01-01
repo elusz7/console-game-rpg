@@ -2,8 +2,9 @@
 using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rules;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CrudHelpers;

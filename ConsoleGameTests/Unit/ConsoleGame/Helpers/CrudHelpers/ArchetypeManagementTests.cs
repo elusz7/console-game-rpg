@@ -2,10 +2,10 @@
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers.CrudHelpers;
 using ConsoleGame.Managers.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Skills;
 using Moq;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers.CrudHelpers;
 

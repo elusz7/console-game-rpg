@@ -1,9 +1,10 @@
 using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions.Inventory;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Rules;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConsoleGame.GameDao;

@@ -1,5 +1,5 @@
 ﻿using ConsoleGame.Helpers.Interfaces;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 
 namespace ConsoleGame.Helpers.CombatHelpers;
 

@@ -1,7 +1,7 @@
 ﻿
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Models.Runes;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGameEntities.Models.Runes;
 

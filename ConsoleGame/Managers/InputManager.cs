@@ -1,7 +1,7 @@
 using ConsoleGame.Exceptions;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGame.Helpers.DisplayHelpers;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
 using ConsoleGame.Managers.Interfaces;
 
 namespace ConsoleGame.Managers;

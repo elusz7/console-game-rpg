@@ -1,4 +1,4 @@
-﻿using ConsoleGameEntities.Interfaces.Attributes;
+﻿using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Skills;
 
 namespace ConsoleGameEntities.Models.Combat;

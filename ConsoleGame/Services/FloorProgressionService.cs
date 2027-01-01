@@ -1,5 +1,6 @@
 ﻿using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services.Interfaces;
 using Microsoft.Extensions.Logging;
 

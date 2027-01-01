@@ -1,4 +1,5 @@
 using ConsoleGame.Models;
+using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Interfaces;
 
 namespace ConsoleGame.Helpers.Interfaces;

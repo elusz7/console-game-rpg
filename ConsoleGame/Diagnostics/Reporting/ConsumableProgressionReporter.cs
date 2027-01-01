@@ -2,7 +2,7 @@ using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Diagnostics.Models.Stats.Items;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Reporting;
 

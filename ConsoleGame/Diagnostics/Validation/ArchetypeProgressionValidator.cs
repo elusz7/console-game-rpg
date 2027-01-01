@@ -1,9 +1,9 @@
 using ConsoleGame.Diagnostics.Models;
 using ConsoleGame.Diagnostics.Models.Results;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Skills;
 using static ConsoleGame.Diagnostics.Models.ArchetypeProgressionSettings;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Validation;
 

@@ -1,10 +1,11 @@
 ﻿using ConsoleGame.Helpers;
 using ConsoleGame.Models;
 using ConsoleGameEntities.Exceptions;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Helpers.Interfaces;
+using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Items;
 using Microsoft.Extensions.Logging;

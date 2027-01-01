@@ -1,12 +1,12 @@
 using ConsoleGame.GameDao;
 using ConsoleGameEntities.Data;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using static ConsoleGameTests.TestHelpers.ModelCreationHelper;
 
 namespace ConsoleGameTests.Integration.ConsoleGame.GameDao.PlayerDaoTests;
@@ -923,7 +923,7 @@ public void SavePlayerState_SoldItem_ReloadPreservesGoldAndInventory()
         var runeId = SeedRune(armor, ElementType.Fire);
         var player = Reload(playerId);
         player.Inventory.AddItem(equipment);
-        var equippable = (ConsoleGameEntities.Interfaces.ItemAttributes.IEquippable)equipment;
+        var equippable = (ConsoleGameEntities.Interfaces.ItemCapabilities.IEquippable)equipment;
         var stack = AddStack(player, runeId, 2, 3);
         player.EquipRune(equippable, stack);
         var runtimeRune = equippable.EquippedRune!;

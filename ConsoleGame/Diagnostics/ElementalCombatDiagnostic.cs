@@ -2,15 +2,15 @@
 using ConsoleGame.Diagnostics.Models.Stats;
 using ConsoleGame.Diagnostics.Reporting;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Runes;
 using Microsoft.Extensions.DependencyInjection;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticElementalCombatHelper;
 using static ConsoleGame.Diagnostics.Reporting.ElementalCombatReporter;
 using static ConsoleGame.Diagnostics.Validation.ElementalCombatValidator;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 

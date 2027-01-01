@@ -1,10 +1,11 @@
 using ConsoleGame.Models;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Rooms;
 using static ConsoleGame.Diagnostics.Sampling.DiagnosticFloorGraphHelper;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using Metric = ConsoleGame.Diagnostics.Models.DiagnosticMetric;
 using Money = ConsoleGame.Diagnostics.Models.DiagnosticDecimalMetric;
 

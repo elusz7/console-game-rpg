@@ -2,10 +2,11 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Exceptions.Runes;
 using ConsoleGameEntities.Exceptions.Inventory;
-using ConsoleGameEntities.Interfaces.ItemAttributes;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Interfaces.ItemCapabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Items;
+using ConsoleGameEntities.Models.Rules;
 using ConsoleGameEntities.Models.Runes;
 using Microsoft.EntityFrameworkCore;
 

@@ -1,10 +1,13 @@
 using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.GameDao.Interfaces;
+using ConsoleGame.Helpers;
+using ConsoleGame.Helpers.DungeonHelpers;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Monsters;
+using ConsoleGameEntities.Models.Rules;
 using Microsoft.EntityFrameworkCore;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.GameDao;
 

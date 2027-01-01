@@ -1,6 +1,7 @@
 using ConsoleGame.Factories;
 using ConsoleGame.GameDao.Interfaces;
-using ConsoleGameEntities.Interfaces.Attributes;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
 using Microsoft.Extensions.Logging;
 using Moq;
 

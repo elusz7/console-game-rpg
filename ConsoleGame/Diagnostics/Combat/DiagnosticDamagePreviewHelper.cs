@@ -2,11 +2,11 @@ using ConsoleGame.Diagnostics.Profiling;
 using ConsoleGame.Diagnostics.Progression;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Models.Combat;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Behaviors;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Behaviors;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Skills;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Combat;
 

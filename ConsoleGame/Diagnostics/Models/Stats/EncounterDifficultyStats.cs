@@ -1,10 +1,10 @@
 using ConsoleGame.Diagnostics.Combat;
 using ConsoleGame.Diagnostics.Models.Stats.Monsters;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using Metric = ConsoleGame.Diagnostics.Models.DiagnosticMetric;
 using DecimalMetric = ConsoleGame.Diagnostics.Models.DiagnosticDecimalMetric;
 

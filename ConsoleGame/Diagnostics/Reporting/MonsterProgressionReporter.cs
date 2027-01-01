@@ -4,7 +4,7 @@ using ConsoleGameEntities.Models.Skills;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticBossPhaseHelper;
 using static ConsoleGame.Diagnostics.Combat.DiagnosticSkillHelper;
 using static ConsoleGame.Diagnostics.Models.DiagnosticStatisticsHelper;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics.Reporting;
 

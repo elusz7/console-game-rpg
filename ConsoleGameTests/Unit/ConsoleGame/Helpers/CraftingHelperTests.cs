@@ -6,13 +6,13 @@ using ConsoleGame.Menus;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions.Recipes;
 using ConsoleGameEntities.Exceptions.Runes;
-using ConsoleGameEntities.Models.Entities;
-using ConsoleGameEntities.Models.Entities.Inventories;
+using ConsoleGameEntities.Models.PlayableCharacters;
+using ConsoleGameEntities.Models.PlayableCharacters.Inventories;
 using ConsoleGameEntities.Models.Runes;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Moq;
-using static ConsoleGame.Models.Results.Crafting.CraftingResults;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGame.Models.Results.CraftingResults;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGameTests.Unit.ConsoleGame.Helpers;
 

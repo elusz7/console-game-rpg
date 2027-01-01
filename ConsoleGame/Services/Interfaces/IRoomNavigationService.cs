@@ -1,4 +1,5 @@
 ﻿using ConsoleGame.Models;
+using ConsoleGame.Models.Sessions;
 
 namespace ConsoleGame.Services.Interfaces;
 

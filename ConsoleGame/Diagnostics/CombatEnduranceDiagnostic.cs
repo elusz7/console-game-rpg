@@ -15,8 +15,9 @@ using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Exceptions;
 using ConsoleGameEntities.Exceptions.Inventory;
 using ConsoleGameEntities.Helpers;
-using ConsoleGameEntities.Interfaces.Attributes;
-using ConsoleGameEntities.Models.Entities;
+using ConsoleGameEntities.Interfaces;
+using ConsoleGameEntities.Interfaces.Capabilities;
+using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Runes.Recipes;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +30,7 @@ using static ConsoleGame.Diagnostics.Progression.DiagnosticRecoveryHelper;
 using static ConsoleGame.Diagnostics.Progression.DiagnosticRuneProgressionHelper;
 using static ConsoleGame.Diagnostics.Reporting.CombatEnduranceReporter;
 using static ConsoleGame.Diagnostics.Validation.CombatEnduranceValidator;
-using static ConsoleGameEntities.Models.Entities.ModelEnums;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Diagnostics;
 
