@@ -24,249 +24,6 @@ namespace ConsoleGameEntities.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Archetype", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("ArchetypeType")
-                        .HasColumnType("int");
-
-                    b.Property<decimal>("AttackBonus")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<decimal>("AttackMultiplier")
-                        .HasColumnType("decimal(3,2)");
-
-                    b.Property<decimal>("DefenseBonus")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<decimal>("DefenseMultiplier")
-                        .HasColumnType("decimal(3,2)");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("HealthBase")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("IsCore")
-                        .HasColumnType("bit");
-
-                    b.Property<decimal>("MagicBonus")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<decimal>("MagicMultiplier")
-                        .HasColumnType("decimal(3,2)");
-
-                    b.Property<int>("MaxResource")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<decimal>("RecoveryGrowth")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<int>("RecoveryRate")
-                        .HasColumnType("int");
-
-                    b.Property<decimal>("ResistanceBonus")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<decimal>("ResistanceMultiplier")
-                        .HasColumnType("decimal(3,2)");
-
-                    b.Property<decimal>("ResourceMultiplier")
-                        .HasColumnType("decimal(3,2)");
-
-                    b.Property<string>("ResourceName")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<decimal>("Speed")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<decimal>("SpeedMultiplier")
-                        .HasColumnType("decimal(3,2)");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Archetypes");
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventories.InventoryIngredient", b =>
-                {
-                    b.Property<int>("InventoryId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("IngredientId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
-
-                    b.HasKey("InventoryId", "IngredientId");
-
-                    b.HasIndex("IngredientId");
-
-                    b.ToTable("InventoryIngredients", t =>
-                        {
-                            t.HasCheckConstraint("CK_InventoryIngredient_Quantity_Positive", "[Quantity] > 0");
-                        });
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventories.InventoryRune", b =>
-                {
-                    b.Property<int>("InventoryId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("RuneId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Tier")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
-
-                    b.HasKey("InventoryId", "RuneId", "Tier");
-
-                    b.HasIndex("RuneId");
-
-                    b.ToTable("InventoryRunes", t =>
-                        {
-                            t.HasCheckConstraint("CK_InventoryRune_Quantity_Positive", "[Quantity] > 0");
-
-                            t.HasCheckConstraint("CK_InventoryRune_Tier_Range", "[Tier] BETWEEN 1 AND 3");
-                        });
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventory", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<decimal>("Capacity")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<decimal>("Gold")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<int>("PlayerId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PlayerId")
-                        .IsUnique();
-
-                    b.ToTable("Inventories", t =>
-                        {
-                            t.HasCheckConstraint("CK_Inventory_Capacity_Nonnegative", "CAST([Capacity] AS decimal(18,2)) >= 0");
-
-                            t.HasCheckConstraint("CK_Inventory_Gold_Nonnegative", "CAST([Gold] AS decimal(18,2)) >= 0");
-                        });
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Player", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("ArchetypeId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Level")
-                        .HasColumnType("int");
-
-                    b.Property<int>("MaxHealth")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int?>("RoomId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ArchetypeId");
-
-                    b.HasIndex("RoomId");
-
-                    b.ToTable("Players");
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Room", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Description");
-
-                    b.Property<int?>("EastId")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("IsCore")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("Name")
-                        .UseCollation("Latin1_General_100_CI_AS");
-
-                    b.Property<int?>("NorthId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("SouthId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("WestId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EastId");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.HasIndex("NorthId");
-
-                    b.HasIndex("SouthId");
-
-                    b.HasIndex("WestId");
-
-                    b.ToTable("Rooms");
-                });
-
             modelBuilder.Entity("ConsoleGameEntities.Models.Items.Item", b =>
                 {
                     b.Property<int>("Id")
@@ -377,6 +134,258 @@ namespace ConsoleGameEntities.Migrations
                     b.ToTable("Monsters");
 
                     b.HasDiscriminator<string>("MonsterType").HasValue("Monster");
+
+                    b.UseTphMappingStrategy();
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Archetype", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ArchetypeType")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("AttackBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("AttackMultiplier")
+                        .HasColumnType("decimal(3,2)");
+
+                    b.Property<decimal>("DefenseBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("DefenseMultiplier")
+                        .HasColumnType("decimal(3,2)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("HealthBase")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsCore")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("MagicBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("MagicMultiplier")
+                        .HasColumnType("decimal(3,2)");
+
+                    b.Property<int>("MaxResource")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("RecoveryGrowth")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("RecoveryRate")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ResistanceBonus")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("ResistanceMultiplier")
+                        .HasColumnType("decimal(3,2)");
+
+                    b.Property<decimal>("ResourceMultiplier")
+                        .HasColumnType("decimal(3,2)");
+
+                    b.Property<string>("ResourceName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("Speed")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("SpeedMultiplier")
+                        .HasColumnType("decimal(3,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Archetypes");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventories.InventoryIngredient", b =>
+                {
+                    b.Property<int>("InventoryId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IngredientId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("InventoryId", "IngredientId");
+
+                    b.HasIndex("IngredientId");
+
+                    b.ToTable("InventoryIngredients", t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryIngredient_Quantity_Positive", "[Quantity] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventories.InventoryRune", b =>
+                {
+                    b.Property<int>("InventoryId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RuneId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Tier")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("InventoryId", "RuneId", "Tier");
+
+                    b.HasIndex("RuneId");
+
+                    b.ToTable("InventoryRunes", t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryRune_Quantity_Positive", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_InventoryRune_Tier_Range", "[Tier] BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Capacity")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Gold")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId")
+                        .IsUnique();
+
+                    b.ToTable("Inventories", t =>
+                        {
+                            t.HasCheckConstraint("CK_Inventory_Capacity_Nonnegative", "CAST([Capacity] AS decimal(18,2)) >= 0");
+
+                            t.HasCheckConstraint("CK_Inventory_Gold_Nonnegative", "CAST([Gold] AS decimal(18,2)) >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Player", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ArchetypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxHealth")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("RoomId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArchetypeId");
+
+                    b.HasIndex("RoomId");
+
+                    b.ToTable("Players");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.Rooms.Room", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("Description");
+
+                    b.Property<int?>("EastId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsCore")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Name")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<int?>("NorthId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RoomType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int?>("SouthId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("WestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EastId");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("NorthId");
+
+                    b.HasIndex("SouthId");
+
+                    b.HasIndex("WestId");
+
+                    b.ToTable("Rooms");
+
+                    b.HasDiscriminator<string>("RoomType").HasValue("Room");
 
                     b.UseTphMappingStrategy();
                 });
@@ -737,6 +746,19 @@ namespace ConsoleGameEntities.Migrations
                     b.HasDiscriminator().HasValue("EliteMonster");
                 });
 
+            modelBuilder.Entity("ConsoleGameEntities.Models.Rooms.BossRoom", b =>
+                {
+                    b.HasBaseType("ConsoleGameEntities.Models.Rooms.Room");
+
+                    b.Property<int?>("Family")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Mythos")
+                        .HasColumnType("int");
+
+                    b.HasDiscriminator().HasValue("BossRoom");
+                });
+
             modelBuilder.Entity("ConsoleGameEntities.Models.Runes.ArmorRune", b =>
                 {
                     b.HasBaseType("ConsoleGameEntities.Models.Runes.Rune");
@@ -839,107 +861,9 @@ namespace ConsoleGameEntities.Migrations
                     b.HasDiscriminator().HasValue("UltimateSkill");
                 });
 
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventories.InventoryIngredient", b =>
-                {
-                    b.HasOne("ConsoleGameEntities.Models.Runes.Recipes.Ingredient", "Ingredient")
-                        .WithMany()
-                        .HasForeignKey("IngredientId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Inventory", "Inventory")
-                        .WithMany("Ingredients")
-                        .HasForeignKey("InventoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Ingredient");
-
-                    b.Navigation("Inventory");
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventories.InventoryRune", b =>
-                {
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Inventory", "Inventory")
-                        .WithMany("Runes")
-                        .HasForeignKey("InventoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("ConsoleGameEntities.Models.Runes.Rune", "Rune")
-                        .WithMany()
-                        .HasForeignKey("RuneId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Inventory");
-
-                    b.Navigation("Rune");
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventory", b =>
-                {
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Player", "Player")
-                        .WithOne("Inventory")
-                        .HasForeignKey("ConsoleGameEntities.Models.Entities.Inventory", "PlayerId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Player");
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Player", b =>
-                {
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Archetype", "Archetype")
-                        .WithMany()
-                        .HasForeignKey("ArchetypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Room", "CurrentRoom")
-                        .WithMany()
-                        .HasForeignKey("RoomId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("Archetype");
-
-                    b.Navigation("CurrentRoom");
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Room", b =>
-                {
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Room", "East")
-                        .WithMany()
-                        .HasForeignKey("EastId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Room", "North")
-                        .WithMany()
-                        .HasForeignKey("NorthId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Room", "South")
-                        .WithMany()
-                        .HasForeignKey("SouthId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Room", "West")
-                        .WithMany()
-                        .HasForeignKey("WestId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("East");
-
-                    b.Navigation("North");
-
-                    b.Navigation("South");
-
-                    b.Navigation("West");
-                });
-
             modelBuilder.Entity("ConsoleGameEntities.Models.Items.Item", b =>
                 {
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Inventory", "Inventory")
+                    b.HasOne("ConsoleGameEntities.Models.PlayableCharacters.Inventory", "Inventory")
                         .WithMany("Items")
                         .HasForeignKey("InventoryId")
                         .OnDelete(DeleteBehavior.SetNull);
@@ -956,12 +880,110 @@ namespace ConsoleGameEntities.Migrations
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Monsters.Monster", b =>
                 {
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Room", "Room")
+                    b.HasOne("ConsoleGameEntities.Models.Rooms.Room", "Room")
                         .WithMany("Monsters")
                         .HasForeignKey("RoomId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventories.InventoryIngredient", b =>
+                {
+                    b.HasOne("ConsoleGameEntities.Models.Runes.Recipes.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsoleGameEntities.Models.PlayableCharacters.Inventory", "Inventory")
+                        .WithMany("Ingredients")
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("Inventory");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventories.InventoryRune", b =>
+                {
+                    b.HasOne("ConsoleGameEntities.Models.PlayableCharacters.Inventory", "Inventory")
+                        .WithMany("Runes")
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConsoleGameEntities.Models.Runes.Rune", "Rune")
+                        .WithMany()
+                        .HasForeignKey("RuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Inventory");
+
+                    b.Navigation("Rune");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventory", b =>
+                {
+                    b.HasOne("ConsoleGameEntities.Models.PlayableCharacters.Player", "Player")
+                        .WithOne("Inventory")
+                        .HasForeignKey("ConsoleGameEntities.Models.PlayableCharacters.Inventory", "PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Player", b =>
+                {
+                    b.HasOne("ConsoleGameEntities.Models.PlayableCharacters.Archetype", "Archetype")
+                        .WithMany()
+                        .HasForeignKey("ArchetypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsoleGameEntities.Models.Rooms.Room", "CurrentRoom")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Archetype");
+
+                    b.Navigation("CurrentRoom");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.Rooms.Room", b =>
+                {
+                    b.HasOne("ConsoleGameEntities.Models.Rooms.Room", "East")
+                        .WithMany()
+                        .HasForeignKey("EastId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConsoleGameEntities.Models.Rooms.Room", "North")
+                        .WithMany()
+                        .HasForeignKey("NorthId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConsoleGameEntities.Models.Rooms.Room", "South")
+                        .WithMany()
+                        .HasForeignKey("SouthId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConsoleGameEntities.Models.Rooms.Room", "West")
+                        .WithMany()
+                        .HasForeignKey("WestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("East");
+
+                    b.Navigation("North");
+
+                    b.Navigation("South");
+
+                    b.Navigation("West");
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Runes.EquippedRune", b =>
@@ -976,7 +998,7 @@ namespace ConsoleGameEntities.Migrations
                         .HasForeignKey("ConsoleGameEntities.Models.Runes.EquippedRune", "WeaponId")
                         .OnDelete(DeleteBehavior.NoAction);
 
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Inventories.InventoryRune", "InventoryRune")
+                    b.HasOne("ConsoleGameEntities.Models.PlayableCharacters.Inventories.InventoryRune", "InventoryRune")
                         .WithMany("EquippedRunes")
                         .HasForeignKey("InventoryId", "RuneId", "Tier")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1032,7 +1054,7 @@ namespace ConsoleGameEntities.Migrations
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Skills.Skill", b =>
                 {
-                    b.HasOne("ConsoleGameEntities.Models.Entities.Archetype", "Archetype")
+                    b.HasOne("ConsoleGameEntities.Models.PlayableCharacters.Archetype", "Archetype")
                         .WithMany("Skills")
                         .HasForeignKey("ArchetypeId")
                         .OnDelete(DeleteBehavior.SetNull);
@@ -1047,17 +1069,24 @@ namespace ConsoleGameEntities.Migrations
                     b.Navigation("Monster");
                 });
 
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Archetype", b =>
+            modelBuilder.Entity("ConsoleGameEntities.Models.Monsters.Monster", b =>
+                {
+                    b.Navigation("Skills");
+
+                    b.Navigation("Treasure");
+                });
+
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Archetype", b =>
                 {
                     b.Navigation("Skills");
                 });
 
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventories.InventoryRune", b =>
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventories.InventoryRune", b =>
                 {
                     b.Navigation("EquippedRunes");
                 });
 
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Inventory", b =>
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Inventory", b =>
                 {
                     b.Navigation("Ingredients");
 
@@ -1066,22 +1095,15 @@ namespace ConsoleGameEntities.Migrations
                     b.Navigation("Runes");
                 });
 
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Player", b =>
+            modelBuilder.Entity("ConsoleGameEntities.Models.PlayableCharacters.Player", b =>
                 {
                     b.Navigation("Inventory")
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("ConsoleGameEntities.Models.Entities.Room", b =>
+            modelBuilder.Entity("ConsoleGameEntities.Models.Rooms.Room", b =>
                 {
                     b.Navigation("Monsters");
-                });
-
-            modelBuilder.Entity("ConsoleGameEntities.Models.Monsters.Monster", b =>
-                {
-                    b.Navigation("Skills");
-
-                    b.Navigation("Treasure");
                 });
 
             modelBuilder.Entity("ConsoleGameEntities.Models.Runes.Recipes.Recipe", b =>

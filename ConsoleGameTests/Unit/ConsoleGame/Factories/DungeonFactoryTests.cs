@@ -1,12 +1,9 @@
 using ConsoleGame.Exceptions;
 using ConsoleGame.Factories;
 using ConsoleGame.Factories.Interfaces;
-using ConsoleGame.Models;
 using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Capabilities;
-using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Rooms;
@@ -56,7 +53,10 @@ public class DungeonFactoryTests
 
         ResetFixtures();
 
-        _map.Setup(m => m.GenerateDungeonMap(It.IsAny<DungeonSize>()))
+        _map.Setup(m => m.GenerateDungeonMap(
+                It.IsAny<DungeonSize>(),
+                It.IsAny<MythosType?>(),
+                It.IsAny<CreatureFamily?>()))
             .Returns(() => _rooms);
 
         _monsters.Setup(m => m.GenerateMonstersForDungeon(
@@ -88,13 +88,24 @@ public class DungeonFactoryTests
     {
         _rooms =
         [
-            new Room { Id = 1, Name = "Entrance" },
-            .. Enumerable.Range(2, (int)size)
+            new Room
+            {
+                Id = 1,
+                Name = "Entrance"
+            },
+            .. Enumerable.Range(2, (int)size - 1)
                 .Select(id => new Room
                 {
                     Id = id,
                     Name = $"Dungeon Room {id}"
-                })
+                }),
+            new BossRoom
+            {
+                Id = (int)size + 1,
+                Name = "Primordial Chamber",
+                Description = "A chamber containing a powerful Primordial creature.",
+                Mythos = Mythos
+            }
         ];
 
         _generatedMonsters =
@@ -482,7 +493,7 @@ public class DungeonFactoryTests
         Assert.AreEqual(size, dungeon.Size);
         Assert.AreEqual(balance, dungeon.Balance);
 
-        _map.Verify(m => m.GenerateDungeonMap(size), Times.Once);
+        _map.Verify(m => m.GenerateDungeonMap(size, Mythos, null), Times.Once);
 
         _monsters.Verify(m => m.GenerateMonstersForDungeon(
             level,
@@ -597,7 +608,7 @@ public class DungeonFactoryTests
         // Arrange
         var calls = new List<string>();
 
-        _map.Setup(m => m.GenerateDungeonMap(DungeonSize.Small))
+        _map.Setup(m => m.GenerateDungeonMap(DungeonSize.Small, Mythos, null))
             .Returns(() =>
             {
                 calls.Add("map");
@@ -807,21 +818,26 @@ public class DungeonFactoryTests
     }
 
     [TestMethod]
-    public void CreateDungeon_UsesInjectedRandomProviderForMonsterAssignment()
+    public void CreateDungeon_UsesInjectedRandomProviderForEliteAssignment()
     {
-        // Arrange
         _random.Setup(r => r.Next(It.IsAny<int>(), It.IsAny<int>()))
             .Returns((int _, int max) => max - 1);
 
-        // Act
         var dungeon = Create();
 
-        // Assert
+        var bossRoom = dungeon.Rooms.OfType<BossRoom>().Single();
         var boss = dungeon.Monsters.OfType<BossMonster>().Single();
+        var elite = dungeon.Monsters.OfType<EliteMonster>().Single();
 
-        Assert.AreSame(_rooms[^1], boss.Room);
+        var expectedEliteRoom = dungeon.Rooms
+            .Last(r => r is not BossRoom &&
+                       !string.Equals(r.Name, "Entrance", StringComparison.OrdinalIgnoreCase));
 
-        _random.Verify(r => r.Next(0, (int)DungeonSize.Small), Times.Once);
+        Assert.AreSame(expectedEliteRoom, elite.Room);
+        Assert.AreSame(bossRoom, boss.Room);
+
+        _random.Verify(r => r.Next(
+            0, (int)DungeonSize.Small - 1), Times.AtLeastOnce());
 
         AssertValidAssignments(dungeon);
     }
@@ -975,7 +991,7 @@ public class DungeonFactoryTests
         var expectedException = new InvalidOperationException(
             "Dungeon map generation failed.");
 
-        _map.Setup(m => m.GenerateDungeonMap(DungeonSize.Small))
+        _map.Setup(m => m.GenerateDungeonMap(DungeonSize.Small, Mythos, null))
             .Throws(expectedException);
 
         // Act
@@ -985,7 +1001,7 @@ public class DungeonFactoryTests
         // Assert
         Assert.AreSame(expectedException, exception);
 
-        _map.Verify(m => m.GenerateDungeonMap(DungeonSize.Small), Times.Once);
+        _map.Verify(m => m.GenerateDungeonMap(DungeonSize.Small, Mythos, null), Times.Once);
         _map.VerifyNoOtherCalls();
 
         _monsters.VerifyNoOtherCalls();
@@ -1016,7 +1032,7 @@ public class DungeonFactoryTests
         // Assert
         Assert.AreSame(expectedException, exception);
 
-        _map.Verify(m => m.GenerateDungeonMap(DungeonSize.Small), Times.Once);
+        _map.Verify(m => m.GenerateDungeonMap(DungeonSize.Small, Mythos, null), Times.Once);
 
         _monsters.Verify(m => m.GenerateMonstersForDungeon(
             DungeonLevel,
@@ -1043,7 +1059,7 @@ public class DungeonFactoryTests
             Create());
 
         // Assert
-        _map.Verify(m => m.GenerateDungeonMap(DungeonSize.Small), Times.Once);
+        _map.Verify(m => m.GenerateDungeonMap(DungeonSize.Small, Mythos, null), Times.Once);
 
         _monsters.Verify(m => m.GenerateMonstersForDungeon(
             DungeonLevel,
@@ -1110,7 +1126,7 @@ public class DungeonFactoryTests
         _rooms =
         [
             new Room { Id = 1, Name = "Entrance" },
-            new Room { Id = 2, Name = "Combat Room" }
+            new BossRoom { Id = 2, Name = "Boss Chamber" }
         ];
 
         // Act
@@ -1183,7 +1199,7 @@ public class DungeonFactoryTests
         AssertValidAssignments(dungeon);
 
         _map.Verify(
-            m => m.GenerateDungeonMap(DungeonSize.Small),
+            m => m.GenerateDungeonMap(DungeonSize.Small, Mythos, null),
             Times.Exactly(2));
 
         VerifyLootGeneration();
@@ -1480,4 +1496,31 @@ public class DungeonFactoryTests
     }
 
     #endregion
+    
+    [TestMethod]
+    [DataRow(MythosType.Primordial, null)]
+    [DataRow(null, CreatureFamily.Beast)]
+    [DataRow(MythosType.Primordial, CreatureFamily.Beast)]
+    public void CreateDungeon_ValidTheme_ForwardsThemeToMapAndMonsterFactories(
+        MythosType? mythos, CreatureFamily? family)
+    {
+        var dungeon = Create(mythos: mythos, family: family);
+
+        Assert.AreEqual(mythos, dungeon.Mythos);
+        Assert.AreEqual(family, dungeon.Family);
+
+        _map.Verify(m => m.GenerateDungeonMap(
+            DungeonSize.Small, mythos, family), Times.Once);
+
+        _monsters.Verify(m => m.GenerateMonstersForDungeon(
+            DungeonLevel,
+            DungeonSize.Small,
+            DungeonBalance.Balanced,
+            _profile,
+            mythos,
+            family), Times.Once);
+
+        _map.VerifyNoOtherCalls();
+        _monsters.VerifyNoOtherCalls();
+    }
 }

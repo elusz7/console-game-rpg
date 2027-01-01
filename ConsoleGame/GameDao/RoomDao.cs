@@ -2,7 +2,7 @@ using ConsoleGame.GameDao.Interfaces;
 using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGameEntities.Data;
-using ConsoleGameEntities.Models.PlayableCharacters;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using ConsoleGameEntities.Models.Rooms;
 using Microsoft.EntityFrameworkCore;
 
@@ -148,6 +148,23 @@ public partial class RoomDao(GameContext context, IMapHelper? mapHelper = null) 
     public Room? FindRoomByName(string name)
     {
         return _context.Rooms.FirstOrDefault(r => EF.Functions.Like(r.Name, $"%{name}%"));
+    }
+    
+    public BossRoom? FindBossRoom(MythosType? mythos, CreatureFamily? family)
+    {
+        if (mythos.HasValue && !Enum.IsDefined(mythos.Value))
+            throw new ArgumentOutOfRangeException(nameof(mythos));
+
+        if (family.HasValue && !Enum.IsDefined(family.Value))
+            throw new ArgumentOutOfRangeException(nameof(family));
+
+        if (mythos == null && family == null)
+            throw new ArgumentException("Either mythos or creature family must be provided.");
+
+        return _context.Rooms
+            .OfType<BossRoom>()
+            .AsNoTracking()
+            .SingleOrDefault(room => room.Mythos == mythos && room.Family == family);
     }
 
     public bool RoomExists(string name)

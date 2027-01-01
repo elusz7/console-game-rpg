@@ -9,14 +9,12 @@ using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGame.Menus;
-using ConsoleGame.Models;
 using ConsoleGame.Models.Dungeons;
 using ConsoleGame.Services;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Data;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
@@ -360,7 +358,10 @@ public void Initialize()
         // Assert from a separate context reading the actual SQLite database.
         Assert.AreEqual(before, ReadSavedState(player.Id));
         Assert.AreEqual(definitionBefore, ReadArchetypeState());
-        Assert.AreEqual(countsBefore, ReadDatabaseCounts());
+        var expectedCounts = countsBefore;
+        expectedCounts.Rooms++;
+
+        Assert.AreEqual(expectedCounts, ReadDatabaseCounts());
 
         using var db = NewContext();
         var persisted = db.Players.AsNoTracking().Include(p => p.Inventory).ThenInclude(i => i.Items).Single();
@@ -368,6 +369,19 @@ public void Initialize()
         Assert.AreEqual(weapon.Id, persistedWeapon.Id);
         Assert.AreEqual(7, persistedWeapon.Durability);
         Assert.IsTrue(persistedWeapon.IsEquipped());
+
+        var bossRoom = db.Rooms.AsNoTracking()
+            .OfType<BossRoom>()
+            .Single();
+
+        Assert.AreEqual("Olympian Chamber", bossRoom.Name);
+        Assert.AreEqual(MythosType.Olympian, bossRoom.Mythos);
+        Assert.IsNull(bossRoom.Family);
+
+        Assert.IsNull(bossRoom.NorthId);
+        Assert.IsNull(bossRoom.SouthId);
+        Assert.IsNull(bossRoom.EastId);
+        Assert.IsNull(bossRoom.WestId);
     }
 
     [TestMethod]
@@ -607,9 +621,21 @@ public void Initialize()
         Assert.AreEqual((int)size + 1, dungeon.Rooms.Count);
         Assert.IsTrue(dungeon.Monsters.Count > 0);
         Assert.AreEqual(1, dungeon.Monsters.Count(m => m.ThreatLevel == ThreatLevel.Boss));
+        Assert.AreEqual(dungeon.Monsters.Count, dungeon.Rooms.Sum(r => r.Monsters.Count));
+        
         Assert.IsTrue(dungeon.Monsters.All(m => m.Level == level));
         Assert.AreEqual(0, dungeon.Rooms.Single(r => r.Name == "Entrance").Monsters.Count);
-        Assert.AreEqual(dungeon.Monsters.Count, dungeon.Rooms.Sum(r => r.Monsters.Count));
+        var bossRoom = dungeon.Rooms.OfType<BossRoom>().Single();
+        var boss = dungeon.Monsters.OfType<BossMonster>().Single();
+
+        Assert.AreEqual(mythos, bossRoom.Mythos);
+        Assert.AreEqual(family, bossRoom.Family);
+
+        Assert.AreSame(bossRoom, boss.Room);
+        Assert.AreEqual(1, bossRoom.Monsters.Count);
+        Assert.AreSame(boss, bossRoom.Monsters.Single());
+        Assert.IsTrue(bossRoom.Id > 0);
+        
         Assert.IsTrue(dungeon.Merchant.GetMerchantItems().Any());
         Assert.IsFalse(dungeon.Merchant.HasMetMerchant);
         Assert.IsFalse(dungeon.Merchant.HasReceivedStarterPack);

@@ -1,12 +1,6 @@
 using ConsoleGame.Helpers;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Rooms;
-using Microsoft.EntityFrameworkCore;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.GameDao.Interfaces;
 
@@ -18,6 +12,7 @@ public interface IRoomDao
     public List<Room> DeleteRoom(Room room);
     public List<Room> GetAllRooms();
     public Room? FindRoomByName(string name);
+    public BossRoom? FindBossRoom(MythosType? mythos, CreatureFamily? family);
     public bool RoomExists(string name);
     public Room GetEntrance();
     public List<Room> GetAllEditableRooms();

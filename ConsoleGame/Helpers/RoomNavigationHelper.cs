@@ -1,3 +1,4 @@
+using ConsoleGame.Exceptions;
 using ConsoleGame.Helpers.Interfaces;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Interfaces;
@@ -86,10 +87,25 @@ public class RoomNavigationHelper(IIoManager ioManager, IMapManager mapManager) 
             return false;
         }
 
-        if (!changeCurrentRoom(direction))
+        try
+        {
+            if (!changeCurrentRoom(direction))
+            {
+                _ioManager.OutputManager.WriteLine(
+                    $"Unable to move {direction}. You remain in {currentRoom.Name}.",
+                    ConsoleColor.Yellow);
+
+                return false;
+            }
+        }
+        catch (BossRoomMovementException)
         {
             _ioManager.OutputManager.WriteLine(
-                $"Unable to move {direction}. You remain in {currentRoom.Name}.",
+                "\nA powerful barrier seals the entrance to the boss chamber.",
+                ConsoleColor.DarkYellow);
+
+            _ioManager.OutputManager.WriteLine(
+                "You must defeat all other monsters in the dungeon before entering.",
                 ConsoleColor.Yellow);
 
             return false;

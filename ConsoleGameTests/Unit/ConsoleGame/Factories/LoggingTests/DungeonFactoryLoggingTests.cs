@@ -84,7 +84,10 @@ public class DungeonFactoryLoggingTests
 
         ResetFixtures();
 
-        _map.Setup(m => m.GenerateDungeonMap(It.IsAny<DungeonSize>()))
+        _map.Setup(m => m.GenerateDungeonMap(
+                It.IsAny<DungeonSize>(),
+                It.IsAny<MythosType?>(),
+                It.IsAny<CreatureFamily?>()))
             .Returns(() => _rooms);
 
         _monsters.Setup(m => m.GenerateMonstersForDungeon(
@@ -117,12 +120,18 @@ public class DungeonFactoryLoggingTests
         _rooms =
         [
             new Room { Id = 1, Name = "Entrance" },
-            .. Enumerable.Range(2, (int)size)
+            .. Enumerable.Range(2, (int)size - 1)
                 .Select(id => new Room
                 {
                     Id = id,
                     Name = $"Dungeon Room {id}"
-                })
+                }),
+            new BossRoom
+            {
+                Id = (int)size + 1,
+                Name = "Boss Chamber",
+                Description = "A chamber containing a powerful creature."
+            }
         ];
 
         _generatedMonsters =
@@ -472,19 +481,6 @@ public class DungeonFactoryLoggingTests
             ("DungeonLevel", DungeonLevel));
     }
 
-    [TestMethod]
-    public void CreateDungeon_MonsterAssignmentCompleted_LogsCompletion()
-    {
-        var dungeon = Create();
-
-        Assert.IsTrue(dungeon.Monsters.All(m => m.Room != null));
-
-        Check(
-            AssignmentCompleted,
-            LogLevel.Debug,
-            ("DungeonLevel", DungeonLevel));
-    }
-
     #endregion
 
     #region Dungeon loot assignment logging
@@ -687,7 +683,10 @@ public class DungeonFactoryLoggingTests
     public void CreateDungeon_LogsMilestonesAtCorrectPipelineBoundaries()
     {
         // Arrange
-        _map.Setup(m => m.GenerateDungeonMap(DungeonSize.Small))
+        _map.Setup(m => m.GenerateDungeonMap(
+                DungeonSize.Small,
+                It.IsAny<MythosType?>(),
+                It.IsAny<CreatureFamily?>()))
             .Returns(() =>
             {
                 // The initial request must be logged before map generation.
@@ -957,7 +956,10 @@ public class DungeonFactoryLoggingTests
         var expectedException = new InvalidOperationException(
             "Dungeon map generation failed.");
 
-        _map.Setup(m => m.GenerateDungeonMap(DungeonSize.Small))
+        _map.Setup(m => m.GenerateDungeonMap(
+                DungeonSize.Small,
+                It.IsAny<MythosType?>(),
+                It.IsAny<CreatureFamily?>()))
             .Throws(expectedException);
 
         // Act
@@ -1081,7 +1083,7 @@ public class DungeonFactoryLoggingTests
         _rooms =
         [
             new Room { Id = 1, Name = "Entrance" },
-            new Room { Id = 2, Name = "Combat Room" }
+            new BossRoom { Id = 2, Name = "Boss Chamber" }
         ];
 
         // Act
@@ -1275,4 +1277,123 @@ public class DungeonFactoryLoggingTests
     }
 
     #endregion
+    
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(3)]
+    public void CreateDungeon_InvalidBossRoomCount_DoesNotLogAssignmentCompletion(int bossRoomCount)
+    {
+        _rooms.RemoveAll(room => room is BossRoom);
+
+        for (var i = 0; i < bossRoomCount; i++)
+        {
+            _rooms.Add(new BossRoom
+            {
+                Id = 100 + i,
+                Name = $"Boss Chamber {i + 1}"
+            });
+        }
+
+        var exception = Assert.ThrowsException<InvalidOperationException>(() => Create());
+
+        Assert.AreEqual(
+            "Dungeon must contain exactly one Boss room.",
+            exception.Message);
+
+        Check(
+            MapGenerated,
+            LogLevel.Debug,
+            ("RoomCount", _rooms.Count),
+            ("DungeonLevel", DungeonLevel),
+            ("DungeonSize", DungeonSize.Small));
+
+        Check(
+            MonstersGenerated,
+            LogLevel.Debug,
+            ("MonsterCount", _generatedMonsters.Count),
+            ("DungeonLevel", DungeonLevel));
+
+        Order(
+            GenerationRequested,
+            MapGenerated,
+            MonstersGenerated);
+
+        Absent(AssignmentCompleted);
+        Absent(LootAssigned);
+        Absent(MerchantGenerated);
+
+        Assert.IsTrue(_generatedMonsters.All(m => m.Room == null));
+        Assert.IsTrue(_rooms.All(r => r.Monsters.Count == 0));
+
+        VerifyNoCompletionLog();
+    }
+    
+    [TestMethod]
+    public void CreateDungeon_InvalidBossRoomThenSuccessfulRetry_LogsOnlyOneCompletion()
+    {
+        var bossRoom = _rooms.OfType<BossRoom>().Single();
+
+        _rooms.Remove(bossRoom);
+
+        Assert.ThrowsException<InvalidOperationException>(() => Create());
+
+        Absent(AssignmentCompleted);
+        Absent(LootAssigned);
+        Absent(DungeonCreated);
+
+        Assert.IsTrue(_generatedMonsters.All(m => m.Room == null));
+
+        _rooms.Add(bossRoom);
+
+        var dungeon = Create();
+
+        Order(
+            GenerationRequested,
+            MapGenerated,
+            MonstersGenerated,
+
+            GenerationRequested,
+            MapGenerated,
+            MonstersGenerated,
+            AssignmentCompleted,
+            LootAssigned,
+            MerchantGenerated,
+            DungeonCreated);
+
+        Assert.AreSame(
+            bossRoom,
+            dungeon.Monsters.OfType<BossMonster>().Single().Room);
+
+        Check(
+            DungeonCreated,
+            LogLevel.Information,
+            ("DungeonLevel", dungeon.Level),
+            ("RoomCount", dungeon.Rooms.Count),
+            ("MonsterCount", dungeon.Monsters.Count));
+
+        Assert.AreEqual(
+            1,
+            Logs().Count(log => log.Level == LogLevel.Information));
+    }
+    
+    [TestMethod]
+    public void CreateDungeon_MonsterAssignmentCompleted_LogsCompletion()
+    {
+        var dungeon = Create();
+
+        var boss = dungeon.Monsters.OfType<BossMonster>().Single();
+        var bossRoom = dungeon.Rooms.OfType<BossRoom>().Single();
+
+        Assert.IsTrue(dungeon.Monsters.All(m => m.Room != null));
+
+        Assert.AreSame(bossRoom, boss.Room);
+        Assert.AreEqual(1, bossRoom.Monsters.Count);
+        Assert.AreSame(boss, bossRoom.Monsters.Single());
+
+        Check(
+            AssignmentCompleted,
+            LogLevel.Debug,
+            ("DungeonLevel", DungeonLevel));
+    }
 }

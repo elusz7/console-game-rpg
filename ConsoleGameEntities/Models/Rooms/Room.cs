@@ -7,23 +7,28 @@ namespace ConsoleGameEntities.Models.Rooms;
 public class Room : IRoom
 {
     public const int MaxNameLength = 100;
+
     public int Id { get; set; }
     public string Name { get; set; }
     public string Description { get; set; }
-    public bool IsCore {get;set;}
+    public string RoomType { get; protected set; } = nameof(Room);
+    public bool IsCore { get; set; }
+
     public int? NorthId { get; set; }
     public virtual Room? North { get; set; }
+
     public int? SouthId { get; set; }
     public virtual Room? South { get; set; }
+
     public int? WestId { get; set; }
     public virtual Room? West { get; set; }
+
     public int? EastId { get; set; }
     public virtual Room? East { get; set; }
+
     public virtual List<Monster> Monsters { get; set; } = [];
 
     [NotMapped] private bool _hasBeenVisited;
-    
-    public bool Visited() => _hasBeenVisited;
 
     public Room()
     {
@@ -35,30 +40,33 @@ public class Room : IRoom
         Description = description;
     }
 
+    public bool Visited() => _hasBeenVisited;
+
     public void Visit()
     {
         _hasBeenVisited = true;
     }
-    
-    public Room Clone()
+
+    public virtual Room Clone()
     {
         return new Room
         {
             Id = Id,
             Name = Name,
             Description = Description,
-            IsCore = IsCore,
-            _hasBeenVisited = false
+            IsCore = IsCore
         };
     }
 
     public Dictionary<string, Room> GetConnections()
     {
         var connections = new Dictionary<string, Room>();
+
         if (North != null) connections.Add("North", North);
         if (South != null) connections.Add("South", South);
         if (East != null) connections.Add("East", East);
         if (West != null) connections.Add("West", West);
+
         return connections;
     }
 }

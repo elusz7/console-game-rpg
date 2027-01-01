@@ -1,11 +1,11 @@
-﻿using ConsoleGame.Factories.Interfaces;
+﻿using ConsoleGame.Exceptions;
+using ConsoleGame.Factories.Interfaces;
 using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Models.Dungeons;
 using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.PlayableCharacters;
 using static ConsoleGameEntities.Models.Enums.ModelEnums;
 using ConsoleGameEntities.Models.Monsters;
@@ -2066,6 +2066,295 @@ public class RoomNavigationServiceTests
 
         _itemFactoryMock.VerifyNoOtherCalls();
         _randomProvider.VerifyNoOtherCalls();
+    }
+
+    #endregion
+
+    #region Boss room navigation
+
+    private (DungeonSession Session, Room Origin, BossRoom Chamber, BossMonster Boss)
+        CreateBossRoomNavigationSession()
+    {
+        var session = CreateDungeonNavigationSession();
+        var entrance = session.Player.CurrentRoom!;
+        var origin = entrance.North!;
+
+        var chamber = new BossRoom("Olympian Chamber", "A powerful creature awaits.")
+        {
+            Mythos = MythosType.Olympian
+        };
+
+        origin.North = chamber;
+        chamber.South = origin;
+
+        session.Dungeon.Rooms.Add(chamber);
+
+        var boss = new BossMonster
+        {
+            Name = "Olympian Boss",
+            Level = 10,
+            CurrentHealth = 100
+        };
+
+        AddToDungeonCollections(session, chamber, boss);
+
+        origin.Visit();
+        session.Player.CurrentRoom = origin;
+
+        return (session, origin, chamber, boss);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ChangeCurrentRoom_DungeonBossRoomWithLivingNonBossMonster_Throws(bool elite)
+    {
+        var (session, origin, chamber, boss) = CreateBossRoomNavigationSession();
+
+        var otherRoom = session.Dungeon.GetEntrance().South!;
+
+        Monster monster = elite ? new EliteMonster() : new Monster();
+
+        monster.Name = "Remaining Monster";
+        monster.CurrentHealth = 50;
+
+        AddToDungeonCollections(session, otherRoom, monster);
+
+        Assert.ThrowsException<BossRoomMovementException>(() =>
+            _service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(origin, session.Player.CurrentRoom);
+        Assert.IsFalse(chamber.Visited());
+        Assert.IsTrue(origin.Visited());
+
+        AssertDungeonMonsterPresent(session, chamber, boss);
+        AssertDungeonMonsterPresent(session, otherRoom, monster);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonBossRoomWithOnlyBossAlive_AllowsEntry()
+    {
+        var (session, origin, chamber, boss) = CreateBossRoomNavigationSession();
+
+        Assert.IsFalse(chamber.Visited());
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+        Assert.IsTrue(chamber.Visited());
+        Assert.IsTrue(origin.Visited());
+
+        AssertDungeonMonsterPresent(session, chamber, boss);
+        Assert.AreEqual(100, boss.CurrentHealth);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(0, false, false)]
+    [DataRow(0, true, false)]
+    [DataRow(0, false, true)]
+    [DataRow(0, true, true)]
+    [DataRow(-5, false, false)]
+    public void ChangeCurrentRoom_DungeonBossRoomWithDefeatedMonsters_AllowsEntry(
+        int health, bool ingredientsLooted, bool treasureLooted)
+    {
+        var (session, _, chamber, boss) = CreateBossRoomNavigationSession();
+
+        var otherRoom = session.Dungeon.GetEntrance().South!;
+
+        var monster = AddDungeonMonster(
+            session, otherRoom, health, ingredientsLooted, treasureLooted);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+        Assert.IsTrue(chamber.Visited());
+
+        AssertDungeonMonsterPresent(session, chamber, boss);
+        AssertDungeonMonsterPresent(session, otherRoom, monster);
+
+        Assert.AreEqual(health, monster.CurrentHealth);
+        Assert.AreEqual(ingredientsLooted, monster.IngredientsLooted);
+        Assert.AreEqual(treasureLooted, monster.TreasureLooted);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonBossRoomWithDefeatedElite_AllowsEntry()
+    {
+        var (session, _, chamber, _) = CreateBossRoomNavigationSession();
+
+        var otherRoom = session.Dungeon.GetEntrance().South!;
+
+        var elite = new EliteMonster
+        {
+            Name = "Defeated Elite",
+            CurrentHealth = 0,
+            IngredientsLooted = false,
+            TreasureLooted = false
+        };
+
+        AddToDungeonCollections(session, otherRoom, elite);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+        Assert.IsTrue(chamber.Visited());
+
+        AssertDungeonMonsterPresent(session, otherRoom, elite);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonBossRoomEntryDenied_PreservesPlayerState()
+    {
+        var (session, origin, chamber, _) = CreateBossRoomNavigationSession();
+
+        var player = session.Player;
+        var inventory = player.Inventory;
+        var health = player.CurrentHealth;
+        var gold = inventory.Gold;
+        var level = player.Level;
+        var status = session.Status;
+
+        AddDungeonMonster(session, origin, health: 50);
+
+        Assert.ThrowsException<BossRoomMovementException>(() =>
+            _service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(origin, player.CurrentRoom);
+        Assert.AreSame(inventory, player.Inventory);
+
+        Assert.AreEqual(health, player.CurrentHealth);
+        Assert.AreEqual(gold, inventory.Gold);
+        Assert.AreEqual(level, player.Level);
+        Assert.AreEqual(status, session.Status);
+
+        Assert.IsFalse(chamber.Visited());
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonBossRoomEntryDenied_DoesNotCleanUpDefeatedMonsters()
+    {
+        var (session, origin, chamber, _) = CreateBossRoomNavigationSession();
+
+        var completed = AddDungeonMonster(session, origin);
+        var living = AddDungeonMonster(session, origin, health: 50);
+
+        Assert.ThrowsException<BossRoomMovementException>(() =>
+            _service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(origin, session.Player.CurrentRoom);
+        Assert.IsFalse(chamber.Visited());
+
+        AssertDungeonMonsterPresent(session, origin, completed);
+        AssertDungeonMonsterPresent(session, origin, living);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonLastNonBossMonsterDefeated_AllowsPreviouslyBlockedEntry()
+    {
+        var (session, origin, chamber, _) = CreateBossRoomNavigationSession();
+
+        var monster = AddDungeonMonster(
+            session, origin, health: 50,
+            ingredientsLooted: false, treasureLooted: false);
+
+        Assert.ThrowsException<BossRoomMovementException>(() =>
+            _service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(origin, session.Player.CurrentRoom);
+        Assert.IsFalse(chamber.Visited());
+
+        monster.CurrentHealth = 0;
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+        Assert.IsTrue(chamber.Visited());
+
+        // The defeated monster does not need to be looted first.
+        AssertDungeonMonsterPresent(session, origin, monster);
+
+        _itemFactoryMock.VerifyNoOtherCalls();
+        _randomProvider.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonBossRoomRoundTrip_AllowsLeavingAndReentering()
+    {
+        var (session, origin, chamber, boss) = CreateBossRoomNavigationSession();
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+        Assert.AreSame(origin, session.Player.CurrentRoom);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+
+        Assert.IsTrue(chamber.Visited());
+        AssertDungeonMonsterPresent(session, chamber, boss);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonOrdinaryRoomWithLivingMonsters_DoesNotApplyBossRestriction()
+    {
+        var (session, _, _, _) = CreateBossRoomNavigationSession();
+
+        var entrance = session.Dungeon.GetEntrance();
+
+        var monster = AddDungeonMonster(session, entrance, health: 50);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "South"));
+
+        Assert.AreSame(entrance, session.Player.CurrentRoom);
+        AssertDungeonMonsterPresent(session, entrance, monster);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonBossRoomWithNoRemainingMonsters_AllowsEntry()
+    {
+        var (session, _, chamber, boss) = CreateBossRoomNavigationSession();
+
+        chamber.Monsters.Remove(boss);
+        session.Dungeon.Monsters.Remove(boss);
+
+        Assert.IsTrue(_service.ChangeCurrentRoom(session, "North"));
+
+        Assert.AreSame(chamber, session.Player.CurrentRoom);
+        Assert.IsTrue(chamber.Visited());
+        Assert.AreEqual(0, chamber.Monsters.Count);
+    }
+
+    [TestMethod]
+    public void ChangeCurrentRoom_DungeonBossRoomEntryDenied_LogsRejection()
+    {
+        var (session, origin, _, _) = CreateBossRoomNavigationSession();
+
+        AddDungeonMonster(session, origin, health: 50);
+
+        Assert.ThrowsException<BossRoomMovementException>(() =>
+            _service.ChangeCurrentRoom(session, "North"));
+
+        _loggerMock.Verify(logger => logger.Log(
+            LogLevel.Debug,
+            It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((state, _) =>
+                state.ToString()!.Contains("Boss room entry denied") &&
+                state.ToString()!.Contains("Living non-boss monsters remain")),
+            It.IsAny<Exception?>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
     #endregion

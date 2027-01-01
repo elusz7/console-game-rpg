@@ -1,9 +1,7 @@
 using ConsoleGame.Exceptions;
-using ConsoleGame.Helpers;
 using ConsoleGame.Helpers.DungeonHelpers;
 using ConsoleGame.Models.Characters;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Items;
 using ConsoleGameEntities.Models.Monsters;
 using ConsoleGameEntities.Models.Rooms;
@@ -85,13 +83,13 @@ public class Dungeon(IRandomProvider randomProvider) : IDungeon
         var assignments = new List<(Monster Monster, Room Room)>();
 
         // Phase 1: Reserve an exclusive room for the boss.
-        var randomIndex = _randomProvider.Next(0, assignableRooms.Count);
-        var bossRoom = assignableRooms[randomIndex];
+        var bossRoom = assignableRooms.OfType<BossRoom>().Single();
 
         assignments.Add((bosses.Single(), bossRoom));
-        assignableRooms.RemoveAt(randomIndex);
+        assignableRooms.Remove(bossRoom);
 
         // Phase 2: Reserve separate rooms for elites.
+        int randomIndex;
         var eliteRooms = new List<Room>();
 
         foreach (var elite in elites)
@@ -145,6 +143,12 @@ public class Dungeon(IRandomProvider randomProvider) : IDungeon
 
         if (Rooms.Count(IsEntrance) != 1)
             throw new InvalidOperationException("Dungeon must contain exactly one Entrance room.");
+
+        if (Rooms.Count(r => r is BossRoom) != 1)
+            throw new InvalidOperationException("Dungeon must contain exactly one Boss room.");
+        
+        if (Rooms.Any(r => r is BossRoom && IsEntrance(r)))
+            throw new InvalidOperationException("The entrance cannot be a boss room.");
 
         if (Rooms.Distinct<Room>(ReferenceEqualityComparer.Instance).Count() != Rooms.Count)
             throw new InvalidOperationException("Dungeon contains duplicate room instances.");

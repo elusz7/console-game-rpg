@@ -346,6 +346,17 @@ namespace ConsoleGameEntities.Data
                 .Property(r => r.Description)
                 .IsRequired()
                 .HasColumnName("Description");
+            
+            // Configure room inheritance.
+            modelBuilder.Entity<Room>()
+                .HasDiscriminator<string>(r => r.RoomType)
+                .HasValue<Room>("Room")
+                .HasValue<BossRoom>("BossRoom");
+
+            modelBuilder.Entity<Room>()
+                .Property(r => r.RoomType)
+                .HasMaxLength(32)
+                .IsRequired();
 
             modelBuilder.Entity<Room>()
                 .HasOne(r => r.North)

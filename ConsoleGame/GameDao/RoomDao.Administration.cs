@@ -10,14 +10,13 @@ public partial class RoomDao
 {
     public List<Room> GetRoomsForAdministration()
     {
-        // Read actual database values, independent of tracked or lazy-loaded objects.
-        var rooms = _context.Rooms.AsNoTracking().OrderBy(r => r.Id)
-            .Select(r => new Room
-            {
-                Id = r.Id, Name = r.Name, Description = r.Description, IsCore = r.IsCore,
-                NorthId = r.NorthId, SouthId = r.SouthId, EastId = r.EastId, WestId = r.WestId
-            }).ToList();
+        var rooms = _context.Rooms
+            .AsNoTracking()
+            .OrderBy(r => r.Id)
+            .ToList();
+
         var byId = rooms.ToDictionary(r => r.Id);
+
         Room? Resolve(int? id) => id.HasValue ? byId[id.Value] : null;
 
         foreach (var room in rooms)

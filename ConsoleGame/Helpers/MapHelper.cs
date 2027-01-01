@@ -24,7 +24,7 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         West
     ];
 
-    sealed record RoomPosition(Room Room, int X, int Y);
+    private sealed record RoomPosition(Room Room, int X, int Y);
 
     private sealed record PlannedConnection(Room From, Room To, string Direction);
 
@@ -394,7 +394,6 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         room.West = null;
     }
 
-
     public void UnlinkDirection(Room from, Room to, string direction)
     {
         ArgumentNullException.ThrowIfNull(from);
@@ -440,7 +439,6 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
                 break;
         }
     }
-
 
     public void LinkRooms(Room from, Room to, string direction)
     {
@@ -500,7 +498,6 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
                 break;
         }
     }
-
 
     public List<string> GetAvailableDirectionsForRoom(Room room, List<Room> connectedRooms)
     {
@@ -625,7 +622,6 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
             neighborCoords.Item2));
     }
 
-
     public (int x, int y) FindRoomCoordinates(Room room, Dictionary<(int x, int y), Room> grid)
     {
         ArgumentNullException.ThrowIfNull(room);
@@ -641,7 +637,6 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
 
         return match.Key;
     }
-
 
     public (int dx, int dy) GetDirectionOffset(string direction)
     {
@@ -712,8 +707,8 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         return availableRooms;
     }
 
-
-    public List<Room> FindRoomsDisconnectedByMove(Room entrance, Room roomToMove, Room newParent, string direction, List<Room> rooms)
+    public List<Room> FindRoomsDisconnectedByMove(Room entrance, Room roomToMove, Room newParent, string direction,
+        List<Room> rooms)
     {
         ValidateRoomMove(entrance, roomToMove, newParent, direction, rooms);
 
@@ -814,7 +809,6 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
             yield return roomToMove;
         }
     }
-
 
     public Dictionary<(Room From, string Direction), Room> FindUnlinkedNeighbors(List<Room> rooms)
     {
@@ -924,108 +918,173 @@ public class MapHelper(IRandomProvider randomProvider) : IMapHelper
         return disconnectedRooms;
     }
 
-
-private void ValidateMovePlacement(
-    Room entrance,
-    Room roomToMove,
-    Room newParent,
-    string direction)
-{
-    // Build a grid with the moved room temporarily excluded.
-    // No real room connections are modified.
-    var grid = new Dictionary<(int x, int y), Room>();
-
-    var coordinates = new Dictionary<Room, (int x, int y)>(
-        ReferenceEqualityComparer.Instance);
-
-    var queue = new Queue<RoomPosition>();
-
-    coordinates[entrance] = (0, 0);
-    queue.Enqueue(new RoomPosition(entrance, 0, 0));
-
-    while (queue.Count > 0)
+    private void ValidateMovePlacement(
+        Room entrance,
+        Room roomToMove,
+        Room newParent,
+        string direction)
     {
-        var current = queue.Dequeue();
-        var position = (current.X, current.Y);
+        // Build a grid with the moved room temporarily excluded.
+        // No real room connections are modified.
+        var grid = new Dictionary<(int x, int y), Room>();
 
-        if (grid.TryGetValue(position, out var occupant) &&
-            !ReferenceEquals(occupant, current.Room))
+        var coordinates = new Dictionary<Room, (int x, int y)>(
+            ReferenceEqualityComparer.Instance);
+
+        var queue = new Queue<RoomPosition>();
+
+        coordinates[entrance] = (0, 0);
+        queue.Enqueue(new RoomPosition(entrance, 0, 0));
+
+        while (queue.Count > 0)
         {
-            throw new InvalidOperationException(
-                "The map contains overlapping rooms.");
-        }
+            var current = queue.Dequeue();
+            var position = (current.X, current.Y);
 
-        grid[position] = current.Room;
-
-        foreach (var currentDirection in Directions)
-        {
-            var neighbor = GetNeighbor(
-                current.Room, currentDirection);
-
-            // Simulate UnlinkRoom(roomToMove).
-            if (neighbor == null ||
-                ReferenceEquals(neighbor, roomToMove))
-            {
-                continue;
-            }
-
-            var reverse = GetReverseDirection(currentDirection);
-
-            if (!ReferenceEquals(
-                    GetNeighbor(neighbor, reverse),
-                    current.Room))
+            if (grid.TryGetValue(position, out var occupant) &&
+                !ReferenceEquals(occupant, current.Room))
             {
                 throw new InvalidOperationException(
-                    "The map contains a non-reciprocal connection.");
+                    "The map contains overlapping rooms.");
             }
 
-            var (dx, dy) =
-                GetDirectionOffset(currentDirection);
+            grid[position] = current.Room;
 
-            var neighborPosition = (
-                current.X + dx,
-                current.Y + dy);
-
-            if (coordinates.TryGetValue(
-                    neighbor, out var existingPosition))
+            foreach (var currentDirection in Directions)
             {
-                if (existingPosition != neighborPosition)
+                var neighbor = GetNeighbor(
+                    current.Room, currentDirection);
+
+                // Simulate UnlinkRoom(roomToMove).
+                if (neighbor == null ||
+                    ReferenceEquals(neighbor, roomToMove))
                 {
-                    throw new InvalidOperationException(
-                        "The map contains conflicting room coordinates.");
+                    continue;
                 }
 
-                continue;
+                var reverse = GetReverseDirection(currentDirection);
+
+                if (!ReferenceEquals(
+                        GetNeighbor(neighbor, reverse),
+                        current.Room))
+                {
+                    throw new InvalidOperationException(
+                        "The map contains a non-reciprocal connection.");
+                }
+
+                var (dx, dy) =
+                    GetDirectionOffset(currentDirection);
+
+                var neighborPosition = (
+                    current.X + dx,
+                    current.Y + dy);
+
+                if (coordinates.TryGetValue(
+                        neighbor, out var existingPosition))
+                {
+                    if (existingPosition != neighborPosition)
+                    {
+                        throw new InvalidOperationException(
+                            "The map contains conflicting room coordinates.");
+                    }
+
+                    continue;
+                }
+
+                coordinates[neighbor] = neighborPosition;
+
+                queue.Enqueue(new RoomPosition(
+                    neighbor,
+                    neighborPosition.Item1,
+                    neighborPosition.Item2));
             }
+        }
 
-            coordinates[neighbor] = neighborPosition;
+        if (!coordinates.TryGetValue(
+                newParent, out var parentPosition))
+        {
+            throw new InvalidOperationException(
+                "The new parent must remain reachable from the entrance.");
+        }
 
-            queue.Enqueue(new RoomPosition(
-                neighbor,
-                neighborPosition.Item1,
-                neighborPosition.Item2));
+        var (offsetX, offsetY) = GetDirectionOffset(direction);
+
+        var targetPosition = (
+            parentPosition.x + offsetX,
+            parentPosition.y + offsetY);
+
+        if (coordinates.Any(entry =>
+                entry.Value == targetPosition))
+        {
+            throw new InvalidOperationException(
+                "The proposed room position is already occupied.");
         }
     }
 
-    if (!coordinates.TryGetValue(
-            newParent, out var parentPosition))
+    public Room? GetRandomFurthestSingleLinkedRoomFromEntrance(List<Room> allRooms)
     {
-        throw new InvalidOperationException(
-            "The new parent must remain reachable from the entrance.");
+        return SelectRandomFurthestRoom(allRooms, room => room.GetConnections().Count == 1);
     }
 
-    var (offsetX, offsetY) = GetDirectionOffset(direction);
-
-    var targetPosition = (
-        parentPosition.x + offsetX,
-        parentPosition.y + offsetY);
-
-    if (coordinates.Any(entry =>
-            entry.Value == targetPosition))
+    public Room SelectRandomRoomFurthestFromEntrance(List<Room> allRooms)
     {
-        throw new InvalidOperationException(
-            "The proposed room position is already occupied.");
+        return SelectRandomFurthestRoom(allRooms, _ => true)
+               ?? throw new InvalidOperationException("No reachable non-entrance rooms are available.");
     }
-}
 
+    private Room? SelectRandomFurthestRoom(List<Room> allRooms, Func<Room, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(allRooms);
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        var entrance = allRooms.Single(r =>
+            string.Equals(r.Name, "Entrance", StringComparison.OrdinalIgnoreCase));
+        var distances = GetRoomDistancesFromEntrance(entrance);
+
+        var candidates = allRooms
+            .Where(room => !ReferenceEquals(room, entrance))
+            .Where(distances.ContainsKey)
+            .Where(predicate)
+            .Distinct<Room>(ReferenceEqualityComparer.Instance)
+            .ToList();
+
+        if (candidates.Count == 0)
+            return null;
+
+        var maxDistance = candidates.Max(room => distances[room]);
+        var furthestCandidates = candidates.Where(room => distances[room] == maxDistance).ToList();
+
+        return furthestCandidates[_randomProvider.Next(furthestCandidates.Count)];
+    }
+
+    private Dictionary<Room, int> GetRoomDistancesFromEntrance(Room entrance)
+    {
+        ArgumentNullException.ThrowIfNull(entrance);
+
+        var distances = new Dictionary<Room, int>(ReferenceEqualityComparer.Instance)
+        {
+            [entrance] = 0
+        };
+
+        var queue = new Queue<Room>();
+        queue.Enqueue(entrance);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+
+            foreach (var direction in Directions)
+            {
+                var neighbor = GetNeighbor(current, direction);
+
+                if (neighbor == null || distances.ContainsKey(neighbor))
+                    continue;
+
+                distances[neighbor] = distances[current] + 1;
+                queue.Enqueue(neighbor);
+            }
+        }
+
+        return distances;
+    }
 }

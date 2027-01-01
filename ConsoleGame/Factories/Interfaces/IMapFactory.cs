@@ -1,17 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using ConsoleGame.Models;
-using ConsoleGame.Models.Dungeons;
-using ConsoleGameEntities.Models.PlayableCharacters;
+﻿using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Models.Rooms;
+using static ConsoleGameEntities.Models.Enums.ModelEnums;
 
 namespace ConsoleGame.Factories.Interfaces;
 
 public interface IMapFactory
 {
     List<Room> GenerateMap(int level, bool campaign, bool randomMap);
-    List<Room> GenerateDungeonMap(DungeonSize size);
+    List<Room> GenerateDungeonMap(DungeonSize size, MythosType? mythos = null, CreatureFamily? family = null);
 }

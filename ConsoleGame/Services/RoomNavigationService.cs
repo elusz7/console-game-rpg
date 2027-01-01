@@ -1,4 +1,5 @@
-﻿using ConsoleGame.Models;
+﻿using ConsoleGame.Exceptions;
+using ConsoleGame.Models;
 using ConsoleGame.Models.Sessions;
 using ConsoleGame.Services.Interfaces;
 using ConsoleGameEntities.Interfaces;
@@ -51,6 +52,17 @@ public class RoomNavigationService(ILogger<RoomNavigationService> logger) : IRoo
             session.Player.Name, session.Dungeon.Level, previousRoom?.Name, direction);
 
         var room = GetRoom(session.Player, direction);
+
+        if (room is BossRoom &&
+            session.Dungeon.Monsters.Any(monster =>
+                monster is not BossMonster && monster.CurrentHealth > 0))
+        {
+            _logger.LogDebug(
+                "Boss room entry denied for player {PlayerName} in dungeon {DungeonLevel}. Living non-boss monsters remain.",
+                session.Player.Name, session.Dungeon.Level);
+
+            throw new BossRoomMovementException();
+        }
 
         room.Visit();
         session.Player.CurrentRoom = room;

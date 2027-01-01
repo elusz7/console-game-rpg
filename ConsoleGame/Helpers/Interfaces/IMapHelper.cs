@@ -23,4 +23,6 @@ public interface IMapHelper
     List<Room> CheckForDisconnectedRooms(List<Room> rooms);
     List<Room> FindRoomsDisconnectedByMove(Room entrance, Room roomToMove, Room newParent, string direction,
         List<Room> rooms);
+    Room? GetRandomFurthestSingleLinkedRoomFromEntrance(List<Room> allRooms);
+    Room SelectRandomRoomFurthestFromEntrance(List<Room> allRooms);
 }

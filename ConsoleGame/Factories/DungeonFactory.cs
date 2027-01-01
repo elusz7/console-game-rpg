@@ -1,11 +1,9 @@
 using ConsoleGame.Exceptions;
 using ConsoleGame.Factories.Interfaces;
-using ConsoleGame.Models;
 using ConsoleGame.Models.Characters;
 using ConsoleGame.Models.Dungeons;
 using ConsoleGameEntities.Helpers;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Interfaces.Capabilities;
 using ConsoleGameEntities.Models.Monsters;
 using Microsoft.Extensions.Logging;
 using static ConsoleGameEntities.Models.Enums.ModelEnums;
@@ -55,7 +53,7 @@ public class DungeonFactory(IMapFactory mapFactory, IMonsterFactory monsterFacto
         dungeon.SetParameters(level, size, balance, mythos, family);
 
         // Generate dungeon map.
-        dungeon.Rooms = _mapFactory.GenerateDungeonMap(size);
+        dungeon.Rooms = _mapFactory.GenerateDungeonMap(size, mythos, family);
 
         _logger.LogDebug(
             "Generated {RoomCount} rooms for dungeon at level {DungeonLevel}. Requested dungeon size: {DungeonSize}",

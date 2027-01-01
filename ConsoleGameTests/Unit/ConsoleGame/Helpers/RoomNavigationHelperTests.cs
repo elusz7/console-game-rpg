@@ -1,7 +1,7 @@
+using ConsoleGame.Exceptions;
 using ConsoleGame.Helpers;
 using ConsoleGame.Managers.Interfaces;
 using ConsoleGameEntities.Interfaces;
-using ConsoleGameEntities.Models.PlayableCharacters;
 using ConsoleGameEntities.Models.Rooms;
 using Moq;
 
@@ -44,7 +44,7 @@ public class RoomNavigationHelperTests
         _south = new Room("South Room", "A room to the south.");
         _east = new Room("East Room", "A room to the east.");
         _west = new Room("West Room", "A room to the west.");
-        
+
         _entrance.North = _north;
         _entrance.South = _south;
         _entrance.East = _east;
@@ -130,8 +130,8 @@ public class RoomNavigationHelperTests
         var error = new InvalidOperationException("Map update failed.");
         _map.Setup(m => m.UpdateCurrentRoom(_north)).Throws(error);
 
-        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(
-            () => _helper.DisplayCurrentRoom(_north)));
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _helper.DisplayCurrentRoom(_north)));
 
         _map.Verify(m => m.UpdateCurrentRoom(_north), Times.Once);
         _map.VerifyNoOtherCalls();
@@ -146,8 +146,8 @@ public class RoomNavigationHelperTests
         var error = new InvalidOperationException("Map display failed.");
         _map.Setup(m => m.DisplayMap()).Throws(error);
 
-        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(
-            () => _helper.DisplayCurrentRoom(_north)));
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _helper.DisplayCurrentRoom(_north)));
 
         _map.Verify(m => m.UpdateCurrentRoom(_north), Times.Once);
         _map.Verify(m => m.DisplayMap(), Times.Once);
@@ -210,8 +210,8 @@ public class RoomNavigationHelperTests
     {
         _player.Object.CurrentRoom = null;
 
-        var error = Assert.ThrowsException<InvalidOperationException>(
-            () => _helper.TryMoveRoom(_player.Object, _move.Object));
+        var error = Assert.ThrowsException<InvalidOperationException>(() =>
+            _helper.TryMoveRoom(_player.Object, _move.Object));
 
         Assert.AreEqual("Current room is null.", error.Message);
         Assert.IsNull(_player.Object.CurrentRoom);
@@ -344,7 +344,7 @@ public class RoomNavigationHelperTests
 
         VerifyWarning("Unable to move North. You remain in Entrance.");
         _map.VerifyNoOtherCalls();
-        
+
         Assert.IsTrue(_entrance.Visited());
         Assert.IsFalse(_north.Visited());
     }
@@ -364,7 +364,7 @@ public class RoomNavigationHelperTests
         _move.VerifyNoOtherCalls();
         _output.VerifyNoOtherCalls();
         _map.VerifyNoOtherCalls();
-        
+
         Assert.AreSame(_entrance, _player.Object.CurrentRoom);
         Assert.IsTrue(_entrance.Visited());
         Assert.IsFalse(_north.Visited());
@@ -425,7 +425,7 @@ public class RoomNavigationHelperTests
         Assert.AreSame(_entrance, _player.Object.CurrentRoom);
         Assert.AreSame(replacement, _entrance.North);
         VerifyRejectedDirection("North");
-        
+
         Assert.IsFalse(_north.Visited());
         Assert.IsFalse(replacement.Visited());
     }
@@ -514,8 +514,8 @@ public class RoomNavigationHelperTests
         var error = new InvalidOperationException("Selection failed.");
         Select((_, _) => throw error);
 
-        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(
-            () => _helper.TryMoveRoom(_player.Object, _move.Object)));
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _helper.TryMoveRoom(_player.Object, _move.Object)));
 
         Assert.AreSame(_entrance, _player.Object.CurrentRoom);
         VerifySelection();
@@ -531,8 +531,8 @@ public class RoomNavigationHelperTests
         Select((_, _) => "North");
         _move.Setup(m => m("North")).Throws(error);
 
-        Assert.AreSame(error, Assert.ThrowsException<InvalidOperationException>(
-            () => _helper.TryMoveRoom(_player.Object, _move.Object)));
+        Assert.AreSame(error,
+            Assert.ThrowsException<InvalidOperationException>(() => _helper.TryMoveRoom(_player.Object, _move.Object)));
 
         Assert.AreSame(_entrance, _player.Object.CurrentRoom);
         VerifySelection();
@@ -540,7 +540,7 @@ public class RoomNavigationHelperTests
         _move.VerifyNoOtherCalls();
         _output.VerifyNoOtherCalls();
         _map.VerifyNoOtherCalls();
-        
+
         Assert.IsFalse(_north.Visited());
     }
 
@@ -597,7 +597,7 @@ public class RoomNavigationHelperTests
     private void Select(Func<List<string>, Func<string, string>, string?> select)
     {
         _input.Setup(i => i.Selector(It.IsAny<List<string>>(), It.IsAny<Func<string, string>>(),
-            DirectionPrompt, It.IsAny<Func<string, ConsoleColor>?>()))
+                DirectionPrompt, It.IsAny<Func<string, ConsoleColor>?>()))
             .Returns((List<string> options, Func<string, string> display, string _,
                 Func<string, ConsoleColor>? _) => select(options, display));
     }
@@ -645,485 +645,635 @@ public class RoomNavigationHelperTests
     }
 
     #endregion
-    
+
     #region Room discovery and visibility
 
-[TestMethod]
-public void TryMoveRoom_AllDestinationsVisited_DisplaysAllRoomNames()
-{
-    _north.Visit();
-    _south.Visit();
-    _east.Visit();
-    _west.Visit();
-
-    Select((options, display) =>
-    {
-        CollectionAssert.AreEquivalent(new[]
-        {
-            "North - North Room",
-            "South - South Room",
-            "East - East Room",
-            "West - West Room"
-        }, options.Select(display).ToArray());
-
-        return null;
-    });
-
-    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
-
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
-
-    VerifySelection();
-    VerifyWarning("Movement cancelled. You remain in Entrance.");
-
-    _move.VerifyNoOtherCalls();
-    _map.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-public void TryMoveRoom_MixedVisitedDestinations_RevealsOnlyVisitedRoomNames()
-{
-    _north.Visit();
-    _east.Visit();
-
-    Select((options, display) =>
-    {
-        CollectionAssert.AreEquivalent(new[]
-        {
-            "North - North Room",
-            "South - ???",
-            "East - East Room",
-            "West - ???"
-        }, options.Select(display).ToArray());
-
-        return null;
-    });
-
-    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
-
-    Assert.IsTrue(_north.Visited());
-    Assert.IsTrue(_east.Visited());
-    Assert.IsFalse(_south.Visited());
-    Assert.IsFalse(_west.Visited());
-
-    VerifySelection();
-    VerifyWarning("Movement cancelled. You remain in Entrance.");
-
-    _move.VerifyNoOtherCalls();
-    _map.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-[DataRow(true)]
-[DataRow(false)]
-public void TryMoveRoom_DestinationVisibility_DoesNotAffectMovement(bool visited)
-{
-    if (visited)
-        _north.Visit();
-
-    Select((options, display) =>
-    {
-        CollectionAssert.Contains(options, "North");
-
-        Assert.AreEqual(
-            visited ? "North - North Room" : "North - ???",
-            display("North"));
-
-        return "North";
-    });
-
-    _move.Setup(m => m("North")).Returns(() =>
+    [TestMethod]
+    public void TryMoveRoom_AllDestinationsVisited_DisplaysAllRoomNames()
     {
         _north.Visit();
-        _player.Object.CurrentRoom = _north;
-        return true;
-    });
+        _south.Visit();
+        _east.Visit();
+        _west.Visit();
 
-    Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
-
-    Assert.AreSame(_north, _player.Object.CurrentRoom);
-    Assert.IsTrue(_north.Visited());
-
-    VerifySelection();
-
-    _move.Verify(m => m("North"), Times.Once);
-    _move.VerifyNoOtherCalls();
-
-    _output.VerifyNoOtherCalls();
-    _map.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-public void TryMoveRoom_SuccessfulVisit_RevealsDestinationOnSubsequentSelection()
-{
-    var selectionCount = 0;
-
-    Select((options, display) =>
-    {
-        selectionCount++;
-
-        switch (selectionCount)
+        Select((options, display) =>
         {
-            case 1:
-                Assert.AreEqual("North - ???", display("North"));
-                return "North";
+            CollectionAssert.AreEquivalent(new[]
+            {
+                "North - North Room",
+                "South - South Room",
+                "East - East Room",
+                "West - West Room"
+            }, options.Select(display).ToArray());
 
-            case 2:
-                Assert.AreEqual("South - Entrance", display("South"));
-                return "South";
+            return null;
+        });
 
-            case 3:
-                Assert.AreEqual("North - North Room", display("North"));
-                Assert.AreEqual("East - ???", display("East"));
-                Assert.AreEqual("West - ???", display("West"));
-                Assert.AreEqual("South - ???", display("South"));
-                return null;
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
 
-            default:
-                throw new AssertFailedException("Unexpected direction selection.");
-        }
-    });
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
 
-    _move.Setup(m => m("North")).Returns(() =>
+        VerifySelection();
+        VerifyWarning("Movement cancelled. You remain in Entrance.");
+
+        _move.VerifyNoOtherCalls();
+        _map.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void TryMoveRoom_MixedVisitedDestinations_RevealsOnlyVisitedRoomNames()
     {
         _north.Visit();
-        _player.Object.CurrentRoom = _north;
-        return true;
-    });
+        _east.Visit();
 
-    _move.Setup(m => m("South")).Returns(() =>
-    {
-        _entrance.Visit();
-        _player.Object.CurrentRoom = _entrance;
-        return true;
-    });
-
-    Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
-    Assert.AreSame(_north, _player.Object.CurrentRoom);
-
-    Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
-
-    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
-
-    Assert.AreEqual(3, selectionCount);
-    Assert.IsTrue(_entrance.Visited());
-    Assert.IsTrue(_north.Visited());
-    Assert.IsFalse(_south.Visited());
-    Assert.IsFalse(_east.Visited());
-    Assert.IsFalse(_west.Visited());
-
-    VerifySelection(3);
-
-    _move.Verify(m => m("North"), Times.Once);
-    _move.Verify(m => m("South"), Times.Once);
-    _move.VerifyNoOtherCalls();
-
-    VerifyWarning("Movement cancelled. You remain in Entrance.");
-    _map.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-public void TryMoveRoom_DisplayingAvailableDestinations_DoesNotMarkRoomsVisited()
-{
-    Select((options, display) =>
-    {
-        // Evaluate every label to simulate displaying the complete menu.
-        var labels = options.Select(display).ToArray();
-
-        CollectionAssert.AreEquivalent(new[]
+        Select((options, display) =>
         {
-            "North - ???",
-            "South - ???",
-            "East - ???",
-            "West - ???"
-        }, labels);
+            CollectionAssert.AreEquivalent(new[]
+            {
+                "North - North Room",
+                "South - ???",
+                "East - East Room",
+                "West - ???"
+            }, options.Select(display).ToArray());
 
+            return null;
+        });
+
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        Assert.IsTrue(_north.Visited());
+        Assert.IsTrue(_east.Visited());
+        Assert.IsFalse(_south.Visited());
+        Assert.IsFalse(_west.Visited());
+
+        VerifySelection();
+        VerifyWarning("Movement cancelled. You remain in Entrance.");
+
+        _move.VerifyNoOtherCalls();
+        _map.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void TryMoveRoom_DestinationVisibility_DoesNotAffectMovement(bool visited)
+    {
+        if (visited)
+            _north.Visit();
+
+        Select((options, display) =>
+        {
+            CollectionAssert.Contains(options, "North");
+
+            Assert.AreEqual(
+                visited ? "North - North Room" : "North - ???",
+                display("North"));
+
+            return "North";
+        });
+
+        _move.Setup(m => m("North")).Returns(() =>
+        {
+            _north.Visit();
+            _player.Object.CurrentRoom = _north;
+            return true;
+        });
+
+        Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        Assert.AreSame(_north, _player.Object.CurrentRoom);
+        Assert.IsTrue(_north.Visited());
+
+        VerifySelection();
+
+        _move.Verify(m => m("North"), Times.Once);
+        _move.VerifyNoOtherCalls();
+
+        _output.VerifyNoOtherCalls();
+        _map.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void TryMoveRoom_SuccessfulVisit_RevealsDestinationOnSubsequentSelection()
+    {
+        var selectionCount = 0;
+
+        Select((_, display) =>
+        {
+            selectionCount++;
+
+            switch (selectionCount)
+            {
+                case 1:
+                    Assert.AreEqual("North - ???", display("North"));
+                    return "North";
+
+                case 2:
+                    Assert.AreEqual("South - Entrance", display("South"));
+                    return "South";
+
+                case 3:
+                    Assert.AreEqual("North - North Room", display("North"));
+                    Assert.AreEqual("East - ???", display("East"));
+                    Assert.AreEqual("West - ???", display("West"));
+                    Assert.AreEqual("South - ???", display("South"));
+                    return null;
+
+                default:
+                    throw new AssertFailedException("Unexpected direction selection.");
+            }
+        });
+
+        _move.Setup(m => m("North")).Returns(() =>
+        {
+            _north.Visit();
+            _player.Object.CurrentRoom = _north;
+            return true;
+        });
+
+        _move.Setup(m => m("South")).Returns(() =>
+        {
+            _entrance.Visit();
+            _player.Object.CurrentRoom = _entrance;
+            return true;
+        });
+
+        Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
+        Assert.AreSame(_north, _player.Object.CurrentRoom);
+
+        Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        Assert.AreEqual(3, selectionCount);
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsTrue(_north.Visited());
+        Assert.IsFalse(_south.Visited());
+        Assert.IsFalse(_east.Visited());
+        Assert.IsFalse(_west.Visited());
+
+        VerifySelection(3);
+
+        _move.Verify(m => m("North"), Times.Once);
+        _move.Verify(m => m("South"), Times.Once);
+        _move.VerifyNoOtherCalls();
+
+        VerifyWarning("Movement cancelled. You remain in Entrance.");
+        _map.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void TryMoveRoom_DisplayingAvailableDestinations_DoesNotMarkRoomsVisited()
+    {
+        Select((options, display) =>
+        {
+            // Evaluate every label to simulate displaying the complete menu.
+            var labels = options.Select(display).ToArray();
+
+            CollectionAssert.AreEquivalent(new[]
+            {
+                "North - ???",
+                "South - ???",
+                "East - ???",
+                "West - ???"
+            }, labels);
+
+            Assert.IsFalse(_north.Visited());
+            Assert.IsFalse(_south.Visited());
+            Assert.IsFalse(_east.Visited());
+            Assert.IsFalse(_west.Visited());
+
+            return null;
+        });
+
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        Assert.IsTrue(_entrance.Visited());
         Assert.IsFalse(_north.Visited());
         Assert.IsFalse(_south.Visited());
         Assert.IsFalse(_east.Visited());
         Assert.IsFalse(_west.Visited());
 
-        return null;
-    });
+        VerifySelection();
+        VerifyWarning("Movement cancelled. You remain in Entrance.");
 
-    Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+        _move.VerifyNoOtherCalls();
+        _map.VerifyNoOtherCalls();
+    }
 
-    Assert.IsTrue(_entrance.Visited());
-    Assert.IsFalse(_north.Visited());
-    Assert.IsFalse(_south.Visited());
-    Assert.IsFalse(_east.Visited());
-    Assert.IsFalse(_west.Visited());
+    [TestMethod]
+    public void DisplayCurrentRoom_UnvisitedRoom_DoesNotModifyVisitationState()
+    {
+        Assert.IsFalse(_north.Visited());
 
-    VerifySelection();
-    VerifyWarning("Movement cancelled. You remain in Entrance.");
+        _helper.DisplayCurrentRoom(_north);
 
-    _move.VerifyNoOtherCalls();
-    _map.VerifyNoOtherCalls();
-}
+        Assert.IsFalse(_north.Visited());
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
 
-[TestMethod]
-public void DisplayCurrentRoom_UnvisitedRoom_DoesNotModifyVisitationState()
-{
-    Assert.IsFalse(_north.Visited());
+        VerifyRoomDisplay(_north);
 
-    _helper.DisplayCurrentRoom(_north);
+        _map.VerifyNoOtherCalls();
+        _output.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
+    }
 
-    Assert.IsFalse(_north.Visited());
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+    #endregion
 
-    VerifyRoomDisplay(_north);
+    #region Map browsing
 
-    _map.VerifyNoOtherCalls();
-    _output.VerifyNoOtherCalls();
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
-}
+    [TestMethod]
+    public void BrowseMap_NullRoom_ThrowsArgumentNullException()
+    {
+        var error = Assert.ThrowsException<ArgumentNullException>(() =>
+            _helper.BrowseMap(null!));
 
-#endregion
+        Assert.AreEqual("room", error.ParamName);
 
-#region Map browsing
+        VerifyNoInteraction();
+    }
 
-[TestMethod]
-public void BrowseMap_NullRoom_ThrowsArgumentNullException()
-{
-    var error = Assert.ThrowsException<ArgumentNullException>(() =>
-        _helper.BrowseMap(null!));
+    [TestMethod]
+    public void BrowseMap_ValidRoom_DelegatesMapTraversal()
+    {
+        _helper.BrowseMap(_entrance);
 
-    Assert.AreEqual("room", error.ParamName);
+        _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+        _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+        _map.Verify(m => m.DisplayMap(), Times.Once());
 
-    VerifyNoInteraction();
-}
+        _map.VerifyNoOtherCalls();
 
-[TestMethod]
-public void BrowseMap_ValidRoom_DelegatesMapTraversal()
-{
-    _helper.BrowseMap(_entrance);
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
 
-    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
-    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
-    _map.Verify(m => m.DisplayMap(), Times.Once());
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+    }
 
-    _map.VerifyNoOtherCalls();
+    [TestMethod]
+    public void BrowseMap_TraversalComplete_RestoresOriginalRoomDisplay()
+    {
+        var events = new List<string>();
 
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
+        var displayedRoom = _entrance;
 
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
-}
+        _map.Setup(m => m.TraverseMap(_entrance))
+            .Callback(() =>
+            {
+                events.Add("Traverse");
 
-[TestMethod]
-public void BrowseMap_TraversalComplete_RestoresOriginalRoomDisplay()
-{
-    var events = new List<string>();
+                // Simulate browsing to another room without moving the player.
+                displayedRoom = _north;
 
-    Room? displayedRoom = _entrance;
+                Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+            });
 
-    _map.Setup(m => m.TraverseMap(_entrance))
-        .Callback(() =>
+        _map.Setup(m => m.UpdateCurrentRoom(_entrance))
+            .Callback(() =>
+            {
+                events.Add("Restore");
+
+                Assert.AreSame(_north, displayedRoom);
+
+                displayedRoom = _entrance;
+            });
+
+        _map.Setup(m => m.DisplayMap())
+            .Callback(() =>
+            {
+                events.Add("Display");
+
+                Assert.AreSame(_entrance, displayedRoom);
+            });
+
+        _helper.BrowseMap(_entrance);
+
+        CollectionAssert.AreEqual(
+            new[] { "Traverse", "Restore", "Display" },
+            events);
+
+        Assert.AreSame(_entrance, displayedRoom);
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+        _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+        _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+        _map.Verify(m => m.DisplayMap(), Times.Once());
+
+        _map.VerifyNoOtherCalls();
+
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void BrowseMap_DisplaysOriginalRoomNameAndDescription()
+    {
+        var events = new List<string>();
+
+        _map.Setup(m => m.TraverseMap(_entrance))
+            .Callback(() => events.Add("Traverse"));
+
+        _map.Setup(m => m.UpdateCurrentRoom(_entrance))
+            .Callback(() => events.Add("Restore"));
+
+        _map.Setup(m => m.DisplayMap())
+            .Callback(() => events.Add("Display"));
+
+        _output.Setup(o => o.WriteLine(
+                "You are in Entrance.", ConsoleColor.Cyan))
+            .Callback(() => events.Add("Name"));
+
+        _output.Setup(o => o.WriteLine(
+                "\tThe dungeon entrance.", ConsoleColor.DarkCyan))
+            .Callback(() => events.Add("Description"));
+
+        _helper.BrowseMap(_entrance);
+
+        CollectionAssert.AreEqual(
+            new[] { "Traverse", "Restore", "Display", "Name", "Description" },
+            events);
+
+        _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+        _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+        _map.Verify(m => m.DisplayMap(), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "You are in Entrance.", ConsoleColor.Cyan), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\tThe dungeon entrance.", ConsoleColor.DarkCyan), Times.Once());
+
+        _map.VerifyNoOtherCalls();
+        _output.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
+    }
+
+    #endregion
+
+    [TestMethod]
+    public void BrowseMap_DoesNotModifyRoomVisitationState()
+    {
+        _north.Visit();
+
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsTrue(_north.Visited());
+
+        Assert.IsFalse(_south.Visited());
+        Assert.IsFalse(_east.Visited());
+        Assert.IsFalse(_west.Visited());
+
+        _helper.BrowseMap(_entrance);
+
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsTrue(_north.Visited());
+
+        Assert.IsFalse(_south.Visited());
+        Assert.IsFalse(_east.Visited());
+        Assert.IsFalse(_west.Visited());
+
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+        _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+        _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+        _map.Verify(m => m.DisplayMap(), Times.Once());
+
+        _map.VerifyNoOtherCalls();
+
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void BrowseMap_RepeatedCalls_UsesLatestRequestedRoom()
+    {
+        _helper.BrowseMap(_entrance);
+
+        _north.Visit();
+        _player.Object.CurrentRoom = _north;
+
+        _helper.BrowseMap(_north);
+
+        _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+        _map.Verify(m => m.TraverseMap(_north), Times.Once());
+
+        _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+        _map.Verify(m => m.UpdateCurrentRoom(_north), Times.Once());
+
+        _map.Verify(m => m.DisplayMap(), Times.Exactly(2));
+
+        _output.Verify(o => o.WriteLine(
+            "You are in Entrance.", ConsoleColor.Cyan), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\tThe dungeon entrance.", ConsoleColor.DarkCyan), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "You are in North Room.", ConsoleColor.Cyan), Times.Once());
+
+        _output.Verify(o => o.WriteLine(
+            "\tA room to the north.", ConsoleColor.DarkCyan), Times.Once());
+
+        Assert.AreSame(_north, _player.Object.CurrentRoom);
+
+        _map.VerifyNoOtherCalls();
+        _output.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void BrowseMap_MapTraversalThrows_PropagatesOriginalException()
+    {
+        var error = new InvalidOperationException("Map traversal failed.");
+
+        _map.Setup(m => m.TraverseMap(_entrance)).Throws(error);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _helper.BrowseMap(_entrance));
+
+        Assert.AreSame(error, actual);
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+        _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+
+        _map.VerifyNoOtherCalls();
+        _output.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void BrowseMap_MapRestorationThrows_DoesNotDisplayRoomDetails()
+    {
+        var error = new InvalidOperationException("Map restoration failed.");
+
+        _map.Setup(m => m.UpdateCurrentRoom(_entrance)).Throws(error);
+
+        var actual = Assert.ThrowsException<InvalidOperationException>(() =>
+            _helper.BrowseMap(_entrance));
+
+        Assert.AreSame(error, actual);
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+        _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
+        _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
+
+        _map.VerifyNoOtherCalls();
+        _output.VerifyNoOtherCalls();
+        _input.VerifyNoOtherCalls();
+        _move.VerifyNoOtherCalls();
+    }
+
+    #region Boss room movement
+
+    private BossRoom ConnectBossRoom()
+    {
+        var chamber = new BossRoom(
+            "Boss Chamber", "A powerful creature awaits.");
+
+        _entrance.North = chamber;
+        chamber.South = _entrance;
+
+        return chamber;
+    }
+
+    private void VerifyBossRoomWarning(int count = 1)
+    {
+        _output.Verify(o => o.WriteLine(
+            "\nA powerful barrier seals the entrance to the boss chamber.",
+            ConsoleColor.DarkYellow), Times.Exactly(count));
+
+        _output.Verify(o => o.WriteLine(
+            "You must defeat all other monsters in the dungeon before entering.",
+            ConsoleColor.Yellow), Times.Exactly(count));
+    }
+
+    [TestMethod]
+    public void TryMoveRoom_BossRoomMovementException_DisplaysBarrierMessageAndReturnsFalse()
+    {
+        var chamber = ConnectBossRoom();
+
+        Select((_, _) => "North");
+
+        _move.Setup(m => m("North"))
+            .Throws(new BossRoomMovementException());
+
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+
+        Assert.IsTrue(_entrance.Visited());
+        Assert.IsFalse(chamber.Visited());
+
+        VerifySelection();
+
+        _move.Verify(m => m("North"), Times.Once);
+        _move.VerifyNoOtherCalls();
+
+        VerifyBossRoomWarning();
+        _output.VerifyNoOtherCalls();
+
+        _map.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void TryMoveRoom_BossRoomMovementException_DoesNotDisplayGenericMovementFailure()
+    {
+        ConnectBossRoom();
+
+        Select((_, _) => "North");
+
+        _move.Setup(m => m("North"))
+            .Throws(new BossRoomMovementException());
+
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        _output.Verify(o => o.WriteLine(
+            "Unable to move North. You remain in Entrance.",
+            ConsoleColor.Yellow), Times.Never);
+
+        VerifyBossRoomWarning();
+        _output.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void TryMoveRoom_BossRoomInitiallyBlocked_CanRetrySuccessfully()
+    {
+        var chamber = ConnectBossRoom();
+
+        Select((_, _) => "North");
+
+        var attempts = 0;
+
+        _move.Setup(m => m("North")).Returns(() =>
         {
-            events.Add("Traverse");
+            attempts++;
 
-            // Simulate browsing to another room without moving the player.
-            displayedRoom = _north;
+            if (attempts == 1)
+                throw new BossRoomMovementException();
 
-            Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+            chamber.Visit();
+            _player.Object.CurrentRoom = chamber;
+
+            return true;
         });
 
-    _map.Setup(m => m.UpdateCurrentRoom(_entrance))
-        .Callback(() =>
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+        Assert.IsFalse(chamber.Visited());
+
+        Assert.IsTrue(_helper.TryMoveRoom(_player.Object, _move.Object));
+
+        Assert.AreSame(chamber, _player.Object.CurrentRoom);
+        Assert.IsTrue(chamber.Visited());
+
+        VerifySelection(2);
+
+        _move.Verify(m => m("North"), Times.Exactly(2));
+        _move.VerifyNoOtherCalls();
+
+        VerifyBossRoomWarning();
+        _output.VerifyNoOtherCalls();
+
+        _map.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void TryMoveRoom_BlockedBossRoom_RemainsUnvisitedOnSubsequentSelection()
+    {
+        var chamber = ConnectBossRoom();
+
+        Select((options, display) =>
         {
-            events.Add("Restore");
+            CollectionAssert.Contains(options, "North");
+            Assert.AreEqual("North - ???", display("North"));
 
-            Assert.AreSame(_north, displayedRoom);
-
-            displayedRoom = _entrance;
+            return "North";
         });
 
-    _map.Setup(m => m.DisplayMap())
-        .Callback(() =>
-        {
-            events.Add("Display");
+        _move.Setup(m => m("North"))
+            .Throws(new BossRoomMovementException());
 
-            Assert.AreSame(_entrance, displayedRoom);
-        });
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
+        Assert.IsFalse(_helper.TryMoveRoom(_player.Object, _move.Object));
 
-    _helper.BrowseMap(_entrance);
+        Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+        Assert.IsFalse(chamber.Visited());
 
-    CollectionAssert.AreEqual(
-        new[] { "Traverse", "Restore", "Display" },
-        events);
+        VerifySelection(2);
 
-    Assert.AreSame(_entrance, displayedRoom);
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
+        _move.Verify(m => m("North"), Times.Exactly(2));
+        _move.VerifyNoOtherCalls();
 
-    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
-    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
-    _map.Verify(m => m.DisplayMap(), Times.Once());
+        VerifyBossRoomWarning(2);
+        _output.VerifyNoOtherCalls();
 
-    _map.VerifyNoOtherCalls();
+        _map.VerifyNoOtherCalls();
+    }
 
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-public void BrowseMap_DisplaysOriginalRoomNameAndDescription()
-{
-    var events = new List<string>();
-
-    _map.Setup(m => m.TraverseMap(_entrance))
-        .Callback(() => events.Add("Traverse"));
-
-    _map.Setup(m => m.UpdateCurrentRoom(_entrance))
-        .Callback(() => events.Add("Restore"));
-
-    _map.Setup(m => m.DisplayMap())
-        .Callback(() => events.Add("Display"));
-
-    _output.Setup(o => o.WriteLine(
-            "You are in Entrance.", ConsoleColor.Cyan))
-        .Callback(() => events.Add("Name"));
-
-    _output.Setup(o => o.WriteLine(
-            "\tThe dungeon entrance.", ConsoleColor.DarkCyan))
-        .Callback(() => events.Add("Description"));
-
-    _helper.BrowseMap(_entrance);
-
-    CollectionAssert.AreEqual(
-        new[] { "Traverse", "Restore", "Display", "Name", "Description" },
-        events);
-
-    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
-    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
-    _map.Verify(m => m.DisplayMap(), Times.Once());
-
-    _output.Verify(o => o.WriteLine(
-        "You are in Entrance.", ConsoleColor.Cyan), Times.Once());
-
-    _output.Verify(o => o.WriteLine(
-        "\tThe dungeon entrance.", ConsoleColor.DarkCyan), Times.Once());
-
-    _map.VerifyNoOtherCalls();
-    _output.VerifyNoOtherCalls();
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
-}
-
-#endregion
-
-[TestMethod]
-public void BrowseMap_DoesNotModifyRoomVisitationState()
-{
-    _north.Visit();
-
-    Assert.IsTrue(_entrance.Visited());
-    Assert.IsTrue(_north.Visited());
-
-    Assert.IsFalse(_south.Visited());
-    Assert.IsFalse(_east.Visited());
-    Assert.IsFalse(_west.Visited());
-
-    _helper.BrowseMap(_entrance);
-
-    Assert.IsTrue(_entrance.Visited());
-    Assert.IsTrue(_north.Visited());
-
-    Assert.IsFalse(_south.Visited());
-    Assert.IsFalse(_east.Visited());
-    Assert.IsFalse(_west.Visited());
-
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
-
-    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
-    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
-    _map.Verify(m => m.DisplayMap(), Times.Once());
-
-    _map.VerifyNoOtherCalls();
-
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-public void BrowseMap_RepeatedCalls_UsesLatestRequestedRoom()
-{
-    _helper.BrowseMap(_entrance);
-
-    _north.Visit();
-    _player.Object.CurrentRoom = _north;
-
-    _helper.BrowseMap(_north);
-
-    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
-    _map.Verify(m => m.TraverseMap(_north), Times.Once());
-
-    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
-    _map.Verify(m => m.UpdateCurrentRoom(_north), Times.Once());
-
-    _map.Verify(m => m.DisplayMap(), Times.Exactly(2));
-
-    _output.Verify(o => o.WriteLine(
-        "You are in Entrance.", ConsoleColor.Cyan), Times.Once());
-
-    _output.Verify(o => o.WriteLine(
-        "\tThe dungeon entrance.", ConsoleColor.DarkCyan), Times.Once());
-
-    _output.Verify(o => o.WriteLine(
-        "You are in North Room.", ConsoleColor.Cyan), Times.Once());
-
-    _output.Verify(o => o.WriteLine(
-        "\tA room to the north.", ConsoleColor.DarkCyan), Times.Once());
-
-    Assert.AreSame(_north, _player.Object.CurrentRoom);
-
-    _map.VerifyNoOtherCalls();
-    _output.VerifyNoOtherCalls();
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-public void BrowseMap_MapTraversalThrows_PropagatesOriginalException()
-{
-    var error = new InvalidOperationException("Map traversal failed.");
-
-    _map.Setup(m => m.TraverseMap(_entrance)).Throws(error);
-
-    var actual = Assert.ThrowsException<InvalidOperationException>(() =>
-        _helper.BrowseMap(_entrance));
-
-    Assert.AreSame(error, actual);
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
-
-    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
-
-    _map.VerifyNoOtherCalls();
-    _output.VerifyNoOtherCalls();
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
-}
-
-[TestMethod]
-public void BrowseMap_MapRestorationThrows_DoesNotDisplayRoomDetails()
-{
-    var error = new InvalidOperationException("Map restoration failed.");
-
-    _map.Setup(m => m.UpdateCurrentRoom(_entrance)).Throws(error);
-
-    var actual = Assert.ThrowsException<InvalidOperationException>(() =>
-        _helper.BrowseMap(_entrance));
-
-    Assert.AreSame(error, actual);
-    Assert.AreSame(_entrance, _player.Object.CurrentRoom);
-
-    _map.Verify(m => m.TraverseMap(_entrance), Times.Once());
-    _map.Verify(m => m.UpdateCurrentRoom(_entrance), Times.Once());
-
-    _map.VerifyNoOtherCalls();
-    _output.VerifyNoOtherCalls();
-    _input.VerifyNoOtherCalls();
-    _move.VerifyNoOtherCalls();
-}
+    #endregion
 }

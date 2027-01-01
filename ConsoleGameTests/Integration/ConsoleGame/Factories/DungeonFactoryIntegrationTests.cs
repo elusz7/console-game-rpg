@@ -434,19 +434,33 @@ public partial class DungeonFactoryIntegrationTests
     [TestMethod]
     public void CreateDungeon_GeneratedMap_DoesNotReusePersistedRoomInstances()
     {
-        var templates = new RoomDao(_context).GetAllRooms();
-
         var dungeon = CreateDungeon();
+
+        // Retrieve templates after generation so newly persisted boss rooms
+        // are included alongside ordinary room definitions.
+        var templates = _context.Rooms.ToList();
 
         foreach (var room in dungeon.Rooms)
         {
             var template = templates.Single(r => r.Id == room.Id);
 
             Assert.AreNotSame(template, room);
+            Assert.AreEqual(template.GetType(), room.GetType());
             Assert.AreEqual(template.Name, room.Name);
             Assert.AreEqual(template.Description, room.Description);
             Assert.AreNotSame(template.Monsters, room.Monsters);
         }
+
+        var bossRoom = dungeon.Rooms.OfType<BossRoom>().Single();
+        var bossTemplate = templates.OfType<BossRoom>().Single();
+
+        Assert.AreNotSame(bossTemplate, bossRoom);
+        Assert.AreEqual(bossTemplate.Id, bossRoom.Id);
+        Assert.AreEqual(bossTemplate.Mythos, bossRoom.Mythos);
+        Assert.AreEqual(bossTemplate.Family, bossRoom.Family);
+
+        Assert.AreEqual(0, bossTemplate.GetConnections().Count);
+        Assert.AreEqual(0, bossTemplate.Monsters.Count);
     }
 
     #endregion
@@ -593,6 +607,14 @@ public partial class DungeonFactoryIntegrationTests
         }
 
         var boss = dungeon.Monsters.OfType<BossMonster>().Single();
+        
+        var bossRoom = dungeon.Rooms.OfType<BossRoom>().Single();
+
+        Assert.AreSame(bossRoom, boss.Room);
+        Assert.AreNotSame(entrance, bossRoom);
+
+        Assert.AreEqual(dungeon.Mythos, bossRoom.Mythos);
+        Assert.AreEqual(dungeon.Family, bossRoom.Family);
 
         Assert.IsNotNull(boss.Room);
         Assert.AreEqual(1, boss.Room.Monsters.Count);
@@ -947,6 +969,11 @@ public partial class DungeonFactoryIntegrationTests
         dungeon.GetEntrance().Name = "Modified runtime entrance";
         dungeon.Monsters[0].Name = "Modified runtime monster";
         dungeon.Merchant.GetMerchantItems()[0].Name = "Modified runtime item";
+        
+        var runtimeBossRoom = dungeon.Rooms.OfType<BossRoom>().Single();
+
+        runtimeBossRoom.Name = "Modified runtime boss room";
+        runtimeBossRoom.Mythos = MythosType.Sunborn;
 
         _context.ChangeTracker.DetectChanges();
 
@@ -995,7 +1022,32 @@ public partial class DungeonFactoryIntegrationTests
             })
             .ToArray();
 
-        CollectionAssert.AreEqual(originalRooms, persistedRooms);
+        var originalRoomIds = originalRooms.Select(r => r.Id).ToHashSet();
+
+        var existingPersistedRooms = persistedRooms
+            .Where(r => originalRoomIds.Contains(r.Id))
+            .ToArray();
+
+        CollectionAssert.AreEqual(originalRooms, existingPersistedRooms);
+
+        Assert.AreEqual(originalRooms.Length + 1, persistedRooms.Length);
+
+        var bossTemplate = _context.Rooms.AsNoTracking()
+            .OfType<BossRoom>()
+            .Single();
+
+        Assert.IsFalse(originalRoomIds.Contains(bossTemplate.Id));
+
+        Assert.AreEqual("Primordial Chamber", bossTemplate.Name);
+        Assert.AreEqual(MythosType.Primordial, bossTemplate.Mythos);
+        Assert.IsNull(bossTemplate.Family);
+
+        Assert.IsNull(bossTemplate.NorthId);
+        Assert.IsNull(bossTemplate.SouthId);
+        Assert.IsNull(bossTemplate.EastId);
+        Assert.IsNull(bossTemplate.WestId);
+
+        Assert.IsFalse(_context.Monsters.Any(m => m.RoomId == bossTemplate.Id));
         CollectionAssert.AreEqual(originalMonsters, persistedMonsters);
         CollectionAssert.AreEqual(originalItems, persistedItems);
 
@@ -1137,4 +1189,29 @@ public partial class DungeonFactoryIntegrationTests
     }
 
     #endregion
+    
+    [TestMethod]
+    public void CreateDungeon_RepeatedTheme_ReusesPersistedBossRoomDefinition()
+    {
+        var originalRoomCount = _context.Rooms.Count();
+
+        var first = CreateDungeon();
+        var firstBossRoom = first.Rooms.OfType<BossRoom>().Single();
+
+        Assert.AreEqual(originalRoomCount + 1, _context.Rooms.Count());
+
+        var second = CreateDungeon();
+        var secondBossRoom = second.Rooms.OfType<BossRoom>().Single();
+
+        Assert.AreNotSame(firstBossRoom, secondBossRoom);
+        Assert.AreEqual(firstBossRoom.Id, secondBossRoom.Id);
+
+        Assert.AreEqual(originalRoomCount + 1, _context.Rooms.Count());
+        Assert.AreEqual(1, _context.Rooms.OfType<BossRoom>().Count());
+
+        AssertValidMonsterAssignments(first);
+        AssertValidMonsterAssignments(second);
+
+        Assert.IsFalse(_context.ChangeTracker.HasChanges());
+    }
 }
